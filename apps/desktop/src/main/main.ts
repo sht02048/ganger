@@ -14,6 +14,7 @@ import { SERVER_BUNDLE_ENV, loadServerBundle } from "../core/server-bundle.js";
 import { serviceInstalledFor } from "../core/service.js";
 import { fileSettingsStore } from "../core/settings.js";
 import type { SettingsStore } from "../core/settings.js";
+import { lengthenConnectAttempts } from "@ganger/app/network/connect-attempt";
 import { releasesApiUrl } from "@ganger/app/updates/releases";
 import { UPDATE_CONFIG_FILE, fetchReleases, updateRepository } from "../core/update-config.js";
 import { Updater } from "../core/updater.js";
@@ -21,6 +22,7 @@ import type { UpdateStore } from "../core/updater.js";
 import { Controller, appPaths } from "./controller.js";
 import { installBlock, squirrelInstaller } from "./update-installer.js";
 
+lengthenConnectAttempts();
 useConsoleLogger("desktop");
 
 const USER_DATA_ENV = "GANGER_DESKTOP_USER_DATA";

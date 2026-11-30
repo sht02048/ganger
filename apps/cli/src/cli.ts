@@ -1,11 +1,14 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
+import { lengthenConnectAttempts } from "@ganger/app/network/connect-attempt";
 import { exitOnFatal, log, setupProcessLog } from "@ganger/log";
 import { HOME_ENV } from "./home.js";
 import { caffeinate } from "./keep-awake.js";
 import { appLayout } from "./layout.js";
 import { runCommand, runProgram } from "./program.js";
 import { PRODUCT_VERSION } from "./version.js";
+
+lengthenConnectAttempts();
 
 const entry = process.argv[1];
 process.exitCode = await runProgram(process.argv.slice(2), {

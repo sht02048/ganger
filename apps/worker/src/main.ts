@@ -1,6 +1,9 @@
+import { lengthenConnectAttempts } from "@ganger/app/network/connect-attempt";
 import { exitOnFatal, log, processStartFields, setupProcessLog } from "@ganger/log";
 import { bootWorker } from "./boot.js";
 import { listenForDeviceActivity, listenForWake } from "./wake-listener.js";
+
+lengthenConnectAttempts();
 
 const processLog = setupProcessLog({ proc: "worker", env: process.env });
 exitOnFatal(process, log, (code) => process.exit(code));
