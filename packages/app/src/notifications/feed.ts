@@ -1,6 +1,7 @@
 import type { NotificationRecord } from "@ganger/api";
 import type { StoredNotificationEvent } from "@ganger/db";
 import { z } from "zod";
+import type { NotificationContent } from "./content.js";
 
 export {
   notificationFeedSchema,
@@ -9,7 +10,11 @@ export {
 } from "@ganger/api";
 export type { NotificationFeed, NotificationReady, NotificationRecord } from "@ganger/api";
 
-export function toNotificationRecord(event: StoredNotificationEvent): NotificationRecord {
+export function toNotificationRecord(
+  event: StoredNotificationEvent,
+  contents: ReadonlyMap<string, NotificationContent>,
+): NotificationRecord {
+  const content = event.resolvedAt === null ? contents.get(event.cause) : undefined;
   return {
     id: event.id,
     seq: event.seq,
@@ -17,6 +22,8 @@ export function toNotificationRecord(event: StoredNotificationEvent): Notificati
     target: event.target,
     subject: event.subject,
     detail: event.detail,
+    ticketTitle: content?.ticketTitle ?? null,
+    body: content?.body ?? null,
     createdAt: event.createdAt.toISOString(),
     resolvedAt: event.resolvedAt === null ? null : event.resolvedAt.toISOString(),
   };
