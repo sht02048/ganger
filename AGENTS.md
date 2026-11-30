@@ -12,7 +12,7 @@
 - 낱말 정의는 [GLOSSARY.md](GLOSSARY.md)에 둔다.
 - 되돌리기 어려운 결정과 그 이유는 `docs/adr/NNNN-slug.md`에 둔다.
 - 조사·스파이크 결과는 `docs/research/NNNN-slug.md`에 둔다.
-- 일감은 트래커가 아니라 `docs/tickets/NNNN-slug.md` 로컬 티켓으로 관리한다. 형식은 [`docs/tickets/README.md`](docs/tickets/README.md)를 따른다.
+- 새 일감은 Linear(팀 키 `GAN`)에서 관리한다. `docs/tickets/NNNN-slug.md` 로컬 티켓은 지난 일감의 기록으로만 남기고 새로 만들지 않는다. 형식은 [`docs/tickets/README.md`](docs/tickets/README.md)를 따른다.
 - 내부 설계 문서(GLOSSARY, ADR, 티켓)는 한국어로, README, CONTRIBUTING과 사용자 문서(`docs/guide/`, `docs/releasing.md`)는 영어로 쓴다(ADR 0005).
 
 ## 공개 저장소
@@ -24,7 +24,8 @@
 
 ## 작업 흐름
 
-- 기본 브랜치는 `develop`이다. 작업은 최신 `develop`에서 짧게 사는 기능 브랜치로 하고 `develop`으로 PR한다([ADR 0017](docs/adr/0017-develop-branch-flow.md)).
+- 기본 브랜치는 `develop`이다. 작업은 최신 `develop`에서 짧게 사는 기능 브랜치로 하고 `develop`으로 PR한다([ADR 0017](docs/adr/0017-develop-branch-flow.md)). 예외로 Ganger·Orca 런으로 작업할 때는 새 브랜치를 만들지 않고 런이 만든 브랜치를 그대로 쓴다. Ganger는 런 브랜치 이름으로 PR을 찾는다.
+- PR 본문 첫 줄에 Linear 티켓 키(`GAN-4` 등)와 그 Linear 링크를 적는다. 커밋 메시지와 PR 제목에도 번호를 붙이면 `docs/tickets` 번호(`(0245)` 등) 대신 Linear 키(`(GAN-4)`)를 쓴다.
 - `main`과 `develop`은 PR 머지로만 바꾼다. 직접 push하지 않는다. 예외는 release-bot 앱이 `main`을 `develop`에 다시 합치는 것뿐이다.
 - `main`으로 가는 PR은 출시(`release/v<version>`, Prepare release가 `develop`에서 딴다)와 hotfix(`hotfix/*`, `main`에서 딴다)뿐이다. CI 잡 `main-pr`(`.github/workflows/main-pr.yml`)이 다른 브랜치와 최신 `main`을 담지 않은 브랜치를 막는다. `main`에 머지되면 버전이 바뀐 경우 자동으로 릴리스된다.
 - `develop`은 언제나 `main`의 모든 커밋을 담는다. `main`에 무엇이 머지되든 Sync develop 워크플로가 `main`을 `develop`에 다시 합치고, 충돌이면 `sync/main-to-develop` PR을 연다. 그 PR을 먼저 푼다.

@@ -1287,7 +1287,109 @@ describe("Run 상세 화면", () => {
     const html = render(page(db, id));
     expect(html).not.toContain('name="answer"');
     expect(text(html)).toContain(runJson.reason.answered);
-    expect(html).toMatch(new RegExp(`role="status"[^>]*>${runJson.question.sent}<`));
+    expect(html).toContain('data-question-sent="sending"');
+    expect(text(html)).toContain(questionJson.sent.sending);
+    expect(text(html)).toContain("“네”");
+  });
+
+  const structuredBody = [
+    "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
+    "",
+    "Why:",
+    "- 독립 리뷰: 브라우저 선택기가 잠그지 않은 빌드에도 보여요",
+    "- 기본값이 chrome이라 안 고르면 동작은 같아요",
+    "",
+    "Effects:",
+    "- 티켓대로 머지: 바로 머지 / 선택기가 보여요",
+    "- 스위치 더하기: 리뷰 지적이 풀려요 / 다시 리뷰",
+    "",
+    "Refs: https://github.com/acme/app/pull/918, AGENTS.md",
+  ].join("\n");
+  const structuredOptions = ["티켓대로 머지 (추천)", "스위치 더하기"];
+
+  function structuredQuestionRun() {
+    const { db, ids } = seedDatabase();
+    const id = ids.get("ACME-11");
+    if (id === undefined) throw new Error("no ACME-11");
+    recordRunQuestions(db, id, [
+      {
+        id: toQuestionId("q-1"),
+        body: structuredBody,
+        options: structuredOptions,
+        askedAt: minutes(50),
+      },
+    ]);
+    return { db, id };
+  }
+
+  it("구조 질문은 Dashboard 답하기 창과 같이 결정 먼저로 보인다(GAN-4 C9)", () => {
+    const { db, id } = structuredQuestionRun();
+    const html = render(page(db, id));
+    const body = text(html);
+    const order = [
+      "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
+      `aria-label="${questionJson.structure.reasons}"`,
+      "독립 리뷰: 브라우저 선택기가 잠그지 않은 빌드에도 보여요",
+      ">티켓대로 머지<",
+      questionJson.structure.recommended,
+      "바로 머지",
+      "선택기가 보여요",
+      "스위치 더하기",
+      questionJson.other,
+      `aria-label="${questionJson.structure.refs}"`,
+      questionJson.structure.source,
+      `aria-label="${questionJson.structure.noteLabel}"`,
+      questionJson.send,
+    ].map((part) => [part, html.indexOf(part)] as const);
+    expect(order.filter(([, at]) => at === -1)).toEqual([]);
+    expect(order).toEqual(order.toSorted(([, a], [, b]) => a - b));
+    expect(body).not.toContain("티켓대로 머지 (추천)");
+    expect(html).toContain('href="https://github.com/acme/app/pull/918"');
+    expect(html).not.toContain('href="AGENTS.md"');
+  });
+
+  it("구조 질문에 답하면 질문 영역과 타임라인 질문 줄이 headline 이고 전달 상태를 보인다(GAN-4 C9)", () => {
+    const { db, id } = structuredQuestionRun();
+    const before = found(db, id).timeline.find((event) => event.kind === "question");
+    expect(before).toMatchObject({ body: structuredBody });
+    submitAnswer(
+      db,
+      answerInput.parse({
+        runId: id,
+        questionId: "q-1",
+        answer: "티켓대로 머지 (추천)\n\n근거는 PR에",
+      }),
+      minutes(51),
+    );
+    const run = found(db, id);
+    expect(run.timeline.find((event) => event.kind === "question")).toMatchObject({
+      body: "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
+    });
+    const html = render({ kind: "found", run });
+    const body = text(html);
+    expect(body).not.toContain("Why:");
+    expect(body).not.toContain("Effects:");
+    expect(body).toContain(questionJson.sent.sending);
+    expect(body).toContain("“티켓대로 머지” — 근거는 PR에");
+    expect(html).not.toContain('name="answer"');
+  });
+
+  it("줄글 질문은 답한 뒤에도 타임라인 질문 줄이 원문 그대로다", () => {
+    const { db, ids } = seedDatabase();
+    const id = ids.get("ACME-11");
+    if (id === undefined) throw new Error("no ACME-11");
+    recordRunQuestions(db, id, [
+      {
+        id: toQuestionId("q-1"),
+        body: "어느 쪽?\n\n자세한 사정",
+        options: ["A"],
+        askedAt: minutes(50),
+      },
+    ]);
+    submitAnswer(db, answerInput.parse({ runId: id, questionId: "q-1", answer: "A" }), minutes(51));
+    expect(found(db, id).timeline.find((event) => event.kind === "question")).toMatchObject({
+      body: "어느 쪽?\n\n자세한 사정",
+    });
   });
 
   it("CI 상태를 볼 수 없으면 그렇게 보이고 요약 결과는 그대로다(Q79)", () => {

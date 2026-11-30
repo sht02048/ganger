@@ -527,6 +527,31 @@ describe("Dashboard 칸반(티켓 0100)", () => {
     expect(card).not.toContain('data-variant="answer"');
   });
 
+  it("답한 구조 질문 카드는 질문 요약으로 headline 한 문장만 보인다(GAN-4 C10)", () => {
+    const structured = {
+      ...question,
+      body: [
+        "재시도 간격을 바꿀까요?",
+        "",
+        "Why:",
+        "- 실패한 요청이 몰려서 다시 실패해요",
+        "",
+        "Effects:",
+        "- 지수 백오프: 몰림이 풀려요 / 첫 재시도가 늦어져요",
+        "",
+        "Refs: AGENTS.md",
+      ].join("\n"),
+      choices: ["지수 백오프 (추천)", "30초 고정"],
+      answered: true,
+    };
+    const card = text(row(render(withInput(seededPage(), structured)), "ACME-11"));
+    expect(card).toContain("재시도 간격을 바꿀까요?");
+    expect(card).toContain(homeJson.card.answered);
+    expect(card).not.toContain("Why:");
+    expect(card).not.toContain("몰림이 풀려요");
+    expect(card).not.toContain("AGENTS.md");
+  });
+
   it("답을 보낸 질문과 거절을 보낸 권한 대기는 카드에 결과를 보이고 답하기를 두지 않는다", () => {
     const answered = row(
       render(withInput(seededPage(), { ...question, answered: true })),
