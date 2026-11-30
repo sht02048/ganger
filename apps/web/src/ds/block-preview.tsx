@@ -704,6 +704,9 @@ export function BlockSections() {
                     menu={
                       <Menu variant="icon" label={t("kanban.menuLabel")} trigger={<MoreIcon />}>
                         <MenuItem value="pause">{t("kanban.pause")}</MenuItem>
+                        <MenuItem value="cancel" tone="danger">
+                          {t("kanban.cancel")}
+                        </MenuItem>
                       </Menu>
                     }
                     onOpen={() => setSheetOpen(true)}

@@ -365,7 +365,9 @@ describe("저장소 고르기와 티켓이 가는 저장소(브라우저, 0239)"
       .toBe("github:acme/web");
     const docsRow = table.getByRole("row").filter({ hasText: "Acme/docs" });
     await docsRow.getByRole("button", { name: fill(mapping.rowMenu, { repo: "docs" }) }).click();
-    await page.getByRole("menuitem", { name: mapping.remove }).click();
+    const remove = page.getByRole("menuitem", { name: mapping.remove });
+    expect(await remove.getAttribute("data-tone")).toBe("danger");
+    await remove.click();
     await expect
       .poll(() => getMapping(db, connection, billing)?.repos.map((r) => r.project))
       .toEqual(["github:acme/web"]);

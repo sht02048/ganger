@@ -172,7 +172,7 @@ function RouteRow({ row }: { row: RepoRouteRow & Partial<LabelContext> }) {
               <MenuItem value="default" onSelect={row.onMakeDefault}>
                 {t("makeDefault")}
               </MenuItem>
-              <MenuItem value="remove" onSelect={row.onRemove}>
+              <MenuItem value="remove" tone="danger" onSelect={row.onRemove}>
                 {t("remove")}
               </MenuItem>
             </Menu>
