@@ -139,7 +139,7 @@ describe("운영자 핵심 동작(브라우저)", () => {
     await layer.getByText(questionBody).waitFor();
     await layer.getByLabel(question.answerLabel).fill(answerText);
     await layer.getByRole("button", { name: question.send }).click();
-    await layer.waitFor({ state: "hidden" });
+    await layer.locator("[data-question-sent]").getByText(question.sent.sending).waitFor();
 
     const answered = listRunQuestions(db, questionRun).filter((q) => q.answer !== null);
     expect(answered.map((q) => [q.id, q.answer?.text])).toEqual([[questionId, answerText]]);
