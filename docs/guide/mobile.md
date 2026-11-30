@@ -193,3 +193,32 @@ Open **Ganger** and scan the QR code from Settings > **모바일** (mobile) on y
 Build a new preview build to get app changes, including JavaScript changes.
 
 Both builds use the same bundle ID (`GANGER_IOS_BUNDLE_ID`), so an iPhone holds only one of them. Installing one replaces the other. The app keeps its data, including the server connection, because the keychain and the app's files belong to the bundle ID. If notifications are on, the app sends its push address to the server again when it comes to the foreground and the address changed, so notifications follow the build you installed.
+
+## Notifications
+
+A notification shows what needs you, so you can decide from the lock screen whether to open the app.
+
+- **Title**: the kind and the ticket key, for example `Question · DEE-94`. A runner notification shows `Runner Issue` and the runner name.
+- **Subtitle**: the ticket title, when the run has one.
+- **Body**: what happened.
+  - **Question**: the question, then its choices, for example `1) main 2) develop`.
+  - **Permission**: the command or tool the agent waits to run.
+  - **Human Check**: the pull request number, if there is one, and what to check.
+  - **Failed**: why the run stopped, for example that it ran longer than the time limit, or the first line of the agent's failure report.
+  - **Disconnected**: the runner the server cannot reach. The run goes on when the server reaches the runner again.
+  - **Runner Issue**: since when the runner has been Offline, that its GitHub sign-in needs renewing, or which provider's usage limit it reached and when the limit resets. Times are in the server's time zone.
+
+The server cuts the body at 300 characters. iOS shows about four lines; touch and hold the notification to read all of it. Notifications for the same run, or the same runner, are grouped together.
+
+The server does not put any of this in the push it sends through Expo and Apple. The push carries only a notification number, and the app's Notification Service Extension reads the text from your server with the phone's device token ([ADR 0016](../adr/0016-mobile-push-via-expo.md)). When the phone cannot reach your server in time, the notification shows a fixed message instead. The text comes from the extension inside the app, so you need a new build to see it ([Build it](#build-it)). An older build keeps showing the ticket key as the body, and a newer build connected to an older server does the same.
+
+To keep the text off the lock screen, open **Settings > Notifications > Show Previews** on the iPhone and choose **When Unlocked**. Ganger's notifications then show only the app name until you unlock the phone.
+
+### When the app cannot reach your server
+
+If the app says **서버에 닿지 않아요** (cannot reach the server) or the connection fails with a secure-connection error while Tailscale is on, the phone may be looking up your server's `….ts.net` name in public DNS instead of Tailscale's. That happens when **iCloud Private Relay** is on, or when **Use Tailscale DNS** is off in the Tailscale app. Public DNS answers with the address of Tailscale's Funnel relay, which serves only Funnel ports. A Serve port that is not on Funnel, for example `8444`, then fails.
+
+To fix it, do one of these on the iPhone:
+
+- Turn off iCloud Private Relay (**Settings > [your name] > iCloud > Private Relay**), or turn off **Limit IP Address Tracking** for the Wi-Fi network you use (**Settings > Wi-Fi >** the network's info button).
+- Turn on **Use Tailscale DNS** in the Tailscale app's settings.

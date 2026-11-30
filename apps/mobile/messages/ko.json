@@ -272,7 +272,7 @@
       "expired-code": "연결 코드가 만료됐어요. Ganger에서 QR을 새로 띄워 주세요.",
       "used-code": "이미 쓴 연결 코드예요. Ganger에서 QR을 새로 띄워 주세요.",
       "invalid-request": "연결 요청을 서버가 읽지 못했어요. 다시 시도해 주세요.",
-      "unreachable": "서버에 닿지 않아요. 네트워크와 서버 주소를 확인해 주세요.",
+      "unreachable": "서버에 닿지 않아요. 네트워크와 서버 주소를 확인해 주세요. Tailscale을 쓰면 iCloud 비공개 릴레이와 Tailscale DNS도 확인해 주세요.",
       "server-error": "서버가 요청을 처리하지 못했어요. 잠시 뒤 다시 해 주세요.",
       "host-blocked": "서버가 이 주소를 허용하지 않아요. 서버 맥의 Settings › 모바일에서 휴대폰에서 열기를 켜고 새 QR로 연결해 주세요."
     },
