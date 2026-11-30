@@ -1,6 +1,12 @@
 import * as stylex from "@stylexjs/stylex";
 import {
   Chip,
+  DataTable,
+  DataTableBody,
+  DataTableCell,
+  DataTableHead,
+  DataTableHeader,
+  DataTableRow,
   Menu,
   MenuItem,
   MoreIcon,
@@ -10,7 +16,7 @@ import {
   VisuallyHidden,
 } from "@ganger/ui";
 import type { PickerGroup, SelectOption } from "@ganger/ui";
-import { size, space } from "@ganger/ui/tokens.stylex";
+import { space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslations } from "use-intl";
 import type { BoundProject, RunnerProjectChoice } from "@ganger/app/settings/model";
@@ -106,7 +112,6 @@ export interface RepoRouteRow {
   github: string | null;
   status: SaveStatus;
   failureLine: ReactNode;
-  rowRef: (node: HTMLDivElement | null) => void;
   actionRef: (node: HTMLSpanElement | null) => void;
   onLabel: (labelId: string | null) => void;
   onMakeDefault: () => void;
@@ -121,21 +126,16 @@ export function RepoRoutes({ count, children }: { count: number; children: React
   const t = useTranslations("settings.mapping");
   if (count === 0) return null;
   return (
-    <div role="table" aria-label={t("routesTitle")} {...stylex.props(styles.table)}>
-      <div role="row" {...stylex.props(styles.row, styles.headRow)}>
-        <span role="columnheader">
-          <Text variant="meta">{t("routeFrom")}</Text>
-        </span>
-        <span aria-hidden="true" />
-        <span role="columnheader">
-          <Text variant="meta">{t("routeTo")}</Text>
-        </span>
-        <span role="columnheader">
+    <DataTable label={t("routesTitle")}>
+      <DataTableHead>
+        <DataTableHeader>{t("routeFrom")}</DataTableHeader>
+        <DataTableHeader>{t("routeTo")}</DataTableHeader>
+        <DataTableHeader shrink>
           <VisuallyHidden>{t("rowActions")}</VisuallyHidden>
-        </span>
-      </div>
-      {children}
-    </div>
+        </DataTableHeader>
+      </DataTableHead>
+      <DataTableBody>{children}</DataTableBody>
+    </DataTable>
   );
 }
 
@@ -143,16 +143,19 @@ function RouteRow({ row }: { row: RepoRouteRow & Partial<LabelContext> }) {
   const t = useTranslations("settings.mapping");
   const { repo, name } = row;
   return (
-    <div ref={row.rowRef} role="row" {...stylex.props(styles.block)}>
-      <div {...stylex.props(styles.row)}>
-        <span role="cell" {...stylex.props(styles.from)}>
+    <DataTableRow>
+      <DataTableCell>
+        <span {...stylex.props(styles.from)}>
           {repo.isDefault ? <Text variant="ui">{t("otherTickets")}</Text> : (row.labelCell ?? null)}
+          {row.below}
         </span>
-        <span aria-hidden="true">
-          <Text variant="meta">→</Text>
-        </span>
-        <span role="cell" {...stylex.props(styles.to)}>
+      </DataTableCell>
+      <DataTableCell>
+        <span {...stylex.props(styles.to)}>
           <span {...stylex.props(styles.repoName)}>
+            <span aria-hidden="true">
+              <Text variant="meta">→</Text>
+            </span>
             <Text variant="ui" tone="strong" mono wrap="anywhere">
               {name}
             </Text>
@@ -164,8 +167,11 @@ function RouteRow({ row }: { row: RepoRouteRow & Partial<LabelContext> }) {
               {row.github}
             </Text>
           )}
+          {row.failureLine}
         </span>
-        <span role="cell" ref={row.actionRef} {...stylex.props(styles.menu)}>
+      </DataTableCell>
+      <DataTableCell align="end">
+        <span ref={row.actionRef} {...stylex.props(styles.menu)}>
           {repo.isDefault ? null : (
             <Menu variant="icon" label={t("rowMenu", { repo: name })} trigger={<MoreIcon />}>
               {row.labelMenuItem}
@@ -178,10 +184,8 @@ function RouteRow({ row }: { row: RepoRouteRow & Partial<LabelContext> }) {
             </Menu>
           )}
         </span>
-      </div>
-      {row.below}
-      {row.failureLine}
-    </div>
+      </DataTableCell>
+    </DataTableRow>
   );
 }
 
@@ -314,22 +318,6 @@ export function LabeledRouteRow(
 
 const styles = stylex.create({
   add: { display: "inline-flex" },
-  table: { display: "flex", flexDirection: "column", gap: space.s1, minWidth: 0 },
-  headRow: { paddingBottom: space.s1 },
-  block: {
-    display: "flex",
-    flexDirection: "column",
-    gap: space.s1,
-    minWidth: 0,
-    paddingBlock: space.s2,
-  },
-  row: {
-    display: "grid",
-    gridTemplateColumns: `minmax(0, 2fr) auto minmax(0, 3fr) ${size.iconButton}`,
-    alignItems: "center",
-    columnGap: space.s3,
-    minWidth: 0,
-  },
   from: { display: "flex", flexDirection: "column", gap: space.s1, minWidth: 0 },
   labelSelect: { display: "flex", flexDirection: "column", gap: space.s1, minWidth: 0 },
   to: { display: "flex", flexDirection: "column", gap: space.px2, minWidth: 0 },

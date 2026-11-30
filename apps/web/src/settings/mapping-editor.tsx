@@ -147,7 +147,6 @@ export function MappingEditor({
   const editorRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLSpanElement>(null);
   const actionRefs = useRef(new Map<string, HTMLSpanElement>());
-  const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const [focusAfter, setFocusAfter] = useState<FocusAfterChange>(null);
   useEffect(() => {
     if (focusAfter === null) return;
@@ -174,7 +173,7 @@ export function MappingEditor({
     if (failure === null) return;
     const editor = editorRef.current;
     if (editor === null) return;
-    const row = rowRefs.current.get(statusTarget);
+    const row = actionRefs.current.get(statusTarget)?.closest("tr");
     if (row?.contains(document.activeElement) ?? editor.contains(document.activeElement)) return;
     const control =
       actionRefs.current.get(statusTarget)?.querySelector("button") ??
@@ -318,10 +317,6 @@ export function MappingEditor({
             labelName={labelName}
             status={statusTarget === repo.id ? save.status : "idle"}
             failureLine={statusTarget === repo.id ? failureLine : null}
-            rowRef={(node) => {
-              if (node === null) rowRefs.current.delete(repo.id);
-              else rowRefs.current.set(repo.id, node);
-            }}
             actionRef={(node) => {
               if (node === null) actionRefs.current.delete(repo.id);
               else actionRefs.current.set(repo.id, node);
