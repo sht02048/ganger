@@ -10,6 +10,22 @@
   "send": "보내기",
   "sending": "보내는 중…",
   "failed": "답을 보내지 못했어요. 다시 보내 주세요.",
+  "structure": {
+    "reasons": "이유",
+    "effects": "선택지별 영향",
+    "refs": "근거",
+    "source": "에이전트가 쓴 원문",
+    "recommended": "추천",
+    "noteLabel": "덧붙일 말",
+    "notePlaceholder": "덧붙일 말 (선택)",
+    "preselected": "추천을 미리 골라 뒀어요 · ⌘ Enter로 보낼 수 있어요"
+  },
+  "sent": {
+    "sending": "보냈어요 · 러너에 전하는 중",
+    "delivered": "전달됐어요 · 에이전트가 이어서 일해요",
+    "detail": "“{answer}”",
+    "detailWithNote": "“{answer}” — {note}"
+  },
   "humanCheck": {
     "noteLabel": "에이전트에게 함께 보낼 말",
     "noteHelp": "비워 둬도 돼요",

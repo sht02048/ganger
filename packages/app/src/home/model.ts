@@ -1,4 +1,4 @@
-import type { UsageWindowKind } from "@ganger/core";
+import type { QuestionId, UsageWindowKind } from "@ganger/core";
 import type {
   AgentResult,
   PauseSource,
@@ -80,6 +80,13 @@ interface HomeRunBase {
   pullRequest: HomePullRequest | null;
   cancelling: boolean;
   control: RunControlView | null;
+  lastAnswer?: HomeLastAnswer | null;
+}
+
+export interface HomeLastAnswer {
+  questionId: QuestionId;
+  text: string;
+  sentAt: string | null;
 }
 
 export type HomeRun =

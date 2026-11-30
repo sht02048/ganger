@@ -8,12 +8,28 @@ export interface QuestionChoice {
   marker: string | null;
   text: string;
   answer: string;
+  recommended?: boolean;
+  plus?: string | null;
+  minus?: string | null;
+}
+
+export interface QuestionRef {
+  text: string;
+  href: string | null;
+}
+
+export interface QuestionStructure {
+  headline: string;
+  reasons: string[];
+  refs: QuestionRef[];
+  source: string;
 }
 
 export interface ReadQuestion {
   lead: string[];
   choices: QuestionChoice[];
   after: string[];
+  structure?: QuestionStructure;
 }
 
 interface Item {
@@ -34,7 +50,22 @@ const ASKS = /[?？]/;
 const ENDS_ASKING = /[?？]\s*$/;
 const ENDS_INTRODUCING = /[:：]\s*$/;
 
+const LABEL_LINE = /^[ \t]*(Why|Effects|Refs):[ \t]*(.*)$/;
+const BULLET = /^[ \t]*[-*•][ \t]+/;
+const RECOMMENDED_SUFFIX = /\s*\(추천\)$/;
+const LINK = /^https?:\/\//;
+
+type Label = "Why" | "Effects" | "Refs";
+
+interface Sections {
+  before: string;
+  sections: Map<Label, string[]>;
+  trailing: string;
+}
+
 export function readQuestion(body: string, options: ReadonlyArray<string>): ReadQuestion {
+  const labelled = labelledSections(body);
+  if (labelled !== null) return structuredQuestion(body, options, labelled);
   if (options.length > 0) {
     return {
       lead: paragraphsOf(body),
@@ -56,9 +87,148 @@ export function readQuestion(body: string, options: ReadonlyArray<string>): Read
 }
 
 export function questionSummary(body: string, options: ReadonlyArray<string>): string {
-  const { lead, choices } = readQuestion(body, options);
+  const { lead, choices, structure } = readQuestion(body, options);
+  if (structure !== undefined && structure.headline !== "") return structure.headline;
   if (choices.length === 0 || lead.length === 0) return body;
   return lead.join("\n");
+}
+
+function labelledSections(body: string): Sections | null {
+  const lines = body.split("\n");
+  const before: string[] = [];
+  const sections = new Map<Label, string[]>();
+  const trailing: string[] = [];
+  let current: string[] | null = null;
+  let afterBlank = false;
+  for (const line of lines) {
+    const match = LABEL_LINE.exec(line);
+    const label = match?.[1];
+    if (label === "Why" || label === "Effects" || label === "Refs") {
+      current = sections.get(label) ?? [];
+      sections.set(label, current);
+      afterBlank = false;
+      const rest = (match?.[2] ?? "").trim();
+      if (rest !== "") current.push(rest);
+      continue;
+    }
+    if (current === null) {
+      (sections.size === 0 ? before : trailing).push(line);
+      continue;
+    }
+    if (line.trim() === "") {
+      afterBlank = true;
+      continue;
+    }
+    if (afterBlank && !BULLET.test(line)) {
+      current = null;
+      trailing.push(line);
+      continue;
+    }
+    afterBlank = false;
+    current.push(line);
+  }
+  if (sections.size === 0) return null;
+  return { before: before.join("\n"), sections, trailing: trailing.join("\n") };
+}
+
+function structuredQuestion(
+  body: string,
+  options: ReadonlyArray<string>,
+  { before, sections, trailing }: Sections,
+): ReadQuestion {
+  const lead = paragraphsOf(before);
+  const effects = itemsOf(sections.get("Effects") ?? []);
+  return {
+    lead,
+    choices: options.map((option) => {
+      const recommended = RECOMMENDED_SUFFIX.test(option);
+      const text = recommended ? option.replace(RECOMMENDED_SUFFIX, "").trim() : option;
+      const effect = effectOf(effects, [option, text]);
+      return {
+        marker: null,
+        text,
+        answer: option,
+        recommended,
+        plus: effect?.plus ?? null,
+        minus: effect?.minus ?? null,
+      };
+    }),
+    after: paragraphsOf(trailing),
+    structure: {
+      headline: lead[0] ?? "",
+      reasons: itemsOf(sections.get("Why") ?? []),
+      refs: refsOf(sections.get("Refs") ?? []),
+      source: body,
+    },
+  };
+}
+
+function itemsOf(lines: ReadonlyArray<string>): string[] {
+  const items: string[] = [];
+  for (const line of lines) {
+    if (line.trim() === "") continue;
+    if (BULLET.test(line) || items.length === 0) {
+      items.push(line.replace(BULLET, "").trim());
+      continue;
+    }
+    items[items.length - 1] = `${items.at(-1) ?? ""} ${line.trim()}`;
+  }
+  return items.filter((item) => item !== "");
+}
+
+function effectOf(
+  effects: ReadonlyArray<string>,
+  names: ReadonlyArray<string>,
+): { plus: string | null; minus: string | null } | null {
+  const longestFirst = names.toSorted((a, b) => b.length - a.length);
+  for (const written of effects) {
+    const effect = written.replace(/\s*\(추천\)(?=\s*[:：])/, "");
+    const name = longestFirst.find((candidate) => labelColon(effect, candidate) !== null);
+    if (name === undefined) continue;
+    return splitEffect(effect.slice(labelColon(effect, name) ?? 0).trim());
+  }
+  return null;
+}
+
+function labelColon(effect: string, name: string): number | null {
+  if (!effect.startsWith(name)) return null;
+  const colon = /^\s*[:：]/.exec(effect.slice(name.length));
+  return colon === null ? null : name.length + colon[0].length;
+}
+
+function splitEffect(text: string): { plus: string | null; minus: string | null } {
+  const spaced = /\s\/\s/.exec(text);
+  if (spaced === null) return { plus: emptyToNull(text), minus: null };
+  return {
+    plus: emptyToNull(text.slice(0, spaced.index).trim()),
+    minus: emptyToNull(text.slice(spaced.index + spaced[0].length).trim()),
+  };
+}
+
+function emptyToNull(text: string): string | null {
+  return text === "" ? null : text;
+}
+
+function refsOf(lines: ReadonlyArray<string>): QuestionRef[] {
+  return lines
+    .flatMap((line) => line.replace(BULLET, "").split(/,\s+/))
+    .flatMap((ref) => (LINK.test(ref.trim()) ? [ref] : ref.split(",")))
+    .map((ref) => ref.trim())
+    .filter((ref) => ref !== "")
+    .map((ref) => ({ text: ref, href: LINK.test(ref) ? ref : null }));
+}
+
+export function sentAnswerOf(
+  answer: string,
+  choices: ReadonlyArray<QuestionChoice>,
+): { answer: string; note: string | null } {
+  for (const choice of choices) {
+    if (answer === choice.answer) return { answer: choice.text, note: null };
+    const prefix = `${choice.answer}\n\n`;
+    if (answer.startsWith(prefix))
+      return { answer: choice.text, note: answer.slice(prefix.length).trim() || null };
+  }
+  return { answer, note: null };
 }
 
 export function paragraphsOf(text: string): string[] {

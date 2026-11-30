@@ -877,6 +877,7 @@ function QuestionForm({
         </>
       ) : (
         <QuestionAnswer
+          key={question.questionId}
           body={question.body}
           options={question.choices}
           onSend={(answer) => run(() => onAnswer(question.questionId, answer))}

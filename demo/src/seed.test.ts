@@ -26,7 +26,9 @@ import { createWorker } from "@ganger/worker";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RUNNER_PROJECTS } from "./fixtures.js";
 import { hydrateWorld } from "./hydrate.js";
-import { HISTORY_DAYS, seedDemo } from "./seed.js";
+import { readQuestion } from "@ganger/app/question";
+import { DEMO_AGENT_QUESTIONS } from "./life.js";
+import { DEMO_STRUCTURED_QUESTION, HISTORY_DAYS, seedDemo } from "./seed.js";
 import { DEMO_WORKSPACE_BRIEF } from "./values.js";
 import { DemoWorld } from "./world.js";
 
@@ -102,7 +104,15 @@ describe("seedDemo", () => {
       expect.arrayContaining(["unpushed-commits", null]),
     );
     expect(kept).toHaveLength(2);
-    expect(listRunQuestions(db, seeded.question).filter((q) => q.answer === null)).toHaveLength(1);
+    const asked = listRunQuestions(db, seeded.question).filter((q) => q.answer === null);
+    expect(asked).toHaveLength(1);
+    const [seededQuestion] = asked;
+    expect(seededQuestion?.body).toBe(DEMO_STRUCTURED_QUESTION.body);
+    const read = readQuestion(seededQuestion?.body ?? "", seededQuestion?.options ?? []);
+    expect(read.structure?.headline).toBe("헬스 체크 캐시를 SQLite에 둘까요, 메모리에 둘까요?");
+    expect(read.choices.find((choice) => choice.recommended === true)?.answer).toBe(
+      "SQLite (추천)",
+    );
     expect(listRunPermissionWaits(db, seeded.permission)).toHaveLength(1);
     const active = new Set(runs.filter((r) => r.state !== "ended").map((r) => r.ticket.key));
     expect(runs.filter((r) => r.state === "ended" && active.has(r.ticket.key))).toEqual([]);
@@ -172,5 +182,21 @@ describe("seedDemo", () => {
       .filter((run) => before.some(([key]) => key === run.ticket.key) && run.state !== "ended")
       .map((run) => [run.ticket.key, run.state]);
     expect(after).toEqual(before);
+  });
+});
+
+describe("데모 가짜 에이전트 질문", () => {
+  it("구조 질문(추천 포함)이 하나 이상 있고 readQuestion이 구조 질문으로 읽는다", () => {
+    const structured = DEMO_AGENT_QUESTIONS.filter(
+      (question) => readQuestion(question.body, question.options).structure !== undefined,
+    );
+    expect(structured.length).toBeGreaterThan(0);
+    expect(
+      structured.some((question) =>
+        readQuestion(question.body, question.options).choices.some(
+          (choice) => choice.recommended === true,
+        ),
+      ),
+    ).toBe(true);
   });
 });

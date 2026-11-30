@@ -75,6 +75,22 @@ import { DEMO_WEBHOOK_ADDRESS, DEMO_WEB_ADDRESS, DEMO_WORKSPACE_BRIEF, PREFILL }
 import { CODE_HOST_KIND, RUNNER_KIND, TRACKER_KIND } from "./world.js";
 import type { DemoWorld } from "./world.js";
 
+export const DEMO_STRUCTURED_QUESTION = {
+  body: [
+    "헬스 체크 캐시를 SQLite에 둘까요, 메모리에 둘까요?",
+    "",
+    "Why:",
+    "- 헬스 체크가 틱마다 같은 조회를 3번 돌려요",
+    "- 티켓은 캐시를 어디에 둘지 정하지 않았어요",
+    "",
+    "Effects:",
+    "- SQLite: 다시 켜도 남아요 / 마이그레이션이 하나 늘어요",
+    "- 메모리: 바로 끝나요 / 다시 켜면 비어요",
+    "",
+    "Refs: https://github.com/acme/widgets/pull/412, packages/db/src/cache.ts, ADR 0004",
+  ].join("\n"),
+  options: ["SQLite (추천)", "메모리"],
+};
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 const OFFLINE_FOR_MINUTES = 47;
@@ -557,8 +573,8 @@ function seedActive(db: Database, now: Date): SeededRuns {
   recordRunQuestions(db, question, [
     {
       id: toQuestionId("demo-question-1"),
-      body: "The cache can live in SQLite or in memory. Which one should the health check use?",
-      options: ["SQLite", "In memory"],
+      body: DEMO_STRUCTURED_QUESTION.body,
+      options: DEMO_STRUCTURED_QUESTION.options,
       askedAt: ago(12),
     },
   ]);
