@@ -392,17 +392,36 @@ function GitHubRows({
   const tokenLabel = t("github.token");
   return (
     <SettingsGroup>
-      <SettingsRow
-        label={headLabel}
-        detail={unreadDetail ?? (accounts.length > 0 ? t("github.ghConnected") : source)}
-        detailTone={problem ? "problem" : view === undefined ? "default" : "pass"}
-        control={
-          accountsEdit.open ? undefined : (
+      <SettingsFieldRow
+        wideLabel
+        label={
+          <span {...stylex.props(styles.head)}>
+            <span>{headLabel}</span>
+            {problem || view === undefined ? null : (
+              <StatusPill status="online">
+                {accounts.length > 0 ? t("github.ghConnected") : source}
+              </StatusPill>
+            )}
+          </span>
+        }
+        below={
+          problem || view === undefined ? (
+            <Text variant="meta" as="p" {...(problem ? { tone: "problem" as const } : {})}>
+              {unreadDetail ?? source}
+            </Text>
+          ) : null
+        }
+        action={
+          accountsEdit.open ? null : (
             <ChangeButton edit={accountsEdit} label={t("github.label")} action={t("github.open")} />
           )
         }
-        expanded={
-          accountsEdit.open ? (
+      />
+      {accountsEdit.open ? (
+        <SettingsRow
+          label={headLabel}
+          formOnly
+          expanded={
             <FocusFirst onEscape={accountsEdit.close}>
               <GitHubAuthPanel
                 view={view}
@@ -412,9 +431,9 @@ function GitHubRows({
                 onClose={accountsEdit.close}
               />
             </FocusFirst>
-          ) : null
-        }
-      />
+          }
+        />
+      ) : null}
       <EditableRow
         editId="github-token"
         label={tokenLabel}

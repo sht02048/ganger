@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 blocked_by: []
 ---
 
@@ -40,6 +40,14 @@ blocked_by: []
 - 마지막 확인 결과는 연결 config JSON 에 `lastCheck`(`result`, `at`)로 둔다. 한 번도 확인하지 않은 연결은 "확인하지 않았어요"다. config 를 읽는 다른 곳이 새 키에 깨지지 않는지 시험한다.
 - 0238 이 머지돼 tracker-linear 의 연결 확인에 viewer 이름을 더한다.
 - Linear 키의 필요한 권한은 Linear 문서(API keys: Read, Write, Admin, Create issues, Create comments 중 고름) 기준 Read·Write 다. Ganger 는 티켓을 읽고, 상태를 바꾸고, 코멘트를 남기고, 자동 할당 라벨을 만든다.
+
+## 한 것
+
+- `packages/ui` 에 `SettingsFieldRow`(라벨 · 값 · 동작 세 칸, 바꾸는 줄은 `form`, `wideLabel` 머리 줄)를 더하고, web 에 공통 바꾸기 줄 `EditableRow` 를 만들었다. 일반의 이름·최대 실행 시간, 연결 상세의 이름, 연결의 API 키, GitHub 토큰이 이 줄을 쓴다. 최대 실행 시간은 칸에서 나가도 저장하지 않는다.
+- 연결 목록: 머리 줄에 이름과 상태 알약·확인 시각, 다시 확인, … 메뉴(이름 바꾸기). webhook 줄은 링크. GitHub 머리도 같은 줄에 계정과 알약. webhook 받을 주소는 맨 아래 "함께 쓰는 설정".
+- 연결 더하기는 오른쪽 Sheet 의 세 단계다. 키를 붙여 넣으면 저장하지 않고 확인해 워크스페이스·계정 이름을 보이고 연결 이름을 채운다. "저장하고 webhook 켜기"는 새 연결의 webhook 화면으로 간다. 닫기는 Sheet 머리의 닫기 하나다.
+- 저장: 키·토큰을 저장할 때 secrets 에 `apiKeySavedAt`·`savedAt`, 저장과 다시 확인 때 config 에 `lastCheck` 를 쓴다. 끝 4자리는 연 secrets 에서 만든다. tracker-linear 연결 확인이 viewer 이름을 돌려준다.
+- 버튼 이름은 "저장" 하나다(webhook 받을 주소, signing secret 포함). 온보딩의 키·토큰 폼은 이 티켓에서 바꾸지 않았다.
 
 ## 완료 조건
 
