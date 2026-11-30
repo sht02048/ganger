@@ -327,6 +327,7 @@ function InputForm({
     case "question":
       return mode === "answer" ? (
         <AnswerBlock
+          key={input.questionId}
           run={run}
           question={input}
           onAnswer={onAnswer}

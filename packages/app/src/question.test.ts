@@ -235,6 +235,11 @@ describe("readQuestion with Why, Effects and Refs labels", () => {
     expect(read.choices[0]).toMatchObject({ text: "예", plus: "빨라요", minus: "비싸요" });
   });
 
+  test("recognises the recommendation marker without a space", () => {
+    const read = readQuestion("할까요?\n\nWhy:\n- 이유", ["예(추천)", "아니요"]);
+    expect(read.choices[0]).toMatchObject({ text: "예", answer: "예(추천)", recommended: true });
+  });
+
   test("sends the recommended option as written while showing it without the marker", () => {
     const read = readQuestion("할까요?\n\nWhy:\n- 이유", ["예 (추천)", "아니요"]);
     expect(

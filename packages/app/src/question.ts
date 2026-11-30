@@ -52,7 +52,7 @@ const ENDS_INTRODUCING = /[:：]\s*$/;
 
 const LABEL_LINE = /^[ \t]*(Why|Effects|Refs):[ \t]*(.*)$/;
 const BULLET = /^[ \t]*[-*•][ \t]+/;
-const RECOMMENDED_SUFFIX = " (추천)";
+const RECOMMENDED_SUFFIX = /\s*\(추천\)$/;
 const LINK = /^https?:\/\//;
 
 type Label = "Why" | "Effects" | "Refs";
@@ -124,8 +124,8 @@ function structuredQuestion(
   return {
     lead,
     choices: options.map((option) => {
-      const recommended = option.endsWith(RECOMMENDED_SUFFIX);
-      const text = recommended ? option.slice(0, -RECOMMENDED_SUFFIX.length).trim() : option;
+      const recommended = RECOMMENDED_SUFFIX.test(option);
+      const text = recommended ? option.replace(RECOMMENDED_SUFFIX, "").trim() : option;
       const effect = effectOf(effects, [option, text]);
       return {
         marker: null,

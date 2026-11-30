@@ -949,6 +949,23 @@ describe("Dashboard 답하기 창의 구조 질문(결정 먼저)", () => {
     expect(answers).toEqual(["다음 주에 할게요"]);
   });
 
+  it("창을 연 채 다른 질문으로 바뀌면 앞서 고른 것을 버리고 새 질문의 추천을 고른다", async () => {
+    const form = await openStructured();
+    const second = radios(form)[1];
+    if (second === undefined) throw new Error("no second");
+    await press(second);
+    const next: InputWait = {
+      ...structuredInput,
+      questionId: "q-next",
+      choices: ["다시 리뷰 받기 (추천)", "스위치를 더해 고치기"],
+    };
+    draw(withInput(loadSeededPage(), next));
+    await settle();
+    const fresh = dialog()?.querySelector<HTMLFormElement>("form[data-question]");
+    if (fresh === null || fresh === undefined) throw new Error("no form");
+    expect(radios(fresh).map((radio) => radio.checked)).toEqual([true, false, false]);
+  });
+
   it("줄글 질문은 원문 접기 없이 원문과 선택지를 보이고 추천을 미리 고르지 않는다", async () => {
     const page = withInput(loadSeededPage(), {
       ...questionInput,
