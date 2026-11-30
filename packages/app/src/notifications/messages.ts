@@ -11,7 +11,7 @@ export const notificationMessages = {
     fallback: "런이 멈췄어요",
     reasons: {
       "reported-failure": "에이전트가 실패를 보고했어요",
-      "ended-without-report": "에이전트가 보고 없이 멈췄어요",
+      "ended-without-report": "에이전트가 중간에 멈췄어요",
       "timed-out": "최대 실행 시간을 넘겼어요",
       "stopped-waiting-for-input": "입력을 기다리다 멈췄어요",
       "runner-disconnected": "러너와 연결이 끊겼어요",

@@ -195,6 +195,14 @@ describe("런 알림 내용", () => {
     expect(contentsOf([failed("reported-failure")])[0]?.body).toBe("에이전트가 실패를 보고했어요");
   });
 
+  it("Failed 이유는 Stats 실패 이유와 같은 말을 쓴다", () => {
+    expect(
+      (["ended-without-report", "stopped-waiting-for-input", "could-not-start"] as const).map(
+        (result) => contentsOf([failed(result)])[0]?.body,
+      ),
+    ).toEqual(["에이전트가 중간에 멈췄어요", "입력을 기다리다 멈췄어요", "런을 시작하지 못했어요"]);
+  });
+
   it("Failed 이유가 될 에이전트 결과가 아니면 기본 문장을 싣는다", () => {
     expect(contentsOf([failed("reported-success")])[0]?.body).toBe("런이 멈췄어요");
   });

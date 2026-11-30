@@ -159,11 +159,15 @@ export function notificationCauses(
   ];
 }
 
-export function loadNotificationCauses(db: Database, now: Date): NotificationCauseWithContent[] {
+export function loadNotificationCauses(
+  db: Database,
+  now: Date,
+  reportOf: NotificationCauseContext["reportOf"] = NO_REPORTS,
+): NotificationCauseWithContent[] {
   const timeZone = localTimeZone();
   return notificationCauses(loadHomePage(db, ALL_WORKSPACES, now, timeZone), listRunners(db), now, {
     timeZone,
-    reportOf: (runId) => getRunWithRecords(db, runId)?.records.reportBody ?? null,
+    reportOf,
   });
 }
 
@@ -171,5 +175,8 @@ export function loadNotificationContents(
   db: Database,
   now: Date,
 ): ReadonlyMap<string, NotificationContent> {
-  return new Map(loadNotificationCauses(db, now).map((cause) => [cause.cause, cause.content]));
+  const reportOf = (runId: RunId) => getRunWithRecords(db, runId)?.records.reportBody ?? null;
+  return new Map(
+    loadNotificationCauses(db, now, reportOf).map((cause) => [cause.cause, cause.content]),
+  );
 }

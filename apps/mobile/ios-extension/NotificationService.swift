@@ -14,7 +14,6 @@ private struct EventEnvelope: Decodable {
 
 struct EventRecord: Decodable {
   struct Target: Decodable {
-    let kind: String?
     let runId: String?
     let runnerId: String?
     let ticketKey: String?
