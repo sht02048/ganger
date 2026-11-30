@@ -196,6 +196,19 @@ function refsOf(lines: ReadonlyArray<string>): QuestionRef[] {
     .map((ref) => ({ text: ref, href: LINK.test(ref) ? ref : null }));
 }
 
+export function sentAnswerOf(
+  answer: string,
+  choices: ReadonlyArray<QuestionChoice>,
+): { answer: string; note: string | null } {
+  for (const choice of choices) {
+    if (answer === choice.answer) return { answer: choice.text, note: null };
+    const prefix = `${choice.answer}\n\n`;
+    if (answer.startsWith(prefix))
+      return { answer: choice.text, note: answer.slice(prefix.length).trim() || null };
+  }
+  return { answer, note: null };
+}
+
 export function paragraphsOf(text: string): string[] {
   return text
     .split(/\n[ \t]*\n/)

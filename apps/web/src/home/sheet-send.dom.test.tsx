@@ -226,6 +226,10 @@ async function openSummary(runId: string) {
   expect(dialog()).not.toBeNull();
 }
 
+async function sendCheck() {
+  await press(dialogButton(questionJson.humanCheck.confirm));
+}
+
 async function sendQuestion() {
   const radio = dialog()?.querySelector<HTMLInputElement>('input[type="radio"]');
   if (radio === undefined || radio === null) throw new Error("no radio");
@@ -262,15 +266,81 @@ describe("Dashboard 패널의 티켓 링크(티켓 0197)", () => {
 });
 
 describe("Dashboard 패널 보내기(티켓 0193)", () => {
-  it("질문에 답하면 패널을 닫고 토스트를 띄우고 카드로 포커스를 돌린다", async () => {
+  it("질문에 답하면 패널에 남아 보낸 답과 전하는 중을 보이고, 전달되면 전달됐어요로 바꾼다", async () => {
     const page = withInput(loadSeededPage(), questionInput);
     draw(page);
     const runId = targetRun(page).id;
     await openSheet(runId);
     await sendQuestion();
-    expect(dialog()).toBeNull();
-    expect(toast.mock.calls).toEqual([[fill(homeJson.sheetSent.answered)]]);
-    expect(document.activeElement).toBe(cardButton(runId));
+    expect(dialog()).not.toBeNull();
+    expect(toast).not.toHaveBeenCalled();
+    const sent = () => dialog()?.querySelector<HTMLElement>("[data-question-sent]");
+    expect(sent()?.getAttribute("data-question-sent")).toBe("sending");
+    expect(sent()?.textContent).toContain(questionJson.sent.sending);
+    expect(sent()?.textContent).toContain("지수 백오프");
+    const answered = (sentAt: string | null): HomePage => ({
+      ...page,
+      attention: page.attention.map((item) =>
+        item.run.ticketKey === KEY
+          ? {
+              ...item,
+              run: {
+                ...item.run,
+                input: { ...questionInput, answered: true },
+                lastAnswer: { questionId: "q-1", text: "지수 백오프", sentAt },
+              },
+            }
+          : item,
+      ),
+    });
+    draw(answered(null));
+    await settle();
+    expect(sent()?.getAttribute("data-question-sent")).toBe("sending");
+    draw({
+      ...withoutRun(page),
+      running: [
+        {
+          ...baseRun(runId, KEY),
+          state: "running",
+          lastAnswer: {
+            questionId: "q-1",
+            text: "지수 백오프",
+            sentAt: "2026-11-30T00:00:00.000Z",
+          },
+        },
+      ],
+    });
+    await settle();
+    expect(sent()?.getAttribute("data-question-sent")).toBe("delivered");
+    expect(sent()?.textContent).toContain(questionJson.sent.delivered);
+  });
+
+  it("답한 질문의 패널을 다시 열면 보낸 답과 덧붙인 말을 전하는 중으로 보인다", async () => {
+    const page = withInput(loadSeededPage(), { ...questionInput, answered: true });
+    const withAnswer: HomePage = {
+      ...page,
+      attention: page.attention.map((item) =>
+        item.run.ticketKey === KEY
+          ? {
+              ...item,
+              run: {
+                ...item.run,
+                lastAnswer: {
+                  questionId: "q-1",
+                  text: "30초 고정\n\n내일 다시 봐요",
+                  sentAt: null,
+                },
+              },
+            }
+          : item,
+      ),
+    };
+    draw(withAnswer);
+    await openSheet(targetRun(withAnswer).id);
+    const sent = dialog()?.querySelector<HTMLElement>("[data-question-sent]");
+    expect(sent?.getAttribute("data-question-sent")).toBe("sending");
+    expect(sent?.textContent).toContain("30초 고정");
+    expect(sent?.textContent).toContain("내일 다시 봐요");
   });
 
   it.for([
@@ -302,15 +372,15 @@ describe("Dashboard 패널 보내기(티켓 0193)", () => {
   });
 
   it("보내는 동안 카드가 다른 칸으로 옮겨지면 옮긴 카드로 포커스를 돌린다", async () => {
-    const page = withInput(loadSeededPage(), questionInput);
+    const page = withInput(loadSeededPage(), checkInput);
     const runId = targetRun(page).id;
-    const onAnswer = () => {
-      draw(movedToDone(page), { onAnswer });
+    const onHumanCheck = () => {
+      draw(movedToDone(page), { onHumanCheck });
       return Promise.resolve();
     };
-    draw(page, { onAnswer });
+    draw(page, { onHumanCheck });
     await openSheet(runId);
-    await sendQuestion();
+    await sendCheck();
     expect(dialog()).toBeNull();
     const moved = cardButton(runId);
     expect(moved.closest('section[aria-label="Done"]')).not.toBeNull();
@@ -318,25 +388,25 @@ describe("Dashboard 패널 보내기(티켓 0193)", () => {
   });
 
   it("보내는 동안 카드가 사라지면 그 칸 제목으로 포커스를 돌린다", async () => {
-    const page = withInput(loadSeededPage(), questionInput);
-    const onAnswer = () => {
-      draw(withoutRun(page), { onAnswer });
+    const page = withInput(loadSeededPage(), checkInput);
+    const onHumanCheck = () => {
+      draw(withoutRun(page), { onHumanCheck });
       return Promise.resolve();
     };
-    draw(page, { onAnswer });
+    draw(page, { onHumanCheck });
     await openSheet(targetRun(page).id);
-    await sendQuestion();
+    await sendCheck();
     expect(dialog()).toBeNull();
     expect(document.activeElement?.tagName).toBe("H2");
     expect(document.activeElement?.textContent).toBe(homeJson.column.running);
   });
 
   it("패널이 닫힌 뒤 카드가 Done으로 옮겨져도 옮긴 카드로 포커스를 따라간다", async () => {
-    const page = withInput(loadSeededPage(), questionInput);
+    const page = withInput(loadSeededPage(), checkInput);
     const runId = targetRun(page).id;
     draw(page);
     await openSheet(runId);
-    await sendQuestion();
+    await sendCheck();
     expect(document.activeElement).toBe(cardButton(runId));
     draw(movedToDone(page));
     await settle();
@@ -358,11 +428,11 @@ describe("Dashboard 패널 보내기(티켓 0193)", () => {
   });
 
   it("패널이 닫힌 뒤 운영자가 포커스를 옮겼으면 카드가 옮겨져도 빼앗지 않는다", async () => {
-    const page = withInput(loadSeededPage(), questionInput);
+    const page = withInput(loadSeededPage(), checkInput);
     const runId = targetRun(page).id;
     draw(page);
     await openSheet(runId);
-    await sendQuestion();
+    await sendCheck();
     const other = page.attention.find((item) => item.run.id !== runId)?.run;
     if (other === undefined) throw new Error("no other run");
     const elsewhere = cardButton(other.id);
@@ -373,11 +443,11 @@ describe("Dashboard 패널 보내기(티켓 0193)", () => {
   });
 
   it("운영자가 빈 곳을 눌러 포커스를 풀면 다음 갱신에서 카드로 되돌리지 않는다", async () => {
-    const page = withInput(loadSeededPage(), questionInput);
+    const page = withInput(loadSeededPage(), checkInput);
     const runId = targetRun(page).id;
     draw(page);
     await openSheet(runId);
-    await sendQuestion();
+    await sendCheck();
     act(() => cardButton(runId).blur());
     expect(document.activeElement).toBe(document.body);
     draw({ ...page });
@@ -389,11 +459,11 @@ describe("Dashboard 패널 보내기(티켓 0193)", () => {
   });
 
   it("보낸 뒤 Workspace가 바뀌면 새 화면의 칸 제목으로 포커스를 옮기지 않는다", async () => {
-    const page = withInput(loadSeededPage(), questionInput);
+    const page = withInput(loadSeededPage(), checkInput);
     const runId = targetRun(page).id;
     draw(page);
     await openSheet(runId);
-    await sendQuestion();
+    await sendCheck();
     draw({
       ...withoutRun(page),
       workspace: { kind: "one", workspace: { id: "ws-other", name: "Other" } },
@@ -707,5 +777,177 @@ describe("Dashboard 패널의 확인했어요(티켓 0235)", () => {
     expect(status?.textContent).toBe(homeJson.sheet.clearTodoFailed);
     expect(document.activeElement).toBe(status);
     expect(clearButton()).toBeDefined();
+  });
+});
+
+describe("Dashboard 답하기 창의 구조 질문(결정 먼저)", () => {
+  const body = [
+    "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
+    "",
+    "Why:",
+    "- 독립 리뷰: 선택기가 잠그지 않은 빌드에도 보여요",
+    "- 지금 구현은 티켓대로예요",
+    "",
+    "Effects:",
+    "- 티켓대로 머지: 바로 머지 / 잠그지 않은 빌드에 선택기가 보여요",
+    "- 스위치를 더해 고치기: 리뷰 지적이 풀려요 / 스위치 작업과 다시 리뷰",
+    "",
+    "Refs: https://github.com/acme/app/pull/918, AGENTS.md, ADR 0010",
+  ].join("\n");
+  const structuredInput: InputWait = {
+    kind: "question",
+    questionId: "q-structured",
+    body,
+    choices: ["티켓대로 머지 (추천)", "스위치를 더해 고치기"],
+    answered: false,
+  };
+
+  async function openStructured(onAnswer: HomeScreenProps["onAnswer"] = resolved) {
+    const page = withInput(loadSeededPage(), structuredInput);
+    draw(page, { onAnswer });
+    await openSheet(targetRun(page).id);
+    const form = dialog()?.querySelector<HTMLFormElement>("form[data-question]");
+    if (form === null || form === undefined) throw new Error("no form");
+    return form;
+  }
+
+  function recorder() {
+    const answers: string[] = [];
+    const onAnswer: HomeScreenProps["onAnswer"] = (input) => {
+      answers.push(input.answer);
+      return Promise.resolve();
+    };
+    return { answers, onAnswer };
+  }
+
+  function radios(form: HTMLElement) {
+    return [...form.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+  }
+
+  function note(form: HTMLElement): HTMLTextAreaElement {
+    const textarea = form.querySelector<HTMLTextAreaElement>("textarea");
+    if (textarea === null) throw new Error("no note");
+    return textarea;
+  }
+
+  async function write(textarea: HTMLTextAreaElement, value: string) {
+    await act(async () => {
+      Reflect.set(HTMLTextAreaElement.prototype, "value", value, textarea);
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      await Promise.resolve();
+    });
+  }
+
+  it("headline 을 제목으로, 이유를 목록으로, 선택지를 이름과 좋은 점 · 치르는 값 카드로 보이고 추천에 배지를 단다", async () => {
+    const form = await openStructured();
+    const headline = form.querySelector('[role="radiogroup"]')?.getAttribute("aria-labelledby");
+    expect(document.getElementById(headline ?? "")?.textContent).toBe(
+      "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
+    );
+    const reasons = form.querySelector(`ul[aria-label="${questionJson.structure.reasons}"]`);
+    expect([...(reasons?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
+      "–독립 리뷰: 선택기가 잠그지 않은 빌드에도 보여요",
+      "–지금 구현은 티켓대로예요",
+    ]);
+    const cards = radios(form).map((radio) => radio.closest("label"));
+    expect(cards[0]?.querySelector("[data-recommended]")?.textContent).toBe(
+      questionJson.structure.recommended,
+    );
+    expect(cards[0]?.textContent).toContain("티켓대로 머지");
+    expect(cards[0]?.textContent).not.toContain("(추천)");
+    expect(cards[0]?.querySelector("[data-effect]")?.textContent).toBe(
+      `${questionJson.structure.effects}: 바로 머지 · 잠그지 않은 빌드에 선택기가 보여요`,
+    );
+    expect(cards[1]?.querySelector("[data-recommended]")).toBeNull();
+    expect(cards[2]?.textContent).toBe(questionJson.other);
+  });
+
+  it("창을 열면 추천이 골라져 있어 그대로 보내면 options 원문을 보낸다", async () => {
+    const { answers, onAnswer } = recorder();
+    const form = await openStructured(onAnswer);
+    expect(radios(form)[0]?.checked).toBe(true);
+    await press(dialogButton(questionJson.send));
+    expect(answers).toEqual(["티켓대로 머지 (추천)"]);
+  });
+
+  it("덧붙일 말 칸은 처음부터 보이고, 선택지와 덧붙인 말을 함께 보낸다", async () => {
+    const { answers, onAnswer } = recorder();
+    const form = await openStructured(onAnswer);
+    expect(note(form).getAttribute("aria-label")).toBe(questionJson.structure.noteLabel);
+    const second = radios(form)[1];
+    if (second === undefined) throw new Error("no second");
+    await press(second);
+    await write(note(form), "  다시 리뷰도 부탁해요 ");
+    await press(dialogButton(questionJson.send));
+    expect(answers).toEqual(["스위치를 더해 고치기\n\n다시 리뷰도 부탁해요"]);
+  });
+
+  it("직접 쓰기는 마지막 카드이고, 쓴 글을 그대로 보내며 빈 글로는 보내지 않는다", async () => {
+    const { answers, onAnswer } = recorder();
+    const form = await openStructured(onAnswer);
+    const other = radios(form).at(-1);
+    if (other === undefined) throw new Error("no other");
+    await press(other);
+    await press(dialogButton(questionJson.send));
+    expect(answers).toEqual([]);
+    expect(form.querySelector('[role="alert"]')?.textContent).toBe(questionJson.empty);
+    await write(note(form), "제 생각은 달라요");
+    await press(dialogButton(questionJson.send));
+    expect(answers).toEqual(["제 생각은 달라요"]);
+  });
+
+  it("근거의 http 링크만 새 탭 링크이고 경로와 ADR 번호는 글자다", async () => {
+    const form = await openStructured();
+    const refs = form.querySelector(`ul[aria-label="${questionJson.structure.refs}"]`);
+    const items = [...(refs?.querySelectorAll("li") ?? [])];
+    expect(items.map((item) => item.textContent)).toEqual([
+      "https://github.com/acme/app/pull/918",
+      "AGENTS.md",
+      "ADR 0010",
+    ]);
+    const link = items[0]?.querySelector("a");
+    expect(link?.getAttribute("href")).toBe("https://github.com/acme/app/pull/918");
+    expect(link?.target).toBe("_blank");
+    expect(link?.rel).toContain("noreferrer");
+    expect(items[1]?.querySelector("a")).toBeNull();
+    expect(items[2]?.querySelector("a")).toBeNull();
+  });
+
+  it("에이전트가 쓴 원문은 접혀 있고 펼치면 원문 전체가 보인다", async () => {
+    const form = await openStructured();
+    const details = form.querySelector<HTMLDetailsElement>("[data-question-source] details");
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector("summary")?.textContent).toBe(questionJson.structure.source);
+    expect(details?.querySelector("p")?.textContent).toBe(body);
+  });
+
+  it("⌘ Enter 로 보낼 수 있다", async () => {
+    const { answers, onAnswer } = recorder();
+    const form = await openStructured(onAnswer);
+    await act(async () => {
+      note(form).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
+      );
+      await Promise.resolve();
+    });
+    await settle();
+    expect(answers).toEqual(["티켓대로 머지 (추천)"]);
+  });
+
+  it("줄글 질문은 원문 접기 없이 원문과 선택지를 보이고 추천을 미리 고르지 않는다", async () => {
+    const page = withInput(loadSeededPage(), {
+      ...questionInput,
+      choices: ["지수 백오프 (추천)", "30초 고정"],
+    });
+    draw(page);
+    await openSheet(targetRun(page).id);
+    const form = dialog()?.querySelector<HTMLFormElement>("form[data-question]");
+    expect(form?.querySelector("[data-question-source]")).toBeNull();
+    expect(form?.textContent).toContain("지수 백오프 (추천)");
+    expect(
+      [...(form?.querySelectorAll<HTMLInputElement>('input[type="radio"]') ?? [])].some(
+        (radio) => radio.checked,
+      ),
+    ).toBe(false);
   });
 });

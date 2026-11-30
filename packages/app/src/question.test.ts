@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { paragraphsOf, questionSummary, readQuestion } from "./question.js";
+import { paragraphsOf, questionSummary, readQuestion, sentAnswerOf } from "./question.js";
 
 const OPERATOR_QUESTION =
   "02 작업 전제인 01(시계 adapter 하나로 합치기, KanbanRunnerTimers·KanbanSchedulerTimers 합침)이 main(48619dac1)과 원격 브랜치 어디에도 없어요. 어떻게 할까요? (A) 01 이 머지될 때까지 기다린다 — 01 브랜치/PR 을 알려 주면 그 위에서 시작 (B) 지금 main 의 KanbanSchedulerTimers 를 그대로 받는 run-pulse 로 02 를 먼저 하고, 01 이 들어오면 맞춘다(충돌 가능). 기본 제안은 B 예요.";
@@ -278,5 +278,24 @@ describe("readQuestion with Why, Effects and Refs labels", () => {
   test("puts the whole effect in the good side when it has no slash", () => {
     const read = readQuestion("할까요?\n\nEffects:\n- 예: 빠르고 싸요", ["예", "아니요"]);
     expect(read.choices[0]).toMatchObject({ plus: "빠르고 싸요", minus: null });
+  });
+});
+
+describe("sentAnswerOf", () => {
+  const { choices } = readQuestion("할까요?\n\nWhy:\n- 이유", ["예 (추천)", "아니요"]);
+
+  test("shows a sent choice by its visible name", () => {
+    expect(sentAnswerOf("예 (추천)", choices)).toEqual({ answer: "예", note: null });
+  });
+
+  test("splits the note written after a choice", () => {
+    expect(sentAnswerOf("아니요\n\n내일 봐요", choices)).toEqual({
+      answer: "아니요",
+      note: "내일 봐요",
+    });
+  });
+
+  test("keeps a written answer as it is", () => {
+    expect(sentAnswerOf("따로 할게요", choices)).toEqual({ answer: "따로 할게요", note: null });
   });
 });

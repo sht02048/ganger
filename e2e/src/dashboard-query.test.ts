@@ -161,7 +161,7 @@ describe("Dashboard mutation(브라우저, 0126)", () => {
     const panel = page.getByRole("dialog");
     await panel.getByRole("radio", { name: "SQLite" }).check();
     await panel.getByRole("button", { name: questionJson.send }).click();
-    await panel.waitFor({ state: "hidden" });
+    await panel.locator("[data-question-sent]").waitFor();
     await card(page, "ACME-1").getByText(home.card.answered).waitFor();
     await page.waitForTimeout(SETTLE_MS);
 

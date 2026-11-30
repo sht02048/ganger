@@ -80,6 +80,13 @@ interface HomeRunBase {
   pullRequest: HomePullRequest | null;
   cancelling: boolean;
   control: RunControlView | null;
+  lastAnswer?: HomeLastAnswer | null;
+}
+
+export interface HomeLastAnswer {
+  questionId: string;
+  text: string;
+  sentAt: string | null;
 }
 
 export type HomeRun =

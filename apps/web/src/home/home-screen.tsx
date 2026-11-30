@@ -253,8 +253,10 @@ export function HomeScreen({
     else columnHeads.current.set(column, element);
   };
   const onSheetSent: SheetSentHandler = (run, sent) => {
+    const live = liveSheetOpening.current === sheetOpening;
+    if (sent === "answered" && live) return;
     showToast(t(`sheetSent.${sent}`, { key: run.ticketKey }));
-    if (liveSheetOpening.current !== sheetOpening) return;
+    if (!live) return;
     sentCardFocus.current = { run, scope: workspaceScope, element: null };
     setOpen(false);
   };
