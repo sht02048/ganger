@@ -114,7 +114,7 @@ export function loadHomePage(
   const runs = runsWithRecords.map(({ run }) => run);
   const lastAnswers = lastAnswersOf(
     db,
-    runs.flatMap((run) => (run.state === "queued" ? [] : [run.id])),
+    runs.flatMap((run) => (run.state === "queued" || run.state === "ended" ? [] : [run.id])),
   );
 
   const placements = listRunPlacements(db);

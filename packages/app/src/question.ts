@@ -163,12 +163,11 @@ function effectOf(
   effects: ReadonlyArray<string>,
   names: ReadonlyArray<string>,
 ): { plus: string | null; minus: string | null } | null {
+  const longestFirst = names.toSorted((a, b) => b.length - a.length);
   for (const effect of effects) {
-    const colon = effect.indexOf(":");
-    if (colon === -1) continue;
-    const name = effect.slice(0, colon).trim();
-    if (!names.includes(name)) continue;
-    return splitEffect(effect.slice(colon + 1).trim());
+    const name = longestFirst.find((candidate) => effect.startsWith(`${candidate}:`));
+    if (name === undefined) continue;
+    return splitEffect(effect.slice(name.length + 1).trim());
   }
   return null;
 }

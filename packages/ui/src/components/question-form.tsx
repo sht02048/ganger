@@ -18,7 +18,7 @@ import { Chip } from "./chip";
 import { TextLink } from "./link";
 import { RadioGroup, RadioOption } from "./radio";
 import { Spinner } from "./spinner";
-import { StatusDot } from "./status-dot";
+import { CheckIcon } from "./icons";
 import { surfaceStyles } from "./card";
 import { textStyles } from "./text";
 import { VisuallyHidden } from "./visually-hidden";
@@ -83,7 +83,7 @@ type SendState = "idle" | "sending" | "failed";
 
 function pickOnEnter(pick: () => void) {
   return (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || event.metaKey || event.ctrlKey) return;
     event.preventDefault();
     pick();
   };
@@ -561,7 +561,13 @@ export function QuestionSent({ delivered, detail, labels, focusOnMount }: Questi
       {...stylex.props(surfaceStyles("card"), styles.sent)}
     >
       <span {...stylex.props(textStyles("body"), styles.sentState)}>
-        {delivered ? <StatusDot status="running" /> : <Spinner />}
+        {delivered ? (
+          <span aria-hidden="true" {...stylex.props(styles.sentMark)}>
+            <CheckIcon />
+          </span>
+        ) : (
+          <Spinner />
+        )}
         {delivered ? labels.delivered : labels.sending}
       </span>
       <span {...stylex.props(textStyles("ui"), styles.paragraph, styles.sentWhat)}>{detail}</span>
@@ -610,7 +616,7 @@ const styles = stylex.create({
     color: colors.textSecondary,
     overflowWrap: "anywhere",
   },
-  dash: { color: colors.textDisabled },
+  dash: { color: colors.textTertiary },
   choice: { display: "flex", flexDirection: "column", gap: space.px2, minWidth: 0 },
   choiceName: {
     display: "flex",
@@ -645,6 +651,7 @@ const styles = stylex.create({
     gap: space.s2,
     fontWeight: fontWeight.medium,
   },
+  sentMark: { display: "inline-flex", color: colors.textSecondary },
   sentWhat: { color: colors.textSecondary },
   foot: {
     display: "flex",

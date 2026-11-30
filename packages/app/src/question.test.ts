@@ -287,6 +287,14 @@ describe("readQuestion with Why, Effects and Refs labels", () => {
     expect(readQuestion(STRUCTURED, STRUCTURED_OPTIONS).structure?.source).toBe(STRUCTURED);
   });
 
+  test("matches an option whose name has a colon", () => {
+    const read = readQuestion("할까요?\n\nEffects:\n- 안 A: 다시 하기: 빨라요 / 비싸요", [
+      "안 A: 다시 하기",
+      "아니요",
+    ]);
+    expect(read.choices[0]).toMatchObject({ plus: "빨라요", minus: "비싸요" });
+  });
+
   test("splits an effect only at a spaced slash", () => {
     const read = readQuestion("할까요?\n\nEffects:\n- 예: I/O 가 줄어요", ["예", "아니요"]);
     expect(read.choices[0]).toMatchObject({ plus: "I/O 가 줄어요", minus: null });

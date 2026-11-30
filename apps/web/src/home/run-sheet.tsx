@@ -70,6 +70,7 @@ function sentViewOf(run: HomeRun, sent: SentQuestion | null): SentView | null {
     const pending = input?.kind === "question" && input.questionId === sent.questionId;
     if (input !== null && !pending) return null;
     const delivered = last !== null && last.questionId === sent.questionId && last.sentAt !== null;
+    if (run.state === "ended" && !delivered) return null;
     return { ...sent, delivered };
   }
   if (input?.kind !== "question" || !input.answered) return null;

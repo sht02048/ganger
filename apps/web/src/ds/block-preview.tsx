@@ -381,7 +381,7 @@ export function BlockSections() {
                     { text: t("question.refLink"), href: t("question.refLink") },
                     { text: t("question.refPath"), href: null },
                   ],
-                  source: t("question.structuredNote"),
+                  source: t("question.sourceBody"),
                   labels: {
                     reasons: t("question.reasons"),
                     effects: t("question.effects"),
