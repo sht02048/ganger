@@ -62,6 +62,7 @@ import {
   PageHeader,
   Popover,
   QuestionForm,
+  QuestionSent,
   RadioGroup,
   RadioOption,
   RailBrand,
@@ -347,6 +348,81 @@ export function BlockSections() {
                   failed: t("question.failed"),
                 }}
                 onSend={() => Promise.resolve()}
+              />
+            </div>
+          </Demo>
+          <Demo>
+            <div {...stylex.props(styles.narrow)}>
+              <QuestionForm
+                lead={[t("question.headline")]}
+                choices={[
+                  {
+                    marker: null,
+                    text: t("question.sqlite"),
+                    answer: `${t("question.sqlite")} (${t("question.recommended")})`,
+                    recommended: true,
+                    plus: t("question.sqlitePlus"),
+                    minus: t("question.sqliteMinus"),
+                  },
+                  {
+                    marker: null,
+                    text: t("question.memory"),
+                    answer: t("question.memory"),
+                    recommended: false,
+                    plus: t("question.memoryPlus"),
+                    minus: t("question.memoryMinus"),
+                  },
+                ]}
+                structure={{
+                  reasons: [t("question.reason")],
+                  refs: [
+                    { text: t("question.refLink"), href: t("question.refLink") },
+                    { text: t("question.refPath"), href: null },
+                  ],
+                  source: t("question.structuredNote"),
+                  labels: {
+                    reasons: t("question.reasons"),
+                    effects: t("question.effects"),
+                    refs: t("question.refs"),
+                    source: t("question.source"),
+                    recommended: t("question.recommended"),
+                    noteLabel: t("question.noteLabel"),
+                    notePlaceholder: t("question.notePlaceholder"),
+                    preselected: t("question.preselected"),
+                  },
+                }}
+                labels={{
+                  other: t("question.other"),
+                  otherLabel: t("question.otherLabel"),
+                  otherPlaceholder: t("question.otherPlaceholder"),
+                  answerLabel: t("question.answerLabel"),
+                  pick: t("question.pick"),
+                  empty: t("question.empty"),
+                  note: t("question.sendNote"),
+                  shortcut: t("question.shortcut"),
+                  send: t("question.send"),
+                  sending: t("question.sending"),
+                  failed: t("question.failed"),
+                }}
+                onSend={() => Promise.resolve()}
+              />
+              <QuestionSent
+                delivered={false}
+                answer={t("question.sqlite")}
+                note={t("question.sentNote")}
+                labels={{
+                  sending: t("question.sentSending"),
+                  delivered: t("question.sentDelivered"),
+                }}
+              />
+              <QuestionSent
+                delivered
+                answer={t("question.sqlite")}
+                note={null}
+                labels={{
+                  sending: t("question.sentSending"),
+                  delivered: t("question.sentDelivered"),
+                }}
               />
             </div>
           </Demo>

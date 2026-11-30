@@ -208,9 +208,15 @@ export { ProblemCallout, type ProblemCalloutProps } from "./components/problem-c
 export { RadioGroup, RadioOption, type RadioOptionProps } from "./components/radio";
 export {
   QuestionForm,
+  QuestionSent,
   type QuestionChoiceItem,
   type QuestionFormLabels,
   type QuestionFormProps,
+  type QuestionRefItem,
+  type QuestionSentLabels,
+  type QuestionSentProps,
+  type QuestionStructureItem,
+  type QuestionStructureLabels,
 } from "./components/question-form";
 export {
   SegmentedTabs,
