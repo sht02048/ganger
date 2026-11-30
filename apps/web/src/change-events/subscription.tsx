@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryCacheNotifyEvent, QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
@@ -14,6 +14,16 @@ export function queryClientTarget(queryClient: QueryClient): ChangeChannelTarget
     invalidateAll: () => void queryClient.invalidateQueries(),
     refetchVisible: () => queryClient.refetchQueries({ type: "active" }, { throwOnError: true }),
   };
+}
+
+export function followRead(
+  channel: Pick<ChangeChannel, "readSucceeded" | "readFailed">,
+  event: QueryCacheNotifyEvent,
+): void {
+  if (event.type !== "updated") return;
+  const { action } = event;
+  if (action.type === "success" && action.manual !== true) channel.readSucceeded();
+  else if (action.type === "error" && event.query.isActive()) channel.readFailed();
 }
 
 export const LIVE_STATUS: ChannelStatus = {
@@ -113,14 +123,14 @@ export function ChangeEventsProvider({ children }: { children: ReactNode }) {
     };
     const followFocus = () => channel.show();
     const stopStatus = channel.subscribe((status) => store.set(status));
-    const stopReads = queryClient.getQueryCache().subscribe((event) => {
-      if (event.type === "updated" && event.action.type === "success") channel.readSucceeded();
-    });
+    const stopReads = queryClient.getQueryCache().subscribe((event) => followRead(channel, event));
     store.follow(() => channel.wake());
     store.set(channel.status);
     channel.start();
     followVisibility();
-    const stopWake = listenForWake(() => channel.wake());
+    const stopWake = listenForWake(() => {
+      if (document.visibilityState !== "hidden") channel.wake();
+    });
     document.addEventListener("visibilitychange", followVisibility);
     window.addEventListener("pageshow", followVisibility);
     window.addEventListener("focus", followFocus);
