@@ -62,7 +62,12 @@ function fakeFetch(...responses: Array<Fixture | Error>): { fetch: Fetch; sent: 
 function tracker(...responses: Array<Fixture | Error>) {
   const { fetch, sent } = fakeFetch(...responses);
   return {
-    tracker: new LinearTracker({ apiKey: "lin_api_test", webhookSecret: null, fetch }),
+    tracker: new LinearTracker({
+      apiKey: "lin_api_test",
+      webhookSecret: null,
+      fetch,
+      retryDelaysMs: [],
+    }),
     sent,
   };
 }

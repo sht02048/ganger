@@ -353,6 +353,7 @@ export class LinearTracker implements Tracker {
     webhookSecret: string | null;
     apiUrl?: string;
     fetch?: Fetch;
+    retryDelaysMs?: ReadonlyArray<number>;
   }) {
     this.client = new LinearClient(input);
     this.webhookSecret = input.webhookSecret;
