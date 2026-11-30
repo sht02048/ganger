@@ -129,6 +129,19 @@ export type WebhookStateView =
       lastReceivedAgoMs: number | null;
     };
 
+export interface SecretHint {
+  last4: string;
+  savedAt: string | null;
+}
+
+export type ConnectionCheckResult = "ok" | RemoteError;
+
+export interface ConnectionCheckView {
+  result: ConnectionCheckResult;
+  at: string;
+  agoMs: number;
+}
+
 export interface TrackerConnectionView {
   id: string;
   name: string;
@@ -136,6 +149,13 @@ export interface TrackerConnectionView {
   webhookPath: string;
   webhook: WebhookStateView;
   webhookSettingsUrl: string | null;
+  apiKey: SecretHint | null;
+  lastCheck: ConnectionCheckView | null;
+}
+
+export interface TrackerKeyCheck {
+  organizationName: string | null;
+  userName: string | null;
 }
 
 interface FunnelPortUsage {
@@ -240,6 +260,7 @@ export interface RunnerPrReadDiagnosis {
 export interface GitHubAuthView {
   cli: GhCliView;
   tokenSaved: boolean;
+  token?: SecretHint | null;
   source: GitHubAuthSource;
   prReadDiagnoses?: RunnerPrReadDiagnosis[];
 }

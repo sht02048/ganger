@@ -116,6 +116,24 @@ export function saveTrackerConnection(
   });
 }
 
+export function saveTrackerConnectionConfig(
+  db: Database,
+  id: TrackerConnectionId,
+  config: unknown,
+  now: Date = new Date(),
+): boolean {
+  return inTransaction(db, () => {
+    const changed = db
+      .update(trackerConnections)
+      .set({ config: toJson(config, "connection config") })
+      .where(eq(trackerConnections.id, id))
+      .run();
+    if (changed.changes === 0) return false;
+    recordSettingsChange(db, { targetId: id, workspaceId: null }, now);
+    return true;
+  });
+}
+
 export function listTrackerConnections(db: Database, box: SecretBox): StoredTrackerConnection[] {
   return db
     .select()

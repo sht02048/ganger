@@ -272,6 +272,7 @@ export {
   type PillStatus,
   type RunStateStatus,
   type RunnerStatus,
+  type ConnectionStatus,
   type StatusPillProps,
   type StatusTone,
   type SummaryStatus,
@@ -370,6 +371,7 @@ export {
 export { Switch, type SwitchProps } from "./components/switch";
 export {
   SectionNav,
+  SettingsFieldRow,
   SettingsGroup,
   SettingsLayout,
   SettingsLinkRow,
@@ -381,6 +383,7 @@ export {
   type SectionNavItem,
   type SectionNavProps,
   type SettingsDetailTone,
+  type SettingsFieldRowProps,
   type SettingsLayoutProps,
   type SettingsLinkRowProps,
   type SettingsLinkRowRenderProps,

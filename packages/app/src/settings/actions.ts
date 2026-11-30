@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   AUTO_ASSIGN_LABEL_NAME,
   AdapterError,
@@ -44,6 +45,7 @@ import {
   saveRunner,
   saveRunnerCapacity,
   saveTrackerConnection,
+  saveTrackerConnectionConfig,
   saveWorkspace,
   saveWorkspaceBrief,
   saveWorkspaceTrackerProject,
@@ -63,6 +65,7 @@ import type {
   MappingSaveReason,
   RemoteError,
   SaveResult,
+  TrackerKeyCheck,
   WebhookStateView,
 } from "./model.js";
 
@@ -383,7 +386,7 @@ export async function saveTrackerConnectionSetting(
   context: SettingsContext,
   input: z.infer<typeof trackerConnectionInput>,
   now: Date,
-): Promise<SaveResult<ConnectionSaveReason>> {
+): Promise<{ ok: true; id: string } | { ok: false; reason: ConnectionSaveReason }> {
   const existing =
     input.id === undefined
       ? null
@@ -398,11 +401,17 @@ export async function saveTrackerConnectionSetting(
   if (apiKey === undefined || apiKey === "") return { ok: false, reason: "missing-key" };
   const webhookSecret =
     input.webhookSecret === "" ? (previous?.webhookSecret ?? null) : input.webhookSecret;
-  const secrets = { ...previous, apiKey, webhookSecret };
+  const newKey = input.apiKey !== "";
+  const secrets = {
+    ...previous,
+    apiKey,
+    ...(newKey ? { apiKeySavedAt: now.toISOString() } : {}),
+    webhookSecret,
+  };
   let config: unknown = existing?.config ?? {};
 
   let organizationName: string | null = null;
-  if (input.apiKey !== "") {
+  if (newKey) {
     const check = await checkWith<{
       ok: true;
       organizationName: string | null;
@@ -410,9 +419,13 @@ export async function saveTrackerConnectionSetting(
     }>(() => context.registry.createTracker(kind, { config, secrets }).checkConnection());
     if (!check.ok) return { ok: false, reason: check.reason };
     organizationName = connectionNameOf(check.organizationName);
-    if (check.webhookSettingsUrl !== undefined) {
-      config = { ...configObject(config), webhookSettingsUrl: check.webhookSettingsUrl };
-    }
+    config = {
+      ...configObject(config),
+      ...(check.webhookSettingsUrl === undefined
+        ? {}
+        : { webhookSettingsUrl: check.webhookSettingsUrl }),
+      lastCheck: { result: "ok", at: now.toISOString() },
+    };
   }
   const id = existing?.id ?? toTrackerConnectionId(randomUUID());
   inTransaction(context.db, () => {
@@ -431,7 +444,7 @@ export async function saveTrackerConnectionSetting(
     if (webhookSecret !== (previous?.webhookSecret ?? null))
       forgetWebhookReceipt(context.db, id, now);
   });
-  return { ok: true };
+  return { ok: true, id };
 }
 
 const configObjectSchema = z.record(z.string(), z.unknown());
@@ -502,6 +515,7 @@ export async function verifyWebhookAddress(
 export async function checkTrackerConnection(
   context: SettingsContext,
   input: z.infer<typeof connectionIdInput>,
+  now: Date = new Date(),
 ): Promise<SaveResult<ConnectionSaveReason>> {
   const connection = getTrackerConnection(
     context.db,
@@ -510,11 +524,48 @@ export async function checkTrackerConnection(
   );
   if (connection === null) return { ok: false, reason: "not-found" };
   markTrackerChanged(context.db, connection.id);
-  return checkWith(() =>
+  const check = await checkWith(() =>
     context.registry
       .createTracker(connection.kind, { config: connection.config, secrets: connection.secrets })
       .checkConnection(),
   );
+  const latest = getTrackerConnection(context.db, context.secretBox, connection.id);
+  if (latest !== null && isDeepStrictEqual(latest.secrets, connection.secrets)) {
+    saveTrackerConnectionConfig(
+      context.db,
+      connection.id,
+      {
+        ...configObject(latest.config),
+        lastCheck: { result: check.ok ? "ok" : check.reason, at: now.toISOString() },
+      },
+      now,
+    );
+  }
+  return check.ok ? { ok: true } : check;
+}
+
+export const trackerKeyInput = z.object({ apiKey: z.string().trim().min(1).max(1000) });
+
+export async function checkTrackerKey(
+  context: SettingsContext,
+  input: z.infer<typeof trackerKeyInput>,
+): Promise<{ ok: true; check: TrackerKeyCheck } | { ok: false; reason: RemoteError }> {
+  const kind = context.registry.kinds().trackers[0];
+  if (kind === undefined) return { ok: false, reason: "invalid" };
+  const check = await checkWith<{ ok: true; organizationName: string | null; userName?: string }>(
+    () =>
+      context.registry
+        .createTracker(kind, { config: {}, secrets: { apiKey: input.apiKey, webhookSecret: null } })
+        .checkConnection(),
+  );
+  if (!check.ok) return check;
+  return {
+    ok: true,
+    check: {
+      organizationName: connectionNameOf(check.organizationName),
+      userName: check.userName ?? null,
+    },
+  };
 }
 
 export const githubTokenInput = z.object({ token: z.string().trim().min(1).max(1000) });
@@ -543,7 +594,7 @@ export async function saveGitHubToken(
       kind,
       name: existing?.name ?? kind,
       config,
-      secrets,
+      secrets: { ...secrets, savedAt: now.toISOString() },
     },
     now,
   );

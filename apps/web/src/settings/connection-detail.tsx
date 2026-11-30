@@ -1,12 +1,12 @@
 import * as stylex from "@stylexjs/stylex";
 import { SettingsGroup, SettingsRow, SettingsSection, Text, linkStyles } from "@ganger/ui";
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import type { SettingsPage, TrackerConnectionView } from "@ganger/app/settings/model";
 import type { UnsavedGuard } from "./navigation-guard";
-import { useInlineEdit } from "./row-state";
+import { EditableRow } from "./editable-row";
 import { SettingsFrame, withSettingsEditors } from "./settings-frame";
-import { ChangeButton, TextEditor, type RenderSettingsLink } from "./settings-page";
+import type { RenderSettingsLink } from "./settings-page";
 import type { SettingsActions } from "./settings-screen";
 import { WebhookSection } from "./webhook-section";
 
@@ -56,7 +56,7 @@ function ConnectionDetailPage({
     >
       <SettingsSection id="connection" title={t("connection.section")}>
         <SettingsGroup>
-          <NameRow connection={connection} actions={actions} />
+          <ConnectionNameRow connection={connection} actions={actions} />
         </SettingsGroup>
       </SettingsSection>
       <WebhookSection
@@ -71,42 +71,34 @@ function ConnectionDetailPage({
   );
 }
 
-function NameRow({
+export function ConnectionNameRow({
   connection,
   actions,
+  editId = "connection-name",
+  onSaved,
 }: {
   connection: TrackerConnectionView;
   actions: SettingsActions;
+  editId?: string;
+  onSaved?: () => void;
 }) {
   const t = useTranslations("settings");
-  const edit = useInlineEdit("connection-name");
-  const labelId = useId();
-  const label = t("connection.name");
   return (
-    <SettingsRow
-      label={label}
-      labelId={labelId}
-      value={edit.open ? undefined : connection.name}
-      control={edit.open ? undefined : <ChangeButton edit={edit} label={label} />}
-      formOnly
-      expanded={
-        edit.open ? (
-          <TextEditor
-            label={label}
-            initial={connection.name}
-            validate={(value) => (value.trim() === "" ? t("connections.nameRequired") : null)}
-            save={(value) =>
-              actions.saveConnection({
-                id: connection.id,
-                name: value.trim(),
-                apiKey: "",
-                webhookSecret: "",
-              })
-            }
-            saved={t("saved")}
-            onClose={edit.close}
-          />
-        ) : null
+    <EditableRow
+      editId={editId}
+      label={t("connection.name")}
+      value={connection.name}
+      input={{ kind: "text" }}
+      initial={connection.name}
+      {...(onSaved === undefined ? {} : { onSaved })}
+      validate={(value) => (value.trim() === "" ? t("connections.nameRequired") : null)}
+      save={(value) =>
+        actions.saveConnection({
+          id: connection.id,
+          name: value.trim(),
+          apiKey: "",
+          webhookSecret: "",
+        })
       }
     />
   );

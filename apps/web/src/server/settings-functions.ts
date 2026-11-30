@@ -8,6 +8,7 @@ import {
   addressesInput,
   briefInput,
   checkTrackerConnection,
+  checkTrackerKey,
   connectionIdInput,
   createAutoAssignLabel,
   createLabelInput,
@@ -35,6 +36,7 @@ import {
   savePowerSetting,
   saveTrackerConnectionSetting,
   trackerConnectionInput,
+  trackerKeyInput,
   trackerProjectInput,
   turnOffWebhook,
   verifyWebhookAddress,
@@ -142,7 +144,11 @@ export const saveTrackerConnection = createServerFn({ method: "POST" })
 
 export const checkTrackerConnectionNow = createServerFn({ method: "POST" })
   .validator(connectionIdInput)
-  .handler(({ data }) => checkTrackerConnection(context(), data));
+  .handler(({ data }) => checkTrackerConnection(context(), data, new Date()));
+
+export const checkTrackerKeyNow = createServerFn({ method: "POST" })
+  .validator(trackerKeyInput)
+  .handler(({ data }) => checkTrackerKey(context(), data));
 
 export const saveGitHubTokenSetting = createServerFn({ method: "POST" })
   .validator(githubTokenInput)

@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
   type Ref,
@@ -483,6 +484,124 @@ export function SettingsRow({
   );
 }
 
+export interface SettingsFieldRowProps {
+  label: ReactNode;
+  labelFor?: string;
+  labelId?: string;
+  info?: ReactNode;
+  value?: ReactNode;
+  valueMono?: boolean;
+  valueTone?: SettingsDetailTone;
+  field?: ReactNode;
+  below?: ReactNode;
+  status?: ReactNode;
+  action?: ReactNode;
+  onSubmit?: () => void;
+  onEscape?: () => void;
+  wideLabel?: boolean;
+  id?: string;
+}
+
+export function SettingsFieldRow({
+  label,
+  labelFor,
+  labelId,
+  info,
+  value,
+  valueMono = false,
+  valueTone = "default",
+  field,
+  below,
+  status,
+  action,
+  onSubmit,
+  onEscape,
+  wideLabel = false,
+  id,
+}: SettingsFieldRowProps) {
+  const editing = field !== undefined && field !== null && field !== false;
+  const wide = wideLabel && !editing;
+  const hasBelow = below !== undefined && below !== null;
+  const labelStyle = textStyles("title", "strong");
+  const content = (
+    <>
+      <span {...stylex.props(wide ? styles.fieldLabelWide : styles.fieldLabel)}>
+        {editing && labelFor !== undefined ? (
+          <label
+            htmlFor={labelFor}
+            {...(labelId === undefined ? {} : { id: labelId })}
+            {...stylex.props(labelStyle, styles.labelClickable)}
+          >
+            {label}
+          </label>
+        ) : (
+          <span {...(labelId === undefined ? {} : { id: labelId })} {...stylex.props(labelStyle)}>
+            {label}
+          </span>
+        )}
+        {info === undefined || info === null ? null : (
+          <span {...stylex.props(styles.infoSlot)}>{info}</span>
+        )}
+      </span>
+      {wide && !hasBelow ? null : (
+        <span {...stylex.props(wide ? styles.fieldValueWide : styles.fieldValue)}>
+          {wide ? null : (
+            <span {...stylex.props(styles.fieldValueLine)}>
+              {editing ? (
+                field
+              ) : (
+                <span
+                  {...stylex.props(
+                    styles.fieldValueText,
+                    textStyles("ui", valueTone === "problem" ? "problem" : undefined),
+                    valueMono && styles.mono,
+                    valueTone === "pass" && styles.detailPass,
+                  )}
+                >
+                  {value}
+                </span>
+              )}
+            </span>
+          )}
+          {hasBelow ? <span {...stylex.props(styles.fieldBelow)}>{below}</span> : null}
+        </span>
+      )}
+      <span {...stylex.props(styles.fieldAction)}>
+        <span role="status" {...stylex.props(textStyles("meta"), styles.status)}>
+          {status}
+        </span>
+        {action}
+      </span>
+    </>
+  );
+  const rowStyles = stylex.props(styles.row, styles.fieldRow, editing && styles.rowOpen);
+  const common = {
+    ...(id === undefined ? {} : { id }),
+    ...(editing ? { "data-editing": "" } : {}),
+    ...rowStyles,
+  };
+  if (editing && onSubmit !== undefined) {
+    return (
+      <form
+        noValidate
+        {...common}
+        onKeyDown={(event: KeyboardEvent<HTMLFormElement>) => {
+          if (event.key !== "Escape" || onEscape === undefined) return;
+          event.preventDefault();
+          onEscape();
+        }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit();
+        }}
+      >
+        {content}
+      </form>
+    );
+  }
+  return <div {...common}>{content}</div>;
+}
+
 export function SettingsSteps({ label, children }: { label: string; children: ReactNode }) {
   return (
     <ol aria-label={label} {...stylex.props(styles.group, styles.steps)}>
@@ -498,6 +617,7 @@ export interface SettingsStepProps {
   number: number;
   state: SettingsStepState;
   label: ReactNode;
+  labelFor?: string;
   stateLabel: string;
   info?: ReactNode;
   detail?: ReactNode;
@@ -511,6 +631,7 @@ export function SettingsStep({
   number,
   state,
   label,
+  labelFor,
   stateLabel,
   info,
   detail,
@@ -540,11 +661,20 @@ export function SettingsStep({
       <div {...stylex.props(styles.stepHead)}>
         <span {...stylex.props(styles.rowText)}>
           <span {...stylex.props(styles.labelLine)}>
-            <span
-              {...stylex.props(textStyles("title", state === "locked" ? "disabled" : "strong"))}
-            >
-              {label}
-            </span>
+            {labelFor === undefined || state === "locked" ? (
+              <span
+                {...stylex.props(textStyles("title", state === "locked" ? "disabled" : "strong"))}
+              >
+                {label}
+              </span>
+            ) : (
+              <label
+                htmlFor={labelFor}
+                {...stylex.props(textStyles("title", "strong"), styles.labelClickable)}
+              >
+                {label}
+              </label>
+            )}
             <VisuallyHidden>{stateLabel}</VisuallyHidden>
             {info === undefined || info === null ? null : (
               <span {...stylex.props(styles.infoSlot)}>{info}</span>
@@ -946,6 +1076,69 @@ const styles = stylex.create({
     paddingInline: { default: space.s5, [breakpoints.settingsRowStacked]: space.s4 },
     paddingBottom: space.s3,
     marginTop: `calc(-1 * ${space.s1})`,
+  },
+  fieldRow: {
+    display: "grid",
+    gridTemplateColumns: {
+      default: `${size.settingsLabelWidth} minmax(0, 1fr) auto`,
+      [breakpoints.settingsRowStacked]: "minmax(0, 1fr) auto",
+    },
+    gridTemplateAreas: {
+      default: '"label value action"',
+      [breakpoints.settingsRowStacked]: '"label action" "value value"',
+    },
+    alignItems: "start",
+    columnGap: { default: space.s4, [breakpoints.settingsRowStacked]: space.s3 },
+    rowGap: space.s2,
+    minHeight: size.rowMinHeight,
+    paddingBlock: space.s2,
+    paddingInline: { default: space.s5, [breakpoints.settingsRowStacked]: space.s4 },
+    margin: 0,
+  },
+  fieldLabel: {
+    gridArea: "label",
+    display: "flex",
+    alignItems: "center",
+    minHeight: size.input,
+    paddingBlock: space.px2,
+    minWidth: 0,
+    overflowWrap: "anywhere",
+  },
+  fieldLabelWide: {
+    gridColumn: { default: "1 / 3", [breakpoints.settingsRowStacked]: "1 / 2" },
+    gridRow: "1",
+    display: "flex",
+    alignItems: "center",
+    minHeight: size.input,
+    paddingBlock: space.px2,
+    minWidth: 0,
+    overflowWrap: "anywhere",
+  },
+  fieldValueWide: {
+    gridColumn: "1 / -1",
+    gridRow: "2",
+    display: "flex",
+    flexDirection: "column",
+    gap: space.s1,
+    minWidth: 0,
+  },
+  fieldValue: {
+    gridArea: "value",
+    display: "flex",
+    flexDirection: "column",
+    gap: space.s1,
+    minWidth: 0,
+  },
+  fieldValueLine: { display: "flex", alignItems: "center", gap: space.s2, minHeight: size.input },
+  fieldValueText: { minWidth: 0, overflowWrap: "anywhere" },
+  fieldBelow: { display: "flex", flexDirection: "column", gap: space.s1, minWidth: 0 },
+  fieldAction: {
+    gridArea: "action",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: space.s2,
+    minHeight: size.input,
   },
   editorOnly: { paddingTop: space.s4 },
   editor: {

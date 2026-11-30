@@ -220,6 +220,7 @@ export const size = stylex.defineVars({
   mappingCellMinWidth: "140px",
   settingsBodyWidth: "720px",
   settingsNavWidth: "168px",
+  settingsLabelWidth: "176px",
   settingsControlWidth: "240px",
   settingsNumberWidth: "80px",
   switchWidth: "44px",

@@ -1,20 +1,16 @@
 import * as stylex from "@stylexjs/stylex";
 import {
   Button,
-  Field,
-  Input,
   SettingsGroup,
   SettingsRow,
   focusStyles,
   type SettingsLinkRowRenderProps,
 } from "@ganger/ui";
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import type { TrackerConnectionView, WorkspaceSettings } from "@ganger/app/settings/model";
 import { useTime } from "../format/time";
-import { CredentialFormFrame } from "./credential-forms";
 import { useFocusFirstField, type InlineEdit } from "./row-state";
-import { SubmitError, useReportUnsaved, useSubmit } from "./settings-screen";
 
 export const SETTINGS_PAGES = [
   "general",
@@ -161,81 +157,13 @@ export function ChangeButton({
   return (
     <Button
       ref={edit.triggerRef}
+      variant="ghost"
       aria-label={t("changeLabel", { label, action: text })}
       aria-expanded={false}
       onClick={edit.show}
     >
       {text}
     </Button>
-  );
-}
-
-export function TextEditor({
-  label,
-  initial,
-  validate,
-  save,
-  saved,
-  onClose,
-  mono = false,
-  type = "text",
-  placeholder,
-}: {
-  label: string;
-  initial: string;
-  validate: (value: string) => string | null;
-  save: (value: string) => Promise<{ ok: true } | { ok: false; reason: string }>;
-  saved: string;
-  onClose: () => void;
-  mono?: boolean;
-  type?: "text" | "url";
-  placeholder?: string;
-}) {
-  const t = useTranslations("settings");
-  const [value, setValue] = useState(initial);
-  const [invalid, setInvalid] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  useReportUnsaved(value !== initial);
-  const submit = useSubmit();
-  const focusRef = useFocusFirstField();
-  return (
-    <div ref={focusRef} tabIndex={-1} {...stylex.props(focusStyles.target)}>
-      <CredentialFormFrame
-        onClose={onClose}
-        footer={null}
-        onSubmit={() => {
-          const problem = validate(value);
-          setInvalid(problem);
-          if (problem !== null) {
-            inputRef.current?.focus();
-            return;
-          }
-          submit.run(() => save(value), saved, onClose);
-        }}
-        submit={
-          <Button variant="primary" type="submit" disabled={submit.sending}>
-            {submit.sending ? t("saving") : t("save")}
-          </Button>
-        }
-      >
-        <Field label={label} error={invalid ?? undefined}>
-          <Input
-            ref={inputRef}
-            name="value"
-            type={type}
-            value={value}
-            onValueChange={(next) => {
-              setValue(next);
-              if (invalid !== null) setInvalid(validate(next));
-            }}
-            autoComplete="off"
-            mono={mono}
-            {...(placeholder === undefined ? {} : { placeholder })}
-          />
-        </Field>
-        <SubmitError state={submit.state} />
-      </CredentialFormFrame>
-    </div>
   );
 }
 

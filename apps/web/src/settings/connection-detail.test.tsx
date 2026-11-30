@@ -54,6 +54,7 @@ const noopActions: SettingsActions = {
   saveLabel: () => Promise.resolve({ ok: true }),
   saveConnection: () => Promise.resolve({ ok: true }),
   checkConnection: () => Promise.resolve({ ok: true }),
+  checkTrackerKey: () => Promise.resolve({ ok: false, reason: "unused" }),
   saveGitHubToken: () => Promise.resolve({ ok: true }),
   checkGitHub: () => Promise.resolve({ ok: true }),
   saveRunner: () => Promise.resolve({ ok: true }),
@@ -98,7 +99,7 @@ async function addConnection(
     { name, apiKey: `lin_api_${name.toLowerCase()}`, webhookSecret },
     now,
   );
-  expect(saved).toEqual({ ok: true });
+  expect(saved).toMatchObject({ ok: true });
   const page = await loadSettingsPage(f.context, workspace, now);
   const id = page.install.connections.find((connection) => connection.name === name)?.id;
   if (id === undefined) throw new Error("no connection");
@@ -164,6 +165,7 @@ function renderConnections(page: SettingsPage, setup: WebhookSetupView = noTails
       github={undefined}
       actions={noopActions}
       renderLink={plainSettingsLink(workspace)}
+      openConnection={() => {}}
       nav={null}
     />,
     settingsMessages,
@@ -269,7 +271,11 @@ describe("webhook 저장 규칙", () => {
     recordWebhookAccepted(f.context.db, id, at(10));
     expect(turnOffWebhook(f.context, { id }, now)).toEqual({ ok: true });
     const stored = getTrackerConnection(f.context.db, f.context.secretBox, id);
-    expect(stored?.secrets).toEqual({ apiKey: "lin_api_acme", webhookSecret: null });
+    expect(stored?.secrets).toEqual({
+      apiKey: "lin_api_acme",
+      apiKeySavedAt: now.toISOString(),
+      webhookSecret: null,
+    });
     expect(getWebhookReceipt(f.context.db, id)).toEqual(NO_WEBHOOK_RECEIPT);
     expect(webhookStateNow(f.context, { id }, now)).toEqual({ kind: "off" });
     expect(turnOffWebhook(f.context, { id: "missing" }, now)).toEqual({
@@ -555,22 +561,21 @@ describe("연결 페이지(0214)", () => {
     text = textOf(html);
     expect(text).toContain("서명이 맞지 않아 받지 못해요 · 08:42부터");
     expect(html).toContain(`href="/settings/connections/${off}?ws=${workspace}"`);
-    expect(html).toMatch(
-      /aria-label="Labs webhook 설정"[^>]*data-variant="secondary"|data-variant="secondary"[^>]*aria-label="Labs webhook 설정"/,
-    );
+    expect(html).toMatch(/<a[^>]*aria-label="Labs webhook 설정"/);
+    expect(html).toMatch(/<a[^>]*aria-label="Acme webhook 켜기"/);
+    expect(html).not.toMatch(/<a[^>]*data-variant=/);
   });
 
-  it("API 키 줄은 키 값이나 넣어 둔 상태를 보이지 않고 키 바꾸기만 둔다", async () => {
+  it("API 키 줄은 키 끝 4자리와 넣은 날짜만 보이고 키 값은 보이지 않는다(0240)", async () => {
     const f = fixture();
     await addConnection(f);
     const html = renderConnections(await loadSettingsPage(f.context, workspace, now));
     const text = textOf(html);
-    expect(text).toContain(settings.connection.apiKey);
-    expect(text).toContain(settings.connections.changeKey);
+    expect(text).toContain(`${settings.connection.apiKey} `);
+    expect(text).toContain("••••acme · 11월 20일에 넣었어요");
+    expect(html).toMatch(/<button[^>]*aria-label="API 키 바꾸기"[^>]*>바꾸기<\/button>/);
     expect(text).toContain(settings.connections.check);
-    expect(html).not.toContain("lin_api_example");
-    expect(text).not.toContain("넣어 뒀어요");
-    expect(text).not.toContain("•");
+    expect(html).not.toContain("lin_api_acme");
     expect(html).not.toContain('type="password"');
   });
 
@@ -584,9 +589,7 @@ describe("연결 페이지(0214)", () => {
     expect(html.match(new RegExp(ADDRESS, "g"))).toHaveLength(1);
     expect(textOf(html)).toContain(settings.connections.webhookAddress);
     expect(html).toContain(`aria-label="${settings.connections.webhookAddress} 도움말"`);
-    expect(html.indexOf(WEBHOOK_ADDRESS_ROW_ID)).toBeLessThan(
-      html.indexOf(settings.connection.apiKey),
-    );
+    expect(html.indexOf(WEBHOOK_ADDRESS_ROW_ID)).toBeGreaterThan(html.indexOf('id="github"'));
   });
 
   it("문제 점은 서명 실패에서만 생기고 러너 상태는 보지 않는다", async () => {

@@ -143,7 +143,7 @@ async function addConnection(f: Fixture): Promise<TrackerConnectionId> {
     { name: "Acme", apiKey: "lin_api_example", webhookSecret: "whsec_example" },
     now,
   );
-  expect(saved).toEqual({ ok: true });
+  expect(saved).toMatchObject({ ok: true });
   const connection = listTrackerConnections(f.context.db, f.context.secretBox)[0];
   if (connection === undefined) throw new Error("no connection");
   return connection.id;
@@ -177,6 +177,7 @@ const noopActions: ProjectDetailActions = {
   saveLabel: () => Promise.resolve({ ok: true }),
   saveConnection: () => Promise.resolve({ ok: true }),
   checkConnection: () => Promise.resolve({ ok: true }),
+  checkTrackerKey: () => Promise.resolve({ ok: false, reason: "unused" }),
   saveGitHubToken: () => Promise.resolve({ ok: true }),
   checkGitHub: () => Promise.resolve({ ok: true }),
   saveRunner: () => Promise.resolve({ ok: true }),
@@ -213,6 +214,7 @@ function renderPage(kind: PageKind, page: SettingsPage, github?: GitHubAuthView)
         setup={{ funnel: null }}
         github={github}
         renderLink={plainSettingsLink(ws)}
+        openConnection={() => {}}
       />
     ),
     server: () => (
@@ -389,6 +391,8 @@ describe("Settings 저장하고 다시 열기", () => {
         webhookPath: `/api/webhooks/tracker/${connection}`,
         webhook: { kind: "waiting" },
         webhookSettingsUrl: null,
+        apiKey: { last4: "mple", savedAt: now.toISOString() },
+        lastCheck: { result: "ok", at: now.toISOString(), agoMs: 0 },
       },
     ]);
     expect(page.install.githubToken).toBe(true);
@@ -407,7 +411,7 @@ describe("Settings 저장하고 다시 열기", () => {
 
     const general = renderPage("general", page);
     expect(textOf(general)).toContain("Acme Store");
-    expect(general).toMatch(/name="maxRunMinutes"[^>]*value="90"/);
+    expect(textOf(general)).toContain("90분");
     const projects = textOf(renderPage("projects", page));
     expect(projects).toContain("Web");
     expect(projects).toContain("acme/web · Codex");
@@ -481,12 +485,16 @@ describe("Settings 저장하고 다시 열기", () => {
         { id, name: "Acme HQ", apiKey: "", webhookSecret: "" },
         now,
       ),
-    ).toEqual({ ok: true });
+    ).toMatchObject({ ok: true });
     expect(listTrackerConnections(f.context.db, f.context.secretBox)).toEqual([
       expect.objectContaining({
         id,
         name: "Acme HQ",
-        secrets: { apiKey: "lin_api_example", webhookSecret: "whsec_example" },
+        secrets: {
+          apiKey: "lin_api_example",
+          apiKeySavedAt: now.toISOString(),
+          webhookSecret: "whsec_example",
+        },
       }),
     ]);
   });
@@ -500,7 +508,7 @@ describe("Settings 저장하고 다시 열기", () => {
         { apiKey: "lin_api_example", webhookSecret: "" },
         now,
       ),
-    ).toEqual({ ok: true });
+    ).toMatchObject({ ok: true });
     f.tracker.connection = { ok: true, organizationName: null };
     expect(
       await saveTrackerConnectionSetting(
@@ -508,7 +516,7 @@ describe("Settings 저장하고 다시 열기", () => {
         { apiKey: "lin_api_other", webhookSecret: "" },
         now,
       ),
-    ).toEqual({ ok: true });
+    ).toMatchObject({ ok: true });
     f.tracker.connection = { ok: true, organizationName: "   " };
     expect(
       await saveTrackerConnectionSetting(
@@ -516,7 +524,7 @@ describe("Settings 저장하고 다시 열기", () => {
         { apiKey: "lin_api_blank", webhookSecret: "" },
         now,
       ),
-    ).toEqual({ ok: true });
+    ).toMatchObject({ ok: true });
     f.tracker.connection = { ok: true, organizationName: `  ${"가😀".repeat(150)}  ` };
     expect(
       await saveTrackerConnectionSetting(
@@ -524,7 +532,7 @@ describe("Settings 저장하고 다시 열기", () => {
         { apiKey: "lin_api_long", webhookSecret: "" },
         now,
       ),
-    ).toEqual({ ok: true });
+    ).toMatchObject({ ok: true });
     const saved = listTrackerConnections(f.context.db, f.context.secretBox);
     expect(saved.map((c) => c.name).toSorted()).toEqual([
       "Acme",
@@ -541,7 +549,9 @@ describe("Settings 저장하고 다시 열기", () => {
       apiKey: "",
       webhookSecret: "",
     });
-    expect(await saveTrackerConnectionSetting(f.context, resubmitted, now)).toEqual({ ok: true });
+    expect(await saveTrackerConnectionSetting(f.context, resubmitted, now)).toMatchObject({
+      ok: true,
+    });
     expect(
       trackerConnectionInput.safeParse({
         name: `${long.name}가`,
@@ -558,7 +568,7 @@ describe("Settings 저장하고 다시 열기", () => {
         { id, apiKey: "lin_api_rotated", webhookSecret: "" },
         now,
       ),
-    ).toEqual({ ok: true });
+    ).toMatchObject({ ok: true });
     expect(
       listTrackerConnections(f.context.db, f.context.secretBox).find((c) => c.id === id)?.name,
     ).toBe("Acme");
@@ -583,7 +593,10 @@ describe("Settings 저장하고 다시 열기", () => {
     expect(page.install.connections).toEqual([]);
     expect(page.install.githubToken).toBe(false);
     expect(f.trackerConfigs).toEqual([
-      { config: {}, secrets: { apiKey: "wrong", webhookSecret: null } },
+      {
+        config: {},
+        secrets: { apiKey: "wrong", apiKeySavedAt: now.toISOString(), webhookSecret: null },
+      },
     ]);
   });
 
@@ -600,11 +613,9 @@ describe("Settings 저장하고 다시 열기", () => {
       "연결하지 않았어요. 이 서버 기계에서 gh auth login 을 하거나 토큰을 붙여 넣어 주세요",
     );
     expect(connections).toMatch(
-      /<button[^>]*aria-label="gh 로그인 계정 보기"[^>]*>계정 보기<\/button>/,
+      /<button[^>]*aria-label="GitHub 계정 보기"[^>]*>계정 보기<\/button>/,
     );
-    expect(connections).toMatch(
-      /<button[^>]*aria-label="GitHub 토큰 넣기"[^>]*>토큰 넣기<\/button>/,
-    );
+    expect(connections).toMatch(/<button[^>]*aria-label="토큰 넣기"[^>]*>넣기<\/button>/);
     expect(textOf(connections)).toContain(settingsJson.github.tokenNone);
     expect(connections).toContain('aria-label="토큰 도움말"');
     expect(pageProblems(page).has("connections")).toBe(true);
@@ -629,13 +640,14 @@ describe("Settings 저장하고 다시 열기", () => {
       tokenSaved: true,
       source: "gh",
     });
-    expect(textOf(renderPage("connections", page, gh(1)))).toContain("gh로 연결했어요 acme-bot");
+    expect(textOf(renderPage("connections", page, gh(1)))).toContain("acme-bot gh로 연결했어요");
     expect(textOf(renderPage("connections", page, gh(2)))).toContain(
-      "gh로 연결했어요 acme-bot · jane-doe",
+      "acme-bot · jane-doe gh로 연결했어요",
     );
     const tokenOnly = renderPage("connections", page, TOKEN_ONLY_VIEW);
     expect(textOf(tokenOnly)).toContain("붙여 넣은 토큰으로 연결했어요");
-    expect(tokenOnly).toMatch(/>토큰 바꾸기<\/button>/);
+    expect(tokenOnly).toMatch(/<button[^>]*aria-label="토큰 바꾸기"[^>]*>바꾸기<\/button>/);
+    expect(textOf(tokenOnly)).toContain(settingsJson.github.tokenSaved);
     expect(tokenOnly).not.toContain("github_pat_example");
     const fresh = await loadSettingsPage(fixture().context, commerce, now);
     expect(textOf(renderPage("connections", fresh, gh(1)))).toContain(
@@ -1490,13 +1502,13 @@ describe("Settings 화면", () => {
     }
   });
 
-  it("최대 실행 시간 칸은 숫자 키보드를 쓰고, 처음 열 때는 오류를 보이지 않는다(0055)", async () => {
+  it("최대 실행 시간은 이름처럼 값과 바꾸기만 보이고, 처음 열 때는 입력칸을 띄우지 않는다(0240)", async () => {
     const f = fixture();
     const html = renderPage("general", await loadSettingsPage(f.context, commerce, now));
-    expect(/<input[^>]*name="maxRunMinutes"[^>]*>/.exec(html)?.[0]).toContain(
-      'inputMode="numeric"',
-    );
-    expect(html).toContain('aria-label="최대 실행 시간(분)"');
+    expect(textOf(html)).toContain("최대 실행 시간");
+    expect(textOf(html)).toContain("120분");
+    expect(html).toMatch(/<button[^>]*aria-label="최대 실행 시간 바꾸기"[^>]*>바꾸기<\/button>/);
+    expect(html).not.toContain("<input");
     expect(html).not.toContain('aria-invalid="true"');
   });
 

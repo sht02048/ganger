@@ -98,7 +98,7 @@ ${TICKET_FIELDS}`;
 
 const PAGE_INFO = "pageInfo { hasNextPage endCursor }";
 
-const QUERY_CONNECTION = "query Connection { viewer { id } }";
+const QUERY_CONNECTION = "query Connection { viewer { id name } }";
 
 const QUERY_ORGANIZATION = "query Organization { viewer { organization { name urlKey } } }";
 
@@ -361,17 +361,21 @@ export class LinearTracker implements Tracker {
 
   async checkConnection(): Promise<TrackerConnectionCheck> {
     try {
-      await this.client.request(
+      const { viewer } = await this.client.request(
         QUERY_CONNECTION,
         {},
-        z.object({ viewer: z.object({ id: idSchema }) }),
+        z.object({
+          viewer: z.object({ id: idSchema, name: z.string().optional().catch(undefined) }),
+        }),
       );
+      const userName = viewer.name?.trim() ?? "";
       const organization = await this.organization();
       const webhookSettingsUrl =
         organization?.urlKey === undefined ? null : linearWebhookSettingsUrl(organization.urlKey);
       return {
         ok: true,
         organizationName: organization?.name ?? null,
+        ...(userName === "" ? {} : { userName }),
         ...(webhookSettingsUrl === null ? {} : { webhookSettingsUrl }),
       };
     } catch (error) {

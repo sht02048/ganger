@@ -10,6 +10,7 @@ import {
   listCodeHostConnections,
   saveCodeHostConnection,
   saveTrackerConnection,
+  saveTrackerConnectionConfig,
 } from "./settings.js";
 import { KEY, tempDatabasePath } from "./test-fixtures.js";
 
@@ -73,6 +74,37 @@ describe("토큰 암호화 저장", () => {
     const otherKey = new SecretBox(new Uint8Array(32).fill(9));
     expect(() => getTrackerConnection(reopened, otherKey, connectionId)).toThrow(SecretBoxError);
     reopened.$client.close();
+  });
+
+  it("config 만 바꾸면 봉한 secrets 는 그대로 열리고 없는 연결은 바꾸지 않는다", () => {
+    const temp = tempDatabasePath();
+    cleanup = temp.cleanup;
+    const db = openDatabase(temp.path);
+    migrate(db);
+    const box = new SecretBox(KEY);
+    saveTrackerConnection(db, box, {
+      id: connectionId,
+      kind: toTrackerKind("linear"),
+      name: "Acme",
+      config: { webhookPath: "/webhooks/acme" },
+      secrets: { apiKey: API_KEY, webhookSecret: null },
+    });
+    const lastCheck = { result: "ok", at: "2026-11-30T00:00:00.000Z" };
+
+    expect(
+      saveTrackerConnectionConfig(db, connectionId, { webhookPath: "/webhooks/acme", lastCheck }),
+    ).toBe(true);
+    expect(saveTrackerConnectionConfig(db, toTrackerConnectionId("missing"), { lastCheck })).toBe(
+      false,
+    );
+    expect(getTrackerConnection(db, box, connectionId)).toEqual({
+      id: connectionId,
+      kind: "linear",
+      name: "Acme",
+      config: { webhookPath: "/webhooks/acme", lastCheck },
+      secrets: { apiKey: API_KEY, webhookSecret: null },
+    });
+    db.$client.close();
   });
 
   it("봉한 값을 다른 행으로 옮기면 열리지 않는다", () => {
