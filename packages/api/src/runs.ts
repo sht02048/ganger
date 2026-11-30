@@ -111,6 +111,25 @@ export const V1_NEXT_STEPS = [
 ] as const;
 export type V1NextStep = (typeof V1_NEXT_STEPS)[number];
 
+export const questionStructureSchema = z.object({
+  headline: z.string(),
+  details: z.array(z.string()),
+  reasons: z.array(z.string()),
+  choices: z.array(
+    z.object({
+      text: z.string(),
+      answer: z.string(),
+      recommended: z.boolean(),
+      plus: z.string().nullable(),
+      minus: z.string().nullable(),
+    }),
+  ),
+  after: z.array(z.string()),
+  refs: z.array(z.object({ text: z.string(), href: z.string().nullable() })),
+  source: z.string(),
+});
+export type V1QuestionStructure = z.infer<typeof questionStructureSchema>;
+
 export const runInputSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("question"),
@@ -119,6 +138,7 @@ export const runInputSchema = z.discriminatedUnion("kind", [
     choices: z.array(z.object({ text: z.string(), answer: z.string() })),
     after: z.array(z.string()),
     answered: z.boolean(),
+    structure: questionStructureSchema.optional(),
   }),
   z.object({
     kind: z.literal("human-check"),
@@ -208,6 +228,10 @@ export const runDetailSchema = z.object({
   prReadError: z.enum(V1_PR_READ_ERRORS).nullable(),
   prReadDiagnosis: prReadDiagnosisSchema.nullable(),
   input: runInputSchema.nullable(),
+  lastAnswer: z
+    .object({ questionId: z.string(), text: z.string(), sentAt: z.iso.datetime().nullable() })
+    .nullable()
+    .optional(),
   nextActions: z
     .object({ retry: z.enum(V1_RETRY_OFFERS), continue: z.enum(V1_CONTINUE_OFFERS) })
     .default({ retry: "not-offered", continue: "not-offered" }),
