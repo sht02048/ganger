@@ -147,7 +147,8 @@
     "detail": "런 상세",
     "retry": "다시 맡기기",
     "labelSeparator": ", ",
-    "metaSeparator": " · "
+    "metaSeparator": " · ",
+    "ticketName": "{key} {title}"
   },
   "cardSheet": {
     "ticketTile": "Linear 티켓",
@@ -429,7 +430,8 @@
     "folded": {
       "label": "{key} · {kind}",
       "expand": "전체 보기",
-      "fold": "접기"
+      "fold": "접기",
+      "accessibilityLabel": "{label}, {text}"
     }
   },
   "runDetail": {

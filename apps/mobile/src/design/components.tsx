@@ -251,25 +251,20 @@ export function RadioRow({
 export function TextButton({
   label,
   accessibilityLabel,
-  tone = "secondary",
-  expanded,
   onPress,
 }: {
   label: string;
   accessibilityLabel?: string;
-  tone?: "secondary" | "accent";
-  expanded?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      {...(expanded === undefined ? {} : { "aria-expanded": expanded })}
       onPress={onPress}
       style={({ pressed }) => [styles.textButton, pressed ? styles.pressed : null]}
     >
-      <Text variant="meta" tone={tone}>
+      <Text variant="meta" tone="secondary">
         {label}
       </Text>
     </Pressable>
@@ -279,11 +274,13 @@ export function TextButton({
 export function FoldedText({
   label,
   text,
+  accessibilityLabel,
   expandLabel,
   foldLabel,
 }: {
   label: string;
   text: string;
+  accessibilityLabel: string;
   expandLabel: string;
   foldLabel: string;
 }) {
@@ -292,7 +289,7 @@ export function FoldedText({
     <Pressable
       testID="folded-text"
       accessibilityRole="button"
-      accessibilityLabel={`${label}, ${text}`}
+      accessibilityLabel={accessibilityLabel}
       aria-expanded={expanded}
       onPress={() => setExpanded((current) => !current)}
       style={({ pressed }) => [styles.folded, pressed ? styles.pressed : null]}
@@ -301,7 +298,7 @@ export function FoldedText({
       <Text variant="body" tone="primary" {...(expanded ? {} : { numberOfLines: 2 })}>
         {text}
       </Text>
-      <Text variant="small" tone="accent">
+      <Text variant="small" tone="secondary">
         {expanded ? foldLabel : expandLabel}
       </Text>
     </Pressable>

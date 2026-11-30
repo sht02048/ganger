@@ -325,10 +325,12 @@ function DetailGate({
 type QuestionInput = Extract<AppRunInput, { kind: "question" }>;
 
 function FoldedRequest({ run, kind, text }: { run: DashboardRun; kind: PillStatus; text: string }) {
+  const label = t("actions.folded.label", { key: run.ticketKey, kind: t(`status.${kind}`) });
   return (
     <FoldedText
-      label={t("actions.folded.label", { key: run.ticketKey, kind: t(`status.${kind}`) })}
+      label={label}
       text={text}
+      accessibilityLabel={t("actions.folded.accessibilityLabel", { label, text })}
       expandLabel={t("actions.folded.expand")}
       foldLabel={t("actions.folded.fold")}
     />

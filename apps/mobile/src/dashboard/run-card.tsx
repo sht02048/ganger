@@ -221,7 +221,9 @@ function isStuck(run: DashboardRun): boolean {
 }
 
 function ticketName({ ticketKey, ticketTitle }: DashboardRun): string {
-  return ticketTitle === null ? ticketKey : `${ticketKey} ${ticketTitle}`;
+  return ticketTitle === null
+    ? ticketKey
+    : t("card.ticketName", { key: ticketKey, title: ticketTitle });
 }
 
 export function runCardLabel(run: DashboardRun): string {

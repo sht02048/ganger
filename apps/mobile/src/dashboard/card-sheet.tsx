@@ -86,7 +86,7 @@ export function RunCardSheet({
       onDismiss={onDismiss}
     >
       {detail === null ? null : (
-        <Text variant="body" numberOfLines={2}>
+        <Text variant="body" numberOfLines={1}>
           {detail}
         </Text>
       )}

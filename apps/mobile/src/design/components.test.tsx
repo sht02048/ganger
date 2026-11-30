@@ -542,12 +542,18 @@ describe("FoldedText", () => {
       <FoldedText
         label="ACME-1 · Question"
         text="긴 질문"
+        accessibilityLabel="ACME-1 · Question, 긴 질문"
         expandLabel="전체 보기"
         foldLabel="접기"
       />,
     );
     const button = host.querySelector('[data-testid="folded-text"]');
+    expect(button?.getAttribute("aria-label")).toBe("ACME-1 · Question, 긴 질문");
     expect(button?.getAttribute("aria-expanded")).toBe("false");
+    const toggle = [...(button?.children ?? [])].at(-1);
+    if (!(toggle instanceof HTMLElement)) throw new Error("toggle not found");
+    expect(toggle.textContent).toBe("전체 보기");
+    expect(getComputedStyle(toggle).color).not.toBe(cssColor(colors.accentText));
     expect(button?.textContent).toContain("전체 보기");
     press(button);
     expect(button?.getAttribute("aria-expanded")).toBe("true");
