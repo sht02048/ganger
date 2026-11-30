@@ -795,6 +795,7 @@ function InputBlock({
           lastAnswer={lastAnswer}
           waitedMs={waitedMs}
           onAnswer={onAnswer}
+          headRef={headRef}
         />
       );
     case "permission":
@@ -860,14 +861,23 @@ function QuestionForm({
   lastAnswer,
   waitedMs,
   onAnswer,
+  headRef,
 }: {
   question: Extract<PendingInput, { kind: "question" }>;
   lastAnswer: RunDetail["lastAnswer"];
   waitedMs: number | null;
   onAnswer: RunDetailActions["onAnswer"];
+  headRef: RefObject<HTMLElement | null>;
 }) {
   const t = useTranslations("run");
   const [sent, setSent] = useState<string | null>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const shown = lastAnswer?.questionId === question.questionId ? lastAnswer : null;
   const answer = sent ?? shown?.text ?? null;
   return (
@@ -899,7 +909,8 @@ function QuestionForm({
           options={question.choices}
           onSend={async (sending) => {
             await onAnswer(question.questionId, sending);
-            setSent(sending);
+            if (mounted.current) setSent(sending);
+            else focusFirst(headRef);
           }}
         />
       )}

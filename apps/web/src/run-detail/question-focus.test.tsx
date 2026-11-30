@@ -134,35 +134,50 @@ function sendButton(): HTMLElement {
   return button;
 }
 
-describe("Run 상세 질문에 답한 뒤 포커스", () => {
-  it("보내기가 끝나기 전에 답한 런이 먼저 와도 포커스가 보낸 답 안내로 간다", async () => {
-    let finish = () => {};
-    const onAnswer: RunDetailScreenProps["onAnswer"] = () =>
-      new Promise<void>((resolve) => {
-        finish = resolve;
-      });
-    draw({ kind: "found", run: waiting }, onAnswer);
-
-    const textarea = container.querySelector<HTMLTextAreaElement>("textarea");
-    if (textarea === null) throw new Error("no textarea");
-    await act(async () => {
-      Reflect.set(HTMLTextAreaElement.prototype, "value", "네", textarea);
-      textarea.dispatchEvent(new Event("input", { bubbles: true }));
-      await Promise.resolve();
+async function sendWhilePending(): Promise<() => Promise<void>> {
+  let finish = () => {};
+  const onAnswer: RunDetailScreenProps["onAnswer"] = () =>
+    new Promise<void>((resolve) => {
+      finish = resolve;
     });
-    await act(async () => {
-      sendButton().click();
-      await Promise.resolve();
-    });
+  draw({ kind: "found", run: waiting }, onAnswer);
 
-    draw({ kind: "found", run: answered("네") }, onAnswer);
+  const textarea = container.querySelector<HTMLTextAreaElement>("textarea");
+  if (textarea === null) throw new Error("no textarea");
+  await act(async () => {
+    Reflect.set(HTMLTextAreaElement.prototype, "value", "네", textarea);
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    await Promise.resolve();
+  });
+  await act(async () => {
+    sendButton().click();
+    await Promise.resolve();
+  });
+  return async () => {
     await act(async () => {
       finish();
       await Promise.resolve();
     });
+  };
+}
+
+describe("Run 상세 질문에 답한 뒤 포커스", () => {
+  it("보내기가 끝나기 전에 답한 런이 먼저 와도 포커스가 보낸 답 안내로 간다", async () => {
+    const finish = await sendWhilePending();
+    draw({ kind: "found", run: answered("네") }, resolved);
+    await finish();
 
     const sent = container.querySelector("[data-question-sent]");
     expect(sent).not.toBeNull();
     expect(document.activeElement).toBe(sent);
+  });
+
+  it("보내기가 끝나기 전에 런이 다음 상태로 넘어가 질문이 사라지면 포커스가 머리말로 간다", async () => {
+    const finish = await sendWhilePending();
+    draw({ kind: "found", run: { ...waiting, status: { state: "running" } } }, resolved);
+    await finish();
+
+    expect(document.activeElement).not.toBe(document.body);
+    expect(container.contains(document.activeElement)).toBe(true);
   });
 });
