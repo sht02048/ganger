@@ -5,6 +5,7 @@ import {
   forgetJustAdded,
   forgetKeptDrafts,
   isJustAdded,
+  isUnsavedDraft,
   keepDraft,
   keptDraftOf,
   mappingProgressOf,
@@ -64,6 +65,27 @@ describe("다 고르지 않은 연결 초안 남기기(0239)", () => {
       model: "",
       repos: [{ id: "web", isDefault: true, labelId: null }],
     });
+  });
+
+  it("Mapping 이 없으면 다 고르지 않은 초안을 남기므로 저장하지 않은 변경이 아니고, 저장된 Mapping 을 덜 고른 상태로 바꾸면 그렇다", () => {
+    expect(isUnsavedDraft(unmapped, agentOnly)).toBe(false);
+    expect(isUnsavedDraft(unmapped, withRepoAdded(empty, "web"))).toBe(false);
+    const mapped: BoundProject = {
+      ...unmapped,
+      mapping: {
+        agent: "codex",
+        model: null,
+        repos: [{ id: "web", isDefault: true, labelId: null }],
+      },
+    };
+    expect(isUnsavedDraft(mapped, { agent: "claude", model: "", repos: [] })).toBe(true);
+    expect(
+      isUnsavedDraft(mapped, {
+        agent: "claude",
+        model: "",
+        repos: [{ id: "web", isDefault: true, labelId: null }],
+      }),
+    ).toBe(false);
   });
 
   it("넣은 뒤 처음 연 상세인지 기억하고, 잊으면 다시 아니다", () => {

@@ -32,6 +32,7 @@ import {
 } from "./mapping-draft";
 import type { MappingDraft, RepoDraft } from "./mapping-draft";
 import {
+  isUnsavedDraft,
   keepDraft,
   keptDraftOf,
   mappingProgressOf,
@@ -188,7 +189,7 @@ export function MappingEditor({
       editor.querySelector("button");
     control?.focus();
   }, [failure, statusTarget]);
-  useReportUnsaved(model.trim() !== draft.model);
+  useReportUnsaved(isUnsavedDraft(bound, draft) || model.trim() !== draft.model);
   const missing =
     draft.repos.length === 0 && draft.agent !== null
       ? t("needRepo")

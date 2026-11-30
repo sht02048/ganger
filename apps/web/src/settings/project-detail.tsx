@@ -135,6 +135,7 @@ function ProjectDetailPage({
                     detail={t("noRunnerReposDetail")}
                     control={renderRunnersLink({
                       ...stylex.props(...buttonStyles("secondary")),
+                      "data-variant": "secondary",
                       children: t("toRunners"),
                     })}
                   />

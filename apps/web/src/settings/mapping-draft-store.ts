@@ -26,6 +26,11 @@ export function keepDraft(bound: BoundProject, draft: MappingDraft): void {
   else keptDrafts.set(key, draft);
 }
 
+export function isUnsavedDraft(bound: BoundProject, draft: MappingDraft): boolean {
+  if (bound.mapping === null || isCompleteDraft(draft)) return false;
+  return mappingDraftKey(draft) !== mappingDraftKey(mappingDraftOf(bound));
+}
+
 export function markJustAdded(connectionId: string, projectId: string): void {
   justAdded.add(projectDraftKey(connectionId, projectId));
 }

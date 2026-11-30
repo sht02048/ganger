@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { queryOptions, useQueries, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { Button, Disclosure, Input, ProblemCallout, Spinner, Text } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useRef, useState } from "react";
@@ -28,17 +29,7 @@ export type CandidateRead = { kind: "reading" } | { kind: "read" } | { kind: "fa
 const readFresh: ReadProjects = async (connectionId) =>
   (await readTrackerProjectsFresh({ data: { connection: connectionId } }))[0] ?? null;
 
-function freshProjectsQuery(connectionId: string, read: ReadProjects) {
-  return queryOptions({
-    queryKey: ["tracker-projects-fresh", connectionId],
-    queryFn: () => read(connectionId),
-    staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 0,
-    retry: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  });
-}
+class ConnectionNotRead extends Error {}
 
 function withList(
   lists: ReadonlyArray<TrackerProjectList> | undefined,
@@ -48,24 +39,31 @@ function withList(
   return [...others, next];
 }
 
+function freshProjectsQuery(queryClient: QueryClient, connectionId: string, read: ReadProjects) {
+  return queryOptions({
+    queryKey: ["tracker-projects-fresh", connectionId],
+    queryFn: async () => {
+      const list = await read(connectionId);
+      if (list === null) throw new ConnectionNotRead(connectionId);
+      queryClient.setQueryData(trackerProjectsQuery.queryKey, (current) => withList(current, list));
+      return list;
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
 export function useFreshProjectReads(
   connectionIds: ReadonlyArray<string>,
   read: ReadProjects = readFresh,
 ): { readOf: (connectionId: string) => CandidateRead; reread: (connectionId: string) => void } {
   const queryClient = useQueryClient();
   const results = useQueries({
-    queries: connectionIds.map((id) => freshProjectsQuery(id, read)),
+    queries: connectionIds.map((id) => freshProjectsQuery(queryClient, id, read)),
   });
-  const latest = useRef(results);
-  latest.current = results;
-  const readAt = results.map((result) => result.dataUpdatedAt).join(",");
-  useEffect(() => {
-    for (const result of latest.current) {
-      const list = result.data ?? null;
-      if (list === null) continue;
-      queryClient.setQueryData(trackerProjectsQuery.queryKey, (current) => withList(current, list));
-    }
-  }, [queryClient, readAt]);
   return {
     readOf: (connectionId) => {
       const result = results[connectionIds.indexOf(connectionId)];
