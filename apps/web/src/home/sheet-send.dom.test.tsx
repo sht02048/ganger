@@ -10,7 +10,7 @@ import homeJson from "../../messages/ko/home.json" with { type: "json" };
 import questionJson from "../../messages/ko/question.json" with { type: "json" };
 import { appMessages, defaultLocale } from "../i18n";
 import { MutationRejectedError } from "../query/mutation-error";
-import { toRunId, toTicketKey } from "@ganger/core";
+import { toQuestionId, toRunId, toTicketKey } from "@ganger/core";
 import { HomeScreen } from "./home-screen";
 import type { HomeScreenProps } from "./home-screen";
 import { homeMessages } from "./messages";
@@ -287,7 +287,7 @@ describe("Dashboard 패널 보내기(티켓 0193)", () => {
               run: {
                 ...item.run,
                 input: { ...questionInput, answered: true },
-                lastAnswer: { questionId: "q-1", text: "지수 백오프", sentAt },
+                lastAnswer: { questionId: toQuestionId("q-1"), text: "지수 백오프", sentAt },
               },
             }
           : item,
@@ -303,7 +303,7 @@ describe("Dashboard 패널 보내기(티켓 0193)", () => {
           ...baseRun(runId, KEY),
           state: "running",
           lastAnswer: {
-            questionId: "q-1",
+            questionId: toQuestionId("q-1"),
             text: "지수 백오프",
             sentAt: "2026-11-30T00:00:00.000Z",
           },
@@ -326,7 +326,7 @@ describe("Dashboard 패널 보내기(티켓 0193)", () => {
               run: {
                 ...item.run,
                 lastAnswer: {
-                  questionId: "q-1",
+                  questionId: toQuestionId("q-1"),
                   text: "30초 고정\n\n내일 다시 봐요",
                   sentAt: null,
                 },
@@ -932,6 +932,20 @@ describe("Dashboard 답하기 창의 구조 질문(결정 먼저)", () => {
     });
     await settle();
     expect(answers).toEqual(["티켓대로 머지 (추천)"]);
+  });
+
+  it("선택지 없는 구조 질문은 라디오 없이 답 칸에 바로 써서 보낸다", async () => {
+    const { answers, onAnswer } = recorder();
+    const page = withInput(loadSeededPage(), { ...structuredInput, choices: [] });
+    draw(page, { onAnswer });
+    await openSheet(targetRun(page).id);
+    const form = dialog()?.querySelector<HTMLFormElement>("form[data-question]");
+    if (form === null || form === undefined) throw new Error("no form");
+    expect(radios(form)).toHaveLength(0);
+    expect(note(form).getAttribute("aria-label")).toBe(questionJson.answerLabel);
+    await write(note(form), "다음 주에 할게요");
+    await press(dialogButton(questionJson.send));
+    expect(answers).toEqual(["다음 주에 할게요"]);
   });
 
   it("줄글 질문은 원문 접기 없이 원문과 선택지를 보이고 추천을 미리 고르지 않는다", async () => {

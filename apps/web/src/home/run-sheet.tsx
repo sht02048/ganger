@@ -69,8 +69,7 @@ function sentViewOf(run: HomeRun, sent: SentQuestion | null): SentView | null {
   if (sent !== null) {
     const pending = input?.kind === "question" && input.questionId === sent.questionId;
     if (input !== null && !pending) return null;
-    const delivered =
-      last !== null && last.questionId === sent.questionId ? last.sentAt !== null : !pending;
+    const delivered = last !== null && last.questionId === sent.questionId && last.sentAt !== null;
     return { ...sent, delivered };
   }
   if (input?.kind !== "question" || !input.answered) return null;
@@ -603,12 +602,13 @@ function SentBlock({ view }: { view: SentView }) {
   const q = useTranslations("question");
   const { choices } = readQuestion(view.body, view.options);
   const { answer, note } = sentAnswerOf(view.answer, choices);
+  const detail =
+    note === null ? q("sent.detail", { answer }) : q("sent.detailWithNote", { answer, note });
   return (
     <PanelSection title={t("title")}>
       <QuestionSent
         delivered={view.delivered}
-        answer={answer}
-        note={note}
+        detail={detail}
         labels={{ sending: q("sent.sending"), delivered: q("sent.delivered") }}
       />
     </PanelSection>

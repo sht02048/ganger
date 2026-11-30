@@ -53,7 +53,7 @@ export function RadioOption({
         onChange={onCheck}
         disabled={disabled}
         {...(onKeyDown === undefined ? {} : { onKeyDown })}
-        {...stylex.props(styles.radio, card && styles.cardRadio)}
+        {...stylex.props(styles.radio)}
       />
       <span {...stylex.props(styles.text)}>{children}</span>
     </label>
@@ -86,18 +86,17 @@ const styles = stylex.create({
     borderStyle: "solid",
     borderColor: {
       default: colors.borderDefault,
-      ":has(input:checked)": colors.answer,
+      ":has(input:checked)": colors.borderSelected,
     },
     backgroundColor: {
       default: colors.bgCard,
       ":hover": { default: null, "@media (hover: hover)": colors.bgCardHover },
-      ":has(input:checked)": colors.answerSoft,
+      ":has(input:checked)": colors.bgSelected,
     },
     transitionProperty: "background-color, border-color",
     transitionDuration: motion.durationFast,
     transitionTimingFunction: motion.easeOut,
   },
-  cardRadio: { accentColor: colors.answer },
   disabled: {
     backgroundColor: "transparent",
     color: colors.textDisabled,

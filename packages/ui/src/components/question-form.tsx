@@ -14,13 +14,14 @@ import {
 import { Button } from "./button";
 import { Disclosure } from "./disclosure";
 import { Field, Textarea } from "./field";
-import { focusStyles } from "./focus";
+import { Chip } from "./chip";
+import { TextLink } from "./link";
 import { RadioGroup, RadioOption } from "./radio";
 import { Spinner } from "./spinner";
 import { toneDotStyles } from "./status-dot";
 import { textStyles } from "./text";
 import { VisuallyHidden } from "./visually-hidden";
-import { colors, fontSize, fontWeight, radius, space } from "../tokens.stylex";
+import { colors, fontWeight, radius, space } from "../tokens.stylex";
 
 export interface QuestionChoiceItem {
   marker: string | null;
@@ -291,9 +292,12 @@ function DecisionQuestionForm({
   labels,
   onSend,
 }: Omit<QuestionFormProps, "after" | "structure"> & { structure: QuestionStructureItem }) {
+  const free = choices.length === 0;
   const recommended = choices.findIndex((choice) => choice.recommended === true);
   const [draft, setDraft] = useState<DecisionDraft>(() =>
-    decisionDraft(recommended === -1 ? null : recommended),
+    free
+      ? { pick: { kind: "other" }, note: "" }
+      : decisionDraft(recommended === -1 ? null : recommended),
   );
   const [state, setState] = useState<SendState>("idle");
   const [missing, setMissing] = useState(false);
@@ -360,6 +364,7 @@ function DecisionQuestionForm({
     recommended !== -1 && draft.pick?.kind === "choice" && draft.pick.index === recommended;
   const hint =
     draft.pick === null ? labels.pick : recommendedPicked ? words.preselected : labels.shortcut;
+  const noteLabel = free ? labels.answerLabel : otherPicked ? labels.otherLabel : words.noteLabel;
   const problem =
     state === "failed"
       ? labels.failed
@@ -379,9 +384,11 @@ function DecisionQuestionForm({
       {...stylex.props(styles.form)}
     >
       <div {...stylex.props(styles.paragraphs)}>
-        <p id={headId} {...stylex.props(textStyles("heading"), styles.headline)}>
-          {headline}
-        </p>
+        {headline === "" ? null : (
+          <p id={headId} {...stylex.props(textStyles("heading"), styles.headline)}>
+            {headline}
+          </p>
+        )}
         {rest.map((paragraph, index) => (
           <p key={index} {...stylex.props(textStyles("body"), styles.paragraph)}>
             {paragraph}
@@ -400,64 +407,63 @@ function DecisionQuestionForm({
           </ul>
         )}
       </div>
-      <fieldset disabled={sending} {...stylex.props(styles.fieldset)}>
-        <RadioGroup labelledBy={headId}>
-          {choices.map((choice, index) => (
-            <RadioOption
-              key={`${index}:${choice.answer}`}
-              card
-              name={name}
-              value={String(index)}
-              checked={draft.pick?.kind === "choice" && draft.pick.index === index}
-              onCheck={() => pick(index)}
-              onKeyDown={pickOnEnter(() => pick(index))}
-            >
-              <span {...stylex.props(styles.choice)}>
-                <span {...stylex.props(styles.choiceName)}>
-                  <span>{choice.text}</span>
-                  {choice.recommended === true ? (
-                    <span data-recommended="" {...stylex.props(styles.badge)}>
-                      {words.recommended}
-                    </span>
-                  ) : null}
+      {free ? null : (
+        <fieldset disabled={sending} {...stylex.props(styles.fieldset)}>
+          <RadioGroup {...(headline === "" ? {} : { labelledBy: headId })}>
+            {choices.map((choice, index) => (
+              <RadioOption
+                key={`${index}:${choice.answer}`}
+                card
+                name={name}
+                value={String(index)}
+                checked={draft.pick?.kind === "choice" && draft.pick.index === index}
+                onCheck={() => pick(index)}
+                onKeyDown={pickOnEnter(() => pick(index))}
+              >
+                <span {...stylex.props(styles.choice)}>
+                  <span {...stylex.props(styles.choiceName)}>
+                    <span>{choice.text}</span>
+                    {choice.recommended === true ? (
+                      <span data-recommended="" {...stylex.props(styles.contents)}>
+                        <Chip tone="accent">{words.recommended}</Chip>
+                      </span>
+                    ) : null}
+                  </span>
+                  <Effect choice={choice} label={words.effects} />
                 </span>
-                <Effect choice={choice} label={words.effects} />
-              </span>
-            </RadioOption>
-          ))}
-          <span
-            onPointerDown={() => (writeAfterPick.current = true)}
-            {...stylex.props(styles.contents)}
-          >
-            <RadioOption
-              card
-              name={name}
-              value="other"
-              checked={otherPicked}
-              onCheck={() => change((d) => ({ ...d, pick: { kind: "other" } }))}
-              onKeyDown={pickOnEnter(pickOtherToWrite)}
+              </RadioOption>
+            ))}
+            <span
+              onPointerDown={() => (writeAfterPick.current = true)}
+              {...stylex.props(styles.contents)}
             >
-              <span {...stylex.props(styles.choiceName)}>{labels.other}</span>
-            </RadioOption>
-          </span>
-        </RadioGroup>
-      </fieldset>
+              <RadioOption
+                card
+                name={name}
+                value="other"
+                checked={otherPicked}
+                onCheck={() => change((d) => ({ ...d, pick: { kind: "other" } }))}
+                onKeyDown={pickOnEnter(pickOtherToWrite)}
+              >
+                <span {...stylex.props(styles.choiceName)}>{labels.other}</span>
+              </RadioOption>
+            </span>
+          </RadioGroup>
+        </fieldset>
+      )}
       {refs.length === 0 ? null : (
         <ul aria-label={words.refs} {...stylex.props(styles.refs)}>
           {refs.map((ref, index) => (
             <li key={index} {...stylex.props(styles.refItem)}>
-              {ref.href === null ? (
-                <span {...stylex.props(styles.ref)}>{ref.text}</span>
-              ) : (
-                <a
-                  href={ref.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  {...stylex.props(styles.ref, styles.refLink, focusStyles.ring)}
-                >
-                  {ref.text}
-                </a>
-              )}
+              <Chip wrapText>
+                {ref.href === null ? (
+                  ref.text
+                ) : (
+                  <TextLink href={ref.href} tone="quiet" external>
+                    {ref.text}
+                  </TextLink>
+                )}
+              </Chip>
             </li>
           ))}
         </ul>
@@ -473,8 +479,8 @@ function DecisionQuestionForm({
           name="note"
           rows={2}
           value={draft.note}
-          placeholder={otherPicked ? labels.otherPlaceholder : words.notePlaceholder}
-          aria-label={otherPicked ? labels.otherLabel : words.noteLabel}
+          placeholder={free || otherPicked ? labels.otherPlaceholder : words.notePlaceholder}
+          aria-label={noteLabel}
           aria-describedby={`${problemId} ${hintId}`}
           onValueChange={(note) => change((d) => ({ ...d, note }))}
         />
@@ -523,12 +529,11 @@ export interface QuestionSentLabels {
 
 export interface QuestionSentProps {
   delivered: boolean;
-  answer: string;
-  note: string | null;
+  detail: string;
   labels: QuestionSentLabels;
 }
 
-export function QuestionSent({ delivered, answer, note, labels }: QuestionSentProps) {
+export function QuestionSent({ delivered, detail, labels }: QuestionSentProps) {
   return (
     <div
       role="status"
@@ -543,9 +548,7 @@ export function QuestionSent({ delivered, answer, note, labels }: QuestionSentPr
         )}
         {delivered ? labels.delivered : labels.sending}
       </span>
-      <span {...stylex.props(textStyles("ui"), styles.paragraph, styles.sentWhat)}>
-        “{answer}”{note === null ? null : ` — ${note}`}
-      </span>
+      <span {...stylex.props(textStyles("ui"), styles.paragraph, styles.sentWhat)}>{detail}</span>
     </div>
   );
 }
@@ -600,14 +603,6 @@ const styles = stylex.create({
     gap: space.s2,
     fontWeight: fontWeight.medium,
   },
-  badge: {
-    paddingInline: space.px6,
-    borderRadius: radius.pill,
-    backgroundColor: colors.answerSoft,
-    color: colors.answer,
-    fontSize: fontSize.label,
-    fontWeight: fontWeight.semibold,
-  },
   effect: { color: colors.textSecondary },
   minus: { color: colors.textTertiary },
   refs: {
@@ -619,25 +614,6 @@ const styles = stylex.create({
     listStyle: "none",
   },
   refItem: { display: "flex", minWidth: 0 },
-  ref: {
-    minWidth: 0,
-    paddingBlock: space.px2,
-    paddingInline: space.s2,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: colors.borderSubtle,
-    borderRadius: radius.pill,
-    backgroundColor: colors.bgRaised,
-    color: colors.textSecondary,
-    fontSize: fontSize.small,
-    overflowWrap: "anywhere",
-  },
-  refLink: {
-    textDecoration: "underline",
-    textUnderlineOffset: "0.2em",
-    color: { default: colors.textSecondary, ":hover": colors.textPrimary },
-    borderColor: { default: colors.borderSubtle, ":hover": colors.borderDefault },
-  },
   source: { color: colors.textSecondary },
   sent: {
     display: "flex",

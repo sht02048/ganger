@@ -410,8 +410,7 @@ export function BlockSections() {
               />
               <QuestionSent
                 delivered={false}
-                answer={t("question.sqlite")}
-                note={t("question.sentNote")}
+                detail={t("question.sentDetail")}
                 labels={{
                   sending: t("question.sentSending"),
                   delivered: t("question.sentDelivered"),
@@ -419,8 +418,7 @@ export function BlockSections() {
               />
               <QuestionSent
                 delivered
-                answer={t("question.sqlite")}
-                note={null}
+                detail={t("question.sentDeliveredDetail")}
                 labels={{
                   sending: t("question.sentSending"),
                   delivered: t("question.sentDelivered"),

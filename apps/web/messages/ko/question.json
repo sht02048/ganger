@@ -22,7 +22,9 @@
   },
   "sent": {
     "sending": "보냈어요 · 러너에 전하는 중",
-    "delivered": "전달됐어요 · 에이전트가 이어서 일해요"
+    "delivered": "전달됐어요 · 에이전트가 이어서 일해요",
+    "detail": "“{answer}”",
+    "detailWithNote": "“{answer}” — {note}"
   },
   "humanCheck": {
     "noteLabel": "에이전트에게 함께 보낼 말",

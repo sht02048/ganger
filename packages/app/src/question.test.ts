@@ -258,6 +258,18 @@ describe("readQuestion with Why, Effects and Refs labels", () => {
     ]);
   });
 
+  test("keeps a comma inside a link while splitting refs by comma", () => {
+    const read = readQuestion("할까요?\n\nRefs: https://example.com/?a=1,2, AGENTS.md,ADR 0010", [
+      "예",
+      "아니요",
+    ]);
+    expect(read.structure?.refs.map((ref) => ref.text)).toEqual([
+      "https://example.com/?a=1,2",
+      "AGENTS.md",
+      "ADR 0010",
+    ]);
+  });
+
   test("reads labels only at the start of a line", () => {
     const body = "이 문장 가운데의 Why: 와 Effects: 와 Refs: 는 라벨이 아니에요. 그대로 둘까요?";
     const read = readQuestion(body, ["예", "아니요"]);

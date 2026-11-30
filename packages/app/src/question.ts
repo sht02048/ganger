@@ -190,7 +190,8 @@ function emptyToNull(text: string): string | null {
 
 function refsOf(lines: ReadonlyArray<string>): QuestionRef[] {
   return lines
-    .flatMap((line) => line.replace(BULLET, "").split(","))
+    .flatMap((line) => line.replace(BULLET, "").split(/,\s+/))
+    .flatMap((ref) => (LINK.test(ref.trim()) ? [ref] : ref.split(",")))
     .map((ref) => ref.trim())
     .filter((ref) => ref !== "")
     .map((ref) => ({ text: ref, href: LINK.test(ref) ? ref : null }));

@@ -175,7 +175,7 @@ export function loadHomePage(
               merge: takenOver.has(run.id) ? null : mergeViewOf(run, records),
             },
       cancelling: cancelling.has(run.id),
-      lastAnswer: run.state === "queued" || run.state === "ended" ? null : lastAnswerOf(db, run.id),
+      lastAnswer: run.state === "queued" ? null : lastAnswerOf(db, run.id),
       control:
         run.state === "running" || run.state === "paused" ? runControlOf(db, run, now) : null,
     };
