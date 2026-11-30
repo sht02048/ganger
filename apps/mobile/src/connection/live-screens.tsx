@@ -119,7 +119,15 @@ function ConnectionBand({
     );
   }
   const message = bandText(state);
-  return message === null ? null : <NoticeBand message={message} />;
+  if (message === null) return null;
+  return state.phase === "stale" ? (
+    <NoticeBand
+      message={message}
+      action={{ label: t("connection.band.staleRetry"), onPress: onRetry }}
+    />
+  ) : (
+    <NoticeBand message={message} />
+  );
 }
 
 type Screen = "dashboard" | "runners" | "settings";
@@ -398,9 +406,7 @@ export function LiveScreens({
           onOpenRunners={() => setScreen("runners")}
           onOpenSettings={() => setScreen("settings")}
           band={screen === "dashboard" ? band : null}
-          actionsDisabled={
-            !state.actionsReady || (state.phase !== "live" && state.phase !== "stale")
-          }
+          actionsDisabled={state.phase !== "live" || !state.actionsReady}
           port={port}
           onRefresh={() => session.refresh()}
           {...(state.phase === "loading" || state.phase === "live"

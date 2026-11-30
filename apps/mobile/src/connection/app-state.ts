@@ -32,8 +32,12 @@ export function followNetworkReconnect(
   source: NetworkStateSource,
   onReconnect: () => void,
 ): () => void {
+  let connected: boolean | null = null;
   const subscription = source.addNetworkStateListener((state) => {
-    if (state.isConnected === true) onReconnect();
+    if (state.isConnected === undefined) return;
+    const reconnected = connected === false && state.isConnected;
+    connected = state.isConnected;
+    if (reconnected) onReconnect();
   });
   return () => subscription.remove();
 }

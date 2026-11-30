@@ -501,13 +501,15 @@ export function usePullRefresh(
   if (onRefresh === undefined) return undefined;
   const pull = () => {
     setRefreshing(true);
-    void onRefresh().finally(() => setRefreshing(false));
+    void onRefresh()
+      .catch(() => undefined)
+      .finally(() => setRefreshing(false));
   };
   return (
     <RefreshControl
       testID="pull-refresh"
       refreshing={refreshing}
-      tintColor={colors.textSecondary}
+      tintColor={colors.textTertiary}
       onRefresh={pull}
     />
   );

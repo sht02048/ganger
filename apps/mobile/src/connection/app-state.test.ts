@@ -61,7 +61,7 @@ describe("앱 상태와 연결(티켓 0224)", () => {
 });
 
 describe("followNetworkReconnect", () => {
-  it("네트워크가 연결됐다는 신호에만 다시 읽기를 부르고, 풀면 더 듣지 않는다", () => {
+  it("끊겼던 네트워크가 다시 연결될 때만 다시 읽기를 부르고, 풀면 더 듣지 않는다", () => {
     let listener: (state: { isConnected?: boolean | undefined }) => void = () => undefined;
     const remove = vi.fn<() => void>();
     const onReconnect = vi.fn<() => void>();
@@ -74,9 +74,13 @@ describe("followNetworkReconnect", () => {
       },
       onReconnect,
     );
+    listener({ isConnected: true });
+    listener({ isConnected: true });
+    expect(onReconnect).not.toHaveBeenCalled();
     listener({ isConnected: false });
     listener({});
     expect(onReconnect).not.toHaveBeenCalled();
+    listener({ isConnected: true });
     listener({ isConnected: true });
     expect(onReconnect).toHaveBeenCalledOnce();
     unfollow();

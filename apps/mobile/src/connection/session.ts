@@ -314,6 +314,11 @@ export class LiveSession {
     this.#readPhase = "live";
     this.#readTrouble = null;
     this.#outage = this.#outageNow();
+    if (this.#streamDown && this.#visiblePhase() === "stale" && !publishRequested) {
+      this.#scheduleOutage();
+      this.#startPolling();
+      return;
+    }
     const state = this.#state;
     const publish = publishRequested || state.phase !== "live";
     const fetchedAt = now();

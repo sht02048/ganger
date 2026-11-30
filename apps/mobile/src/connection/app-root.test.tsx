@@ -576,6 +576,7 @@ describe("연결 끊기와 거절", () => {
 describe("화면 갱신", () => {
   it("새 데이터가 와도 처음 연 칸을 바꾸지 않는다", async () => {
     const server = fakeServer();
+    server.state.liveStream = true;
     const board = busySnapshot(NOW).dashboardFor("all");
     const host = await mount(memoryStore(STORED).store, server.fetcher);
     const selected = () =>
@@ -585,7 +586,7 @@ describe("화면 갱신", () => {
       ...board,
       columns: { ...board.columns, running: { todo: [], rest: board.columns.running.rest } },
     };
-    await advance(POLL_INTERVAL_MS);
+    await serverChanged(server);
     expect(host.textContent).not.toContain("ACME-138");
     expect(selected()).toContain("Running");
   });
@@ -668,9 +669,7 @@ describe("서버에 닿지 않을 때(M31)", () => {
     await press("Payments");
     expect(host.textContent).toContain("이 Workspace는 아직 받은 내용이 없어요.");
     expect(byLabel("다시 시도")).not.toBeNull();
-    expect(host.querySelector('[data-testid="notice-band"]')?.textContent).toBe(
-      "서버에 닿지 않아요",
-    );
+    expect(band()?.textContent).toBe("서버에 닿지 않아요다시 읽기");
   });
 
   it("마지막으로 읽은 때를 띠로 보이고 행동 버튼을 끄며 쓰기를 쌓지 않는다", async () => {
@@ -752,6 +751,7 @@ describe("끊김 띠와 바로 다시 읽기(GAN-7)", () => {
     server.state.liveStream = true;
     const reads = dashboardReads(server);
     await act(async () => {
+      globalThis.dispatchEvent(new Event("offline"));
       globalThis.dispatchEvent(new Event("online"));
       await vi.advanceTimersByTimeAsync(0);
     });

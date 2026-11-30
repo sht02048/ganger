@@ -766,6 +766,26 @@ describe("끊김을 알리는 때(GAN-7)", () => {
     expect(w.session.getState()).toMatchObject({ phase: "stale", staleReason: "unreachable" });
   });
 
+  it("스트림만 끊겨 띠가 떠 있는 동안 폴링은 화면 값을 바꾸지 않고, 당기면 새로 쓴다", async () => {
+    const w = world("all", { streamsFail: true });
+    await connect(w);
+    w.streams[0]?.onEnd("failed");
+    await vi.advanceTimersByTimeAsync(OUTAGE_SHOWN_MS);
+    const frozen = w.session.getState();
+    expect(frozen.phase).toBe("stale");
+    w.client.dashboard.mockResolvedValue({
+      ok: true,
+      data: { ...dashboard, summary: { ...dashboard.summary, inProgress: 99 } },
+      serverVersion: "0.4.0",
+    });
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 2);
+    expect(reads(w)).toBeGreaterThan(0);
+    expect(w.session.getState().dashboards).toBe(frozen.dashboards);
+    await w.session.refresh();
+    expect(w.session.getState().dashboards.get("all")?.data.summary.inProgress).toBe(99);
+    expect(w.session.getState().dashboards.get("all")?.fetchedAt).toBe(Date.now());
+  });
+
   it("읽기가 닿지 않아도 5초 안에 회복하면 띠를 띄우지 않는다", async () => {
     const w = world();
     await connect(w);
