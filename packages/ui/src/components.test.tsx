@@ -1746,6 +1746,23 @@ describe("설정 한 페이지 부품(티켓 0119)", () => {
     expect(open.match(/role="status"/g)).toHaveLength(1);
   });
 
+  it("SettingsFieldRow wideLabel 은 값 칸 없이 라벨을 값 자리까지 넓히고, 아래 줄이 있을 때만 그 칸을 그린다", () => {
+    const head = renderToString(
+      <SettingsFieldRow wideLabel label="Acme 연결됐어요" action={<Button>다시 확인</Button>} />,
+    );
+    expect(head.match(/<span/g)?.length).toBe(4);
+    expect(head).toContain("Acme 연결됐어요");
+    const failed = renderToString(
+      <SettingsFieldRow
+        wideLabel
+        label="Acme"
+        below={<p>키가 맞지 않아요</p>}
+        action={<Button>다시 확인</Button>}
+      />,
+    );
+    expect(failed).toContain("<p>키가 맞지 않아요</p>");
+  });
+
   it("SettingsRow 의 detailTone pass 는 둘째 줄 앞에 확인 표시를 그리고 그 표시는 읽지 않는다", () => {
     const html = renderToString(
       <SettingsRow label="휴대폰에서 열기" detail="연결됨" detailTone="pass" />,

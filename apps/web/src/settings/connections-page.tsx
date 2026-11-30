@@ -246,11 +246,16 @@ function ConnectionBox({
   return (
     <div id={connectionBoxId(connection.id)}>
       <SettingsGroup label={connection.name}>
-        <SettingsRow
-          label={connection.name}
-          detail={<ConnectionStatus check={connection.lastCheck} />}
+        <SettingsFieldRow
+          wideLabel
+          label={
+            <span {...stylex.props(styles.head)}>
+              <span>{connection.name}</span>
+              <ConnectionStatus check={connection.lastCheck} />
+            </span>
+          }
           status={renamed.visible ? t("saved") : null}
-          control={
+          action={
             <span {...stylex.props(styles.headActions)}>
               <Button
                 aria-label={t("connections.checkLabel", { name: connection.name })}
@@ -276,7 +281,11 @@ function ConnectionBox({
               </Menu>
             </span>
           }
-          message={<SubmitError state={check.state} describe={describe} />}
+          below={
+            check.state.kind === "failed" ? (
+              <SubmitError state={check.state} describe={describe} />
+            ) : null
+          }
         />
         {nameEdit.open ? (
           <ConnectionNameRow
@@ -442,6 +451,14 @@ export const ConnectionsScreen = withSettingsEditors(ConnectionsPage);
 
 const styles = stylex.create({
   status: { display: "inline-flex", alignItems: "center", gap: space.s2, flexWrap: "wrap" },
+  head: {
+    display: "inline-flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    columnGap: space.s3,
+    rowGap: space.px2,
+    verticalAlign: "middle",
+  },
   headActions: { display: "inline-flex", alignItems: "center", gap: space.s1 },
   hint: { display: "inline-flex", flexWrap: "wrap", alignItems: "center", columnGap: space.s2 },
   link: { display: "inline-flex", alignItems: "center", gap: space.px2 },

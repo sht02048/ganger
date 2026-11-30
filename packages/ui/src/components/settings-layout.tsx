@@ -498,6 +498,7 @@ export interface SettingsFieldRowProps {
   action?: ReactNode;
   onSubmit?: () => void;
   onEscape?: () => void;
+  wideLabel?: boolean;
   id?: string;
 }
 
@@ -515,13 +516,16 @@ export function SettingsFieldRow({
   action,
   onSubmit,
   onEscape,
+  wideLabel = false,
   id,
 }: SettingsFieldRowProps) {
   const editing = field !== undefined && field !== null && field !== false;
+  const wide = wideLabel && !editing;
+  const hasBelow = below !== undefined && below !== null;
   const labelStyle = textStyles("title", "strong");
   const content = (
     <>
-      <span {...stylex.props(styles.fieldLabel)}>
+      <span {...stylex.props(wide ? styles.fieldLabelWide : styles.fieldLabel)}>
         {editing && labelFor !== undefined ? (
           <label
             htmlFor={labelFor}
@@ -539,27 +543,29 @@ export function SettingsFieldRow({
           <span {...stylex.props(styles.infoSlot)}>{info}</span>
         )}
       </span>
-      <span {...stylex.props(styles.fieldValue)}>
-        <span {...stylex.props(styles.fieldValueLine)}>
-          {editing ? (
-            field
-          ) : (
-            <span
-              {...stylex.props(
-                textStyles("ui", valueTone === "problem" ? "problem" : undefined),
-                styles.fieldValueText,
-                valueMono && styles.mono,
-                valueTone === "pass" && styles.detailPass,
+      {wide && !hasBelow ? null : (
+        <span {...stylex.props(wide ? styles.fieldValueWide : styles.fieldValue)}>
+          {wide ? null : (
+            <span {...stylex.props(styles.fieldValueLine)}>
+              {editing ? (
+                field
+              ) : (
+                <span
+                  {...stylex.props(
+                    textStyles("ui", valueTone === "problem" ? "problem" : undefined),
+                    styles.fieldValueText,
+                    valueMono && styles.mono,
+                    valueTone === "pass" && styles.detailPass,
+                  )}
+                >
+                  {value}
+                </span>
               )}
-            >
-              {value}
             </span>
           )}
+          {hasBelow ? <span {...stylex.props(styles.fieldBelow)}>{below}</span> : null}
         </span>
-        {below === undefined || below === null ? null : (
-          <span {...stylex.props(styles.fieldBelow)}>{below}</span>
-        )}
-      </span>
+      )}
       <span {...stylex.props(styles.fieldAction)}>
         <span role="status" {...stylex.props(textStyles("meta"), styles.status)}>
           {status}
@@ -1086,6 +1092,24 @@ const styles = stylex.create({
     paddingBlock: space.px2,
     minWidth: 0,
     overflowWrap: "anywhere",
+  },
+  fieldLabelWide: {
+    gridColumn: { default: "1 / 3", [breakpoints.settingsRowStacked]: "1 / 2" },
+    gridRow: "1",
+    display: "flex",
+    alignItems: "center",
+    minHeight: size.input,
+    paddingBlock: space.px2,
+    minWidth: 0,
+    overflowWrap: "anywhere",
+  },
+  fieldValueWide: {
+    gridColumn: "1 / -1",
+    gridRow: "2",
+    display: "flex",
+    flexDirection: "column",
+    gap: space.s1,
+    minWidth: 0,
   },
   fieldValue: {
     gridArea: "value",
