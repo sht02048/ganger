@@ -12,8 +12,11 @@ private struct EventEnvelope: Decodable {
   let data: EventRecord
 }
 
-private struct EventRecord: Decodable {
+struct EventRecord: Decodable {
   struct Target: Decodable {
+    let kind: String?
+    let runId: String?
+    let runnerId: String?
     let ticketKey: String?
   }
 
@@ -21,6 +24,16 @@ private struct EventRecord: Decodable {
   let target: Target
   let subject: String
   let detail: String?
+  let ticketTitle: String?
+  let body: String?
+}
+
+struct EventText: Equatable {
+  let title: String
+  let subtitle: String?
+  let body: String
+  let thread: String?
+  let category: String?
 }
 
 private func kindLabel(_ kind: String) -> String? {
@@ -41,6 +54,36 @@ private func categoryIdentifier(_ kind: String) -> String? {
   case "human-check": return "human-check"
   default: return nil
   }
+}
+
+private func present(_ text: String?) -> String? {
+  guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+  return text
+}
+
+private func threadIdentifier(_ target: EventRecord.Target) -> String? {
+  if let runId = present(target.runId) { return "run-\(runId)" }
+  if let runnerId = present(target.runnerId) { return "runner-\(runnerId)" }
+  return nil
+}
+
+private func fallbackBody(_ record: EventRecord) -> String {
+  record.kind == "runner-usage-limit"
+    ? [record.subject, record.detail].compactMap { $0 }.joined(separator: " · ")
+    : record.detail ?? record.subject
+}
+
+func eventText(_ record: EventRecord) -> EventText? {
+  guard let label = kindLabel(record.kind) else { return nil }
+  let name = present(record.target.ticketKey)
+    ?? (present(record.target.runnerId) == nil ? nil : present(record.subject))
+  return EventText(
+    title: name.map { "\(label) · \($0)" } ?? label,
+    subtitle: present(record.ticketTitle),
+    body: present(record.body) ?? fallbackBody(record),
+    thread: threadIdentifier(record.target),
+    category: categoryIdentifier(record.kind)
+  )
 }
 
 private func readConnection() -> StoredConnection? {
@@ -150,14 +193,18 @@ final class NotificationService: UNNotificationServiceExtension {
       guard let self else { return }
       if let data, (response as? HTTPURLResponse)?.statusCode == 200,
         let record = try? JSONDecoder().decode(EventEnvelope.self, from: data).data,
-        let label = kindLabel(record.kind)
+        let text = eventText(record)
       {
         self.lock.lock()
-        content.title = record.target.ticketKey.map { "\(label) · \($0)" } ?? label
-        content.body = record.kind == "runner-usage-limit"
-          ? [record.subject, record.detail].compactMap { $0 }.joined(separator: " · ")
-          : record.detail ?? record.subject
-        if let category = categoryIdentifier(record.kind) {
+        content.title = text.title
+        content.body = text.body
+        if let subtitle = text.subtitle {
+          content.subtitle = subtitle
+        }
+        if let thread = text.thread {
+          content.threadIdentifier = thread
+        }
+        if let category = text.category {
           content.categoryIdentifier = category
         }
         self.lock.unlock()
