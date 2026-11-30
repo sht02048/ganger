@@ -18,10 +18,11 @@ import { Chip } from "./chip";
 import { TextLink } from "./link";
 import { RadioGroup, RadioOption } from "./radio";
 import { Spinner } from "./spinner";
-import { toneDotStyles } from "./status-dot";
+import { StatusDot } from "./status-dot";
+import { surfaceStyles } from "./card";
 import { textStyles } from "./text";
 import { VisuallyHidden } from "./visually-hidden";
-import { colors, fontWeight, radius, space } from "../tokens.stylex";
+import { colors, fontWeight, space } from "../tokens.stylex";
 
 export interface QuestionChoiceItem {
   marker: string | null;
@@ -91,6 +92,8 @@ function pickOnEnter(pick: () => void) {
 function sendOnCommandEnter(send: () => void) {
   return (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+    if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement))
+      return;
     event.preventDefault();
     send();
   };
@@ -301,6 +304,7 @@ function DecisionQuestionForm({
   );
   const [state, setState] = useState<SendState>("idle");
   const [missing, setMissing] = useState(false);
+  const [repicked, setRepicked] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const writeAfterPick = useRef(false);
@@ -332,7 +336,10 @@ function DecisionQuestionForm({
     setMissing(false);
     setDraft(next);
   };
-  const pick = (index: number) => change((d) => ({ ...d, pick: { kind: "choice", index } }));
+  const pick = (index: number) => {
+    setRepicked(true);
+    change((d) => ({ ...d, pick: { kind: "choice", index } }));
+  };
   const pickOtherToWrite = () => {
     if (otherPicked) {
       noteRef.current?.focus();
@@ -361,7 +368,10 @@ function DecisionQuestionForm({
     send();
   };
   const recommendedPicked =
-    recommended !== -1 && draft.pick?.kind === "choice" && draft.pick.index === recommended;
+    !repicked &&
+    recommended !== -1 &&
+    draft.pick?.kind === "choice" &&
+    draft.pick.index === recommended;
   const hint =
     draft.pick === null ? labels.pick : recommendedPicked ? words.preselected : labels.shortcut;
   const noteLabel = free ? labels.answerLabel : otherPicked ? labels.otherLabel : words.noteLabel;
@@ -425,7 +435,7 @@ function DecisionQuestionForm({
                     <span>{choice.text}</span>
                     {choice.recommended === true ? (
                       <span data-recommended="" {...stylex.props(styles.contents)}>
-                        <Chip tone="accent">{words.recommended}</Chip>
+                        <Chip strong>{words.recommended}</Chip>
                       </span>
                     ) : null}
                   </span>
@@ -531,21 +541,27 @@ export interface QuestionSentProps {
   delivered: boolean;
   detail: string;
   labels: QuestionSentLabels;
+  focusOnMount?: boolean;
 }
 
-export function QuestionSent({ delivered, detail, labels }: QuestionSentProps) {
+export function QuestionSent({ delivered, detail, labels, focusOnMount }: QuestionSentProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const focusFirst = useRef(focusOnMount === true);
+  useEffect(() => {
+    if (!focusFirst.current) return;
+    focusFirst.current = false;
+    ref.current?.focus();
+  }, []);
   return (
     <div
+      ref={ref}
       role="status"
+      tabIndex={-1}
       data-question-sent={delivered ? "delivered" : "sending"}
-      {...stylex.props(styles.sent)}
+      {...stylex.props(surfaceStyles("card"), styles.sent)}
     >
       <span {...stylex.props(textStyles("body"), styles.sentState)}>
-        {delivered ? (
-          <span aria-hidden="true" {...stylex.props(toneDotStyles("progress"))} />
-        ) : (
-          <Spinner />
-        )}
+        {delivered ? <StatusDot status="running" /> : <Spinner />}
         {delivered ? labels.delivered : labels.sending}
       </span>
       <span {...stylex.props(textStyles("ui"), styles.paragraph, styles.sentWhat)}>{detail}</span>
@@ -620,12 +636,8 @@ const styles = stylex.create({
     flexDirection: "column",
     gap: space.px6,
     padding: space.s3,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: colors.borderDefault,
-    borderRadius: radius.control,
-    backgroundColor: colors.bgCard,
     minWidth: 0,
+    outline: "none",
   },
   sentState: {
     display: "flex",

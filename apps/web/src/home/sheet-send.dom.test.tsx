@@ -277,6 +277,7 @@ describe("Dashboard 패널 보내기(티켓 0193)", () => {
     const sent = () => dialog()?.querySelector<HTMLElement>("[data-question-sent]");
     expect(sent()?.getAttribute("data-question-sent")).toBe("sending");
     expect(sent()?.textContent).toContain(questionJson.sent.sending);
+    expect(document.activeElement).toBe(sent());
     expect(sent()?.textContent).toContain("지수 백오프");
     const answered = (sentAt: string | null): HomePage => ({
       ...page,

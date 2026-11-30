@@ -175,12 +175,10 @@ function effectOf(
 
 function splitEffect(text: string): { plus: string | null; minus: string | null } {
   const spaced = /\s\/\s/.exec(text);
-  const at = spaced?.index ?? text.indexOf("/");
-  const width = spaced?.[0].length ?? 1;
-  if (at === -1) return { plus: emptyToNull(text), minus: null };
+  if (spaced === null) return { plus: emptyToNull(text), minus: null };
   return {
-    plus: emptyToNull(text.slice(0, at).trim()),
-    minus: emptyToNull(text.slice(at + width).trim()),
+    plus: emptyToNull(text.slice(0, spaced.index).trim()),
+    minus: emptyToNull(text.slice(spaced.index + spaced[0].length).trim()),
   };
 }
 

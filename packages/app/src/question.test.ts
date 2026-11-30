@@ -287,6 +287,11 @@ describe("readQuestion with Why, Effects and Refs labels", () => {
     expect(readQuestion(STRUCTURED, STRUCTURED_OPTIONS).structure?.source).toBe(STRUCTURED);
   });
 
+  test("splits an effect only at a spaced slash", () => {
+    const read = readQuestion("할까요?\n\nEffects:\n- 예: I/O 가 줄어요", ["예", "아니요"]);
+    expect(read.choices[0]).toMatchObject({ plus: "I/O 가 줄어요", minus: null });
+  });
+
   test("puts the whole effect in the good side when it has no slash", () => {
     const read = readQuestion("할까요?\n\nEffects:\n- 예: 빠르고 싸요", ["예", "아니요"]);
     expect(read.choices[0]).toMatchObject({ plus: "빠르고 싸요", minus: null });

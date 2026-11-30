@@ -8,6 +8,7 @@ import {
 } from "@ganger/core";
 import type { RunId } from "@ganger/core";
 import {
+  lastAnswersOf,
   listPendingCancelRequests,
   listRunPermissionWaits,
   listRunQuestions,
@@ -20,7 +21,7 @@ import {
   listWorkspaces,
   toWorkspaceId,
 } from "@ganger/db";
-import type { Database, RunRecords, StoredRun, StoredRunner } from "@ganger/db";
+import type { Database, LastAnswer, RunRecords, StoredRun, StoredRunner } from "@ganger/db";
 import { z } from "zod";
 import {
   isStillReread,
@@ -111,6 +112,10 @@ export function loadHomePage(
     workspace.kind === "one" ? { workspaceId: toWorkspaceId(workspace.workspace.id) } : {},
   );
   const runs = runsWithRecords.map(({ run }) => run);
+  const lastAnswers = lastAnswersOf(
+    db,
+    runs.flatMap((run) => (run.state === "queued" ? [] : [run.id])),
+  );
 
   const placements = listRunPlacements(db);
   const queueReasons = loadQueueReasons(db, now);
@@ -175,7 +180,7 @@ export function loadHomePage(
               merge: takenOver.has(run.id) ? null : mergeViewOf(run, records),
             },
       cancelling: cancelling.has(run.id),
-      lastAnswer: run.state === "queued" ? null : lastAnswerOf(db, run.id),
+      lastAnswer: lastAnswerView(lastAnswers.get(run.id)),
       control:
         run.state === "running" || run.state === "paused" ? runControlOf(db, run, now) : null,
     };
@@ -294,20 +299,12 @@ export function loadHomePage(
   });
 }
 
-function lastAnswerOf(db: Database, runId: RunId): HomeLastAnswer | null {
-  const answered = listRunQuestions(db, runId).flatMap((question) =>
-    question.kind === "question" && question.answer !== null
-      ? [{ questionId: question.id, answer: question.answer }]
-      : [],
-  );
-  const last = answered.toSorted(
-    (a, b) => b.answer.answeredAt.getTime() - a.answer.answeredAt.getTime(),
-  )[0];
+function lastAnswerView(last: LastAnswer | undefined): HomeLastAnswer | null {
   if (last === undefined) return null;
   return {
     questionId: last.questionId,
-    text: last.answer.text,
-    sentAt: last.answer.sentAt?.toISOString() ?? null,
+    text: last.text,
+    sentAt: last.sentAt?.toISOString() ?? null,
   };
 }
 

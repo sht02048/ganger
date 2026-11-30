@@ -286,7 +286,7 @@ function RunTabContent({
           onSent={onSent}
         />
       ) : (
-        <SentBlock view={sentView} />
+        <SentBlock view={sentView} justSent={sent !== null} />
       )}
       <RunSummary run={run} />
       <RunRows run={run} mode={mode} tagged={tagged} all={all} />
@@ -597,7 +597,7 @@ function ResultText({
   );
 }
 
-function SentBlock({ view }: { view: SentView }) {
+function SentBlock({ view, justSent }: { view: SentView; justSent: boolean }) {
   const t = useTranslations("home.question");
   const q = useTranslations("question");
   const { choices } = readQuestion(view.body, view.options);
@@ -609,6 +609,7 @@ function SentBlock({ view }: { view: SentView }) {
       <QuestionSent
         delivered={view.delivered}
         detail={detail}
+        focusOnMount={justSent}
         labels={{ sending: q("sent.sending"), delivered: q("sent.delivered") }}
       />
     </PanelSection>
