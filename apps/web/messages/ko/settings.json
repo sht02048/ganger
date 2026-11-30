@@ -136,7 +136,7 @@
     "createInTracker": "Linear에서 프로젝트를 만들면 여기서 넣을 수 있어요.",
     "noMatch": "찾는 프로젝트가 이 연결에 없어요",
     "adding": "넣는 중…",
-    "readFailedNetwork": "Linear에 닿지 않았어요. 두 번 더 시도했지만 닿지 않았어요."
+    "readFailedNetwork": "Linear에 닿지 않았어요."
   },
   "project": {
     "breadcrumb": "프로젝트",

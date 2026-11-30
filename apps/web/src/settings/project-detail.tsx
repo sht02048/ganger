@@ -22,6 +22,7 @@ import { PROJECT_EDITOR_SELECTOR } from "./blocked-editor";
 import { MappingEditor, ReloadFromTracker, autoAssignLabelOf } from "./mapping-editor";
 import {
   forgetJustAdded,
+  forgetKeptDraft,
   isJustAdded,
   missingOf,
   type MappingProgress,
@@ -397,7 +398,10 @@ function RemoveRow({
                         projectId: bound.project.id,
                       }),
                     t("projects.removed", { project: bound.project.name }),
-                    onRemoved,
+                    () => {
+                      forgetKeptDraft(bound.connection.id, bound.project.id);
+                      onRemoved();
+                    },
                   )
                 }
               >

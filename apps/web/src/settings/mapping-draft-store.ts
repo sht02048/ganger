@@ -38,6 +38,10 @@ export function forgetJustAdded(connectionId: string, projectId: string): void {
   justAdded.delete(projectDraftKey(connectionId, projectId));
 }
 
+export function forgetKeptDraft(connectionId: string, projectId: string): void {
+  keptDrafts.delete(projectDraftKey(connectionId, projectId));
+}
+
 export function forgetKeptDrafts(): void {
   keptDrafts.clear();
   justAdded.clear();

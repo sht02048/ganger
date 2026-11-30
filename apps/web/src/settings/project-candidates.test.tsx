@@ -92,13 +92,23 @@ function workspaceWith(groups: ConnectionProjects[]): WorkspaceSettings {
   };
 }
 
-function render(groups: ConnectionProjects[], reading: string[] = []): string {
+function render(
+  groups: ConnectionProjects[],
+  reading: string[] = [],
+  failed: string[] = [],
+): string {
   return renderWithMessages(
     <ProjectCandidates
       workspace={workspaceWith(groups)}
       actions={noopActions}
       onAdded={() => {}}
-      readOf={(id) => (reading.includes(id) ? { kind: "reading" } : { kind: "read" })}
+      readOf={(id) =>
+        reading.includes(id)
+          ? { kind: "reading" }
+          : failed.includes(id)
+            ? { kind: "failed" }
+            : { kind: "read" }
+      }
     />,
     settingsMessages,
   );
@@ -121,6 +131,15 @@ describe("넣기 목록 화면(0239)", () => {
     expect(text).toContain(p.reread);
     expect(text).not.toContain(p.noneToAdd);
     expect(text).toContain("Docs");
+  });
+
+  it("새로 읽기를 부르지 못하면 낡은 목록과 '방금 읽었어요' 대신 그 연결 자리에 실패와 다시 읽기를 보인다", () => {
+    const text = textOf(render([acme], [], ["c-acme"]));
+    expect(text).toContain("Acme 연결에서 프로젝트를 읽지 못했어요");
+    expect(text).toContain(settingsJson.remoteError.unknown);
+    expect(text).toContain(p.reread);
+    expect(text).not.toContain(p.readNow);
+    expect(text).not.toContain("Docs");
   });
 
   it("넣을 것이 없는 연결에는 그 연결 아래 안내를 보인다", () => {

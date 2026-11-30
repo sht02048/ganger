@@ -23,7 +23,7 @@ export type AddProjectActions = Pick<SettingsActions, "addProject">;
 
 export type ReadProjects = (connectionId: string) => Promise<TrackerProjectList | null>;
 
-export type CandidateRead = { kind: "reading" } | { kind: "read" };
+export type CandidateRead = { kind: "reading" } | { kind: "read" } | { kind: "failed" };
 
 const readFresh: ReadProjects = async (connectionId) =>
   (await readTrackerProjectsFresh({ data: { connection: connectionId } }))[0] ?? null;
@@ -69,7 +69,9 @@ export function useFreshProjectReads(
   return {
     readOf: (connectionId) => {
       const result = results[connectionIds.indexOf(connectionId)];
-      return result === undefined || !result.isFetching ? { kind: "read" } : { kind: "reading" };
+      if (result === undefined) return { kind: "read" };
+      if (result.isFetching) return { kind: "reading" };
+      return result.isError ? { kind: "failed" } : { kind: "read" };
     },
     reread: (connectionId) => {
       void results[connectionIds.indexOf(connectionId)]?.refetch();
@@ -168,6 +170,14 @@ function ConnectionCandidates({
   const [focusReread, setFocusReread] = useState(false);
   const reading = read.kind === "reading";
   const connection = group.connection.name;
+  const failure =
+    read.kind === "failed"
+      ? reason("unknown")
+      : group.error === null
+        ? null
+        : group.error === "network"
+          ? t("readFailedNetwork")
+          : reason(group.error);
   useEffect(() => {
     if (!focusReread || reading) return;
     rereadRef.current?.focus();
@@ -187,12 +197,12 @@ function ConnectionCandidates({
               <Spinner />
               {t("reading")}
             </span>
-          ) : group.error === null ? (
+          ) : failure === null ? (
             t("readNow")
           ) : null}
         </Text>
       </div>
-      {reading ? null : group.error !== null ? (
+      {reading ? null : failure !== null ? (
         <ProblemCallout
           title={t("readFailed", { connection })}
           actions={
@@ -208,7 +218,7 @@ function ConnectionCandidates({
             </Button>
           }
         >
-          {group.error === "network" ? t("readFailedNetwork") : reason(group.error)}
+          {failure}
         </ProblemCallout>
       ) : (
         <>
@@ -222,7 +232,7 @@ function ConnectionCandidates({
               </Text>
             </div>
           )}
-          {teams.length === 0 && group.projects.length > 0 ? (
+          {teams.length === 0 && hasAddable(group) ? (
             <Text variant="meta" as="p">
               {t("noMatch")}
             </Text>
