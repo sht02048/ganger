@@ -6,6 +6,12 @@ export const LINEAR_API_URL = "https://api.linear.app/graphql";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
+export const RETRY_DELAYS_MS: ReadonlyArray<number> = [500, 1_500];
+
+const CONNECT_PHASE_SYSCALLS: ReadonlySet<string> = new Set(["connect", "getaddrinfo"]);
+const CONNECT_PHASE_CODES: ReadonlySet<string> = new Set(["UND_ERR_CONNECT_TIMEOUT"]);
+const CAUSE_DEPTH = 5;
+
 export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
 export class LinearTrackerError extends AdapterError<TrackerErrorDetail> {
@@ -43,14 +49,38 @@ export class LinearClient {
   private readonly apiKey: string;
   private readonly apiUrl: string;
   private readonly fetch: Fetch;
+  private readonly retryDelaysMs: ReadonlyArray<number>;
 
-  constructor(input: { apiKey: string; apiUrl?: string; fetch?: Fetch }) {
+  constructor(input: {
+    apiKey: string;
+    apiUrl?: string;
+    fetch?: Fetch;
+    retryDelaysMs?: ReadonlyArray<number>;
+  }) {
     this.apiKey = input.apiKey;
     this.apiUrl = input.apiUrl ?? LINEAR_API_URL;
     this.fetch = input.fetch ?? ((url, init) => fetch(url, init));
+    this.retryDelaysMs = input.retryDelaysMs ?? RETRY_DELAYS_MS;
   }
 
   async request<T>(
+    query: string,
+    variables: Readonly<Record<string, unknown>>,
+    schema: z.ZodType<T>,
+  ): Promise<T> {
+    const read = !isMutation(query);
+    for (const delayMs of this.retryDelaysMs) {
+      try {
+        return await this.send(query, variables, schema);
+      } catch (error) {
+        if (!safeToRetry(error, read)) throw error;
+      }
+      await sleep(delayMs);
+    }
+    return this.send(query, variables, schema);
+  }
+
+  private async send<T>(
     query: string,
     variables: Readonly<Record<string, unknown>>,
     schema: z.ZodType<T>,
@@ -116,6 +146,46 @@ export class LinearClient {
     }
     return data.data;
   }
+}
+
+function isMutation(query: string): boolean {
+  return /^\s*mutation\b/u.test(query);
+}
+
+function safeToRetry(error: unknown, read: boolean): boolean {
+  if (!(error instanceof LinearTrackerError) || error.detail.kind !== "network") return false;
+  const { cause } = error.detail;
+  if (failedBeforeSending(cause, CAUSE_DEPTH)) return true;
+  return read && !timedOut(cause);
+}
+
+export function failedBeforeSending(error: unknown, depth: number): boolean {
+  if (!(error instanceof Error) || depth < 0) return false;
+  const syscall = stringField(error, "syscall");
+  if (syscall !== undefined && CONNECT_PHASE_SYSCALLS.has(syscall)) return true;
+  const code = stringField(error, "code");
+  if (code !== undefined && CONNECT_PHASE_CODES.has(code)) return true;
+  if (
+    error instanceof AggregateError &&
+    error.errors.length > 0 &&
+    error.errors.every((inner) => failedBeforeSending(inner, depth - 1))
+  ) {
+    return true;
+  }
+  return failedBeforeSending(error.cause, depth - 1);
+}
+
+function timedOut(error: unknown): boolean {
+  return error instanceof Error && error.name === "TimeoutError";
+}
+
+function stringField(error: Error, key: string): string | undefined {
+  const value: unknown = Reflect.get(error, key);
+  return typeof value === "string" ? value : undefined;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function parseJson(text: string): unknown {
