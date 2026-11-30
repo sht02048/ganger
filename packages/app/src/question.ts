@@ -165,11 +165,17 @@ function effectOf(
 ): { plus: string | null; minus: string | null } | null {
   const longestFirst = names.toSorted((a, b) => b.length - a.length);
   for (const effect of effects) {
-    const name = longestFirst.find((candidate) => effect.startsWith(`${candidate}:`));
+    const name = longestFirst.find((candidate) => labelColon(effect, candidate) !== null);
     if (name === undefined) continue;
-    return splitEffect(effect.slice(name.length + 1).trim());
+    return splitEffect(effect.slice(labelColon(effect, name) ?? 0).trim());
   }
   return null;
+}
+
+function labelColon(effect: string, name: string): number | null {
+  if (!effect.startsWith(name)) return null;
+  const colon = /^\s*[:：]/.exec(effect.slice(name.length));
+  return colon === null ? null : name.length + colon[0].length;
 }
 
 function splitEffect(text: string): { plus: string | null; minus: string | null } {

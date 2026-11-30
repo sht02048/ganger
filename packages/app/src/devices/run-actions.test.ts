@@ -85,6 +85,32 @@ describe("toV1RunDetail", () => {
     });
   });
 
+  it("구조 질문은 모바일이 원문 문단과 options 원문 선택지로 그대로 보이게 싣는다", () => {
+    const body = "캐시를 어디에 둘까요?\n\nWhy:\n- 느려요\n\nRefs: AGENTS.md";
+    const { input } = toV1RunDetail({
+      ...detail,
+      status: {
+        state: "waiting-for-input",
+        inputSince: null,
+        input: {
+          kind: "question",
+          questionId: "q",
+          body,
+          choices: ["SQLite (추천)", "메모리"],
+          answered: false,
+        },
+      },
+    });
+    expect(input).toMatchObject({
+      kind: "question",
+      lead: ["캐시를 어디에 둘까요?", "Why:\n- 느려요", "Refs: AGENTS.md"],
+      choices: [
+        { text: "SQLite (추천)", answer: "SQLite (추천)" },
+        { text: "메모리", answer: "메모리" },
+      ],
+    });
+  });
+
   it("타임라인, 터미널, 지시서, 워크트리를 싣지 않는다", () => {
     const text = JSON.stringify(toV1RunDetail(detail));
     for (const hidden of ["터미널 내용", "지시서 비밀", "secret-branch", "/private/worktree"]) {

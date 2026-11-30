@@ -295,6 +295,14 @@ describe("readQuestion with Why, Effects and Refs labels", () => {
     expect(read.choices[0]).toMatchObject({ plus: "빨라요", minus: "비싸요" });
   });
 
+  test("accepts a space or a full-width colon after the option name", () => {
+    const read = readQuestion("할까요?\n\nEffects:\n- 예 : 빨라요\n- 아니요：싸요", [
+      "예",
+      "아니요",
+    ]);
+    expect(read.choices.map((choice) => choice.plus)).toEqual(["빨라요", "싸요"]);
+  });
+
   test("splits an effect only at a spaced slash", () => {
     const read = readQuestion("할까요?\n\nEffects:\n- 예: I/O 가 줄어요", ["예", "아니요"]);
     expect(read.choices[0]).toMatchObject({ plus: "I/O 가 줄어요", minus: null });

@@ -27,7 +27,7 @@ import type { MergePrContext } from "../home/merge-pr.js";
 import { prProblemsOf } from "../home/model.js";
 import { mergeViewOf } from "../pr-signals-view.js";
 import type { ServerGitHub } from "../pr-read-diagnosis.js";
-import { readQuestion } from "../question.js";
+import { paragraphsOf, readQuestion } from "../question.js";
 import {
   answerOnceInput,
   cancelRunOnce,
@@ -173,12 +173,15 @@ function continueOfferOf(run: RunDetail): V1ContinueOffer {
 function toRunInput(input: PendingInput): V1RunInput | null {
   switch (input.kind) {
     case "question": {
-      const { lead, choices, after } = readQuestion(input.body, input.choices);
+      const { lead, choices, after, structure } = readQuestion(input.body, input.choices);
       return {
         kind: "question",
         questionId: input.questionId,
-        lead,
-        choices: choices.map(({ text, answer }) => ({ text, answer })),
+        lead: structure === undefined ? lead : paragraphsOf(structure.source),
+        choices: choices.map(({ text, answer }) => ({
+          text: structure === undefined ? text : answer,
+          answer,
+        })),
         after,
         answered: input.answered,
       };
