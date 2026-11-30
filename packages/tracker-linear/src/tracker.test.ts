@@ -118,6 +118,25 @@ describe("checkConnection", () => {
     expect(sent[0]?.url).toBe("https://api.linear.app/graphql");
   });
 
+  it("viewer 이름을 계정 이름으로 돌려주고 공백뿐인 이름은 뺀다", async () => {
+    const named = (name: string) =>
+      withBody(fixture("connection-ok"), () => ({
+        data: { viewer: { id: "00000000-0000-4000-8000-000000000120", name } },
+      }));
+    const { tracker: t, sent } = tracker(named(" Kim "), fixture("organization-ok"));
+    await expect(t.checkConnection()).resolves.toEqual({
+      ok: true,
+      organizationName: "Example organization",
+      userName: "Kim",
+    });
+    expect(sent[0]?.query).toContain("viewer { id name }");
+    const { tracker: blank } = tracker(named("  "), fixture("organization-ok"));
+    await expect(blank.checkConnection()).resolves.toEqual({
+      ok: true,
+      organizationName: "Example organization",
+    });
+  });
+
   it("viewer는 읽히는데 조직을 읽지 못하면 연결은 된 것이고 조직 이름은 비운다", async () => {
     const partial = withBody(fixture("organization-ok"), () => ({
       data: { viewer: { organization: null } },

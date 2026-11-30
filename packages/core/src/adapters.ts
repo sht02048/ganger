@@ -135,7 +135,7 @@ export type TrackerErrorDetail =
   | { kind: "network"; cause: unknown };
 
 export type TrackerConnectionCheck =
-  | { ok: true; organizationName: string | null; webhookSettingsUrl?: string }
+  | { ok: true; organizationName: string | null; userName?: string; webhookSettingsUrl?: string }
   | { ok: false; error: TrackerErrorDetail };
 
 export interface Tracker {

@@ -49,6 +49,7 @@ import type {
   BoundProjectReads,
   BoundProjectSettings,
   Choice,
+  ConnectionCheckView,
   ConnectionLabelSettings,
   ConnectionProjects,
   PowerView,
@@ -57,6 +58,7 @@ import type {
   RemoteError,
   RunnerCheckView,
   RunnerSettingsView,
+  SecretHint,
   SettingsDbPage,
   SettingsPage,
   TrackerConnectionView,
@@ -118,9 +120,38 @@ function hasWebhookSecret(secrets: unknown): boolean {
   return parsed.success && typeof parsed.data.webhookSecret === "string";
 }
 
+const SECRET_HINT_LENGTH = 4;
+
+const savedAtSchema = z.iso.datetime().nullish().catch(null);
+
+export function secretHintOf(value: string, savedAt: string | null): SecretHint | null {
+  const trimmed = value.trim();
+  if (trimmed.length <= SECRET_HINT_LENGTH) return null;
+  return { last4: trimmed.slice(-SECRET_HINT_LENGTH), savedAt };
+}
+
+const apiKeySecretsSchema = z.object({
+  apiKey: z.string().catch(""),
+  apiKeySavedAt: savedAtSchema,
+});
+
+function apiKeyHintOf(secrets: unknown): SecretHint | null {
+  const parsed = apiKeySecretsSchema.safeParse(secrets);
+  return parsed.success
+    ? secretHintOf(parsed.data.apiKey, parsed.data.apiKeySavedAt ?? null)
+    : null;
+}
+
 const connectionConfigSchema = z.object({
   webhookSettingsUrl: z
     .url({ protocol: /^https$/ })
+    .nullish()
+    .catch(null),
+  lastCheck: z
+    .object({
+      result: z.enum(["ok", "unauthorized", "rate-limited", "not-found", "network", "invalid"]),
+      at: z.iso.datetime(),
+    })
     .nullish()
     .catch(null),
 });
@@ -128,6 +159,17 @@ const connectionConfigSchema = z.object({
 function webhookSettingsUrlOf(config: unknown): string | null {
   const parsed = connectionConfigSchema.safeParse(config);
   return parsed.success ? (parsed.data.webhookSettingsUrl ?? null) : null;
+}
+
+function lastCheckOf(config: unknown, now: Date): ConnectionCheckView | null {
+  const parsed = connectionConfigSchema.safeParse(config);
+  const check = parsed.success ? parsed.data.lastCheck : null;
+  if (check === null || check === undefined) return null;
+  return {
+    result: check.result,
+    at: check.at,
+    agoMs: Math.max(0, now.getTime() - new Date(check.at).getTime()),
+  };
 }
 
 export function webhookStateOf(
@@ -167,6 +209,8 @@ export function trackerConnectionView(
     webhookPath: webhookPath(connection.id),
     webhook: webhookStateOf(secretSet, getWebhookReceipt(db, connection.id), now),
     webhookSettingsUrl: webhookSettingsUrlOf(connection.config),
+    apiKey: apiKeyHintOf(connection.secrets),
+    lastCheck: lastCheckOf(connection.config, now),
   };
 }
 
@@ -186,6 +230,18 @@ const pastedToken = z.object({ token: z.string().min(1) });
 export function pastedGitHubToken(secrets: unknown): string | null {
   const parsed = pastedToken.safeParse(secrets);
   return parsed.success ? parsed.data.token : null;
+}
+
+const pastedTokenSavedAt = z.object({ token: z.string().min(1), savedAt: savedAtSchema });
+
+export function pastedGitHubTokenHint(
+  connections: ReadonlyArray<{ secrets: unknown }>,
+): SecretHint | null {
+  for (const connection of connections) {
+    const parsed = pastedTokenSavedAt.safeParse(connection.secrets);
+    if (parsed.success) return secretHintOf(parsed.data.token, parsed.data.savedAt ?? null);
+  }
+  return null;
 }
 
 export function hasPastedGitHubToken(connections: ReadonlyArray<{ secrets: unknown }>): boolean {
