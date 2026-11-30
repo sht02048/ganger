@@ -19,6 +19,7 @@ import type { TrackerProject } from "@ganger/core";
 import { FakeTracker } from "@ganger/core/testing";
 import {
   SecretBox,
+  getMapping,
   migrate,
   openDatabase,
   recordRunnerCheck,
@@ -56,6 +57,8 @@ const project = settingsJson.project;
 const broken = toTrackerConnectionId("conn-initech");
 const otherWorkspace = toWorkspaceId("ws-globex");
 const runnerId = toRunnerId("runner-a");
+const billing = toTrackerProjectId("tp-billing");
+const mapping = settingsJson.mapping;
 
 const teams = {
   web: { id: "team-web", name: "Web Platform", key: "WEB" },
@@ -122,6 +125,7 @@ beforeAll(async () => {
     catalogProject("tp-billing", "Billing", [teams.growth, teams.ops]),
     catalogProject("tp-mobile", "Mobile", [teams.growth]),
   );
+  acmeTracker.labels.set(billing, [{ id: toLabelId("lb-gateway"), name: "gateway" }]);
   brokenTracker.down = true;
   Object.assign(globalThis, {
     [registryKey]: new AdapterRegistry().registerTracker({
@@ -273,6 +277,107 @@ describe("트래커 프로젝트 넣기 목록(브라우저, 0239)", () => {
   }, 120_000);
 });
 
+describe("저장소 고르기와 티켓이 가는 저장소(브라우저, 0239)", () => {
+  it("찾기 팝오버는 비슷한 이름을 맨 위에, 나머지를 계정별로 보이고 키보드로 고르고 닫으며, 표와 줄 메뉴로 라벨·기본·빼기를 바꾼다", async (context) => {
+    const page = await newPage(context);
+    await page.goto(`/settings/projects/${connection}/${billing}?ws=${workspaceId}`);
+    await waitForScreenQuerySettled(page, ["settings"]);
+    await page.getByRole("combobox", { name: mapping.agent }).click();
+    await page.getByRole("option", { name: "Claude Code", exact: true }).click();
+
+    const trigger = page.getByRole("button", {
+      name: fill(mapping.addFirstLabel, { project: "Billing" }),
+    });
+    await trigger.click();
+    const picker = page.getByRole("dialog");
+    await picker.waitFor();
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label")))
+      .toBe(mapping.pickSearchLabel);
+    const text = await picker.innerText();
+    const order = [
+      mapping.pickSimilar,
+      "billing-api",
+      "Acme",
+      "docs",
+      "web",
+      "beta",
+      "Payments",
+      mapping.pickOtherOwner,
+      "tools",
+    ];
+    let from = 0;
+    for (const part of order) {
+      const at = text.indexOf(part, from);
+      expect({ part, found: at >= 0 }).toEqual({ part, found: true });
+      from = at + part.length;
+    }
+    await picker
+      .getByRole("option", { name: /^web/u })
+      .getByText("acme/web · runner-a · Web")
+      .waitFor();
+    await picker.getByRole("link", { name: mapping.pickToRunners }).waitFor();
+
+    await page.keyboard.type("doc");
+    await expect.poll(() => picker.getByRole("option").count()).toBe(1);
+    await page.keyboard.press("Enter");
+    await picker.waitFor({ state: "detached" });
+    const table = page.getByRole("table", { name: mapping.routesTitle });
+    await table
+      .getByRole("row")
+      .filter({ hasText: mapping.otherTickets })
+      .filter({ hasText: "docs" })
+      .waitFor();
+
+    const more = page.getByRole("button", { name: fill(mapping.addLabel, { project: "Billing" }) });
+    await more.click();
+    await page.keyboard.type("we");
+    await page.keyboard.press("Escape");
+    await picker.waitFor({ state: "detached" });
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label")))
+      .toBe(fill(mapping.addLabel, { project: "Billing" }));
+
+    await more.click();
+    await picker.getByRole("option", { name: /^web/u }).click();
+    const webRow = table.getByRole("row").filter({ hasText: "acme/web" });
+    await webRow.getByText(mapping.pickLabelHint).waitFor();
+    await webRow.getByRole("combobox", { name: fill(mapping.repoLabel, { repo: "web" }) }).click();
+    await page.getByRole("option", { name: "gateway", exact: true }).click();
+    await webRow.getByText(fill(mapping.labelRoute, { label: "gateway" })).waitFor();
+    const rows = await table.getByRole("row").allInnerTexts();
+    expect(rows.findIndex((row) => row.includes("gateway"))).toBeLessThan(
+      rows.findIndex((row) => row.includes(mapping.otherTickets)),
+    );
+    await expect.poll(() => getMapping(db, connection, billing)?.repos.length ?? 0).toBe(2);
+
+    await webRow.getByRole("button", { name: fill(mapping.rowMenu, { repo: "web" }) }).click();
+    await page.getByRole("menuitem", { name: mapping.changeLabel }).click();
+    await webRow
+      .getByRole("combobox", { name: fill(mapping.repoLabel, { repo: "web" }) })
+      .waitFor();
+    await page.keyboard.press("Escape");
+
+    await webRow.getByRole("button", { name: fill(mapping.rowMenu, { repo: "web" }) }).click();
+    await page.getByRole("menuitem", { name: mapping.makeDefault }).click();
+    await expect
+      .poll(() => getMapping(db, connection, billing)?.repos.find((r) => r.isDefault)?.project)
+      .toBe("github:acme/web");
+    const docsRow = table.getByRole("row").filter({ hasText: "Acme/docs" });
+    await docsRow.getByRole("button", { name: fill(mapping.rowMenu, { repo: "docs" }) }).click();
+    await page.getByRole("menuitem", { name: mapping.remove }).click();
+    await expect
+      .poll(() => getMapping(db, connection, billing)?.repos.map((r) => r.project))
+      .toEqual(["github:acme/web"]);
+
+    await more.click();
+    await picker.getByRole("link", { name: mapping.pickToRunners }).click();
+    await page.waitForURL(
+      (url) => url.pathname === "/runners" && url.searchParams.get("ws") === workspaceId,
+    );
+  }, 120_000);
+});
+
 async function quietReads(tracker: CountingTracker): Promise<number> {
   let last = -1;
   while (last !== tracker.reads) {
@@ -351,8 +456,15 @@ function seed(target: Database): void {
   saveMapping(target, {
     connection,
     trackerProject: toTrackerProjectId("tp-web"),
-    runnerProject: toRunnerProjectId("fake:acme/web"),
+    runnerProject: toRunnerProjectId("github:acme/web"),
     agent: toAgentId("claude"),
+  });
+  saveWorkspaceTrackerProject(target, {
+    workspaceId,
+    connection,
+    projectId: billing,
+    name: "Billing",
+    inProgressStateId: null,
   });
   saveWorkspaceTrackerProject(target, {
     workspaceId: otherWorkspace,
@@ -374,7 +486,19 @@ function seed(target: Database): void {
     checkedAt: new Date(),
     error: null,
     projects: [
-      { id: toRunnerProjectId("fake:acme/web"), displayName: "acme/web", setupState: "ready" },
+      { id: toRunnerProjectId("github:acme/web"), displayName: "web", setupState: "ready" },
+      { id: toRunnerProjectId("github:Acme/docs"), displayName: "docs", setupState: "ready" },
+      {
+        id: toRunnerProjectId("github:beta/payments"),
+        displayName: "Payments",
+        setupState: "ready",
+      },
+      {
+        id: toRunnerProjectId("github:beta/billing-api"),
+        displayName: "billing-api",
+        setupState: "ready",
+      },
+      { id: toRunnerProjectId("local/tools"), displayName: "tools", setupState: "ready" },
     ],
     assignmentBlocked: false,
   });

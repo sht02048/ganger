@@ -1,28 +1,26 @@
 import * as stylex from "@stylexjs/stylex";
 import {
   Button,
-  Chip,
   Field,
   InfoTip,
   Input,
-  Menu,
-  MenuItem,
   Select,
   SettingsGroup,
   SettingsRow,
   Text,
-  VisuallyHidden,
   showToast,
 } from "@ganger/ui";
-import type { SelectOption } from "@ganger/ui";
 import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
-import type { BoundProject, Choice, WorkspaceSettings } from "@ganger/app/settings/model";
+import type {
+  BoundProject,
+  RunnerProjectChoice,
+  WorkspaceSettings,
+} from "@ganger/app/settings/model";
 import { useAgentName } from "../labels";
 import {
   isCompleteDraft,
-  labelOwner,
   mappingDraftKey,
   mappingDraftOf,
   withDefaultRepo,
@@ -30,7 +28,7 @@ import {
   withRepoLabel,
   withRepoRemoved,
 } from "./mapping-draft";
-import type { MappingDraft, RepoDraft } from "./mapping-draft";
+import type { MappingDraft } from "./mapping-draft";
 import {
   isUnsavedDraft,
   keepDraft,
@@ -41,9 +39,11 @@ import {
 import { useReason, useReportUnsaved } from "./settings-screen";
 import type { ActionResult, SettingsActions } from "./settings-screen";
 import { useSyncedSave } from "./synced-save";
-import type { SaveStatus } from "./synced-save";
+import { LabeledRouteRow, RepoAdd, RepoRoutes, routeOrder } from "./repo-routes";
+import { SaveStatusText } from "./save-status-text";
 
-const NO_LABEL = "\u0000none";
+export { SaveStatusText };
+
 const RELOADED_NOTICE_MS = 5000;
 const MAPPING_TARGET = "\u0000mapping";
 const AGENT_TARGET = "\u0000agent";
@@ -74,21 +74,12 @@ export function useMappingReason(): (reason: string) => string {
   };
 }
 
-export function SaveStatusText({ status }: { status: SaveStatus }) {
-  const t = useTranslations("settings.mapping.status");
-  return (
-    <Text variant="meta" role="status" {...(status === "reverted" ? { tone: "problem" } : {})}>
-      {status === "idle" ? null : t(status)}
-    </Text>
-  );
-}
-
 type FocusAfterChange = { kind: "add" } | { kind: "make-default"; repo: string } | null;
 
 export interface MappingEditorProps {
   ws: string;
   bound: BoundProject;
-  runnerProjects: ReadonlyArray<Choice>;
+  runnerProjects: ReadonlyArray<RunnerProjectChoice>;
   agents: ReadonlyArray<string>;
   actions: Pick<SettingsActions, "saveMapping">;
   onSaved?: () => void;
@@ -96,8 +87,10 @@ export interface MappingEditorProps {
   autoAssignLabelId: string | null;
   heading: ReactNode;
   children?: ReactNode;
+  renderRunnersLink?: (props: { children: ReactNode }) => ReactNode;
   renderSections?: (parts: {
     repos: ReactNode;
+    addRepo: ReactNode;
     agent: ReactNode;
     progress: MappingProgress;
   }) => ReactNode;
@@ -114,6 +107,7 @@ export function MappingEditor({
   autoAssignLabelId,
   heading,
   children,
+  renderRunnersLink,
   renderSections,
 }: MappingEditorProps) {
   const t = useTranslations("settings.mapping");
@@ -175,7 +169,6 @@ export function MappingEditor({
     else save.setDraft(next);
   };
   const nameOf = (id: string) => runnerProjects.find((p) => p.id === id)?.name ?? id;
-  const addable = runnerProjects.filter((p) => !draft.repos.some((repo) => repo.id === p.id));
   const failure = save.state.kind === "failed" ? save.state.reason : null;
   useEffect(() => {
     if (failure === null) return;
@@ -280,6 +273,78 @@ export function MappingEditor({
     </SettingsGroup>
   );
 
+  const githubOf = (id: string) => {
+    const github = runnerProjects.find((p) => p.id === id)?.github ?? null;
+    return github === null ? null : `${github.owner}/${github.name}`;
+  };
+  const addRepo = (
+    <RepoAdd
+      bound={bound}
+      runnerProjects={runnerProjects}
+      draft={draft}
+      {...(draft.repos.length === 0 && missing !== null ? { describedBy: missingId } : {})}
+      holderRef={addRef}
+      renderRunnersLink={renderRunnersLink}
+      onPick={(id) => change(withRepoAdded(draft, id), id)}
+    />
+  );
+  const routes = (
+    <>
+      {statusTarget === MAPPING_TARGET ? failureLine : null}
+      <Text variant="meta" role="status">
+        {labelDropped === null || failure !== null ? null : t("labelDropped", labelDropped)}
+      </Text>
+      {bound.labels.ok ? null : (
+        <Text variant="ui" as="p" tone="problem">
+          {t("labelsFailed", { reason: mappingReason(bound.labels.error) })}
+        </Text>
+      )}
+      {draft.repos.length === 0 && runnerProjects.length > 0 ? (
+        <Text variant="meta" as="p">
+          {t("noRepoYet")}
+        </Text>
+      ) : null}
+      <RepoRoutes count={draft.repos.length}>
+        {routeOrder(draft.repos).map((repo) => (
+          <LabeledRouteRow
+            key={repo.id}
+            repo={repo}
+            name={nameOf(repo.id)}
+            github={githubOf(repo.id)}
+            draft={draft}
+            bound={bound}
+            autoAssignLabelId={autoAssignLabelId}
+            nameOf={nameOf}
+            labelName={labelName}
+            status={statusTarget === repo.id ? save.status : "idle"}
+            failureLine={statusTarget === repo.id ? failureLine : null}
+            rowRef={(node) => {
+              if (node === null) rowRefs.current.delete(repo.id);
+              else rowRefs.current.set(repo.id, node);
+            }}
+            actionRef={(node) => {
+              if (node === null) actionRefs.current.delete(repo.id);
+              else actionRefs.current.set(repo.id, node);
+            }}
+            onLabel={(labelId) => change(withRepoLabel(draft, repo.id, labelId), repo.id)}
+            onMakeDefault={() => {
+              const previous = draft.repos.find((r) => r.isDefault)?.id ?? null;
+              if (previous !== null) setFocusAfter({ kind: "make-default", repo: previous });
+              change(withDefaultRepo(draft, repo.id), repo.id);
+              if (repo.labelId !== null) {
+                setLabelDropped({ repo: nameOf(repo.id), label: labelName(repo.labelId) });
+              }
+            }}
+            onRemove={() => {
+              setFocusAfter({ kind: "add" });
+              change(withRepoRemoved(draft, repo.id), repo.id);
+            }}
+          />
+        ))}
+      </RepoRoutes>
+    </>
+  );
+
   return (
     <div
       ref={editorRef}
@@ -293,78 +358,12 @@ export function MappingEditor({
             <span id={headingId}>{heading}</span>
             <SaveStatusText status={statusTarget === MAPPING_TARGET ? save.status : "idle"} />
           </div>
-          {statusTarget === MAPPING_TARGET ? failureLine : null}
-          <Text variant="meta" role="status">
-            {labelDropped === null || failure !== null ? null : t("labelDropped", labelDropped)}
-          </Text>
           <div {...stylex.props(styles.repos)}>
-            <Text variant="label">{t("repos")}</Text>
-            {bound.labels.ok ? null : (
-              <Text variant="ui" as="p" tone="problem">
-                {t("labelsFailed", { reason: mappingReason(bound.labels.error) })}
-              </Text>
-            )}
-            {draft.repos.map((repo) => (
-              <RepoRow
-                key={repo.id}
-                repo={repo}
-                name={nameOf(repo.id)}
-                draft={draft}
-                bound={bound}
-                autoAssignLabelId={autoAssignLabelId}
-                labelName={labelName}
-                nameOf={nameOf}
-                status={statusTarget === repo.id ? save.status : "idle"}
-                failureLine={statusTarget === repo.id ? failureLine : null}
-                rowRef={(node) => {
-                  if (node === null) rowRefs.current.delete(repo.id);
-                  else rowRefs.current.set(repo.id, node);
-                }}
-                actionRef={(node) => {
-                  if (node === null) actionRefs.current.delete(repo.id);
-                  else actionRefs.current.set(repo.id, node);
-                }}
-                onLabel={(labelId) => change(withRepoLabel(draft, repo.id, labelId), repo.id)}
-                onMakeDefault={() => {
-                  const previous = draft.repos.find((r) => r.isDefault)?.id ?? null;
-                  if (previous !== null) setFocusAfter({ kind: "make-default", repo: previous });
-                  change(withDefaultRepo(draft, repo.id), repo.id);
-                  if (repo.labelId !== null) {
-                    setLabelDropped({ repo: nameOf(repo.id), label: labelName(repo.labelId) });
-                  }
-                }}
-                onRemove={() => {
-                  setFocusAfter({ kind: "add" });
-                  change(withRepoRemoved(draft, repo.id), repo.id);
-                }}
-              />
-            ))}
-            {addable.length === 0 ? null : (
-              <span ref={addRef} {...stylex.props(styles.add)}>
-                <Menu
-                  label={
-                    draft.repos.length === 0
-                      ? t("addFirstLabel", { project: bound.project.name })
-                      : t("addLabel", { project: bound.project.name })
-                  }
-                  {...(draft.repos.length === 0 && missing !== null
-                    ? { describedBy: missingId }
-                    : {})}
-                  trigger={draft.repos.length === 0 ? t("addFirst") : t("add")}
-                >
-                  {addable.map((p) => (
-                    <MenuItem
-                      key={p.id}
-                      value={p.id}
-                      onSelect={() => change(withRepoAdded(draft, p.id), p.id)}
-                    >
-                      {p.name}
-                    </MenuItem>
-                  ))}
-                </Menu>
-              </span>
-            )}
-            {draft.repos.length > 1 ? <Text variant="meta">{t("routeHint")}</Text> : null}
+            <div {...stylex.props(styles.header)}>
+              <Text variant="label">{t("routesTitle")}</Text>
+              {addRepo}
+            </div>
+            {routes}
           </div>
           <div {...stylex.props(styles.fields)}>
             <Field label={t("agent")}>
@@ -419,80 +418,10 @@ export function MappingEditor({
                 <span id={headingId}>{heading}</span>
                 <SaveStatusText status={statusTarget === MAPPING_TARGET ? save.status : "idle"} />
               </div>
-              {statusTarget === MAPPING_TARGET ? failureLine : null}
-              <Text variant="meta" role="status">
-                {labelDropped === null || failure !== null ? null : t("labelDropped", labelDropped)}
-              </Text>
-              <div {...stylex.props(styles.repos)}>
-                {bound.labels.ok ? null : (
-                  <Text variant="ui" as="p" tone="problem">
-                    {t("labelsFailed", { reason: mappingReason(bound.labels.error) })}
-                  </Text>
-                )}
-                {draft.repos.map((repo) => (
-                  <RepoRow
-                    key={repo.id}
-                    repo={repo}
-                    name={nameOf(repo.id)}
-                    draft={draft}
-                    bound={bound}
-                    autoAssignLabelId={autoAssignLabelId}
-                    labelName={labelName}
-                    nameOf={nameOf}
-                    status={statusTarget === repo.id ? save.status : "idle"}
-                    failureLine={statusTarget === repo.id ? failureLine : null}
-                    rowRef={(node) => {
-                      if (node === null) rowRefs.current.delete(repo.id);
-                      else rowRefs.current.set(repo.id, node);
-                    }}
-                    actionRef={(node) => {
-                      if (node === null) actionRefs.current.delete(repo.id);
-                      else actionRefs.current.set(repo.id, node);
-                    }}
-                    onLabel={(labelId) => change(withRepoLabel(draft, repo.id, labelId), repo.id)}
-                    onMakeDefault={() => {
-                      const previous = draft.repos.find((r) => r.isDefault)?.id ?? null;
-                      if (previous !== null)
-                        setFocusAfter({ kind: "make-default", repo: previous });
-                      change(withDefaultRepo(draft, repo.id), repo.id);
-                      if (repo.labelId !== null) {
-                        setLabelDropped({ repo: nameOf(repo.id), label: labelName(repo.labelId) });
-                      }
-                    }}
-                    onRemove={() => {
-                      setFocusAfter({ kind: "add" });
-                      change(withRepoRemoved(draft, repo.id), repo.id);
-                    }}
-                  />
-                ))}
-                {addable.length === 0 ? null : (
-                  <span ref={addRef} {...stylex.props(styles.add)}>
-                    <Menu
-                      label={
-                        draft.repos.length === 0
-                          ? t("addFirstLabel", { project: bound.project.name })
-                          : t("addLabel", { project: bound.project.name })
-                      }
-                      {...(draft.repos.length === 0 && missing !== null
-                        ? { describedBy: missingId }
-                        : {})}
-                      trigger={draft.repos.length === 0 ? t("addFirst") : t("add")}
-                    >
-                      {addable.map((p) => (
-                        <MenuItem
-                          key={p.id}
-                          value={p.id}
-                          onSelect={() => change(withRepoAdded(draft, p.id), p.id)}
-                        >
-                          {p.name}
-                        </MenuItem>
-                      ))}
-                    </Menu>
-                  </span>
-                )}
-              </div>
+              <div {...stylex.props(styles.repos)}>{routes}</div>
             </>
           ),
+          addRepo,
           agent: splitAgent,
           progress: mappingProgressOf(draft),
         })
@@ -519,138 +448,6 @@ function sendMapping(
       labelId: repo.labelId,
     })),
   });
-}
-
-function RepoRow({
-  repo,
-  name,
-  draft,
-  bound,
-  autoAssignLabelId,
-  labelName,
-  nameOf,
-  status,
-  failureLine,
-  rowRef,
-  actionRef,
-  onLabel,
-  onMakeDefault,
-  onRemove,
-}: {
-  repo: RepoDraft;
-  name: string;
-  draft: MappingDraft;
-  bound: BoundProject;
-  autoAssignLabelId: string | null;
-  labelName: (id: string) => string;
-  nameOf: (id: string) => string;
-  status: SaveStatus;
-  failureLine: ReactNode;
-  rowRef: (node: HTMLDivElement | null) => void;
-  actionRef: (node: HTMLSpanElement | null) => void;
-  onLabel: (labelId: string | null) => void;
-  onMakeDefault: () => void;
-  onRemove: () => void;
-}) {
-  const t = useTranslations("settings.mapping");
-  const goneId = useId();
-  const routeHintId = useId();
-  const dropsLabelId = useId();
-  const labels = (bound.labels.ok ? bound.labels.items : []).filter(
-    (label) => label.id !== autoAssignLabelId,
-  );
-  const isAutoAssign = repo.labelId !== null && repo.labelId === autoAssignLabelId;
-  const known = repo.labelId === null || isAutoAssign || labels.some((l) => l.id === repo.labelId);
-  const gone = !known && bound.labels.ok;
-  const options: SelectOption[] = [
-    { value: NO_LABEL, label: t("noLabel") },
-    ...labels.map((label): SelectOption => {
-      const owner = labelOwner(draft, label.id, repo.id);
-      return owner === null
-        ? { value: label.id, label: label.name }
-        : {
-            value: label.id,
-            label: t("labelUsed", { label: label.name, repo: nameOf(owner) }),
-            disabled: true,
-          };
-    }),
-    ...(repo.labelId !== null && isAutoAssign
-      ? [{ value: repo.labelId, label: t("labelAutoAssign") }]
-      : []),
-    ...(repo.labelId !== null && !known
-      ? [{ value: repo.labelId, label: bound.labels.ok ? t("labelMissing") : t("labelUnread") }]
-      : []),
-  ];
-  const routeHint = !repo.isDefault && repo.labelId === null;
-  const describedBy = [gone || isAutoAssign ? goneId : null, routeHint ? routeHintId : null]
-    .filter((id) => id !== null)
-    .join(" ");
-  return (
-    <div ref={rowRef} {...stylex.props(styles.repoBlock)}>
-      <div {...stylex.props(styles.repoRow)}>
-        <span {...stylex.props(styles.repoName)}>
-          <Text variant="ui" tone="strong" mono wrap="anywhere">
-            {name}
-          </Text>
-          {repo.isDefault ? <Chip strong>{t("default")}</Chip> : null}
-        </span>
-        <span {...stylex.props(styles.repoLabel)}>
-          {repo.isDefault ? (
-            <Text variant="meta">{t("defaultRoute")}</Text>
-          ) : (
-            <>
-              <Select
-                aria-label={t("repoLabel", { repo: name })}
-                {...(describedBy === "" ? {} : { "aria-describedby": describedBy })}
-                options={options}
-                value={repo.labelId ?? NO_LABEL}
-                onValueChange={(value) => onLabel(value === NO_LABEL ? null : value)}
-              />
-              {routeHint ? (
-                <Text variant="meta" id={routeHintId}>
-                  {t("noLabelRoute")}
-                </Text>
-              ) : null}
-            </>
-          )}
-        </span>
-        <span {...stylex.props(styles.repoStatus)}>
-          <SaveStatusText status={status} />
-        </span>
-        <span ref={actionRef} {...stylex.props(styles.repoActions)}>
-          {repo.isDefault ? null : (
-            <>
-              <Button
-                aria-label={t("makeDefaultLabel", { repo: name })}
-                {...(repo.labelId === null ? {} : { "aria-describedby": dropsLabelId })}
-                onClick={onMakeDefault}
-              >
-                {t("makeDefault")}
-              </Button>
-              {repo.labelId === null ? null : (
-                <VisuallyHidden id={dropsLabelId}>
-                  {t("makeDefaultDropsLabel", { label: labelName(repo.labelId) })}
-                </VisuallyHidden>
-              )}
-              <Button
-                variant="danger"
-                aria-label={t("removeLabel", { repo: name })}
-                onClick={onRemove}
-              >
-                {t("remove")}
-              </Button>
-            </>
-          )}
-        </span>
-      </div>
-      {gone || isAutoAssign ? (
-        <Text variant="ui" as="p" tone="problem" id={goneId}>
-          {isAutoAssign ? t("labelIsAutoAssign") : t("labelGone")}
-        </Text>
-      ) : null}
-      {failureLine}
-    </div>
-  );
 }
 
 export function ReloadFromTracker({ onReload }: { onReload: () => Promise<void> }) {
@@ -702,34 +499,6 @@ const styles = stylex.create({
     gap: space.s2,
   },
   repos: { display: "flex", flexDirection: "column", gap: space.s4, minWidth: 0 },
-  repoBlock: { display: "flex", flexDirection: "column", gap: space.s1, minWidth: 0 },
-  repoRow: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: space.s3,
-    rowGap: space.s2,
-    minWidth: 0,
-  },
-  repoName: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: space.s2,
-    flexGrow: 1,
-    flexBasis: size.mappingCellMinWidth,
-    minWidth: 0,
-  },
-  repoLabel: {
-    display: "flex",
-    flexDirection: "column",
-    gap: space.s1,
-    flexGrow: 1,
-    flexBasis: size.labelSelectWidth,
-    minWidth: size.mappingCellMinWidth,
-  },
-  repoStatus: { flexShrink: 0, minWidth: size.saveStatusColumn },
-  repoActions: { display: "inline-flex", gap: space.s2, flexShrink: 0 },
-  add: { display: "block", maxWidth: size.repoSelectWidth },
   fields: {
     display: "grid",
     gridTemplateColumns: `repeat(auto-fit, minmax(min(${size.fieldMinWidth}, 100%), 1fr))`,

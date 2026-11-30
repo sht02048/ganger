@@ -564,8 +564,9 @@ describe("프로젝트 상세의 저장소 여러 개와 즉시 저장(브라우
     await page.keyboard.press("Escape");
 
     await page
-      .getByRole("button", { name: fill(settings.mapping.makeDefaultLabel, { repo: "acme/api" }) })
+      .getByRole("button", { name: fill(settings.mapping.rowMenu, { repo: "acme/api" }) })
       .click();
+    await page.getByRole("menuitem", { name: settings.mapping.makeDefault }).click();
     await expect
       .poll(() => savedRepos().find((r) => r.isDefault)?.project ?? null)
       .toBe("fake:acme/api");
@@ -574,7 +575,9 @@ describe("프로젝트 상세의 저장소 여러 개와 즉시 저장(브라우
       .getByRole("status")
       .getByText(fill(settings.mapping.labelDropped, { repo: "acme/api", label: "api" }))
       .waitFor();
-    await expect.poll(focused).toBe(settings.mapping.makeDefault);
+    await expect
+      .poll(() => page.locator(":focus").getAttribute("aria-label"))
+      .toBe(fill(settings.mapping.rowMenu, { repo: "acme/web" }));
   });
 
   it("저장하지 못하면 원래 값으로 되돌리고 이유를 그 행 아래에 보인다", async () => {
@@ -588,7 +591,7 @@ describe("프로젝트 상세의 저장소 여러 개와 즉시 저장(브라우
     await page.getByRole("alert").getByText(settings.mapping.revertedRetry).waitFor();
     expect(
       await page
-        .getByRole("button", { name: fill(settings.mapping.removeLabel, { repo: "acme/api" }) })
+        .getByRole("button", { name: fill(settings.mapping.rowMenu, { repo: "acme/api" }) })
         .count(),
     ).toBe(0);
     expect(
@@ -741,7 +744,7 @@ async function pick(target: Page, combobox: string, option: string): Promise<voi
 
 async function addRepo(target: Page, project: string, repo: string): Promise<void> {
   await target.getByRole("button", { name: fill(settings.mapping.addLabel, { project }) }).click();
-  await target.getByRole("menuitem", { name: repo, exact: true }).click();
+  await target.getByRole("option", { name: new RegExp(`^${repo}`, "u") }).click();
 }
 
 function fill(message: string, values: Record<string, string>): string {

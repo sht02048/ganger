@@ -80,7 +80,7 @@ const ACME: TrackerSpec = {
   keyPrefix: "ACME",
   teams: { WEB: "Web Platform", GRO: "Growth", OPS: "Operations" },
   catalogOnly: [
-    { id: "acme-docs", name: "Docs", teams: ["WEB"] },
+    { id: "acme-web-docs", name: "Web Docs", teams: ["WEB"] },
     { id: "acme-billing", name: "Billing", teams: ["GRO", "OPS"] },
     { id: "acme-onboarding", name: "Onboarding", teams: ["GRO"] },
   ],
@@ -175,7 +175,11 @@ export function trackerProjectId(spec: ProjectSpec) {
 }
 
 export function runnerProjectId(spec: ProjectSpec) {
-  return toRunnerProjectId(spec.repo);
+  return toRunnerProjectId(`github:${spec.repo}`);
+}
+
+function repoName(spec: ProjectSpec): string {
+  return spec.repo.split("/").at(-1) ?? spec.repo;
 }
 
 export function demoTicketBody(title: string): string {
@@ -274,7 +278,7 @@ export function demoRelations(catalog: TrackerCatalog): Array<[TicketKey, Ticket
 export const RUNNER_PROJECTS: ReadonlyArray<RunnerProject> = TRACKERS.flatMap((spec) =>
   spec.projects.map((project) => ({
     id: runnerProjectId(project),
-    displayName: project.repo,
+    displayName: repoName(project),
     setupState: "ready",
   })),
 );
