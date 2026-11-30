@@ -8,12 +8,28 @@ export interface QuestionChoice {
   marker: string | null;
   text: string;
   answer: string;
+  recommended?: boolean;
+  plus?: string | null;
+  minus?: string | null;
+}
+
+export interface QuestionRef {
+  text: string;
+  href: string | null;
+}
+
+export interface QuestionStructure {
+  headline: string;
+  reasons: string[];
+  refs: QuestionRef[];
+  source: string;
 }
 
 export interface ReadQuestion {
   lead: string[];
   choices: QuestionChoice[];
   after: string[];
+  structure?: QuestionStructure;
 }
 
 interface Item {
@@ -34,7 +50,21 @@ const ASKS = /[?？]/;
 const ENDS_ASKING = /[?？]\s*$/;
 const ENDS_INTRODUCING = /[:：]\s*$/;
 
+const LABEL_LINE = /^[ \t]*(Why|Effects|Refs):[ \t]*(.*)$/;
+const BULLET = /^[ \t]*[-*•][ \t]+/;
+const RECOMMENDED_SUFFIX = " (추천)";
+const LINK = /^https?:\/\//;
+
+type Label = "Why" | "Effects" | "Refs";
+
+interface Sections {
+  before: string;
+  sections: Map<Label, string[]>;
+}
+
 export function readQuestion(body: string, options: ReadonlyArray<string>): ReadQuestion {
+  const labelled = labelledSections(body);
+  if (labelled !== null) return structuredQuestion(body, options, labelled);
   if (options.length > 0) {
     return {
       lead: paragraphsOf(body),
@@ -56,9 +86,114 @@ export function readQuestion(body: string, options: ReadonlyArray<string>): Read
 }
 
 export function questionSummary(body: string, options: ReadonlyArray<string>): string {
-  const { lead, choices } = readQuestion(body, options);
+  const { lead, choices, structure } = readQuestion(body, options);
+  if (structure !== undefined && structure.headline !== "") return structure.headline;
   if (choices.length === 0 || lead.length === 0) return body;
   return lead.join("\n");
+}
+
+function labelledSections(body: string): Sections | null {
+  const lines = body.split("\n");
+  const before: string[] = [];
+  const sections = new Map<Label, string[]>();
+  let current: string[] | null = null;
+  for (const line of lines) {
+    const match = LABEL_LINE.exec(line);
+    const label = match?.[1];
+    if (label === "Why" || label === "Effects" || label === "Refs") {
+      current = sections.get(label) ?? [];
+      sections.set(label, current);
+      const rest = (match?.[2] ?? "").trim();
+      if (rest !== "") current.push(rest);
+      continue;
+    }
+    if (current === null) before.push(line);
+    else current.push(line);
+  }
+  if (sections.size === 0) return null;
+  return { before: before.join("\n"), sections };
+}
+
+function structuredQuestion(
+  body: string,
+  options: ReadonlyArray<string>,
+  { before, sections }: Sections,
+): ReadQuestion {
+  const lead = paragraphsOf(before);
+  const effects = itemsOf(sections.get("Effects") ?? []);
+  return {
+    lead,
+    choices: options.map((option) => {
+      const recommended = option.endsWith(RECOMMENDED_SUFFIX);
+      const text = recommended ? option.slice(0, -RECOMMENDED_SUFFIX.length).trim() : option;
+      const effect = effectOf(effects, [option, text]);
+      return {
+        marker: null,
+        text,
+        answer: option,
+        recommended,
+        plus: effect?.plus ?? null,
+        minus: effect?.minus ?? null,
+      };
+    }),
+    after: [],
+    structure: {
+      headline: lead[0] ?? "",
+      reasons: itemsOf(sections.get("Why") ?? []),
+      refs: refsOf(sections.get("Refs") ?? []),
+      source: body,
+    },
+  };
+}
+
+function itemsOf(lines: ReadonlyArray<string>): string[] {
+  const items: string[] = [];
+  for (const line of lines) {
+    if (line.trim() === "") continue;
+    if (BULLET.test(line) || items.length === 0) {
+      items.push(line.replace(BULLET, "").trim());
+      continue;
+    }
+    items[items.length - 1] = `${items.at(-1) ?? ""} ${line.trim()}`;
+  }
+  return items.filter((item) => item !== "");
+}
+
+function effectOf(
+  effects: ReadonlyArray<string>,
+  names: ReadonlyArray<string>,
+): { plus: string | null; minus: string | null } | null {
+  for (const effect of effects) {
+    const colon = effect.indexOf(":");
+    if (colon === -1) continue;
+    const name = effect.slice(0, colon).trim();
+    if (!names.includes(name)) continue;
+    return splitEffect(effect.slice(colon + 1).trim());
+  }
+  return null;
+}
+
+function splitEffect(text: string): { plus: string | null; minus: string | null } {
+  const spaced = /\s\/\s/.exec(text);
+  const at = spaced?.index ?? text.indexOf("/");
+  const width = spaced?.[0].length ?? 1;
+  if (at === -1) return { plus: emptyToNull(text), minus: null };
+  return {
+    plus: emptyToNull(text.slice(0, at).trim()),
+    minus: emptyToNull(text.slice(at + width).trim()),
+  };
+}
+
+function emptyToNull(text: string): string | null {
+  return text === "" ? null : text;
+}
+
+function refsOf(lines: ReadonlyArray<string>): QuestionRef[] {
+  return lines
+    .flatMap((line) => line.replace(BULLET, "").split(","))
+    .map((ref) => ref.trim())
+    .filter((ref) => ref !== "")
+    .map((ref) => ({ text: ref, href: LINK.test(ref) ? ref : null }));
 }
 
 export function paragraphsOf(text: string): string[] {

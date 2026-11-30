@@ -152,3 +152,131 @@ describe("paragraphsOf", () => {
     expect(paragraphsOf("  \n\n")).toEqual([]);
   });
 });
+
+const STRUCTURED = [
+  "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
+  "",
+  "Why:",
+  "- 독립 리뷰: 브라우저 선택기가 잠그지 않은 빌드 4개에도 보여요",
+  "- 지금 구현은 티켓(A5)대로예요. 기본값이 chrome이라 안 고르면 동작은 같아요",
+  "",
+  "Effects:",
+  "- 티켓대로 두고 근거를 PR에 남겨 머지: 바로 머지 / 잠그지 않은 빌드에 선택기가 보여요",
+  "- ui 스위치를 더해 퍼블릭에서만 보이기: 리뷰 지적이 풀려요 / 스위치 작업 + 다시 리뷰",
+  "",
+  "Refs: https://github.com/acme/app/pull/918, AGENTS.md, 티켓 A5",
+].join("\n");
+
+const STRUCTURED_OPTIONS = [
+  "ui 스위치를 더해 퍼블릭에서만 보이기 (추천)",
+  "티켓대로 두고 근거를 PR에 남겨 머지",
+];
+
+describe("readQuestion with Why, Effects and Refs labels", () => {
+  test("reads the headline, reasons, per-choice effects and refs", () => {
+    const read = readQuestion(STRUCTURED, STRUCTURED_OPTIONS);
+    expect(read.structure).toEqual({
+      headline: "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
+      reasons: [
+        "독립 리뷰: 브라우저 선택기가 잠그지 않은 빌드 4개에도 보여요",
+        "지금 구현은 티켓(A5)대로예요. 기본값이 chrome이라 안 고르면 동작은 같아요",
+      ],
+      refs: [
+        {
+          text: "https://github.com/acme/app/pull/918",
+          href: "https://github.com/acme/app/pull/918",
+        },
+        { text: "AGENTS.md", href: null },
+        { text: "티켓 A5", href: null },
+      ],
+      source: STRUCTURED,
+    });
+    expect(read.choices).toEqual([
+      {
+        marker: null,
+        text: "ui 스위치를 더해 퍼블릭에서만 보이기",
+        answer: "ui 스위치를 더해 퍼블릭에서만 보이기 (추천)",
+        recommended: true,
+        plus: "리뷰 지적이 풀려요",
+        minus: "스위치 작업 + 다시 리뷰",
+      },
+      {
+        marker: null,
+        text: "티켓대로 두고 근거를 PR에 남겨 머지",
+        answer: "티켓대로 두고 근거를 PR에 남겨 머지",
+        recommended: false,
+        plus: "바로 머지",
+        minus: "잠그지 않은 빌드에 선택기가 보여요",
+      },
+    ]);
+  });
+
+  test("keeps every Why line even past two", () => {
+    const read = readQuestion("할까요?\n\nWhy:\n- 하나\n- 둘\n- 셋\n- 넷", ["예", "아니요"]);
+    expect(read.structure?.reasons).toEqual(["하나", "둘", "셋", "넷"]);
+  });
+
+  test("drops an effect whose name is not an option and leaves a choice without effects bare", () => {
+    const read = readQuestion(
+      "할까요?\n\nEffects:\n- 모르는 선택지: 좋아요 / 비싸요\n- 예: 빨라요",
+      ["예", "아니요"],
+    );
+    expect(read.choices.map(({ text, plus, minus }) => ({ text, plus, minus }))).toEqual([
+      { text: "예", plus: "빨라요", minus: null },
+      { text: "아니요", plus: null, minus: null },
+    ]);
+  });
+
+  test("matches an effect written with the (추천) marker too", () => {
+    const read = readQuestion("할까요?\n\nEffects:\n- 예 (추천): 빨라요 / 비싸요", [
+      "예 (추천)",
+      "아니요",
+    ]);
+    expect(read.choices[0]).toMatchObject({ text: "예", plus: "빨라요", minus: "비싸요" });
+  });
+
+  test("sends the recommended option as written while showing it without the marker", () => {
+    const read = readQuestion("할까요?\n\nWhy:\n- 이유", ["예 (추천)", "아니요"]);
+    expect(
+      read.choices.map(({ text, answer, recommended }) => [text, answer, recommended]),
+    ).toEqual([
+      ["예", "예 (추천)", true],
+      ["아니요", "아니요", false],
+    ]);
+  });
+
+  test("links only http and https refs", () => {
+    const read = readQuestion(
+      "할까요?\n\nRefs: http://example.com/a, https://example.com/b, docs/adr/0010-ui.md, ADR 0010",
+      ["예", "아니요"],
+    );
+    expect(read.structure?.refs).toEqual([
+      { text: "http://example.com/a", href: "http://example.com/a" },
+      { text: "https://example.com/b", href: "https://example.com/b" },
+      { text: "docs/adr/0010-ui.md", href: null },
+      { text: "ADR 0010", href: null },
+    ]);
+  });
+
+  test("reads labels only at the start of a line", () => {
+    const body = "이 문장 가운데의 Why: 와 Effects: 와 Refs: 는 라벨이 아니에요. 그대로 둘까요?";
+    const read = readQuestion(body, ["예", "아니요"]);
+    expect(read.structure).toBeUndefined();
+    expect(read.lead).toEqual([body]);
+  });
+
+  test("summarises a structured question by its headline", () => {
+    expect(questionSummary(STRUCTURED, STRUCTURED_OPTIONS)).toBe(
+      "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
+    );
+  });
+
+  test("keeps the whole original body for the folded source", () => {
+    expect(readQuestion(STRUCTURED, STRUCTURED_OPTIONS).structure?.source).toBe(STRUCTURED);
+  });
+
+  test("puts the whole effect in the good side when it has no slash", () => {
+    const read = readQuestion("할까요?\n\nEffects:\n- 예: 빠르고 싸요", ["예", "아니요"]);
+    expect(read.choices[0]).toMatchObject({ plus: "빠르고 싸요", minus: null });
+  });
+});
