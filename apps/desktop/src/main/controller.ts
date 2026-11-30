@@ -86,6 +86,7 @@ import {
   NAVIGATE_CHANNEL,
   NOTIFICATION_SETTINGS_CHANNEL,
   OPEN_PAGE_CHANNEL,
+  WAKE_CHANNEL,
   OPEN_PAGE_UNSUPPORTED,
   UPDATE_ACT,
   UPDATE_CHANNEL,
@@ -105,6 +106,7 @@ import {
 } from "./diagnostics-menu.js";
 import { cancelPendingHide, hideWindow } from "./window-close.js";
 import { mainWindowOptions, titleBarCookie } from "./window-options.js";
+import { forwardWake } from "./wake-signal.js";
 
 async function loadServerScreen(window: BrowserWindow, url: string): Promise<void> {
   await Promise.resolve()
@@ -209,6 +211,9 @@ export class Controller {
       this.feed?.feed.reconnect();
       void this.feed?.activity.report();
     });
+    forwardWake(powerMonitor, WAKE_CHANNEL, () =>
+      this.serverUrl === undefined ? undefined : this.window,
+    );
     this.offerTimer = setInterval(() => void this.pollOffer(), OFFER_POLL_MS);
     this.updateTimer = setTimeout(() => {
       void this.options.updater.tick();
