@@ -276,7 +276,10 @@ describe("답하기 시트", () => {
       { action: "answer", questionId: "q-1", answer: "오른쪽" },
       expect.any(Function),
     );
-    expect(onClose).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.body.querySelector('[data-testid="sent-status"]')?.textContent).toBe(
+      "보냈어요 · 러너에 전하는 중“오른쪽”",
+    );
   });
 
   it("직접 쓴 답을 보낸다", async () => {
@@ -337,6 +340,230 @@ describe("답하기 시트", () => {
     await open({ kind: "answer", run: questionRun }, fakePort().port, true);
     await press("왼쪽");
     expect(isDisabled("보내기")).toBe(true);
+  });
+});
+
+describe("구조 질문 답하기 시트(GAN-3)", () => {
+  const source = [
+    "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
+    "",
+    "Why:",
+    "- 독립 리뷰: 선택기가 잠그지 않은 빌드에도 보여요",
+    "- 지금 구현은 티켓(A5)대로예요",
+    "",
+    "Effects:",
+    "- 티켓대로 머지: 바로 머지 / 선택기가 보여요",
+    "- 스위치 더하기: 리뷰 지적이 풀려요 / 다시 리뷰",
+    "",
+    "Refs: https://example.com/pull/918, AGENTS.md",
+  ].join("\n");
+  const structuredInput = {
+    kind: "question" as const,
+    questionId: "q-1",
+    lead: source.split("\n\n"),
+    choices: [
+      { text: "티켓대로 머지 (추천)", answer: "티켓대로 머지 (추천)" },
+      { text: "스위치 더하기", answer: "스위치 더하기" },
+    ],
+    after: [],
+    answered: false,
+    structure: {
+      headline: "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
+      details: [],
+      reasons: ["독립 리뷰: 선택기가 잠그지 않은 빌드에도 보여요", "지금 구현은 티켓(A5)대로예요"],
+      choices: [
+        {
+          text: "티켓대로 머지",
+          answer: "티켓대로 머지 (추천)",
+          recommended: true,
+          plus: "바로 머지",
+          minus: "선택기가 보여요",
+        },
+        {
+          text: "스위치 더하기",
+          answer: "스위치 더하기",
+          recommended: false,
+          plus: "리뷰 지적이 풀려요",
+          minus: "다시 리뷰",
+        },
+      ],
+      after: [],
+      refs: [
+        { text: "https://example.com/pull/918", href: "https://example.com/pull/918" },
+        { text: "AGENTS.md", href: null },
+      ],
+      source,
+    },
+  };
+  const pending: AppRunDetail = { ...demoRunDetail(questionRun), input: structuredInput };
+  const recommendedLabel = "티켓대로 머지, 추천, 선택지별 영향: 바로 머지 · 선택기가 보여요";
+  const radios = () => [...document.body.querySelectorAll('[role="radio"]')];
+
+  it("질문, 이유, 선택지 카드, 추천 배지, 근거, 접힌 원문을 이 순서로 세로로 보인다", async () => {
+    await open({ kind: "answer", run: questionRun }, fakePort({ kind: "sent" }, pending).port);
+    const body = document.body.querySelector('[data-testid="sheet-body"]')?.textContent ?? "";
+    const order = [
+      "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
+      "독립 리뷰: 선택기가 잠그지 않은 빌드에도 보여요",
+      "지금 구현은 티켓(A5)대로예요",
+      "티켓대로 머지추천",
+      "바로 머지 · 선택기가 보여요",
+      "스위치 더하기",
+      "리뷰 지적이 풀려요 · 다시 리뷰",
+      "직접 쓰기",
+      "https://example.com/pull/918",
+      "AGENTS.md",
+      "에이전트가 쓴 원문",
+    ];
+    const positions = order.map((part) => body.indexOf(part));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(body).not.toContain("(추천)");
+    expect(body).not.toContain("Why:");
+    expect(radios().map((radio) => radio.getAttribute("aria-label"))).toEqual([
+      recommendedLabel,
+      "스위치 더하기, 선택지별 영향: 리뷰 지적이 풀려요 · 다시 리뷰",
+      "직접 쓰기",
+    ]);
+    expect(byLabel(recommendedLabel)?.getAttribute("aria-checked")).toBe("true");
+    expect(byLabel("이유")).not.toBeNull();
+    expect(byLabel("근거")).not.toBeNull();
+    const footer = document.body.querySelector('[data-testid="sheet-footer"]');
+    expect(footer?.querySelector('[aria-label="덧붙일 말"]')).not.toBeNull();
+    expect(footer?.textContent).toContain("추천을 미리 골라 뒀어요");
+    expect(isDisabled("보내기")).toBe(false);
+  });
+
+  it("원문은 접혀 있다가 누르면 펼친다", async () => {
+    await open({ kind: "answer", run: questionRun }, fakePort({ kind: "sent" }, pending).port);
+    expect(document.body.textContent).not.toContain("Why:");
+    await press("에이전트가 쓴 원문");
+    expect(byLabel("에이전트가 쓴 원문")?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.body.textContent).toContain("Effects:");
+  });
+
+  it("http 근거만 링크로 열고 경로는 글자로 둔다", async () => {
+    const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await open({ kind: "answer", run: questionRun }, fakePort({ kind: "sent" }, pending).port);
+    const links = [...document.body.querySelectorAll('[role="link"]')].map(
+      (link) => link.textContent,
+    );
+    expect(links).toEqual(["https://example.com/pull/918"]);
+    await press("https://example.com/pull/918");
+    expect(openURL).toHaveBeenCalledWith("https://example.com/pull/918");
+  });
+
+  it("선택지와 덧붙인 말을 options 원문 + 빈 줄 + 덧붙인 말로 보낸다", async () => {
+    const { port, write } = fakePort({ kind: "sent" }, pending);
+    await open({ kind: "answer", run: questionRun }, port);
+    await type("덧붙일 말", "  PR에 근거를 남겨 주세요 ");
+    await press("보내기");
+    expect(write.mock.calls[0]?.[1]).toEqual({
+      action: "answer",
+      questionId: "q-1",
+      answer: "티켓대로 머지 (추천)\n\nPR에 근거를 남겨 주세요",
+    });
+  });
+
+  it("다른 선택지는 덧붙인 말 없이 options 원문만 보낸다", async () => {
+    const { port, write } = fakePort({ kind: "sent" }, pending);
+    await open({ kind: "answer", run: questionRun }, port);
+    await press("스위치 더하기, 선택지별 영향: 리뷰 지적이 풀려요 · 다시 리뷰");
+    expect(document.body.querySelector('[data-testid="sheet-send-row"]')?.textContent).toBe(
+      "보내면 되돌릴 수 없어요보내기",
+    );
+    await press("보내기");
+    expect(write.mock.calls[0]?.[1]).toMatchObject({ answer: "스위치 더하기" });
+  });
+
+  it("직접 쓰기를 고르면 아래 칸이 답 칸이 되고 쓴 말만 보낸다", async () => {
+    const { port, write } = fakePort({ kind: "sent" }, pending);
+    await open({ kind: "answer", run: questionRun }, port);
+    await press("직접 쓰기");
+    const field = byLabel("직접 쓴 답");
+    expect(document.activeElement).toBe(field);
+    expect(isDisabled("보내기")).toBe(true);
+    await type("직접 쓴 답", "둘 다 아니에요");
+    await press("보내기");
+    expect(write.mock.calls[0]?.[1]).toMatchObject({ answer: "둘 다 아니에요" });
+  });
+
+  it("보낸 뒤 러너에 전하는 중을 보이다가 전달되면 전달됐어요로 바꾼다", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const answered: AppRunDetail = {
+        ...pending,
+        input: { ...structuredInput, answered: true },
+        lastAnswer: { questionId: "q-1", text: "티켓대로 머지 (추천)", sentAt: null },
+      };
+      const delivered: AppRunDetail = {
+        ...pending,
+        state: "running",
+        input: null,
+        lastAnswer: {
+          questionId: "q-1",
+          text: "티켓대로 머지 (추천)",
+          sentAt: "2026-11-30T00:00:00.000Z",
+        },
+      };
+      const { port } = fakePort();
+      const detail = vi
+        .fn<RunPort["detail"]>()
+        .mockResolvedValueOnce({ kind: "ok", value: pending })
+        .mockResolvedValueOnce({ kind: "ok", value: answered })
+        .mockResolvedValue({ kind: "ok", value: delivered });
+      await open({ kind: "answer", run: questionRun }, { ...port, detail });
+      await type("덧붙일 말", "근거를 남겨 주세요");
+      await press("보내기");
+      const status = () =>
+        document.body.querySelector('[data-testid="sent-status"]')?.textContent ?? null;
+      expect(status()).toBe("보냈어요 · 러너에 전하는 중“티켓대로 머지” — 근거를 남겨 주세요");
+      await act(async () => {
+        vi.advanceTimersByTime(2_000);
+        await Promise.resolve();
+      });
+      expect(status()).toBe("보냈어요 · 러너에 전하는 중“티켓대로 머지” — 근거를 남겨 주세요");
+      await act(async () => {
+        vi.advanceTimersByTime(2_000);
+        await Promise.resolve();
+      });
+      expect(status()).toBe(
+        "전달됐어요 · 에이전트가 이어서 일해요“티켓대로 머지” — 근거를 남겨 주세요",
+      );
+      await act(async () => {
+        vi.advanceTimersByTime(10_000);
+        await Promise.resolve();
+      });
+      expect(detail).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("보낸 사이 다른 질문이 오면 그 질문의 답하기 폼을 보인다", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const next: AppRunDetail = {
+        ...pending,
+        input: { ...structuredInput, questionId: "q-2" },
+        lastAnswer: { questionId: "q-1", text: "티켓대로 머지 (추천)", sentAt: null },
+      };
+      const { port } = fakePort();
+      const detail = vi
+        .fn<RunPort["detail"]>()
+        .mockResolvedValueOnce({ kind: "ok", value: pending })
+        .mockResolvedValue({ kind: "ok", value: next });
+      await open({ kind: "answer", run: questionRun }, { ...port, detail });
+      await press("보내기");
+      await act(async () => {
+        vi.advanceTimersByTime(2_000);
+        await Promise.resolve();
+      });
+      expect(document.body.querySelector('[data-testid="sent-status"]')).toBeNull();
+      expect(byLabel(recommendedLabel)?.getAttribute("aria-checked")).toBe("true");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

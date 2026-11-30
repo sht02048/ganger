@@ -1,6 +1,7 @@
 import { createContext, useContext, useState } from "react";
 import type { ComponentRef, ReactNode, Ref } from "react";
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -248,6 +249,184 @@ export function RadioRow({
   );
 }
 
+export function ChoiceCard({
+  label,
+  badge = null,
+  plus = null,
+  minus = null,
+  effectLabel,
+  selected,
+  onPress,
+}: {
+  label: string;
+  badge?: string | null;
+  plus?: string | null;
+  minus?: string | null;
+  effectLabel: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const effect = [plus, minus].filter((part) => part !== null).join(" · ");
+  const spoken = [label, badge, effect === "" ? null : `${effectLabel}: ${effect}`]
+    .filter((part) => part !== null)
+    .join(", ");
+  return (
+    <Pressable
+      testID="choice-card"
+      accessibilityRole="radio"
+      accessibilityLabel={spoken}
+      aria-checked={selected}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.choiceCard,
+        selected ? styles.choiceCardSelected : null,
+        pressed ? styles.pressed : null,
+      ]}
+    >
+      <View
+        style={[styles.radioMark, styles.choiceMark, selected ? styles.choiceMarkSelected : null]}
+      />
+      <View style={styles.choiceCardText}>
+        <View style={styles.choiceCardName}>
+          <Text variant="title" tone="primary">
+            {label}
+          </Text>
+          {badge === null ? null : <Chip label={badge} tone="answer" />}
+        </View>
+        {effect === "" ? null : (
+          <Text variant="meta" tone="secondary">
+            {plus}
+            {minus === null ? null : (
+              <Text variant="meta" tone="tertiary">
+                {plus === null ? "" : " · "}
+                {minus}
+              </Text>
+            )}
+          </Text>
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
+export function DashList({ label, items }: { label: string; items: ReadonlyArray<string> }) {
+  return (
+    <View testID="dash-list" accessibilityLabel={label} style={styles.dashList}>
+      {items.map((item, index) => (
+        <View key={`${index}:${item}`} style={styles.dashItem}>
+          <Text variant="meta" tone="disabled">
+            –
+          </Text>
+          <View style={styles.dashText}>
+            <Text variant="meta" tone="secondary">
+              {item}
+            </Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export interface TagItem {
+  text: string;
+  onPress: (() => void) | null;
+}
+
+export function TagList({ label, items }: { label: string; items: ReadonlyArray<TagItem> }) {
+  return (
+    <View testID="tag-list" accessibilityLabel={label} style={styles.tagList}>
+      {items.map((item, index) =>
+        item.onPress === null ? (
+          <View key={`${index}:${item.text}`} style={styles.tag}>
+            <Text variant="small" tone="secondary">
+              {item.text}
+            </Text>
+          </View>
+        ) : (
+          <Pressable
+            key={`${index}:${item.text}`}
+            accessibilityRole="link"
+            accessibilityLabel={item.text}
+            onPress={item.onPress}
+            style={({ pressed }) => [styles.tag, pressed ? styles.pressed : null]}
+          >
+            <Text variant="small" tone="primary">
+              {item.text}
+            </Text>
+          </Pressable>
+        ),
+      )}
+    </View>
+  );
+}
+
+export function Disclosure({
+  summary,
+  expandLabel,
+  foldLabel,
+  children,
+}: {
+  summary: string;
+  expandLabel: string;
+  foldLabel: string;
+  children: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <View testID="disclosure" style={styles.disclosure}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={summary}
+        aria-expanded={expanded}
+        onPress={() => setExpanded((current) => !current)}
+        style={({ pressed }) => [styles.disclosureHead, pressed ? styles.pressed : null]}
+      >
+        <View style={styles.grow}>
+          <Text variant="meta">{summary}</Text>
+        </View>
+        <Text variant="small">{expanded ? foldLabel : expandLabel}</Text>
+      </Pressable>
+      {expanded ? <View style={styles.disclosureBody}>{children}</View> : null}
+    </View>
+  );
+}
+
+export function SentStatus({
+  delivered,
+  label,
+  detail,
+}: {
+  delivered: boolean;
+  label: string;
+  detail: string;
+}) {
+  return (
+    <View
+      testID="sent-status"
+      accessibilityLiveRegion="polite"
+      aria-busy={!delivered}
+      style={styles.sentStatus}
+    >
+      <View style={styles.sentState}>
+        {delivered ? (
+          <View style={[styles.dot, { backgroundColor: colors.progress }]} />
+        ) : (
+          <ActivityIndicator size="small" color={colors.textTertiary} />
+        )}
+        <View style={styles.grow}>
+          <Text variant="title" tone="primary">
+            {label}
+          </Text>
+        </View>
+      </View>
+      <Text variant="meta" tone="secondary">
+        {detail}
+      </Text>
+    </View>
+  );
+}
+
 export function TextButton({
   label,
   accessibilityLabel,
@@ -367,13 +546,14 @@ export function IssueBadge({ count }: { count: number }) {
   );
 }
 
-export type ChipTone = "neutral" | "problem" | "merged" | "progress";
+export type ChipTone = "neutral" | "problem" | "merged" | "progress" | "answer";
 
 const chipTone: Record<ChipTone, { text: TextTone | null; dot: string | null; surface: string }> = {
   neutral: { text: "secondary", dot: null, surface: colors.bgControl },
   problem: { text: "problem", dot: null, surface: colors.problemSoft },
   merged: { text: null, dot: colors.merged, surface: colors.mergedSoft },
   progress: { text: null, dot: colors.progress, surface: colors.progressSoft },
+  answer: { text: "answer", dot: null, surface: colors.answerSoft },
 };
 
 export function Chip({
@@ -1285,6 +1465,58 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgControl,
   },
   chipRow: { minHeight: size.chipRow, justifyContent: "center" },
+  choiceCard: {
+    minHeight: size.touchTarget,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: space.s3,
+    padding: space.s3,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+    backgroundColor: colors.bgCard,
+  },
+  choiceCardSelected: { borderColor: colors.answer, backgroundColor: colors.bgSelected },
+  choiceMark: { marginTop: (lineHeight.body - size.radioMark) / 2 },
+  choiceMarkSelected: { borderColor: colors.answer, backgroundColor: colors.answer },
+  choiceCardText: { flex: 1, gap: space.px2 },
+  choiceCardName: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.s2 },
+  dashList: { gap: space.s1 },
+  dashItem: { flexDirection: "row", gap: space.s2 },
+  dashText: { flex: 1 },
+  tagList: { flexDirection: "row", flexWrap: "wrap", gap: space.px6 },
+  tag: {
+    maxWidth: "100%",
+    paddingHorizontal: space.s2,
+    paddingVertical: space.px2,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+    backgroundColor: colors.bgControl,
+  },
+  disclosure: {
+    borderRadius: radius.button,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgControl,
+  },
+  disclosureHead: {
+    minHeight: size.touchTarget,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.s2,
+    paddingHorizontal: space.s3,
+  },
+  disclosureBody: { paddingHorizontal: space.s3, paddingBottom: space.s3 },
+  sentStatus: {
+    gap: space.px6,
+    padding: space.s3,
+    borderRadius: radius.button,
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+    backgroundColor: colors.bgCard,
+  },
+  sentState: { flexDirection: "row", alignItems: "center", gap: space.s2 },
   externalLink: { flexDirection: "row", alignItems: "center", gap: space.s1 },
   linkButton: {
     alignSelf: "flex-start",

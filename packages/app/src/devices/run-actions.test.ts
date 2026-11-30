@@ -1,6 +1,7 @@
 import {
   AdapterRegistry,
   toAgentId,
+  toQuestionId,
   toRunnerProjectId,
   toTicketKey,
   toTrackerConnectionId,
@@ -117,6 +118,88 @@ describe("toV1RunDetail", () => {
         { text: "메모리", answer: "메모리" },
       ],
     });
+  });
+
+  it("구조 질문은 읽은 구조를 structure로 함께 싣고 options 원문을 답으로 둔다", () => {
+    const body = [
+      "캐시를 어디에 둘까요?",
+      "",
+      "지금은 매번 읽어요.",
+      "",
+      "Why:",
+      "- 느려요",
+      "",
+      "Effects:",
+      "- SQLite: 빨라요 / 파일이 늘어요",
+      "- 메모리: 가장 쉬워요",
+      "",
+      "Refs: https://example.com/pull/7, AGENTS.md",
+      "",
+      "저는 SQLite가 낫다고 봐요.",
+    ].join("\n");
+    const { input } = toV1RunDetail({
+      ...detail,
+      status: {
+        state: "waiting-for-input",
+        inputSince: null,
+        input: {
+          kind: "question",
+          questionId: "q",
+          body,
+          choices: ["SQLite (추천)", "메모리"],
+          answered: false,
+        },
+      },
+    });
+    expect(input).toMatchObject({
+      structure: {
+        headline: "캐시를 어디에 둘까요?",
+        details: ["지금은 매번 읽어요."],
+        reasons: ["느려요"],
+        choices: [
+          {
+            text: "SQLite",
+            answer: "SQLite (추천)",
+            recommended: true,
+            plus: "빨라요",
+            minus: "파일이 늘어요",
+          },
+          {
+            text: "메모리",
+            answer: "메모리",
+            recommended: false,
+            plus: "가장 쉬워요",
+            minus: null,
+          },
+        ],
+        after: ["저는 SQLite가 낫다고 봐요."],
+        refs: [
+          { text: "https://example.com/pull/7", href: "https://example.com/pull/7" },
+          { text: "AGENTS.md", href: null },
+        ],
+        source: body,
+      },
+    });
+  });
+
+  it("줄글 질문에는 structure를 싣지 않는다", () => {
+    const { input } = toV1RunDetail(detail);
+    expect(input).not.toHaveProperty("structure");
+  });
+
+  it("마지막 답과 전달 시각을 싣는다", () => {
+    const sent = toV1RunDetail(detail, "not-offered", null, {
+      questionId: toQuestionId("q-1"),
+      text: "왼쪽",
+      answeredAt: new Date("2026-11-23T00:01:00.000Z"),
+      sentAt: new Date("2026-11-23T00:02:00.000Z"),
+    });
+    expect(sent.lastAnswer).toEqual({
+      questionId: "q-1",
+      text: "왼쪽",
+      sentAt: "2026-11-23T00:02:00.000Z",
+    });
+    expect(toV1RunDetail(detail).lastAnswer).toBeNull();
   });
 
   it("타임라인, 터미널, 지시서, 워크트리를 싣지 않는다", () => {
