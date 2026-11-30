@@ -125,13 +125,13 @@ afterAll(async () => {
   if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
 });
 
-describe("새 Workspace 의 연결 편집기는 다 고른 편집기를 저장하지 않은 변경으로 보지 않는다(브라우저, 0237)", () => {
-  it("러너에 저장소가 없으면 에이전트만 고르고 Runners 로 가도 막지 않고, 저장소를 더한 뒤 돌아와 고르면 저장된다", async (context) => {
+describe("연결 편집기는 다 고르지 않은 초안을 남기고 옮길 때 막지 않는다(브라우저, 0237·0239)", () => {
+  it("러너에 저장소가 없으면 에이전트만 고르고 Runners 로 가도 막지 않고, 돌아오면 고른 에이전트가 남아 저장소만 고르면 저장된다", async (context) => {
     runnerHas([]);
     const page = await newPage(context);
     const created = await createWorkspace(page, "Operator", "Operator");
     await openProject(page, "Operator");
-    await page.getByText(mapping.noRunnerProjects).waitFor();
+    await page.getByText(settings.project.noRunnerRepos).waitFor();
     await pickAgent(page);
     await page.getByRole("link", { name: settings.project.toRunners }).click();
     await page.waitForURL(
@@ -142,11 +142,12 @@ describe("새 Workspace 의 연결 편집기는 다 고른 편집기를 저장�
     runnerHas(["acme/web"]);
     await page.goBack();
     await page.waitForURL((url) => url.pathname.startsWith("/settings/projects/"));
-    await page.reload();
     await waitForScreenQuerySettled(page, ["settings"]);
-    expect(await page.getByText(mapping.noRunnerProjects).count()).toBe(0);
+    await expect
+      .poll(() => page.getByRole("combobox", { name: mapping.agent }).innerText())
+      .toBe(domainJson.agent.claude);
+    await page.getByText(settings.project.noRunnerRepos).waitFor({ state: "detached" });
     await addFirstRepo(page, "Operator");
-    await pickAgent(page);
     await page.getByRole("status").getByText(mapping.status.saved).first().waitFor();
     await expect.poll(() => savedMapping("Operator")).toEqual(claudeOnWeb);
     await leaveToGeneral(page, created);
@@ -178,16 +179,19 @@ describe("새 Workspace 의 연결 편집기는 다 고른 편집기를 저장�
     await leaveToGeneral(page, created);
   }, 120_000);
 
-  it("고를 저장소가 있는데 에이전트만 고르다 말고 옮기면 막는다", async (context) => {
+  it("고를 저장소가 있어도 에이전트만 고르고 옮기면 막지 않고, 돌아오면 고른 에이전트가 남아 있다", async (context) => {
     runnerHas(["acme/web"]);
     const page = await newPage(context);
-    await createWorkspace(page, "Half", "Half");
+    const created = await createWorkspace(page, "Half", "Half");
     await openProject(page, "Half");
     await pickAgent(page);
-    const nav = page.getByRole("navigation", { name: settings.nav.label });
-    await nav.getByRole("link", { name: settings.pages.general }).click();
-    await page.getByRole("alert").getByText(settings.unsavedBlocked).waitFor();
-    expect(new URL(page.url()).pathname).toContain("/settings/projects/");
+    await leaveToGeneral(page, created);
+    await page.goBack();
+    await page.waitForURL((url) => url.pathname.startsWith("/settings/projects/"));
+    await expect
+      .poll(() => page.getByRole("combobox", { name: mapping.agent }).innerText())
+      .toBe(domainJson.agent.claude);
+    expect(savedMapping("Half")).toBeNull();
   }, 120_000);
 });
 

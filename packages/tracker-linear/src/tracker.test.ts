@@ -427,9 +427,14 @@ describe("조회", () => {
         id: PROJECT,
         name: "Example project",
         url: "https://linear.app/acme/project/example-project-000000000102",
+        teams: [
+          { id: "00000000-0000-4000-8000-000000000201", name: "Engineering", key: "ENG" },
+          { id: "00000000-0000-4000-8000-000000000202", name: "Design", key: "DES" },
+        ],
       },
     ]);
     expect(sent[0]?.variables).toEqual({ first: 250, after: null });
+    expect(sent[0]?.query).toContain("teams(first: 10) { nodes { id name key } }");
   });
 
   it("listStates가 트래커 프로젝트의 팀 상태를 워크플로 순서로 돌려준다", async () => {

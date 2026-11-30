@@ -94,10 +94,17 @@ export interface TrackerComment {
   author: string | null;
 }
 
+export interface TrackerTeam {
+  id: string;
+  name: string;
+  key: string;
+}
+
 export interface TrackerProject {
   id: TrackerProjectId;
   name: string;
   url: string;
+  teams?: ReadonlyArray<TrackerTeam>;
 }
 
 export interface TrackerEvent {

@@ -94,6 +94,12 @@ export const getTrackerProjects = createServerFn({ method: "GET" }).handler(() =
   loadTrackerProjectLists(context()),
 );
 
+export const readTrackerProjectsFresh = createServerFn({ method: "GET" })
+  .validator(z.object({ connection: z.string() }))
+  .handler(({ data }) =>
+    loadTrackerProjectLists(context(), { fresh: true, connection: data.connection }),
+  );
+
 export const getBoundProjectReads = createServerFn({ method: "GET" })
   .validator(wsInput)
   .handler(({ data }) => loadBoundProjectReads(context(), data.ws));

@@ -34,6 +34,10 @@ _Avoid_: Integration, Account
 트래커 안에서 티켓을 묶는 프로젝트 하나(Linear 프로젝트). 운영자는 트래커 프로젝트를 골라 Workspace에 묶는다. 러너 쪽 코드 저장소인 Project와 다르다.
 _Avoid_: Project(단독으로), Linear 프로젝트
 
+**Tracker Team**:
+트래커 안에서 트래커 프로젝트를 가진 팀(Linear 팀). 한 트래커 프로젝트가 여러 팀에 걸칠 수 있다. 화면 이름은 "팀"이다. 넣기 목록에서 트래커 프로젝트를 묶는 데만 쓰고, Workspace와는 관계가 없다.
+_Avoid_: Workspace(팀을 가리킬 때)
+
 **Workspace**:
 운영자가 트래커 프로젝트 여러 개를 골라 묶은 단위. 트래커 조직(Linear 워크스페이스)과 1:1이 아니며, 어느 트래커 연결의 트래커 프로젝트든 골라 묶을 수 있다. 한 트래커 프로젝트는 Workspace 하나에만 속한다. 매핑은 Workspace 안에 있고, 러너와 트래커 연결은 Workspace 밖에 있다.
 _Avoid_: Team, Org, Space, Organization

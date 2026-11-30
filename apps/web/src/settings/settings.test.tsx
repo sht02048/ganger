@@ -73,7 +73,8 @@ import { BriefPreview } from "./workspace-brief";
 import settingsJson from "../../messages/ko/settings.json" with { type: "json" };
 import { ProjectDetailScreen, findBoundProject } from "./project-detail";
 import { ConnectionsScreen } from "./connections-page";
-import { ProjectCandidates, ProjectsScreen } from "./projects-page";
+import { ProjectCandidates } from "./project-candidates";
+import { ProjectsScreen } from "./projects-page";
 import { ServerScreen } from "./server-page";
 import { SettingsPagesNav, pageProblems, settingsNavState } from "./settings-frame";
 import {
@@ -348,8 +349,22 @@ describe("Settings 저장하고 다시 열기", () => {
         connection: { id: connection, name: "Acme" },
         error: null,
         projects: [
-          { id: webProject, name: "Web", owner: { kind: "this" }, mappings: 1, queuedRuns: 0 },
-          { id: labProject, name: "Lab", owner: { kind: "free" }, mappings: 0, queuedRuns: 0 },
+          {
+            id: webProject,
+            name: "Web",
+            teams: [],
+            owner: { kind: "this" },
+            mappings: 1,
+            queuedRuns: 0,
+          },
+          {
+            id: labProject,
+            name: "Lab",
+            teams: [],
+            owner: { kind: "free" },
+            mappings: 0,
+            queuedRuns: 0,
+          },
         ],
       },
     ]);
@@ -442,9 +457,24 @@ describe("Settings 저장하고 다시 열기", () => {
     expect(textOf(detail)).toContain("PR이 머지되면");
     expect(textOf(detail)).not.toContain(settingsJson.projects.autoLabel);
     expect(detail).toContain('value="gpt-example"');
-    expect(textOf(detail)).not.toContain(settingsJson.mapping.noRunnerProjects);
+    expect(textOf(detail)).not.toContain(settingsJson.project.noRunnerRepos);
     const noRepos = renderProject({ ...page, runnerProjects: [] }, connection, webProject);
-    expect(textOf(noRepos)).toContain(settingsJson.mapping.noRunnerProjects);
+    expect(textOf(noRepos)).toContain(settingsJson.project.noRunnerRepos);
+    expect(textOf(noRepos)).toContain(settingsJson.project.noRunnerReposDetail);
+    expect(textOf(detail)).not.toContain(settingsJson.project.progressReady);
+    const unmapped = renderProject(
+      {
+        ...page,
+        workspace: {
+          ...workspaceSettings,
+          bound: workspaceSettings.bound.map((b) => ({ ...b, mapping: null })),
+        },
+      },
+      connection,
+      webProject,
+    );
+    expect(textOf(unmapped)).toContain("저장소와 에이전트를 고르면 티켓을 맡길 수 있어요");
+    expect(textOf(unmapped)).toContain("에이전트 아직 · 저장소 아직");
     expect(noRepos).toMatch(
       new RegExp(`<a href="/runners"[^>]*>${settingsJson.project.toRunners}</a>`),
     );
@@ -993,11 +1023,19 @@ describe("트래커 프로젝트는 Workspace 하나에만", () => {
       {
         id: webProject,
         name: "Web",
+        teams: [],
         owner: { kind: "other", workspace: { id: commerce, name: "Acme Commerce" } },
         mappings: 0,
         queuedRuns: 0,
       },
-      { id: labProject, name: "Lab", owner: { kind: "free" }, mappings: 0, queuedRuns: 0 },
+      {
+        id: labProject,
+        name: "Lab",
+        teams: [],
+        owner: { kind: "free" },
+        mappings: 0,
+        queuedRuns: 0,
+      },
     ]);
     const workspace = page.workspace;
     if (workspace === null) throw new Error("no workspace");
@@ -1006,10 +1044,10 @@ describe("트래커 프로젝트는 Workspace 하나에만", () => {
       settingsMessages,
     );
     const webRow = html.split("<li").find((chunk) => chunk.includes(">Web<")) ?? "";
-    expect(webRow).toContain("Acme Commerce에 있어요");
-    expect(webRow).toMatch(/<button[^>]*disabled/);
+    expect(webRow).toContain("Acme Commerce Workspace에 있어요");
+    expect(webRow).not.toContain("<button");
     const labRow = html.split("<li").find((chunk) => chunk.includes(">Lab<")) ?? "";
-    expect(labRow).not.toMatch(/<button[^>]*disabled/);
+    expect(labRow).toMatch(/<button[^>]*aria-disabled="false"/);
 
     expect(
       removeTrackerProject(f.context, {
