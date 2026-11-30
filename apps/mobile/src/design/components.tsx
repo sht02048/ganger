@@ -757,7 +757,7 @@ export function LinkTile({
       ]}
     >
       <BrandMark name={mark} />
-      <Text variant="control" numberOfLines={1}>
+      <Text variant="title" numberOfLines={1}>
         {title}
       </Text>
       <Text variant="small" numberOfLines={1}>

@@ -473,7 +473,7 @@ describe("카드 누르기", () => {
     expect(host.querySelector('[aria-label$="메뉴"]')).toBeNull();
     const card = host.querySelector('[data-testid="card-press"]');
     expect(card?.getAttribute("role")).toBe("button");
-    expect(card?.getAttribute("aria-label")).toBe("ACME-1 제목, Running");
+    expect(card?.getAttribute("aria-label")).toBe("ACME-1 제목, Running, acme-runner · Claude");
     act(() => {
       card?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -489,8 +489,31 @@ describe("카드 누르기", () => {
     };
     const host = mount(<RunCard run={paused} onAction={noAction} onOpen={noAction} />);
     expect(host.querySelector('[data-testid="card-press"]')?.getAttribute("aria-label")).toBe(
-      "ACME-1 제목, Paused, Ganger에서 멈춤",
+      "ACME-1 제목, Paused, Ganger에서 멈춤, acme-runner · Claude",
     );
+  });
+
+  it("접근 이름에 선행 티켓, 취소 중, Workspace, PR 같은 화면의 정보도 담는다", () => {
+    const queued: DashboardRun = {
+      ...base,
+      state: "queued",
+      cancelling: true,
+      queuedReason: {
+        kind: "blockers-waiting",
+        blockers: [
+          { key: "ACME-9", title: "선행", stateName: "In Progress", stateCategory: "started" },
+        ],
+        finished: [],
+      },
+      pullRequest: { displayId: "#7", url: "https://example.com/pull/7", problems: [] },
+    };
+    const host = mount(
+      <RunCard run={queued} showWorkspace onAction={noAction} onOpen={noAction} />,
+    );
+    const label = host.querySelector('[data-testid="card-press"]')?.getAttribute("aria-label");
+    for (const part of ["ACME-9", "Payments", "취소 중", "PR #7"]) {
+      expect(label).toContain(part);
+    }
   });
 
   it("카드의 주 버튼을 눌러도 카드는 열리지 않는다", () => {

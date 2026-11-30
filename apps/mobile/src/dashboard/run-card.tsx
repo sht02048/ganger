@@ -55,12 +55,15 @@ function PrChips({ run }: { run: DashboardRun }) {
   );
 }
 
-function BlockerChips({ run }: { run: DashboardRun }) {
-  if (run.state !== "queued") return null;
+function blockersOf(run: DashboardRun): Array<{ key: string }> {
+  if (run.state !== "queued") return [];
   const reason = run.queuedReason;
-  if (reason.kind !== "blockers-waiting" && reason.kind !== "blockers-stuck") return null;
-  const blockers =
-    reason.kind === "blockers-waiting" ? [...reason.blockers, ...reason.finished] : reason.blockers;
+  if (reason.kind === "blockers-waiting") return [...reason.blockers, ...reason.finished];
+  return reason.kind === "blockers-stuck" ? reason.blockers : [];
+}
+
+function BlockerChips({ run }: { run: DashboardRun }) {
+  const blockers = blockersOf(run);
   if (blockers.length === 0) return null;
   return (
     <View style={styles.chips}>
@@ -226,15 +229,34 @@ function ticketName({ ticketKey, ticketTitle }: DashboardRun): string {
     : t("card.ticketName", { key: ticketKey, title: ticketTitle });
 }
 
-export function runCardLabel(run: DashboardRun): string {
+function metaOf(run: DashboardRun, showWorkspace: boolean): string {
+  const waitsOnBlockers =
+    run.state === "queued" &&
+    (run.queuedReason.kind === "blockers-waiting" || run.queuedReason.kind === "blockers-stuck");
+  return [
+    waitsOnBlockers ? null : (run.runner?.name ?? t("card.noRunner")),
+    waitsOnBlockers ? null : agentName(run.agent),
+    showWorkspace ? run.workspace.name : null,
+    run.cancelling ? t("card.cancelling") : null,
+    controlNote(run),
+    run.pullRequest === null ? null : t("card.pullRequest", { pr: run.pullRequest.displayId }),
+    timeOf(run),
+  ]
+    .filter((part) => part !== null)
+    .join(t("card.metaSeparator"));
+}
+
+export function runCardLabel(run: DashboardRun, showWorkspace = false): string {
   return [
     ticketName(run),
     t(`status.${statusOf(run)}`),
     detailOf(run),
+    ...blockersOf(run).map((blocker) => blocker.key),
     noteOf(run),
     ...(run.pullRequest?.problems ?? []).map(prProblemLabel),
+    metaOf(run, showWorkspace),
   ]
-    .filter((part) => part !== null)
+    .filter((part) => part !== null && part !== "")
     .join(t("card.labelSeparator"));
 }
 
@@ -257,27 +279,13 @@ export function RunCard({
   const detail = detailOf(run);
   const note = noteOf(run);
   const action = actionOf(run);
-  const time = timeOf(run);
   const stuck = isStuck(run);
   const showRetry = run.todoTag === "failed";
-  const waitsOnBlockers =
-    run.state === "queued" &&
-    (run.queuedReason.kind === "blockers-waiting" || run.queuedReason.kind === "blockers-stuck");
-  const meta = [
-    waitsOnBlockers ? null : (run.runner?.name ?? t("card.noRunner")),
-    waitsOnBlockers ? null : agentName(run.agent),
-    showWorkspace ? run.workspace.name : null,
-    run.cancelling ? t("card.cancelling") : null,
-    controlNote(run),
-    run.pullRequest === null ? null : t("card.pullRequest", { pr: run.pullRequest.displayId }),
-    time,
-  ]
-    .filter((part) => part !== null)
-    .join(t("card.metaSeparator"));
+  const meta = metaOf(run, showWorkspace);
   return (
     <Card
       emphasis={stuck ? "problem" : "none"}
-      accessibilityLabel={runCardLabel(run)}
+      accessibilityLabel={runCardLabel(run, showWorkspace)}
       {...(onOpen === undefined ? {} : { onPress: onOpen })}
     >
       <CardInfo>
