@@ -8,7 +8,7 @@ blocked_by: []
 ## 배경
 
 - 운영자 서버(v0.7.1 데스크톱)의 로그에 `LinearTrackerError: adapter error: network kind=network` 가 하루 내내 시간마다 5~15번 났다(코디네이터 확인 2026-11-30). 대부분 바로 할당 라벨 읽기(`auto_assign.list_labeled_failed`)이고, 런 결과 코멘트(`run.result_comment_failed`), 대기 런의 선행 티켓 읽기(`run.blockers_read_failed`)도 있었다.
-- 같은 서버에서 `curl` 로는 Linear 가 2~6초 걸려 닿았다. 30초 제한(`REQUEST_TIMEOUT_MS`)에 닿을 만큼은 아니어서 원인을 몰랐다.
+- 같은 서버에서 `curl` 로는 Linear 응답까지 2~6초(그중 TLS 까지 1.5~2초) 걸려 닿았다. 30초 제한(`REQUEST_TIMEOUT_MS`)에 닿을 만큼은 아니어서 원인을 몰랐다.
 
 ## 조사
 
