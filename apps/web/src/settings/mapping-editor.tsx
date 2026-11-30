@@ -22,7 +22,6 @@ import type { BoundProject, Choice, WorkspaceSettings } from "@ganger/app/settin
 import { useAgentName } from "../labels";
 import {
   isCompleteDraft,
-  isUnsavedDraft,
   labelOwner,
   mappingDraftKey,
   mappingDraftOf,
@@ -32,6 +31,12 @@ import {
   withRepoRemoved,
 } from "./mapping-draft";
 import type { MappingDraft, RepoDraft } from "./mapping-draft";
+import {
+  keepDraft,
+  keptDraftOf,
+  mappingProgressOf,
+  type MappingProgress,
+} from "./mapping-draft-store";
 import { useReason, useReportUnsaved } from "./settings-screen";
 import type { ActionResult, SettingsActions } from "./settings-screen";
 import { useSyncedSave } from "./synced-save";
@@ -90,7 +95,11 @@ export interface MappingEditorProps {
   autoAssignLabelId: string | null;
   heading: ReactNode;
   children?: ReactNode;
-  renderSections?: (parts: { repos: ReactNode; agent: ReactNode }) => ReactNode;
+  renderSections?: (parts: {
+    repos: ReactNode;
+    agent: ReactNode;
+    progress: MappingProgress;
+  }) => ReactNode;
 }
 
 export function MappingEditor({
@@ -116,13 +125,23 @@ export function MappingEditor({
   const saved = mappingDraftOf(bound);
   const [target, setTarget] = useState(MAPPING_TARGET);
   const [labelDropped, setLabelDropped] = useState<{ repo: string; label: string } | null>(null);
+  const [initialDraft] = useState(() => keptDraftOf(bound));
   const save = useSyncedSave<MappingDraft>({
     saved,
     savedKey: mappingDraftKey(saved),
+    initialDraft,
     send: (draft) => sendMapping(actions, { ws, bound }, draft),
     onSaved: () => onSaved?.(),
   });
   const draft = save.draft;
+  const draftKey = mappingDraftKey(draft);
+  const latestBound = useRef(bound);
+  latestBound.current = bound;
+  const latestDraft = useRef(draft);
+  latestDraft.current = draft;
+  useEffect(() => {
+    keepDraft(latestBound.current, latestDraft.current);
+  }, [draftKey, bound.mapping]);
   const statusTarget =
     target === AGENT_TARGET || draft.repos.some((repo) => repo.id === target)
       ? target
@@ -169,9 +188,7 @@ export function MappingEditor({
       editor.querySelector("button");
     control?.focus();
   }, [failure, statusTarget]);
-  useReportUnsaved(
-    isUnsavedDraft(draft, saved, runnerProjects.length) || model.trim() !== draft.model,
-  );
+  useReportUnsaved(model.trim() !== draft.model);
   const missing =
     draft.repos.length === 0 && draft.agent !== null
       ? t("needRepo")
@@ -476,6 +493,7 @@ export function MappingEditor({
             </>
           ),
           agent: splitAgent,
+          progress: mappingProgressOf(draft),
         })
       )}
     </div>

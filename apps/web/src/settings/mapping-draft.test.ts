@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   isCompleteDraft,
-  isUnsavedDraft,
   labelOwner,
   withDefaultRepo,
   withRepoAdded,
@@ -56,19 +55,6 @@ describe("Mapping 고치기(0115)", () => {
     expect(isCompleteDraft(draft)).toBe(true);
     expect(isCompleteDraft({ ...draft, agent: null })).toBe(false);
     expect(isCompleteDraft({ ...draft, repos: [] })).toBe(false);
-  });
-
-  it("다 고른 초안과 고를 저장소가 없어 에이전트만 고른 초안은 저장하지 않은 변경이 아니다(0237)", () => {
-    const empty: MappingDraft = { agent: null, model: "", repos: [] };
-    const agentOnly: MappingDraft = { ...empty, agent: "claude" };
-    const repoOnly = withRepoAdded(empty, "web");
-    expect(isUnsavedDraft(draft, empty, 2)).toBe(false);
-    expect(isUnsavedDraft(withRepoAdded(agentOnly, "web"), empty, 1)).toBe(false);
-    expect(isUnsavedDraft(agentOnly, empty, 0)).toBe(false);
-    expect(isUnsavedDraft(agentOnly, empty, 1)).toBe(true);
-    expect(isUnsavedDraft(repoOnly, empty, 1)).toBe(true);
-    expect(isUnsavedDraft(repoOnly, empty, 0)).toBe(true);
-    expect(isUnsavedDraft(empty, empty, 1)).toBe(false);
   });
 
   it("행 상태: 보내는 중은 저장 중, 실패는 되돌렸어요, 한 번 저장한 뒤 쉬면 저장했어요", () => {
