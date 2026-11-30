@@ -8,6 +8,7 @@
 - 조건: 서버의 IPv6 경로가 없고(바로 실패), IPv4 TCP 연결이 가끔 250ms 를 넘는다. 이 둘이 겹치면 IPv4 로는 조금 늦게라도 닿았을 요청이 0.5초 만에 실패한다.
 - 고친 것: `LinearClient` 가 연결 단계 실패는 모든 요청에서, 그 밖의 network 실패는 조회에서만 짧게(0.5초, 1.5초) 두 번 다시 시도한다. 쓰기(mutation)는 요청이 나간 뒤 실패하면 다시 시도하지 않는다.
 - 남은 것: 근본 원인(250ms 시도 시간)은 프로세스 전체 설정이라 후속 티켓 후보로 둔다.
+- 0241 뒤: 서버 진입점(web, worker, CLI, 데스크톱 주 프로세스)이 시도 시간을 2500ms 로 올린다(아래 「0241 에서 한 것」).
 
 ## 무엇을 network 로 분류하나
 
@@ -83,6 +84,20 @@ ELECTRON_RUN_AS_NODE=1 /Applications/Ganger.app/Contents/MacOS/Ganger \
   -p "[process.versions.node, require('net').getDefaultAutoSelectFamilyAttemptTimeout()].join(' ')"
 ```
 
+### 0241 에서 한 것
+
+티켓 [0241](../tickets/0241-autoselectfamily-timeout.md). Electron 45.2.3 의 Node(24.22.2, undici 7.30.1)를 로컬에서 위 확인 명령으로 쟀다: `getDefaultAutoSelectFamily()` 는 `true`, 시도 시간은 250ms 로 Node 24.22.3 과 같다. 운영자 서버 v0.7.1 도 같은 Electron 버전이다.
+
+느린 IPv4 를 실제로 만들었다. 127.0.0.1 에 backlog 1 로 듣는 서버의 이벤트 루프를 0.7초 막고 연결 대기열을 채우면, 새 연결의 SYN 이 버려지고 1초 뒤 다시 보낸 SYN 으로 약 1.07초에 연결된다. 주소는 IPv4(이 서버) 먼저, IPv6(`::1`, 닫힌 포트) 나중으로 돌려준다. 결과(Node 24.22.3 과 Electron 의 `fetch`, 각 3번):
+
+| 시도 시간   | 결과                                                                 |
+| ----------- | -------------------------------------------------------------------- |
+| 기본(250ms) | 약 265ms 뒤 `TypeError: fetch failed` ← `AggregateError` `ETIMEDOUT` |
+| 1000ms      | 약 1015ms 뒤 같은 실패                                               |
+| 2500ms      | 약 1080ms 에 성공                                                    |
+
+`fetch` 는 `autoSelectFamily` 를 넘기지 않아 `net` 의 기본값을 따른다. 그래서 진입점에서 기본값만 바꾸면 Linear·GitHub·푸시 `fetch` 가 함께 바뀐다. 값과 그 대가는 티켓 0241 「결정」에 적었다.
+
 ## 다시 시도 규칙
 
 ### 결정
@@ -124,7 +139,7 @@ Settings 의 트래커 프로젝트·라벨·상태 읽기(`packages/app/src/tra
 
 ## 후속 티켓 후보
 
-1. **연결 시도 시간 늘리기.** 근본 원인은 250ms 시도 시간이다. 서버 프로세스(web, worker, `ganger start`)의 진입에서 `net.setDefaultAutoSelectFamilyAttemptTimeout` 을 더 길게(예: 1~2초) 잡으면 GitHub·푸시 등 다른 `fetch` 도 함께 낫는다. 프로세스 전체 설정이고 이 티켓의 범위(`packages/tracker-linear`, worker 의 Linear 호출부) 밖이라 따로 한다. 같은 Mac 에서 GitHub 요청도 같은 오류가 나는지 먼저 로그로 확인한다.
+1. **연결 시도 시간 늘리기.** 0241 에서 했다. 근본 원인은 250ms 시도 시간이다. 서버 프로세스(web, worker, `ganger start`)의 진입에서 `net.setDefaultAutoSelectFamilyAttemptTimeout` 을 더 길게(예: 1~2초) 잡으면 GitHub·푸시 등 다른 `fetch` 도 함께 낫는다. 프로세스 전체 설정이고 이 티켓의 범위(`packages/tracker-linear`, worker 의 Linear 호출부) 밖이라 따로 한다. 같은 Mac 에서 GitHub 요청도 같은 오류가 나는지 먼저 로그로 확인한다.
 2. **`ganger logs` 사람용 줄에 맨 안쪽 원인 보이기.** `humanLine` 이 `err.cause` 의 가장 안쪽 `name`·`code`(예: `AggregateError ETIMEDOUT`)를 붙이면 운영자가 `--json` 없이 원인을 본다. `packages/log` 를 고친다.
 3. **30초 타임아웃 2건.** 느린 TLS 와 겹쳐 생긴 것으로 보이지만 근거가 적다. 1번 뒤에도 남는지 본다.
 4. **다시 시도의 시간 상한.** 위 「근거」의 늦은 실패가 실제로 보이면, 첫 시도부터 정한 시간이 지나면 다시 시도하지 않게 한다.
