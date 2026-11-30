@@ -23,11 +23,11 @@
 | HTTP 5xx(위에 걸리지 않은 것)                                                | `network`, `cause` 는 `Error("Linear 응답 HTTP 5xx")` |
 | 그 밖의 GraphQL 오류, 모양이 틀린 응답                                       | `LinearApiError`(network 아님)                        |
 
-요청 제한 응답(429·`RATELIMITED`)은 network 보다 먼저 걸러 `rate-limited` 가 된다. 운영자 로그의 network 오류에는 HTTP 응답이 섞여 있지 않았다(모두 `fetch` 가 던진 값).
+요청 제한 응답(429·`RATELIMITED`)은 network 보다 먼저 걸러 `rate-limited` 가 된다. 운영자 로그의 network 오류 208건 중 207건은 `fetch` 가 던진 값이었다. 원인이 없는 1건은 5xx 응답일 수 있다. 0238 전에는 5xx 를 `detail.cause` 에만 담고 오류의 `cause` 로 넘기지 않아, `serializeError` 가 HTTP 상태를 로그에 남기지 않았다.
 
 ### 로그에 원인이 이미 남는다
 
-`@ganger/log` 의 `serializeError` 가 `err.cause` 를 깊이 3까지 `name`·`code`·`message` 로 JSON 줄에 남긴다(`packages/log/src/line.ts`). 토큰·응답 본문은 들어가지 않는다(요청 헤더와 본문은 오류에 없고, 문자열은 `scrubText` 를 지난다). 그래서 원인 코드를 남기려고 client 를 고칠 필요는 없었다.
+`@ganger/log` 의 `serializeError` 가 `err.cause` 를 깊이 3까지 `name`·`code`·`message` 로 JSON 줄에 남긴다(`packages/log/src/line.ts`). 토큰·응답 본문은 들어가지 않는다(요청 헤더와 본문은 오류에 없고, 문자열은 `scrubText` 를 지난다). 그래서 `fetch` 오류의 원인 코드를 남기려고 client 를 고칠 필요는 없었다. 5xx 는 0238 에서 `Error("Linear 응답 HTTP 5xx")` 를 오류의 `cause` 로도 넘겨 로그에 상태가 남게 했다.
 
 다만 사람이 읽는 `ganger logs` 줄(`humanLine`)은 맨 바깥 오류의 `name: message kind=...` 만 보여 준다. 운영자가 처음 본 `adapter error: network kind=network` 가 이 줄이다. `--json` 이나 `jq` 로 봐야 원인이 보인다. 후속 후보 2.
 
@@ -54,25 +54,25 @@ curl -6 -so /dev/null -w '%{http_code}\n' https://api.linear.app/graphql
 - DNS: `api.linear.app` 은 IPv4·IPv6 주소를 함께 준다. `curl -6` 은 바로 실패하고(IPv6 경로 없음), `curl -4` 는 닿지만 TLS 까지 1.5~2초로 느리다.
 - 런 결과 코멘트 실패 2건도 같은 `ETIMEDOUT` 이었다.
 
-`list_labeled_failed` 가 많은 까닭은 그 요청이 가장 자주 나가서다. worker 는 바로 할당 라벨마다 60초에 한 번 `listLabeledTickets` 를 부른다(`apps/worker/src/auto-assign.ts` `POLL_CORRECTION_INTERVAL_MS`). 시간당 60번 중 5~15번, 곧 새 연결의 1~2할이 실패한 셈이다. undici 는 서버가 `Keep-Alive` 시간을 알려 주지 않으면 쉬는 연결을 4초 뒤 닫아, 60초마다 부르는 요청은 매번 새로 연결한다(Linear 의 HTTP/1.1 응답에는 `Connection: keep-alive` 만 있고 시간이 없다).
+`list_labeled_failed` 가 많은 까닭은 그 요청이 가장 자주 나가서다. worker 는 바로 할당 라벨마다 60초에 한 번 `listLabeledTickets` 를 부른다(`apps/worker/src/auto-assign.ts` `POLL_CORRECTION_INTERVAL_MS`). 라벨 하나면 시간당 60번 중 5~15번, 곧 새 연결의 1~2.5할이 실패한 셈이다(라벨이 여럿이면 요청이 더 많아 비율은 낮다). undici 는 서버가 `Keep-Alive` 시간을 알려 주지 않으면 쉬는 연결을 4초 뒤 닫아, 60초마다 부르는 요청은 매번 새로 연결한다(Linear 의 HTTP/1.1 응답에는 `Connection: keep-alive` 만 있고 시간이 없다).
 
 ## 로컬 재현
 
 Node 24.22.3(undici 7.30.2). 가짜 서버와 `net.connect` 로 확인했다. 스크립트는 저장소에 두지 않았고, 같은 조건을 `client.test.ts` 시험이 고정한다.
 
-| 조건                                                      | `fetch` 가 던진 값                                                                                |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| 요청을 받자 RST                                           | `TypeError: fetch failed` ← `ECONNRESET`(syscall `read`)                                          |
-| 요청을 받고 응답 없이 닫음                                | `TypeError: fetch failed` ← `SocketError` `UND_ERR_SOCKET`                                        |
-| 본문 중간에 닫음                                          | `TypeError: terminated` ← `SocketError` `UND_ERR_SOCKET`(`response.text()` 에서)                  |
-| 닫힌 포트                                                 | `TypeError: fetch failed` ← `ECONNREFUSED`(syscall `connect`)                                     |
-| 없는 호스트                                               | `TypeError: fetch failed` ← `ENOTFOUND`(syscall `getaddrinfo`)                                    |
-| 닿지 않는 주소 하나                                       | 10.5초 뒤 `ConnectTimeoutError` `UND_ERR_CONNECT_TIMEOUT`                                         |
-| 응답 3초, 제한 1초                                        | `TimeoutError`                                                                                    |
-| 응답 3초, 제한 30초                                       | 성공(느릴 뿐)                                                                                     |
-| 서버 쉬는 연결 1초에 닫기, 0.99~1.01초 뒤 다시 요청(40번) | 모두 성공                                                                                         |
-| **느린 IPv4 먼저, 막힌 IPv6 나중**                        | **257ms 뒤 `AggregateError` `ETIMEDOUT`** (`[ETIMEDOUT connect <v4>, EHOSTUNREACH connect <v6>]`) |
-| 막힌 IPv6 먼저, 느린 IPv4 나중                            | 마지막 주소에는 시도 시간이 없어 OS 연결 제한(75초)까지 기다림                                    |
+| 조건                                                      | `fetch` 가 던진 값                                                                                                                 |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 요청을 받자 RST                                           | `TypeError: fetch failed` ← `ECONNRESET`(syscall `read`)                                                                           |
+| 요청을 받고 응답 없이 닫음                                | `TypeError: fetch failed` ← `SocketError` `UND_ERR_SOCKET`                                                                         |
+| 본문 중간에 닫음                                          | `TypeError: terminated` ← `SocketError` `UND_ERR_SOCKET`(`response.text()` 에서)                                                   |
+| 닫힌 포트                                                 | `TypeError: fetch failed` ← `ECONNREFUSED`(syscall `connect`)                                                                      |
+| 없는 호스트                                               | `TypeError: fetch failed` ← `ENOTFOUND`(syscall `getaddrinfo`)                                                                     |
+| 닿지 않는 주소 하나                                       | 10.5초 뒤 `ConnectTimeoutError` `UND_ERR_CONNECT_TIMEOUT`                                                                          |
+| 응답 3초, 제한 1초                                        | `TimeoutError`                                                                                                                     |
+| 응답 3초, 제한 30초                                       | 성공(느릴 뿐)                                                                                                                      |
+| 서버 쉬는 연결 1초에 닫기, 0.99~1.01초 뒤 다시 요청(40번) | 모두 성공                                                                                                                          |
+| **느린 IPv4 먼저, 막힌 IPv6 나중**                        | **257ms 뒤 `AggregateError` `ETIMEDOUT`** (`[ETIMEDOUT connect <v4>, EHOSTUNREACH connect <v6>]`)                                  |
+| 막힌 IPv6 먼저, 느린 IPv4 나중                            | `net.connect` 로는 마지막 주소에 시도 시간이 없어 OS 연결 제한(75초)까지 기다림. `fetch` 에서는 undici 연결 제한(10초)이 먼저 걸림 |
 
 마지막 두 줄이 핵심이다. `net.getDefaultAutoSelectFamilyAttemptTimeout()` 은 250ms, `getDefaultAutoSelectFamily()` 는 `true` 다. Node 는 주소를 IPv4·IPv6 번갈아 두고, 마지막이 아닌 주소에는 250ms 만 준다. 운영자 서버처럼 IPv4 가 먼저이고 IPv6 가 바로 실패하면, IPv4 연결이 250ms 를 넘는 순간 그 요청은 실패한다. 운영자 로그의 `AggregateError ETIMEDOUT` 과 모양이 같다.
 
@@ -106,7 +106,7 @@ ELECTRON_RUN_AS_NODE=1 /Applications/Ganger.app/Contents/MacOS/Ganger \
 - 30초를 이미 기다린 요청을 또 보내면 worker 한 바퀴(10초 간격)가 1분 넘게 막힌다. 다음 바퀴가 다시 부르므로 여기서 기다리지 않는다.
 - 다른 실패도 늦게 나면 한 요청이 길어질 수 있다. 연결 제한(`UND_ERR_CONNECT_TIMEOUT`, 약 10초)이 세 번이면 약 33초, 조회가 30초 제한 직전에 끊기기를 세 번 하면 약 92초다. 쪽을 넘기며 읽는 조회는 쪽마다 쌓인다. 운영자 서버의 실패는 0.5초 안에 나는 `AggregateError` 라 이 경우가 아니다. 이런 실패가 늘면 첫 시도부터 지난 시간으로 다시 시도를 멈추는 상한을 더한다(후속 후보 4).
 - 요청 제한은 worker 의 `ConnectionPause`(`apps/worker/src/adapters.ts`)가 `Retry-After` 만큼 연결을 쉬게 한다. 여기서 다시 보내면 그 규칙과 겹친다.
-- 다시 시도 두 번이면, 한 번에 1~2할 실패하던 새 연결이 세 번 모두 실패할 확률은 1% 아래다(시도가 서로 독립이라 가정).
+- 다시 시도 두 번이면, 한 번에 1~2.5할 실패하던 새 연결이 세 번 모두 실패할 확률은 약 0.1~1.6%다(시도가 서로 독립이라 가정).
 
 ### 런 결과 코멘트는 영영 빠지나
 
@@ -128,7 +128,7 @@ Settings 의 트래커 프로젝트·라벨·상태 읽기(`packages/app/src/tra
 2. **`ganger logs` 사람용 줄에 맨 안쪽 원인 보이기.** `humanLine` 이 `err.cause` 의 가장 안쪽 `name`·`code`(예: `AggregateError ETIMEDOUT`)를 붙이면 운영자가 `--json` 없이 원인을 본다. `packages/log` 를 고친다.
 3. **30초 타임아웃 2건.** 느린 TLS 와 겹쳐 생긴 것으로 보이지만 근거가 적다. 1번 뒤에도 남는지 본다.
 4. **다시 시도의 시간 상한.** 위 「근거」의 늦은 실패가 실제로 보이면, 첫 시도부터 정한 시간이 지나면 다시 시도하지 않게 한다.
-5. **쓰기 판정을 명시 인자로.** 지금은 쿼리 문자열이 `mutation` 으로 시작하는지로 쓰기를 가른다. 앞에 다른 정의를 둔 mutation 을 더하면 조회로 보여 다시 보낼 수 있으니, 그런 쓰기를 더할 때 `request` 가 읽기·쓰기를 인자로 받게 바꾼다.
+5. **쓰기 판정을 명시 인자로.** 지금은 쿼리 문자열이 `query` 로 시작할 때만 조회로 보고 나머지는 쓰기로 다룬다. 모르는 모양은 다시 보내지 않는 쪽이다. 조회도 앞에 다른 정의를 두면 다시 시도를 잃으니, 그런 요청을 더할 때 `request` 가 읽기·쓰기를 인자로 받게 바꾼다.
 
 ## 출처
 

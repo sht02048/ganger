@@ -68,7 +68,7 @@ export class LinearClient {
     variables: Readonly<Record<string, unknown>>,
     schema: z.ZodType<T>,
   ): Promise<T> {
-    const read = !isMutation(query);
+    const read = isQuery(query);
     for (const delayMs of this.retryDelaysMs) {
       try {
         return await this.send(query, variables, schema);
@@ -111,7 +111,12 @@ export class LinearClient {
     const errors = parsed.success ? (parsed.data.errors ?? []) : [];
 
     const detail = classify(response, errors);
-    if (detail !== null) throw new LinearTrackerError(detail);
+    if (detail !== null) {
+      throw new LinearTrackerError(
+        detail,
+        detail.kind === "network" ? { cause: detail.cause } : {},
+      );
+    }
 
     if (!parsed.success) {
       throw new LinearApiError(
@@ -148,8 +153,8 @@ export class LinearClient {
   }
 }
 
-function isMutation(query: string): boolean {
-  return /^\s*mutation\b/u.test(query);
+function isQuery(query: string): boolean {
+  return /^\s*query\b/u.test(query);
 }
 
 function safeToRetry(error: unknown, read: boolean): boolean {

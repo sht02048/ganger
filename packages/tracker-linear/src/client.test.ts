@@ -175,6 +175,28 @@ describe("다시 시도(0238)", () => {
     }
   });
 
+  it("query 로 시작하지 않는 요청은 쓰기로 보고 요청 뒤 실패에서 다시 보내지 않는다", async () => {
+    const commented = `# 결과 코멘트\n${WRITE}`;
+    const { fetch, calls } = scripted(
+      resetAfterSending(),
+      ok({ commentCreate: { success: true } }),
+    );
+
+    await expect(
+      rejection(client(fetch).request(commented, { issueId: "ACME-1", body: "x" }, commentSchema)),
+    ).resolves.toMatchObject({ detail: { kind: "network" } });
+    expect(calls()).toBe(1);
+  });
+
+  it("5xx network 오류는 HTTP 상태를 오류 원인으로 남긴다", async () => {
+    const { fetch } = scripted(serverError());
+
+    const error = await rejection(client(fetch).request(WRITE, {}, commentSchema));
+
+    expect(error).toBeInstanceOf(LinearTrackerError);
+    expect(error).toMatchObject({ cause: { message: "Linear 응답 HTTP 502" } });
+  });
+
   it("인증 실패와 rate limit 은 다시 시도하지 않는다", async () => {
     const unauthorized = scripted(new Response("{}", { status: 401 }));
     const limited = scripted(new Response("{}", { status: 429, headers: { "retry-after": "5" } }));
