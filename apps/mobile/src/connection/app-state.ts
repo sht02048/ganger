@@ -21,3 +21,19 @@ export function followForeground(
   });
   return () => subscription.remove();
 }
+
+export interface NetworkStateSource {
+  addNetworkStateListener(listener: (state: { isConnected?: boolean | undefined }) => void): {
+    remove(): void;
+  };
+}
+
+export function followNetworkReconnect(
+  source: NetworkStateSource,
+  onReconnect: () => void,
+): () => void {
+  const subscription = source.addNetworkStateListener((state) => {
+    if (state.isConnected === true) onReconnect();
+  });
+  return () => subscription.remove();
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { followForeground } from "./app-state";
+import { followForeground, followNetworkReconnect } from "./app-state";
 import type { AppStateSource } from "./app-state";
 
 function fakeAppState(currentState: string) {
@@ -57,5 +57,29 @@ describe("앱 상태와 연결(티켓 0224)", () => {
     const stop = followForeground(app.source, () => undefined);
     stop();
     expect(app.remove).toHaveBeenCalledOnce();
+  });
+});
+
+describe("followNetworkReconnect", () => {
+  it("네트워크가 연결됐다는 신호에만 다시 읽기를 부르고, 풀면 더 듣지 않는다", () => {
+    let listener: (state: { isConnected?: boolean | undefined }) => void = () => undefined;
+    const remove = vi.fn<() => void>();
+    const onReconnect = vi.fn<() => void>();
+    const unfollow = followNetworkReconnect(
+      {
+        addNetworkStateListener: (next) => {
+          listener = next;
+          return { remove };
+        },
+      },
+      onReconnect,
+    );
+    listener({ isConnected: false });
+    listener({});
+    expect(onReconnect).not.toHaveBeenCalled();
+    listener({ isConnected: true });
+    expect(onReconnect).toHaveBeenCalledOnce();
+    unfollow();
+    expect(remove).toHaveBeenCalledOnce();
   });
 });

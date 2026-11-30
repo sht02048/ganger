@@ -12,7 +12,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { ComponentRef, ReactNode } from "react";
 import { AccessibilityInfo, Keyboard, ScrollView, StyleSheet, TextInput, View } from "react-native";
 
-import { staleBandText } from "../connection/stale-band";
+import { lastReadText } from "../connection/stale-band";
 import type { DashboardRun } from "../dashboard/model";
 import { prProblemLabel, prProblemTone } from "../dashboard/run-card";
 import {
@@ -222,7 +222,12 @@ function useRunWrite(
 interface RunDetailView {
   read: RunRead<AppRunDetail> | null;
   fresh: boolean;
-  staleNotice: string | null;
+  staleNotice: StaleNotice | null;
+}
+
+interface StaleNotice {
+  fetchedAt: number;
+  readAt: number;
 }
 
 function cachedView(port: RunPort, run: DashboardRun, useCache: boolean): RunDetailView {
@@ -258,7 +263,7 @@ function useRunDetail(
           ? {
               read: { kind: "ok", value: cached.data },
               fresh: false,
-              staleNotice: staleBandText(cached.fetchedAt, Date.now(), t("actions.cachedDetail")),
+              staleNotice: { fetchedAt: cached.fetchedAt, readAt: Date.now() },
             }
           : { read: next, fresh: next.kind === "ok", staleNotice: null },
       );
@@ -293,7 +298,7 @@ function DetailGate({
   children,
 }: {
   read: RunRead<AppRunDetail> | null;
-  staleNotice: string | null;
+  staleNotice: StaleNotice | null;
   children: (detail: AppRunDetail) => ReactNode;
 }) {
   if (read === null) {
@@ -307,7 +312,12 @@ function DetailGate({
     case "ok":
       return (
         <>
-          {staleNotice === null ? null : <NoticeBand message={staleNotice} />}
+          {staleNotice === null ? null : (
+            <NoticeBand
+              message={t("actions.cachedDetail")}
+              detail={lastReadText(staleNotice.fetchedAt, staleNotice.readAt)}
+            />
+          )}
           {children(read.value)}
         </>
       );

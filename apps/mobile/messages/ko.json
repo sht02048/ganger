@@ -295,10 +295,8 @@
       "server": "서버 맥의 Ganger를 업데이트해 주세요."
     },
     "band": {
-      "staleJustNow": "{reason} · 방금 전 기준",
-      "stale": "{reason} · {minutes}분 전 기준",
-      "staleHours": "{reason} · {hours}시간 전 기준",
-      "staleDays": "{reason} · {days}일 전 기준",
+      "staleLastRead": "마지막으로 읽음 · {ago}",
+      "staleRetry": "다시 읽기",
       "hostBlocked": "서버가 이 주소를 허용하지 않아요. 서버 맥의 Settings › 모바일에서 휴대폰에서 열기를 켜 주세요. 연결은 그대로 뒀어요.",
       "reasonUnreachable": "서버에 닿지 않아요",
       "reasonServerError": "서버가 요청을 처리하지 못했어요"

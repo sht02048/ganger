@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { APP_CONTRACT_VERSION, CONTRACT_VERSION, V1_PATHS, connectionQrText } from "@ganger/api";
 import type { V1Dashboard } from "@ganger/api";
+import { OUTAGE_REVEAL } from "@ganger/core/freshness";
 import { Profiler, act } from "react";
 import { createRoot } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { busySnapshot } from "../demo/data";
+import { colors, fontFamily } from "../design/tokens";
 import { pushDevice as webPushDevice } from "../notifications/push-device.web";
 import { todoCountOf } from "../notifications/app-badge";
 import { FirstPaintReady } from "../startup/first-paint";
@@ -17,7 +19,7 @@ import { AppRoot } from "./app-root";
 import { IDENTITY_PATH } from "./client";
 import type { FetchLike } from "./client";
 import type { CacheFiles } from "./offline-cache";
-import { CHANGE_DEBOUNCE_MS, POLL_INTERVAL_MS, RETRY_MAX_MS } from "./session";
+import { CHANGE_DEBOUNCE_MS, POLL_INTERVAL_MS } from "./session";
 import type { ConnectionStore, StoredConnection } from "./stored-connection";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -264,6 +266,7 @@ async function mount(
 }
 
 const byLabel = (label: string) => document.body.querySelector(`[aria-label="${label}"]`);
+const band = () => document.body.querySelector('[data-testid="notice-band"]');
 
 async function press(label: string) {
   const element = byLabel(label);
@@ -313,7 +316,7 @@ describe("디스크 캐시(M56)", () => {
     return cache;
   }
 
-  it("서버에 닿지 않고 켜면 캐시와 n분 전 기준 띠를 보이고 행동 버튼을 끈다", async () => {
+  it("서버에 닿지 않고 켜면 캐시를 보이고, 5초가 지나면 마지막으로 읽은 때를 띠로 보이며 행동 버튼을 끈다", async () => {
     const cache = await seededCache();
     await advance(5 * 60_000);
     const server = fakeServer();
@@ -321,7 +324,9 @@ describe("디스크 캐시(M56)", () => {
     const host = await mount(memoryStore(STORED).store, server.fetcher, null, cache.files);
     await advance(0);
     expect(host.textContent).toContain("ACME-138");
-    expect(host.textContent).toContain("서버에 닿지 않아요 · 5분 전 기준");
+    expect(band()).toBeNull();
+    await advance(OUTAGE_REVEAL.delayMs);
+    expect(band()?.textContent).toBe("서버에 닿지 않아요마지막으로 읽음 · 5 min ago다시 읽기");
     const answer = document.body.querySelector('[aria-label^="답하기"]');
     expect(answer?.getAttribute("aria-disabled")).toBe("true");
   });
@@ -337,7 +342,7 @@ describe("디스크 캐시(M56)", () => {
         : server.fetcher(url, init);
     const host = await mount(memoryStore(STORED).store, held, null, cache.files);
     expect(host.textContent).toContain("ACME-138");
-    expect(host.textContent).not.toContain("기준");
+    expect(band()).toBeNull();
     const renamed = JSON.stringify(busySnapshot(NOW).dashboardFor("all")).replaceAll(
       "ACME-138",
       "ACME-999",
@@ -350,11 +355,10 @@ describe("디스크 캐시(M56)", () => {
     });
     expect(host.textContent).toContain("ACME-999");
     expect(host.textContent).not.toContain("ACME-138");
-    expect(host.textContent).not.toContain("기준");
     server.state.mode = "offline";
-    await advance(POLL_INTERVAL_MS);
+    await advance(POLL_INTERVAL_MS + OUTAGE_REVEAL.delayMs);
     expect(host.textContent).toContain("ACME-999");
-    expect(host.textContent).toContain("기준");
+    expect(band()?.textContent).toContain("마지막으로 읽음");
     const action = document.body.querySelector('[aria-label^="답하기"]');
     expect(action?.getAttribute("aria-disabled")).toBe("true");
   });
@@ -428,7 +432,7 @@ describe("디스크 캐시(M56)", () => {
     const server = fakeServer();
     server.state.mode = "offline";
     const host = await mount(memoryStore(STORED).store, server.fetcher, null, cache.files);
-    await advance(0);
+    await advance(OUTAGE_REVEAL.delayMs);
     const runners = document.body.querySelector('[aria-label^="Runners"]');
     if (runners === null) throw new Error("no Runners button");
     await act(async () => {
@@ -622,12 +626,15 @@ describe("다시 그리기 줄이기(티켓 0225)", () => {
   it("띠가 없으면 시간이 흘러도 화면을 다시 그리지 않는다", async () => {
     const { server } = await streamed();
     expect(document.body.querySelector('[data-testid="notice-band"]')).toBeNull();
+    const dashboardReads = () =>
+      server.state.requests.filter(({ path }) => path === V1_PATHS.dashboard).length;
+    const before = dashboardReads();
     clearRenders();
     for (let tick = 0; tick < 10; tick += 1) {
       server.emit(": alive");
       await advance(30_000);
     }
-    expect(server.state.requests.filter(({ path }) => path === V1_PATHS.dashboard)).toHaveLength(1);
+    expect(dashboardReads()).toBe(before);
     expect(renders).toEqual({ commits: 0, dashboard: 0, cards: [] });
   });
 
@@ -666,20 +673,91 @@ describe("서버에 닿지 않을 때(M31)", () => {
     );
   });
 
-  it("n분 전 기준 띠를 보이고 행동 버튼을 끄며 쓰기를 쌓지 않는다", async () => {
+  it("마지막으로 읽은 때를 띠로 보이고 행동 버튼을 끄며 쓰기를 쌓지 않는다", async () => {
     const server = fakeServer();
     const host = await mount(memoryStore(STORED).store, server.fetcher);
     expect(byLabel("답하기")?.getAttribute("aria-disabled")).not.toBe("true");
     server.state.mode = "offline";
     await advance(3 * 60_000);
-    expect(host.querySelector('[data-testid="notice-band"]')?.textContent).toContain("3분 전 기준");
+    expect(band()?.textContent).toContain("마지막으로 읽음 · 3 min ago");
     expect(host.textContent).toContain("ACME-138");
     expect(byLabel("답하기")?.getAttribute("aria-disabled")).toBe("true");
     await press("답하기");
     server.state.mode = "ok";
-    await advance(RETRY_MAX_MS);
-    expect(host.querySelector('[data-testid="notice-band"]')).toBeNull();
+    server.state.liveStream = true;
+    await advance(60_000);
+    expect(band()).toBeNull();
     expect(server.state.requests.filter((request) => request.method !== "GET")).toEqual([]);
+  });
+});
+
+describe("끊김 띠와 바로 다시 읽기(GAN-7)", () => {
+  function cssColor(token: string): string {
+    const probe = document.createElement("div");
+    probe.style.color = token;
+    return probe.style.color;
+  }
+
+  const dashboardReads = (server: ReturnType<typeof fakeServer>) =>
+    server.state.requests.filter(({ path }) => path === V1_PATHS.dashboard).length;
+  const streamOpens = (server: ReturnType<typeof fakeServer>) =>
+    server.state.requests.filter(({ path }) => path === V1_PATHS.changeStream).length;
+
+  async function offlineFor(ms: number) {
+    const server = fakeServer();
+    const host = await mount(memoryStore(STORED).store, server.fetcher);
+    server.state.mode = "offline";
+    await advance(ms);
+    return { server, host };
+  }
+
+  it("띠는 굵은 사유와 마지막으로 읽은 때 두 줄, 오른쪽에 다시 읽기 버튼을 둔다", async () => {
+    await offlineFor(3 * 60_000);
+    const [text, button] = [...(band()?.children ?? [])];
+    const [reason, lastRead] = [...(text?.children ?? [])];
+    expect(reason?.textContent).toBe("서버에 닿지 않아요");
+    expect(getComputedStyle(reason ?? document.body).fontFamily).toBe(fontFamily.semibold);
+    expect(lastRead?.textContent).toBe("마지막으로 읽음 · 3 min ago");
+    expect(button?.getAttribute("aria-label")).toBe("다시 읽기");
+  });
+
+  it("다시 읽기를 누르면 기다리지 않고 읽고 실시간 연결도 다시 연다", async () => {
+    const { server } = await offlineFor(3 * 60_000);
+    server.state.mode = "ok";
+    server.state.liveStream = true;
+    const reads = dashboardReads(server);
+    const opens = streamOpens(server);
+    await press("다시 읽기");
+    expect(dashboardReads(server)).toBeGreaterThan(reads);
+    expect(streamOpens(server)).toBeGreaterThan(opens);
+    await advance(OUTAGE_REVEAL.minShownMs);
+    expect(band()).toBeNull();
+  });
+
+  it("띠가 있는 동안 카드 경과 시간은 멈춘 채 흐린 회색이다", async () => {
+    const { host } = await offlineFor(OUTAGE_REVEAL.delayMs * 2);
+    expect(band()).not.toBeNull();
+    const time = host.querySelector('[data-testid="card-footer"]')?.firstElementChild
+      ?.firstElementChild;
+    const before = time?.textContent;
+    expect(before).toMatch(/\d+ min/);
+    await advance(5 * 60_000);
+    expect(time?.textContent).toBe(before);
+    expect(getComputedStyle(time ?? document.body).color).toBe(cssColor(colors.textTertiary));
+  });
+
+  it("네트워크가 다시 붙으면 다음 시도를 기다리지 않고 바로 읽는다", async () => {
+    const { server } = await offlineFor(3 * 60_000);
+    server.state.mode = "ok";
+    server.state.liveStream = true;
+    const reads = dashboardReads(server);
+    await act(async () => {
+      globalThis.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(dashboardReads(server)).toBeGreaterThan(reads);
+    await advance(OUTAGE_REVEAL.minShownMs);
+    expect(band()).toBeNull();
   });
 });
 
@@ -832,8 +910,9 @@ describe("첫 화면과 스플래시(티켓 0226)", () => {
     const host = await mount(memoryStore(STORED).store, server.fetcher, null, cache.files);
     await press("Workspace 고르기, 모든 Workspace");
     await press("Payments");
+    await advance(OUTAGE_REVEAL.delayMs);
     expect(host.textContent).not.toContain("이 Workspace는 아직 받은 내용이 없어요.");
     expect(host.textContent).toContain("ACME-138");
-    expect(host.querySelector('[data-testid="notice-band"]')?.textContent).toContain("기준");
+    expect(band()?.textContent).toContain("마지막으로 읽음");
   });
 });
