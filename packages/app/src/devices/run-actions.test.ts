@@ -69,6 +69,7 @@ const detail: RunDetail = {
   prHandedOver: false,
   continuePlace: null,
   continueOffer: null,
+  lastAnswer: null,
 };
 
 describe("toV1RunDetail", () => {

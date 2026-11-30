@@ -27,6 +27,7 @@ import {
   linkStyles,
   NoticeLayout,
   ProblemCallout,
+  QuestionSent,
   SignalList,
   SignalRow,
   buttonStyles,
@@ -49,6 +50,7 @@ import { answerRejection } from "../home/rejection";
 import type { AnswerRejectReason } from "../home/rejection";
 import { HumanCheckAnswer, HumanCheckRequest } from "../question/human-check-answer";
 import { QuestionAnswer } from "../question/question-answer";
+import { readQuestion, sentAnswerOf } from "@ganger/app/question";
 import { AgentMessageForm, useDeliveryText } from "./agent-message-form";
 import type { AgentMessageOutcome, AgentMessageRequest } from "./agent-message-form";
 import { allBlockersOf, blockerReasonOf } from "@ganger/app/runs/model";
@@ -341,6 +343,7 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
               >
                 <InputBlock
                   input={run.status.input}
+                  lastAnswer={run.lastAnswer}
                   waitedMs={inputWaitedMs(run)}
                   onAnswer={props.onAnswer}
                   onHumanCheck={props.onHumanCheck}
@@ -758,6 +761,7 @@ function PrSection({ run }: { run: RunDetail }) {
 
 function InputBlock({
   input,
+  lastAnswer,
   waitedMs,
   onAnswer,
   onHumanCheck,
@@ -765,6 +769,7 @@ function InputBlock({
   headRef,
 }: {
   input: PendingInput;
+  lastAnswer: RunDetail["lastAnswer"];
   waitedMs: number | null;
   onAnswer: RunDetailActions["onAnswer"];
   onHumanCheck: RunDetailActions["onHumanCheck"];
@@ -787,9 +792,9 @@ function InputBlock({
         <QuestionForm
           key={input.questionId}
           question={input}
+          lastAnswer={lastAnswer}
           waitedMs={waitedMs}
           onAnswer={onAnswer}
-          headRef={headRef}
         />
       );
     case "permission":
@@ -852,38 +857,85 @@ function InputHead({
 
 function QuestionForm({
   question,
+  lastAnswer,
   waitedMs,
   onAnswer,
-  headRef,
 }: {
   question: Extract<PendingInput, { kind: "question" }>;
+  lastAnswer: RunDetail["lastAnswer"];
   waitedMs: number | null;
   onAnswer: RunDetailActions["onAnswer"];
-  headRef: RefObject<HTMLElement | null>;
 }) {
   const t = useTranslations("run");
-  const { submit, run, resultRef } = useSubmit(headRef);
+  const [sent, setSent] = useState<string | null>(null);
+  const shown = lastAnswer?.questionId === question.questionId ? lastAnswer : null;
+  const answer = sent ?? shown?.text ?? null;
   return (
     <Card label={t("question.title")}>
       <InputHead kind="question" waitedMs={waitedMs} />
-      {submit.kind === "sent" || question.answered ? (
+      {sent !== null || question.answered ? (
         <>
           <Text variant="body" as="p" wrap="pre">
-            {question.body}
+            {answeredQuestionText(question)}
           </Text>
-          <Text variant="body" as="p" ref={resultRef} role="status" tabIndex={-1}>
-            {t("question.sent")}
-          </Text>
+          {answer === null ? (
+            <Text variant="body" as="p" role="status" tabIndex={-1}>
+              {t("question.sent")}
+            </Text>
+          ) : (
+            <SentAnswer
+              question={question}
+              answer={answer}
+              delivered={shown !== null && shown.sentAt !== null}
+              focusOnMount={sent !== null}
+            />
+          )}
         </>
       ) : (
         <QuestionAnswer
           key={question.questionId}
           body={question.body}
           options={question.choices}
-          onSend={(answer) => run(() => onAnswer(question.questionId, answer))}
+          onSend={async (sending) => {
+            await onAnswer(question.questionId, sending);
+            setSent(sending);
+          }}
         />
       )}
     </Card>
+  );
+}
+
+function answeredQuestionText(question: Extract<PendingInput, { kind: "question" }>): string {
+  const headline = readQuestion(question.body, question.choices).structure?.headline ?? "";
+  return headline === "" ? question.body : headline;
+}
+
+function SentAnswer({
+  question,
+  answer,
+  delivered,
+  focusOnMount,
+}: {
+  question: Extract<PendingInput, { kind: "question" }>;
+  answer: string;
+  delivered: boolean;
+  focusOnMount: boolean;
+}) {
+  const q = useTranslations("question");
+  const { choices } = readQuestion(question.body, question.choices);
+  const sent = sentAnswerOf(answer, choices);
+  const detail =
+    sent.note === null
+      ? q("sent.detail", { answer: sent.answer })
+      : q("sent.detailWithNote", { answer: sent.answer, note: sent.note });
+  return (
+    <QuestionSent
+      delivered={delivered}
+      detail={detail}
+      focusOnMount={focusOnMount}
+      labels={{ sending: q("sent.sending"), delivered: q("sent.delivered") }}
+    />
   );
 }
 

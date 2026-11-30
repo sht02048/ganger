@@ -39,6 +39,8 @@ import type {
   StoredRunQuestion,
 } from "@ganger/db";
 import { pendingInput } from "../home/load.js";
+import type { HomeLastAnswer } from "../home/model.js";
+import { readQuestion } from "../question.js";
 import { todoClearedOf } from "../todo-cleared.js";
 import { runControlOf, withoutPauses } from "../run-control.js";
 import { mcpActionView } from "../mcp/actions.js";
@@ -173,6 +175,7 @@ export function loadRunDetail(
     prHandedOver,
     continuePlace: records.continuePlace,
     continueOffer: continueOfferOf(db, run, records, ticketRuns, runner?.name ?? null),
+    lastAnswer: lastAnswerOf(questions),
   };
   return { kind: "found", run: detail };
 }
@@ -345,6 +348,29 @@ function queuedReasonOf(db: Database, runId: RunId, now: Date): QueuedReason {
   );
 }
 
+function lastAnswerOf(questions: ReadonlyArray<StoredRunQuestion>): HomeLastAnswer | null {
+  let last: HomeLastAnswer | null = null;
+  let lastAt = -Infinity;
+  for (const question of questions) {
+    if (question.kind !== "question" || question.answer === null) continue;
+    const at = question.answer.answeredAt.getTime();
+    if (at < lastAt) continue;
+    lastAt = at;
+    last = {
+      questionId: question.id,
+      text: question.answer.text,
+      sentAt: question.answer.sentAt?.toISOString() ?? null,
+    };
+  }
+  return last;
+}
+
+function timelineQuestionBody(question: StoredRunQuestion): string {
+  if (question.kind !== "question" || question.answer === null) return question.body;
+  const headline = readQuestion(question.body, question.options).structure?.headline ?? "";
+  return headline === "" ? question.body : headline;
+}
+
 function timelineOf(
   run: StoredRun,
   records: RunRecords,
@@ -383,7 +409,7 @@ function timelineOf(
   for (const question of questions) {
     events.push({
       kind: question.kind,
-      body: question.body,
+      body: timelineQuestionBody(question),
       at: question.askedAt.toISOString(),
     });
     if (question.answer !== null) {
