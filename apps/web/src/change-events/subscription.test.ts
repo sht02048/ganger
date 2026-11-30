@@ -1,6 +1,6 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
-import { followRead } from "./subscription";
+import { OWN_ERRORS_META, followRead } from "./subscription";
 
 function harness() {
   const calls: string[] = [];
@@ -42,5 +42,19 @@ describe("query 읽기를 변경 기록 채널에 알리기(GAN-6 A5·A6)", () =
     client.setQueryData(["tickets"], 1);
 
     expect(calls).toEqual([]);
+  });
+
+  it("스스로 오류를 알리는 query(트래커 읽기 등)의 실패는 띠로 올리지 않는다", async () => {
+    const { client, calls } = harness();
+    const observer = new QueryObserver(client, {
+      queryKey: ["tracker-projects-fresh", "conn-1"],
+      queryFn: () => Promise.reject(new Error("tracker unreadable")),
+      meta: OWN_ERRORS_META,
+    });
+    const stop = observer.subscribe(() => {});
+    await observer.refetch();
+
+    expect(calls).toEqual([]);
+    stop();
   });
 });

@@ -450,17 +450,15 @@ describe("끊김 띠(브라우저, GAN-6)", () => {
   it("변경 기록이 5초 넘게 끊기면 화면 제목 위에 띠로 알리고, 다시 읽기로 다시 붙으면 띠를 거둔다", async (context) => {
     const { page } = await newPage(context, { stream: "blocked" });
     await openDashboard(page);
-    const band = page.getByRole("alert").filter({ hasText: shell.freshness.unreachable });
+    const band = page.locator("[data-frame-notice]");
     expect(await band.count()).toBe(0);
 
     await band.waitFor({ timeout: OUTAGE_SHOWN_WITHIN_MS });
     const bandBox = await band.boundingBox();
     const titleBox = await page.getByRole("heading", { level: 1, name: home.title }).boundingBox();
     expect(bandBox !== null && titleBox !== null && bandBox.y < titleBox.y).toBe(true);
-    const lastRead = band.getByRole("button", {
-      name: new RegExp(`^${shell.freshness.lastRead} `),
-    });
-    expect(await lastRead.count()).toBe(1);
+    expect(await band.getByRole("alert").innerText()).toBe(shell.freshness.unreachable);
+    expect(await band.locator("[data-last-read]").innerText()).toBe("Just now");
 
     await page.unroute(`**${STREAM_PATH}**`);
     await band.getByRole("button", { name: shell.freshness.readAgain }).click();

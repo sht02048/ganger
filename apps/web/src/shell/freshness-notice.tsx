@@ -1,4 +1,4 @@
-import { Button, FrameNotice, Tooltip, VisuallyHidden } from "@ganger/ui";
+import { Button, FrameNotice, Tooltip } from "@ganger/ui";
 import { useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 import { useFreshness } from "../change-events/subscription";
@@ -42,10 +42,7 @@ export function FreshnessNotice() {
       message={status.reason === "server-error" ? t("serverError") : t("unreachable")}
       aside={
         <Tooltip content={t("lastRead")}>
-          <span data-last-read>
-            <VisuallyHidden>{`${t("lastRead")} `}</VisuallyHidden>
-            {ago(new Date(status.lastReadAt), agoMs)}
-          </span>
+          <span data-last-read>{ago(new Date(status.lastReadAt), agoMs)}</span>
         </Tooltip>
       }
       action={

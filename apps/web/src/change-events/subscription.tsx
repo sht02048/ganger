@@ -1,4 +1,4 @@
-import type { QueryCacheNotifyEvent, QueryClient } from "@tanstack/react-query";
+import type { QueryCacheNotifyEvent, QueryClient, QueryMeta } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
@@ -12,8 +12,18 @@ export function queryClientTarget(queryClient: QueryClient): ChangeChannelTarget
       for (const queryKey of keys) void queryClient.invalidateQueries({ queryKey });
     },
     invalidateAll: () => void queryClient.invalidateQueries(),
-    refetchVisible: () => queryClient.refetchQueries({ type: "active" }, { throwOnError: true }),
+    refetchVisible: () =>
+      queryClient.refetchQueries(
+        { type: "active", predicate: (query) => !showsOwnErrors(query.meta) },
+        { throwOnError: true },
+      ),
   };
+}
+
+export const OWN_ERRORS_META = { ownErrors: true } as const;
+
+function showsOwnErrors(meta: QueryMeta | undefined): boolean {
+  return meta?.["ownErrors"] === true;
 }
 
 export function followRead(
@@ -23,7 +33,8 @@ export function followRead(
   if (event.type !== "updated") return;
   const { action } = event;
   if (action.type === "success" && action.manual !== true) channel.readSucceeded();
-  else if (action.type === "error" && event.query.isActive()) channel.readFailed();
+  else if (action.type === "error" && event.query.isActive() && !showsOwnErrors(event.query.meta))
+    channel.readFailed();
 }
 
 export const LIVE_STATUS: ChannelStatus = {

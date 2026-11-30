@@ -17,6 +17,7 @@ import {
   teamsFold,
   type CandidateView,
 } from "./project-candidates-model";
+import { OWN_ERRORS_META } from "../change-events/subscription";
 import { trackerProjectsQuery } from "./settings-query";
 import { SubmitError, useReason, useSubmit, type SettingsActions } from "./settings-screen";
 
@@ -53,6 +54,7 @@ function freshProjectsQuery(queryClient: QueryClient, connectionId: string, read
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
+    meta: OWN_ERRORS_META,
   });
 }
 

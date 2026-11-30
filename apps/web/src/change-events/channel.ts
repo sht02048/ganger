@@ -16,6 +16,7 @@ import type { ReceivedChange } from "./invalidation";
 export const CHANGE_STREAM_PATH = "/api/change-events/stream";
 export const CHANGE_BATCH_MS = 100;
 export const CHANGE_SILENCE_MS = 40_000;
+export const CHANGE_OPEN_TIMEOUT_MS = OUTAGE_REVEAL.delayMs;
 export const DISCONNECTED_POLL_MS = 30_000;
 export const SHOWN_REFRESH_AFTER_MS = 60_000;
 
@@ -185,7 +186,7 @@ export class ChangeChannel {
   readFailed(): void {
     if (this.#disconnected) return;
     this.#serverError = true;
-    this.#troubleChanged(true);
+    this.#troubleChanged(Date.now(), true);
   }
 
   get #idle(): boolean {
@@ -223,7 +224,9 @@ export class ChangeChannel {
     source.addEventListener("ready", (event) => this.#onSeq(event));
     source.addEventListener("heartbeat", () => this.#alive());
     source.addEventListener("reset", (event) => this.#onReset(event));
-    this.#watchSilence();
+    const startedAt = Date.now();
+    clearTimeout(this.#silence);
+    this.#silence = setTimeout(() => this.#lost(startedAt), CHANGE_OPEN_TIMEOUT_MS);
   }
 
   #onChange(event: MessageEvent<string>): void {
@@ -279,14 +282,14 @@ export class ChangeChannel {
     this.#lost();
   }
 
-  #lost(): void {
+  #lost(since = Date.now()): void {
     this.#source?.close();
     this.#source = null;
     clearTimeout(this.#silence);
     this.#silence = undefined;
     if (!this.#disconnected) {
       this.#disconnected = true;
-      this.#troubleChanged();
+      this.#troubleChanged(since);
     }
     this.#startPolling();
     this.#scheduleReopen();
@@ -337,12 +340,12 @@ export class ChangeChannel {
     else this.#publish();
   }
 
-  #troubleChanged(immediate = false): void {
+  #troubleChanged(since = Date.now(), immediate = false): void {
     const now = Date.now();
     const troubled = this.#disconnected || this.#serverError;
     if (troubled) {
       this.#reason = this.#disconnected ? "unreachable" : "server-error";
-      this.#outage = calmRevealStarted(this.#outage, now, OUTAGE_REVEAL, immediate);
+      this.#outage = calmRevealStarted(this.#outage, since, OUTAGE_REVEAL, immediate);
     } else {
       this.#outage = calmRevealEnded(this.#outage, now, OUTAGE_REVEAL);
     }

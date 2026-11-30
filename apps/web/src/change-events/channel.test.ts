@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OUTAGE_REVEAL, REFRESH_REVEAL, RECONNECT_DELAYS_MS } from "@ganger/core";
 import {
   CHANGE_BATCH_MS,
+  CHANGE_OPEN_TIMEOUT_MS,
   CHANGE_SILENCE_MS,
   ChangeChannel,
   DISCONNECTED_POLL_MS,
@@ -121,6 +122,12 @@ function start(after: number | null): Harness {
   return harness;
 }
 
+function nextSource(h: Harness): FakeEventSource {
+  const before = h.sources.length;
+  while (h.sources.length === before) vi.advanceTimersByTime(100);
+  return h.latest();
+}
+
 const runChange = (targetId: string) => ({
   kind: "run",
   targetId,
@@ -194,7 +201,7 @@ describe("변경 기록 구독(스펙 0003 5.3·5.4·5.5)", () => {
     vi.advanceTimersByTime(DISCONNECTED_POLL_MS * 2);
     expect(h.refetches).toBe(2);
 
-    h.latest().open();
+    nextSource(h).open();
     expect(h.channel.disconnected).toBe(false);
     expect(h.refetches).toBe(3);
     vi.advanceTimersByTime(DISCONNECTED_POLL_MS * 2);
@@ -473,6 +480,19 @@ describe("변경 기록 구독(스펙 0003 5.3·5.4·5.5)", () => {
       h.channel.close();
     });
 
+    it("A4. 연결이 실패도 열림도 없이 멈춰 있으면 연결을 시작한 때부터 5초 뒤 down이다", () => {
+      const h = start(0);
+      h.latest().open();
+
+      h.channel.wake();
+      vi.advanceTimersByTime(CHANGE_OPEN_TIMEOUT_MS - 1);
+      expect(h.channel.status.connection).toBe("live");
+      vi.advanceTimersByTime(1);
+      expect(h.channel.status).toMatchObject({ connection: "down", reason: "unreachable" });
+      expect(h.sources[1]?.closed).toBe(true);
+      h.channel.close();
+    });
+
     it("A5. 보이는 query 읽기가 실패하면 바로 down(server-error)이고, 다음 성공 읽기에서 풀린다", async () => {
       const h = start(0);
       h.latest().open();
@@ -531,6 +551,7 @@ describe("변경 기록 구독(스펙 0003 5.3·5.4·5.5)", () => {
       h.latest().open();
       h.readsSettleBy = "failure";
       h.channel.wake();
+      h.latest().open();
       await vi.advanceTimersByTimeAsync(10_000);
       const before = h.channel.status;
       expect(before).toMatchObject({ connection: "down", reason: "server-error" });

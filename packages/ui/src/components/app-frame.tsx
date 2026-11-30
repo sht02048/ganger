@@ -73,9 +73,11 @@ export interface FrameNoticeProps {
 
 export function FrameNotice({ message, aside, action }: FrameNoticeProps) {
   return (
-    <div role="alert" data-frame-notice {...stylex.props(styles.notice)}>
+    <div data-frame-notice {...stylex.props(styles.notice)}>
       <span aria-hidden="true" {...stylex.props(styles.noticeDot)} />
-      <span {...stylex.props(styles.noticeMessage)}>{message}</span>
+      <span role="alert" {...stylex.props(styles.noticeMessage)}>
+        {message}
+      </span>
       {aside === undefined ? null : <span {...stylex.props(styles.noticeAside)}>{aside}</span>}
       {action}
     </div>

@@ -371,7 +371,7 @@ describe("DataTable·차트·단계(티켓 0074)", () => {
       </AppFrame>,
     );
     expect(html).toMatch(
-      /<main[^>]*><div role="alert" data-frame-notice="true"[^>]*><span aria-hidden="true"[^>]*><\/span><span[^>]*>서버에 닿지 않아요.<\/span><span[^>]*>3 min ago<\/span>다시 읽기<\/div><div[^>]*>본문<\/div><\/main>/,
+      /<main[^>]*><div data-frame-notice="true"[^>]*><span aria-hidden="true"[^>]*><\/span><span role="alert"[^>]*>서버에 닿지 않아요.<\/span><span[^>]*>3 min ago<\/span>다시 읽기<\/div><div[^>]*>본문<\/div><\/main>/,
     );
   });
 

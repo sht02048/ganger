@@ -59,10 +59,10 @@ describe("끊김 띠(GAN-6)", () => {
     const unmount = mount(new FreshnessStore(status({ connection: "down" })));
 
     const band = notice();
-    expect(band?.getAttribute("role")).toBe("alert");
+    expect(band?.querySelector('[role="alert"]')?.textContent).toBe(shell.freshness.unreachable);
     expect(band?.textContent).toContain(shell.freshness.unreachable);
     const lastRead = band?.querySelector("[data-last-read]");
-    expect(lastRead?.textContent).toBe(`${shell.freshness.lastRead} 3 min ago`);
+    expect(lastRead?.textContent).toBe("3 min ago");
     const readAgain = [...(band?.querySelectorAll("button") ?? [])].at(-1);
     expect(readAgain?.textContent).toBe(shell.freshness.readAgain);
     expect(readAgain?.dataset["variant"]).toBe("secondary");
