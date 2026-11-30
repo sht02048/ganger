@@ -30,11 +30,11 @@ blocked_by: []
 ## 머지 위험
 
 - two-way: 저장 형식을 바꾸지 않는다. 되돌리면 다시 시도만 없어진다.
-- blast radius: 작음. Linear 요청이 실패할 때만 동작이 바뀌고, 최악이면 한 요청이 2초 더 걸린다.
+- blast radius: 작음. Linear 요청이 실패할 때만 동작이 바뀌고, 운영자 서버의 실패(0.5초 안에 나는 연결 실패)에서는 한 요청이 2초쯤 더 걸린다. 늦게 나는 실패가 세 번 겹치면 한 요청이 최대 약 92초 걸릴 수 있다(research 0021 「근거」).
 
 ## 후속 후보
 
-research 0021 「후속 티켓 후보」: 서버 프로세스의 연결 시도 시간(`autoSelectFamilyAttemptTimeout`) 늘리기, `ganger logs` 사람용 줄에 원인 보이기, 30초 타임아웃 2건 다시 보기.
+research 0021 「후속 티켓 후보」: 서버 프로세스의 연결 시도 시간(`autoSelectFamilyAttemptTimeout`) 늘리기, `ganger logs` 사람용 줄에 원인 보이기, 30초 타임아웃 2건 다시 보기, 다시 시도의 시간 상한, 쓰기 판정을 명시 인자로.
 
 ## 완료 조건
 
