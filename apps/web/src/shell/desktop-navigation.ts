@@ -13,7 +13,7 @@ import type { DesktopPage, NavScreen } from "@ganger/app/shell/nav-shortcuts";
 export interface DesktopNavigation {
   onNavigate(listener: (screen: NavScreen) => void): () => void;
   onOpenPage(listener: (page: DesktopPage) => void): () => void;
-  onWake(listener: () => void): () => void;
+  onWake: ((listener: () => void) => () => void) | null;
 }
 
 const unsubscribeSchema = z.custom<() => unknown>((value) => typeof value === "function");
@@ -33,6 +33,13 @@ function unsubscribeOf(off: unknown): () => void {
   return () => {
     if (parsed.success) parsed.data();
   };
+}
+
+function wakeOf(
+  subscribe: ((listener: (value: unknown) => void) => unknown) | undefined,
+): DesktopNavigation["onWake"] {
+  if (subscribe === undefined) return null;
+  return (listener) => unsubscribeOf(subscribe(() => listener()));
 }
 
 export function desktopNavigation(scope: object = globalThis): DesktopNavigation | null {
@@ -62,11 +69,7 @@ export function desktopNavigation(scope: object = globalThis): DesktopNavigation
         if (off.success) off.data();
       };
     },
-    onWake(listener) {
-      const subscribe = bridge.onWake;
-      if (subscribe === undefined) return () => {};
-      return unsubscribeOf(subscribe(() => listener()));
-    },
+    onWake: wakeOf(bridge.onWake),
   };
 }
 
@@ -89,7 +92,8 @@ export function listenForWake(
   listener: () => void,
   scope: WakeScope = browserWakeScope(),
 ): () => void {
-  if (scope.bridge !== null) return scope.bridge.onWake(listener);
+  const onWake = scope.bridge?.onWake ?? null;
+  if (onWake !== null) return onWake(listener);
   const visible = () => {
     if (scope.document.visibilityState === "visible") listener();
   };

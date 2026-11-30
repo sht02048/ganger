@@ -313,23 +313,28 @@ export class ChangeChannel {
   }
 
   #refetch(): void {
-    if (this.#reading === 0)
-      this.#refresh = calmRevealStarted(this.#refresh, Date.now(), REFRESH_REVEAL);
-    this.#reading += 1;
-    this.#publish();
+    const shown = !this.#disconnected;
+    if (shown) {
+      if (this.#reading === 0)
+        this.#refresh = calmRevealStarted(this.#refresh, Date.now(), REFRESH_REVEAL);
+      this.#reading += 1;
+      this.#publish();
+    }
     this.#options.target.refetchVisible().then(
-      () => this.#readDone(true),
-      () => this.#readDone(false),
+      () => this.#readDone(shown, false),
+      () => this.#readDone(shown, true),
     );
   }
 
-  #readDone(succeeded: boolean): void {
-    this.#reading -= 1;
-    if (this.#reading === 0)
-      this.#refresh = calmRevealEnded(this.#refresh, Date.now(), REFRESH_REVEAL);
+  #readDone(shown: boolean, failed: boolean): void {
+    if (shown) {
+      this.#reading -= 1;
+      if (this.#reading === 0)
+        this.#refresh = calmRevealEnded(this.#refresh, Date.now(), REFRESH_REVEAL);
+    }
     if (this.#closed) return;
-    if (succeeded) this.readSucceeded();
-    else this.readFailed();
+    if (failed) this.readFailed();
+    else this.#publish();
   }
 
   #troubleChanged(immediate = false): void {

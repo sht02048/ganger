@@ -100,20 +100,23 @@ describe("깨어남 신호(GAN-6)", () => {
     expect(off).toBe(1);
   });
 
-  it("B2. onWake 가 없는 예전 브리지에서는 아무것도 하지 않는다", () => {
+  it("B3. onWake 가 없는 예전 데스크톱 브리지면 브라우저 신호로 깨어난다", () => {
     const bridge = desktopNavigation({
       [DESKTOP_NAVIGATION_GLOBAL]: { onNavigate: () => () => {} },
     });
+    expect(bridge?.onWake).toBeNull();
     const events = new FakeEvents();
+    let wakes = 0;
     const stop = listenForWake(
       () => {
-        throw new Error("not expected");
+        wakes += 1;
       },
       { bridge, window: events, document: events },
     );
     events.fire("online");
-    expect(events.count).toBe(0);
+    expect(wakes).toBe(1);
     stop();
+    expect(events.count).toBe(0);
   });
 
   it("B3. 브리지가 없으면 online 과 보이게 된 visibilitychange 를 깨어남으로 쓴다", () => {

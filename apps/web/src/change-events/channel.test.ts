@@ -62,7 +62,7 @@ interface Harness {
   resets: number;
   refetches: number;
   reads: PendingRead[];
-  readsSettleBy: "success" | "failure" | "manual";
+  readsSettleBy: "success" | "failure" | "manual" | "paused";
   statuses: ChannelStatus[];
   channel: ChangeChannel;
   latest(): FakeEventSource;
@@ -92,10 +92,20 @@ function start(after: number | null): Harness {
         },
         refetchVisible: () => {
           harness.refetches += 1;
-          if (harness.readsSettleBy === "success") return Promise.resolve();
+          if (harness.readsSettleBy === "success") {
+            harness.channel.readSucceeded();
+            return Promise.resolve();
+          }
+          if (harness.readsSettleBy === "paused") return Promise.resolve();
           if (harness.readsSettleBy === "failure") return Promise.reject(new Error("read failed"));
           return new Promise<void>((resolve, reject) => {
-            harness.reads.push({ succeed: resolve, fail: () => reject(new Error("read failed")) });
+            harness.reads.push({
+              succeed: () => {
+                harness.channel.readSucceeded();
+                resolve();
+              },
+              fail: () => reject(new Error("read failed")),
+            });
           });
         },
       },
@@ -513,6 +523,40 @@ describe("변경 기록 구독(스펙 0003 5.3·5.4·5.5)", () => {
       await vi.advanceTimersByTimeAsync(5_000);
       h.channel.readSucceeded();
       expect(h.channel.status.lastReadAt).toBe(first + 15_000);
+      h.channel.close();
+    });
+
+    it("A6. 다시 읽기가 실제 성공 없이 끝나면(오프라인으로 멈춘 읽기) 마지막 읽은 때와 server-error를 건드리지 않는다", async () => {
+      const h = start(0);
+      h.latest().open();
+      h.readsSettleBy = "failure";
+      h.channel.wake();
+      await vi.advanceTimersByTimeAsync(10_000);
+      const before = h.channel.status;
+      expect(before).toMatchObject({ connection: "down", reason: "server-error" });
+
+      h.readsSettleBy = "paused";
+      h.channel.wake();
+      await vi.advanceTimersByTimeAsync(OUTAGE_REVEAL.minShownMs);
+
+      expect(h.channel.status).toMatchObject({
+        connection: "down",
+        reason: "server-error",
+        lastReadAt: before.lastReadAt,
+      });
+      h.channel.close();
+    });
+
+    it("끊긴 동안의 다시 읽기는 진행 줄을 켜지 않는다(띠가 대신 알린다)", async () => {
+      const h = start(0);
+      h.latest().open();
+      h.readsSettleBy = "manual";
+      h.latest().fail(CONNECTING);
+
+      h.channel.wake();
+      await vi.advanceTimersByTimeAsync(REFRESH_REVEAL.delayMs * 3);
+
+      expect(h.statuses.map((status) => status.refreshing)).not.toContain(true);
       h.channel.close();
     });
 
