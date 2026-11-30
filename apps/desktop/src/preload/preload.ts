@@ -21,6 +21,7 @@ import {
   NOTIFICATION_SETTINGS_CHANNEL,
   OPEN_PAGE_CHANNEL,
   OPEN_PAGE_UNSUPPORTED,
+  WAKE_CHANNEL,
   UPDATE_ACT,
   UPDATE_CHANNEL,
   UPDATE_GET,
@@ -131,6 +132,13 @@ if (window.location.protocol === "http:" || window.location.protocol === "https:
       pageListeners.add(listener);
       return () => {
         pageListeners.delete(listener);
+      };
+    },
+    onWake: (listener: () => void) => {
+      const handler = () => listener();
+      ipcRenderer.on(WAKE_CHANNEL, handler);
+      return () => {
+        ipcRenderer.off(WAKE_CHANNEL, handler);
       };
     },
   });

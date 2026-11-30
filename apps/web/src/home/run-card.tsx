@@ -49,6 +49,7 @@ export function RunCard({
   run,
   tagged,
   all,
+  stale = false,
   selected,
   lastTags,
   openRef,
@@ -58,6 +59,7 @@ export function RunCard({
   run: HomeRun;
   tagged: boolean;
   all: boolean;
+  stale?: boolean;
   selected: boolean;
   lastTags: ReadonlyMap<RunId, PillStatus | null>;
   openRef: Ref<HTMLButtonElement>;
@@ -109,6 +111,7 @@ export function RunCard({
       }
       titleId={titleId}
       {...parts}
+      timeStale={stale}
       {...(prChips === null ? {} : { prChips })}
       selected={selected}
       openRef={openRef}

@@ -93,6 +93,7 @@ export interface KanbanCardProps {
   meta?: ReactNode;
   metaTone?: "problem";
   time?: ReactNode;
+  timeStale?: boolean;
   action?: ReactNode;
   actionFullWidth?: boolean;
   menu?: ReactNode;
@@ -114,6 +115,7 @@ export function KanbanCard({
   meta,
   metaTone,
   time,
+  timeStale = false,
   action,
   actionFullWidth = false,
   menu,
@@ -243,7 +245,12 @@ export function KanbanCard({
                 {meta}
               </span>
               {time === undefined ? null : (
-                <span {...stylex.props(textStyles("meta"), styles.time)}>{time}</span>
+                <span
+                  {...(timeStale ? { "data-time-stale": "" } : {})}
+                  {...stylex.props(textStyles("meta"), styles.time, timeStale && styles.timeStale)}
+                >
+                  {time}
+                </span>
               )}
             </span>
           ) : null}
@@ -435,6 +442,7 @@ const styles = stylex.create({
     overflowWrap: "break-word",
   },
   time: { flexShrink: 0, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
+  timeStale: { color: colors.textTertiary },
   menu: {
     position: "absolute",
     insetInlineEnd: space.s1,

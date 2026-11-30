@@ -31,6 +31,8 @@ import type { OpenCreateWorkspace } from "./create-workspace";
 import { navIcons } from "./nav-icons";
 import { useDesktopNavigation } from "./desktop-navigation";
 import { useNavigationPending } from "./navigation-pending";
+import { useFreshnessValue } from "../change-events/subscription";
+import { FreshnessNotice, framePending } from "./freshness-notice";
 
 const mainItems = navShortcuts.filter((item) => item.screen !== "settings");
 const bottomItems = navShortcuts.filter((item) => item.screen === "settings");
@@ -54,6 +56,10 @@ export function AppShell({
   const railLinks = useRef(new Map<NavScreen, HTMLAnchorElement>());
   const { inDesktopApp } = useDesktopNavigation((screen) => railLinks.current.get(screen)?.focus());
   const navigationPending = useNavigationPending();
+  const pending = framePending(
+    navigationPending,
+    useFreshnessValue((status) => status.refreshing),
+  );
   const openCreateWorkspace = useOpenCreateWorkspace();
   const badgeOf = (screen: NavScreen): RailBadge | null => {
     if (screen === "runners") return { kind: "problem", count: shell.runnerIssues };
@@ -64,7 +70,8 @@ export function AppShell({
     to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
   return (
     <AppFrame
-      pending={{ active: navigationPending, label: t("navigationPending") }}
+      pending={{ active: pending.active, label: t(pending.label) }}
+      notice={<FreshnessNotice />}
       rail={
         <>
           <WorkspaceSwitcher

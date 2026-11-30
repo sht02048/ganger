@@ -17,10 +17,12 @@ export {
   RailNavList,
   RailStatic,
   WorkspaceBadge,
+  FrameNotice,
   documentStyles,
   railLinkStyles,
   type AppFramePending,
   type AppFrameProps,
+  type FrameNoticeProps,
   type RailBadgeKind,
   type RailLinkContentProps,
 } from "./components/app-frame";

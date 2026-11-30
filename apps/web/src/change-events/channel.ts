@@ -1,11 +1,22 @@
 import type { QueryKey } from "@tanstack/react-query";
+import {
+  CALM_IDLE,
+  OUTAGE_REVEAL,
+  REFRESH_REVEAL,
+  calmRevealEnded,
+  calmRevealNextChangeAt,
+  calmRevealShown,
+  calmRevealStarted,
+  reconnectDelayMs,
+} from "@ganger/core";
+import type { CalmReveal } from "@ganger/core";
 import { changeMessageSchema, invalidatedKeysOf } from "./invalidation";
 import type { ReceivedChange } from "./invalidation";
 
 export const CHANGE_STREAM_PATH = "/api/change-events/stream";
 export const CHANGE_BATCH_MS = 100;
 export const CHANGE_SILENCE_MS = 40_000;
-export const CHANGE_REOPEN_MS = 5_000;
+export const CHANGE_OPEN_TIMEOUT_MS = OUTAGE_REVEAL.delayMs;
 export const DISCONNECTED_POLL_MS = 30_000;
 export const SHOWN_REFRESH_AFTER_MS = 60_000;
 
@@ -23,7 +34,7 @@ export const EVENT_SOURCE_CLOSED = 2;
 export interface ChangeChannelTarget {
   invalidate(keys: ReadonlyArray<QueryKey>): void;
   invalidateAll(): void;
-  refetchVisible(): void;
+  refetchVisible(): Promise<void>;
 }
 
 export interface ChangeChannelOptions {
@@ -31,6 +42,17 @@ export interface ChangeChannelOptions {
   open: (url: string) => ChangeEventSource;
   target: ChangeChannelTarget;
   path?: string;
+}
+
+export type ConnectionState = "live" | "reconnecting" | "down";
+
+export type OutageReason = "unreachable" | "server-error";
+
+export interface ChannelStatus {
+  connection: ConnectionState;
+  reason: OutageReason;
+  lastReadAt: number;
+  refreshing: boolean;
 }
 
 function parseData(text: string): unknown {
@@ -51,8 +73,18 @@ export function changeStreamUrl(path: string, after: number | null): string {
   return after === null ? path : `${path}?after=${after}`;
 }
 
+function sameStatus(a: ChannelStatus, b: ChannelStatus): boolean {
+  return (
+    a.connection === b.connection &&
+    a.reason === b.reason &&
+    a.lastReadAt === b.lastReadAt &&
+    a.refreshing === b.refreshing
+  );
+}
+
 export class ChangeChannel {
   readonly #options: ChangeChannelOptions;
+  readonly #listeners = new Set<(status: ChannelStatus) => void>();
   #source: ChangeEventSource | null = null;
   #lastSeq: number | null;
   #pending: ReceivedChange[] = [];
@@ -60,21 +92,43 @@ export class ChangeChannel {
   #silence: ReturnType<typeof setTimeout> | undefined;
   #reopen: ReturnType<typeof setTimeout> | undefined;
   #poll: ReturnType<typeof setInterval> | undefined;
+  #statusTimer: ReturnType<typeof setTimeout> | undefined;
   #closed = false;
   #hidden = false;
   #heardAt = Date.now();
+  #disconnected = false;
+  #failures = 0;
+  #serverError = false;
+  #reason: OutageReason = "unreachable";
+  #outage: CalmReveal = CALM_IDLE;
+  #refresh: CalmReveal = CALM_IDLE;
+  #reading = 0;
+  #lastReadAt = Date.now();
+  #status: ChannelStatus;
 
   constructor(options: ChangeChannelOptions) {
     this.#options = options;
     this.#lastSeq = options.after;
+    this.#status = this.#computeStatus(Date.now());
   }
 
   get disconnected(): boolean {
-    return this.#poll !== undefined;
+    return this.#disconnected;
   }
 
   get lastSeq(): number | null {
     return this.#lastSeq;
+  }
+
+  get status(): ChannelStatus {
+    return this.#status;
+  }
+
+  subscribe(listener: (status: ChannelStatus) => void): () => void {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
   }
 
   start(): void {
@@ -84,6 +138,8 @@ export class ChangeChannel {
   close(): void {
     this.#closed = true;
     this.#stop();
+    clearTimeout(this.#statusTimer);
+    this.#statusTimer = undefined;
   }
 
   hide(): void {
@@ -92,6 +148,11 @@ export class ChangeChannel {
     clearTimeout(this.#batch);
     this.#flush();
     this.#stop();
+    this.#disconnected = false;
+    this.#failures = 0;
+    this.#serverError = false;
+    this.#outage = CALM_IDLE;
+    this.#publish();
   }
 
   show(): void {
@@ -101,18 +162,43 @@ export class ChangeChannel {
       this.#hidden = false;
       this.#connect();
     } else if (unheard) {
-      clearTimeout(this.#batch);
-      this.#flush();
-      this.#stop();
-      this.#connect();
+      this.#reconnectNow();
     }
     if (!unheard) return;
     this.#heardAt = Date.now();
-    this.#options.target.refetchVisible();
+    this.#refetch();
+  }
+
+  wake(): void {
+    if (this.#closed) return;
+    this.#hidden = false;
+    this.#heardAt = Date.now();
+    this.#reconnectNow();
+    this.#refetch();
+  }
+
+  readSucceeded(): void {
+    this.#lastReadAt = Date.now();
+    this.#serverError = false;
+    this.#troubleChanged();
+  }
+
+  readFailed(): void {
+    if (this.#disconnected) return;
+    this.#serverError = true;
+    this.#troubleChanged(Date.now(), true);
   }
 
   get #idle(): boolean {
     return this.#closed || this.#hidden;
+  }
+
+  #reconnectNow(): void {
+    clearTimeout(this.#batch);
+    this.#flush();
+    this.#stop();
+    this.#connect();
+    if (this.#disconnected) this.#startPolling();
   }
 
   #stop(): void {
@@ -132,13 +218,15 @@ export class ChangeChannel {
       changeStreamUrl(this.#options.path ?? CHANGE_STREAM_PATH, this.#lastSeq),
     );
     this.#source = source;
-    source.onopen = () => this.#alive();
+    source.onopen = () => this.#opened(source);
     source.onerror = () => this.#failed(source);
     source.addEventListener("change", (event) => this.#onChange(event));
     source.addEventListener("ready", (event) => this.#onSeq(event));
     source.addEventListener("heartbeat", () => this.#alive());
     source.addEventListener("reset", (event) => this.#onReset(event));
-    this.#watchSilence();
+    const startedAt = Date.now();
+    clearTimeout(this.#silence);
+    this.#silence = setTimeout(() => this.#lost(startedAt), CHANGE_OPEN_TIMEOUT_MS);
   }
 
   #onChange(event: MessageEvent<string>): void {
@@ -171,43 +259,128 @@ export class ChangeChannel {
     if (keys.length > 0) this.#options.target.invalidate(keys);
   }
 
+  #opened(source: ChangeEventSource): void {
+    if (this.#idle || source !== this.#source) return;
+    this.#failures = 0;
+    this.#alive();
+    if (!this.#disconnected) return;
+    this.#disconnected = false;
+    clearInterval(this.#poll);
+    this.#poll = undefined;
+    this.#troubleChanged();
+    this.#refetch();
+  }
+
   #alive(): void {
     this.#heardAt = Date.now();
     this.#watchSilence();
-    if (this.#poll === undefined) return;
-    clearInterval(this.#poll);
-    this.#poll = undefined;
   }
 
   #failed(source: ChangeEventSource): void {
     if (this.#idle || source !== this.#source) return;
     if (source.readyState === EVENT_SOURCE_OPEN) return;
+    this.#lost();
+  }
+
+  #lost(since = Date.now()): void {
+    this.#source?.close();
+    this.#source = null;
+    clearTimeout(this.#silence);
+    this.#silence = undefined;
+    if (!this.#disconnected) {
+      this.#disconnected = true;
+      this.#troubleChanged(since);
+    }
     this.#startPolling();
-    if (source.readyState === EVENT_SOURCE_CLOSED) this.#scheduleReopen();
+    this.#scheduleReopen();
   }
 
   #watchSilence(): void {
     clearTimeout(this.#silence);
-    this.#silence = setTimeout(() => {
-      this.#startPolling();
-      this.#source?.close();
-      this.#source = null;
-      this.#scheduleReopen();
-    }, CHANGE_SILENCE_MS);
+    this.#silence = setTimeout(() => this.#lost(), CHANGE_SILENCE_MS);
   }
 
   #scheduleReopen(): void {
     if (this.#idle || this.#reopen !== undefined) return;
-    this.#source?.close();
-    this.#source = null;
+    const delay = reconnectDelayMs(this.#failures);
+    this.#failures += 1;
     this.#reopen = setTimeout(() => {
       this.#reopen = undefined;
       this.#connect();
-    }, CHANGE_REOPEN_MS);
+    }, delay);
   }
 
   #startPolling(): void {
     if (this.#idle || this.#poll !== undefined) return;
-    this.#poll = setInterval(() => this.#options.target.refetchVisible(), DISCONNECTED_POLL_MS);
+    this.#poll = setInterval(() => this.#refetch(), DISCONNECTED_POLL_MS);
+  }
+
+  #refetch(): void {
+    const shown = !this.#disconnected;
+    if (shown) {
+      if (this.#reading === 0)
+        this.#refresh = calmRevealStarted(this.#refresh, Date.now(), REFRESH_REVEAL);
+      this.#reading += 1;
+      this.#publish();
+    }
+    this.#options.target.refetchVisible().then(
+      () => this.#readDone(shown, false),
+      () => this.#readDone(shown, true),
+    );
+  }
+
+  #readDone(shown: boolean, failed: boolean): void {
+    if (shown) {
+      this.#reading -= 1;
+      if (this.#reading === 0)
+        this.#refresh = calmRevealEnded(this.#refresh, Date.now(), REFRESH_REVEAL);
+    }
+    if (this.#closed) return;
+    if (failed) this.readFailed();
+    else this.#publish();
+  }
+
+  #troubleChanged(since = Date.now(), immediate = false): void {
+    const now = Date.now();
+    const troubled = this.#disconnected || this.#serverError;
+    if (troubled) {
+      this.#reason = this.#disconnected ? "unreachable" : "server-error";
+      this.#outage = calmRevealStarted(this.#outage, since, OUTAGE_REVEAL, immediate);
+    } else {
+      this.#outage = calmRevealEnded(this.#outage, now, OUTAGE_REVEAL);
+    }
+    this.#publish();
+  }
+
+  #computeStatus(now: number): ChannelStatus {
+    const down = calmRevealShown(this.#outage, now, OUTAGE_REVEAL);
+    const troubled = this.#disconnected || this.#serverError;
+    return {
+      connection: down ? "down" : troubled ? "reconnecting" : "live",
+      reason: this.#reason,
+      lastReadAt: this.#lastReadAt,
+      refreshing: calmRevealShown(this.#refresh, now, REFRESH_REVEAL),
+    };
+  }
+
+  #publish(): void {
+    if (this.#closed) return;
+    const now = Date.now();
+    const next = this.#computeStatus(now);
+    this.#scheduleStatus(now);
+    if (sameStatus(next, this.#status)) return;
+    this.#status = next;
+    for (const listener of this.#listeners) listener(next);
+  }
+
+  #scheduleStatus(now: number): void {
+    clearTimeout(this.#statusTimer);
+    this.#statusTimer = undefined;
+    const changes = [
+      calmRevealNextChangeAt(this.#outage, now, OUTAGE_REVEAL),
+      calmRevealNextChangeAt(this.#refresh, now, REFRESH_REVEAL),
+    ].filter((at) => at !== null);
+    if (changes.length === 0) return;
+    this.#statusTimer = setTimeout(() => this.#publish(), Math.min(...changes) - now);
   }
 }

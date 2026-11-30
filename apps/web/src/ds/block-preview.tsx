@@ -3,6 +3,7 @@ import {
   Actions,
   AppFrame,
   Button,
+  FrameNotice,
   ChevronRightIcon,
   ExternalIcon,
   InfoIcon,
@@ -133,6 +134,7 @@ const PENDING_DEMO_MS = 2_000;
 function ShellPreview({ titleBarHidden }: { titleBarHidden: boolean }) {
   const t = useTranslations("ds.blocks");
   const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState(false);
   useEffect(() => {
     if (!pending) return;
     const timer = setTimeout(() => setPending(false), PENDING_DEMO_MS);
@@ -155,6 +157,10 @@ function ShellPreview({ titleBarHidden }: { titleBarHidden: boolean }) {
             >
               {t("shell.pendingDemo")}
             </Button>
+            <Text variant="meta">{t("shell.noticeNote")}</Text>
+            <Button variant="ghost" aria-pressed={notice} onClick={() => setNotice(!notice)}>
+              {t("shell.noticeDemo")}
+            </Button>
           </Actions>
         )}
       </figcaption>
@@ -163,6 +169,15 @@ function ShellPreview({ titleBarHidden }: { titleBarHidden: boolean }) {
           <AppFrame
             fill={false}
             pending={{ active: pending, label: t("shell.pendingLabel") }}
+            notice={
+              notice ? (
+                <FrameNotice
+                  message={t("shell.noticeMessage")}
+                  aside={t("shell.noticeAside")}
+                  action={<Button compact>{t("shell.noticeAction")}</Button>}
+                />
+              ) : undefined
+            }
             rail={
               <>
                 <RailStatic>
