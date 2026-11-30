@@ -1,6 +1,15 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
-import { Button, Card, CardFooter, CardInfo, Chip, StatusPill } from "../design/components";
+import {
+  Button,
+  Card,
+  CardActions,
+  CardFooter,
+  CardInfo,
+  Chip,
+  PressableRow,
+  StatusPill,
+} from "../design/components";
 import type { ButtonVariant, PillStatus } from "../design/components";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
@@ -216,7 +225,13 @@ function ticketName({ ticketKey, ticketTitle }: DashboardRun): string {
 }
 
 export function runCardLabel(run: DashboardRun): string {
-  return [ticketName(run), t(`status.${statusOf(run)}`), detailOf(run)]
+  return [
+    ticketName(run),
+    t(`status.${statusOf(run)}`),
+    detailOf(run),
+    noteOf(run),
+    ...(run.pullRequest?.problems ?? []).map(prProblemLabel),
+  ]
     .filter((part) => part !== null)
     .join(t("card.labelSeparator"));
 }
@@ -256,7 +271,7 @@ export function RunCard({
     time,
   ]
     .filter((part) => part !== null)
-    .join(" · ");
+    .join(t("card.metaSeparator"));
   return (
     <Card
       emphasis={stuck ? "problem" : "none"}
@@ -285,7 +300,7 @@ export function RunCard({
           </Text>
         </CardInfo>
         {action === null && !showRetry ? null : (
-          <View testID="card-actions" style={styles.actions}>
+          <CardActions>
             {action === null ? null : (
               <Button
                 label={
@@ -303,7 +318,7 @@ export function RunCard({
                 onPress={() => onAction("retry")}
               />
             ) : null}
-          </View>
+          </CardActions>
         )}
       </CardFooter>
     </Card>
@@ -343,7 +358,7 @@ export function SettledRow({
     formatAgo(run.endedAt, run.endedAgoMs),
   ]
     .filter((part) => part !== null)
-    .join(" · ");
+    .join(t("card.metaSeparator"));
   const content = (
     <>
       <StatusPill status={status} label={t(`status.${status}`)} />
@@ -360,28 +375,24 @@ export function SettledRow({
   );
   if (onOpen === undefined) return <View style={styles.settled}>{content}</View>;
   return (
-    <Pressable
-      accessibilityRole="button"
+    <PressableRow
       accessibilityLabel={[ticketName(run), t(`status.${status}`), trailing]
         .filter((part) => part !== "")
         .join(t("card.labelSeparator"))}
       onPress={onOpen}
-      style={({ pressed }) => [styles.settled, pressed ? styles.settledPressed : null]}
     >
       {content}
-    </Pressable>
+    </PressableRow>
   );
 }
 
 const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.s1 },
-  actions: { flexDirection: "row", gap: space.s2 },
   settled: {
     flexDirection: "row",
     alignItems: "center",
     gap: space.s2,
     paddingVertical: space.s2,
   },
-  settledPressed: { opacity: 0.8 },
   settledTitle: { flex: 1 },
 });

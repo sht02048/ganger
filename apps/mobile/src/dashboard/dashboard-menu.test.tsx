@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { busySnapshot } from "../demo/data";
 import { demoRunPort } from "../runs/run-port";
 import type { RunPort } from "../runs/run-port";
+import type { MobileSnapshot } from "../screen-model";
 import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "./dashboard-screen";
 import type { ColumnKey } from "./model";
 
@@ -22,7 +23,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function showDashboard(column: ColumnKey, port: RunPort) {
+async function showDashboard(
+  column: ColumnKey,
+  port: RunPort,
+  snapshot: MobileSnapshot = busySnapshot(NOW),
+) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -30,7 +35,7 @@ async function showDashboard(column: ColumnKey, port: RunPort) {
     act(() => root.unmount());
     host.remove();
   });
-  await act(async () => {
+  const render = (current: MobileSnapshot) =>
     root.render(
       <SafeAreaProvider
         initialMetrics={{
@@ -39,7 +44,7 @@ async function showDashboard(column: ColumnKey, port: RunPort) {
         }}
       >
         <DashboardScreen
-          snapshot={busySnapshot(NOW)}
+          snapshot={current}
           view={{ ...INITIAL_DASHBOARD_VIEW, column }}
           onViewChange={() => undefined}
           onOpenRunners={() => undefined}
@@ -48,8 +53,17 @@ async function showDashboard(column: ColumnKey, port: RunPort) {
         />
       </SafeAreaProvider>,
     );
+  await act(async () => {
+    render(snapshot);
     await Promise.resolve();
   });
+  return {
+    rerender: (next: MobileSnapshot) =>
+      act(async () => {
+        render(next);
+        await Promise.resolve();
+      }),
+  };
 }
 
 async function click(selector: string) {
@@ -104,6 +118,28 @@ describe("카드를 누르면 나오는 시트", () => {
     ]);
     await choose("닫기");
     expect(document.body.querySelector('[data-testid="sheet"]')).toBeNull();
+  });
+
+  it("시트가 열린 동안 새 데이터가 오면 그 런의 지금 상태로 항목을 다시 고른다", async () => {
+    const busy = busySnapshot(NOW);
+    const { rerender } = await showDashboard("running", demoRunPort, busy);
+    await openCard("ACME-150");
+    expect(inSheet("런 취소")).not.toBeNull();
+    const cancelling: MobileSnapshot = {
+      ...busy,
+      dashboardFor: (workspaceId) => {
+        const board = busy.dashboardFor(workspaceId);
+        if (board === null) return null;
+        const { running } = board.columns;
+        const rest = running.rest.map((run) =>
+          run.ticketKey === "ACME-150" ? { ...run, cancelling: true } : run,
+        );
+        return { ...board, columns: { ...board.columns, running: { ...running, rest } } };
+      },
+    };
+    await rerender(cancelling);
+    expect(document.body.querySelector('[data-testid="link-tile-linear"]')).not.toBeNull();
+    expect(inSheet("런 취소")).toBeNull();
   });
 
   it("런 상세 보기는 런 상세 시트를 연다", async () => {

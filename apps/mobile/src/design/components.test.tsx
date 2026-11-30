@@ -20,6 +20,7 @@ import {
   IconButton,
   LinkButton,
   LinkTile,
+  PressableRow,
   RadioRow,
   RaisedBox,
   SplitButton,
@@ -34,6 +35,8 @@ import {
   buttonColorsOf,
   pillColorsOf,
 } from "./components";
+import { Platform } from "react-native";
+
 import { KeptScreen } from "../kept-screen";
 import { fakeKeyboard } from "../testing/keyboard";
 import { toneColorOf } from "./text";
@@ -552,6 +555,22 @@ describe("FoldedText", () => {
   });
 });
 
+describe("PressableRow", () => {
+  it("접근 이름을 가진 버튼 줄이고 누르면 카드와 같은 고른 면을 쓴다", () => {
+    const onPress = vi.fn<() => void>();
+    const host = mount(
+      <PressableRow accessibilityLabel="ACME-1 제목, Succeeded" onPress={onPress}>
+        <StatusPill status="succeeded" label="Succeeded" />
+      </PressableRow>,
+    );
+    const row = host.querySelector('[data-testid="pressable-row"]');
+    expect(row?.getAttribute("role")).toBe("button");
+    expect(row?.getAttribute("aria-label")).toBe("ACME-1 제목, Succeeded");
+    press(row);
+    expect(onPress).toHaveBeenCalledOnce();
+  });
+});
+
 describe("LinkTile과 ActionList", () => {
   it("타일은 브랜드 마크와 이름, ↗ 붙은 설명을 가진 링크다", () => {
     const onPress = vi.fn<() => void>();
@@ -578,7 +597,13 @@ describe("LinkTile과 ActionList", () => {
       <ActionList
         items={[
           { key: "a", label: "런 상세 보기", chevron: true, onPress },
-          { key: "b", label: "확인했어요", hint: "To do에서 빼요", onPress: () => {} },
+          {
+            key: "b",
+            label: "확인했어요",
+            hint: "To do에서 빼요",
+            separator: " · ",
+            onPress: () => {},
+          },
         ]}
       />,
     );
@@ -601,6 +626,29 @@ describe("LinkTile과 ActionList", () => {
 });
 
 describe("Sheet 머리와 키보드", () => {
+  it("iOS에서는 키보드가 오르기 시작할 때(keyboardWillShow) 바로 맞춘다", () => {
+    const os = Platform.OS;
+    Reflect.set(Platform, "OS", "ios");
+    try {
+      const keyboard = fakeKeyboard();
+      mount(
+        <Sheet visible title="질문에 답하기" closeLabel="닫기" onClose={() => {}}>
+          내용
+        </Sheet>,
+      );
+      const sheet = document.body.querySelector('[data-testid="sheet"]');
+      if (!(sheet instanceof HTMLElement)) throw new Error("sheet not found");
+      act(() => keyboard.emit("keyboardDidShow"));
+      expect(getComputedStyle(sheet).paddingBottom).toBe("16px");
+      act(() => keyboard.emit("keyboardWillShow"));
+      expect(getComputedStyle(sheet).paddingBottom).toBe("8px");
+      act(() => keyboard.emit("keyboardWillHide"));
+      expect(getComputedStyle(sheet).paddingBottom).toBe("16px");
+    } finally {
+      Reflect.set(Platform, "OS", os);
+    }
+  });
+
   it("closeButton이면 제목 줄에 닫기 버튼을 두고, eyebrow를 제목 위에 둔다", () => {
     const onClose = vi.fn<() => void>();
     mount(

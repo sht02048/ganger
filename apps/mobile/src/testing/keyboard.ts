@@ -20,6 +20,7 @@ export function fakeKeyboard() {
     for (const listener of listeners.get(eventType) ?? []) listener(KEYBOARD);
   };
   return {
+    emit,
     show: () => emit("keyboardDidShow"),
     hide: () => emit("keyboardDidHide"),
   };

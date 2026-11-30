@@ -358,8 +358,9 @@ export function DashboardScreen({
   const chooseOnCard = (action: CardSheetAction) => {
     if (card === null) return;
     closeCard();
-    if (Platform.OS === "ios") chosenFromCard.current = { run: card.run, action };
-    else actOnCard(card.run, action);
+    const run = latestCardRun ?? card.run;
+    if (Platform.OS === "ios") chosenFromCard.current = { run, action };
+    else actOnCard(run, action);
   };
   const cardDismissed = () => {
     const chosen = chosenFromCard.current;
@@ -373,6 +374,10 @@ export function DashboardScreen({
   };
   const { workspaceId, todoOnly } = view;
   const dashboard = useMemo(() => snapshot.dashboardFor(workspaceId), [snapshot, workspaceId]);
+  const latestCardRun =
+    card === null || dashboard === null
+      ? null
+      : (runsOf(dashboard).find((run) => run.id === card.run.id) ?? null);
   const board = useMemo(() => (dashboard === null ? null : buildBoard(dashboard)), [dashboard]);
   const column = view.column ?? (board === null ? "running" : firstColumn(board));
   const issues = dashboard?.summary.runnerIssues ?? 0;
@@ -550,7 +555,7 @@ export function DashboardScreen({
       </Sheet>
       {card === null ? null : (
         <RunCardSheet
-          run={card.run}
+          run={latestCardRun ?? card.run}
           visible={card.open}
           onChoose={chooseOnCard}
           onClose={closeCard}

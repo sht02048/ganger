@@ -57,6 +57,36 @@ export function CardInfo({ children, grow = false }: { children: ReactNode; grow
   );
 }
 
+export function CardActions({ children }: { children: ReactNode }) {
+  return (
+    <View testID="card-actions" style={styles.cardActions}>
+      {children}
+    </View>
+  );
+}
+
+export function PressableRow({
+  accessibilityLabel,
+  onPress,
+  children,
+}: {
+  accessibilityLabel: string;
+  onPress: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Pressable
+      testID="pressable-row"
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({ pressed }) => [styles.pressableRow, pressed ? styles.cardPressed : null]}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
 export function CardFooter({ children }: { children: ReactNode }) {
   return (
     <View testID="card-footer" style={styles.cardFooter}>
@@ -431,20 +461,13 @@ export function ExternalLink({
   );
 }
 
-export type MenuIcon = "external" | "cancel" | "check" | "retry";
+const EXTERNAL_GLYPH_PATH = "M4 2h6v6M10 2L3 9";
 
-const MENU_ICON_PATHS: Record<MenuIcon, string> = {
-  external: "M4 2h6v6M10 2L3 9",
-  cancel: "M3 3l6 6M9 3L3 9",
-  check: "M2.5 6.5l2.5 2.5 4.5-5",
-  retry: "M9.5 6A3.5 3.5 0 1 1 8.4 3.5M8.5 1.5v2h-2",
-};
-
-function MenuGlyph({ icon, color, iconSize }: { icon: MenuIcon; color: string; iconSize: number }) {
+function ExternalGlyph({ color, iconSize }: { color: string; iconSize: number }) {
   return (
     <Svg width={iconSize} height={iconSize} viewBox="0 0 12 12" aria-hidden>
       <Path
-        d={MENU_ICON_PATHS[icon]}
+        d={EXTERNAL_GLYPH_PATH}
         fill="none"
         stroke={color}
         strokeWidth={1.25}
@@ -481,7 +504,7 @@ export function LinkButton({
         disabled ? styles.disabled : null,
       ]}
     >
-      <MenuGlyph icon="external" color={colors.textSecondary} iconSize={size.menuIcon} />
+      <ExternalGlyph color={colors.textSecondary} iconSize={size.menuIcon} />
       <Text variant="control" numberOfLines={1}>
         {label}
       </Text>
@@ -751,6 +774,7 @@ export interface ListItem {
   key: string;
   label: string;
   hint?: string;
+  separator?: string;
   chevron?: boolean;
   tone?: "primary" | "problem";
   onPress: () => void;
@@ -778,7 +802,7 @@ export function ActionList({ items }: { items: ReadonlyArray<ListItem> }) {
               {item.label}
               {item.hint === undefined ? null : (
                 <Text variant="meta">
-                  {" · "}
+                  {item.separator ?? " "}
                   {item.hint}
                 </Text>
               )}
@@ -1312,6 +1336,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space.s2,
     pointerEvents: "box-none",
+  },
+  cardActions: { flexDirection: "row", gap: space.s2, pointerEvents: "box-none" },
+  pressableRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.s2,
+    paddingVertical: space.s2,
+    paddingHorizontal: space.s2,
+    marginHorizontal: -space.s2,
+    borderRadius: radius.button,
   },
   grow: { flexGrow: 1, flexShrink: 1 },
   fieldGrow: { flexGrow: 1 },

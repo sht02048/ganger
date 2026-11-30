@@ -146,14 +146,16 @@
     },
     "detail": "런 상세",
     "retry": "다시 맡기기",
-    "labelSeparator": ", "
+    "labelSeparator": ", ",
+    "metaSeparator": " · "
   },
   "cardSheet": {
     "ticketTile": "Linear 티켓",
     "ticketTileLabel": "Linear에서 {key} 열기",
     "prCaption": "GitHub",
     "detail": "런 상세 보기",
-    "clearTodoHint": "To do에서 빼요"
+    "clearTodoHint": "To do에서 빼요",
+    "time": "· {time}"
   },
   "runners": {
     "title": "Runners",

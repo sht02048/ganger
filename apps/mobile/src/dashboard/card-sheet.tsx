@@ -45,6 +45,7 @@ function listItemsOf(
       key: "clear-todo",
       label: t("actions.menu.clearTodo"),
       hint: t("cardSheet.clearTodoHint"),
+      separator: t("card.metaSeparator"),
       onPress: () => choose("clear-todo"),
     });
   }
@@ -77,7 +78,7 @@ export function RunCardSheet({
         <View style={styles.eyebrow}>
           <Text variant="meta">{run.ticketKey}</Text>
           <StatusPill status={status} label={t(`status.${status}`)} />
-          {time === null ? null : <Text variant="meta">· {time}</Text>}
+          {time === null ? null : <Text variant="meta">{t("cardSheet.time", { time })}</Text>}
         </View>
       }
       closeLabel={t("common.close")}
