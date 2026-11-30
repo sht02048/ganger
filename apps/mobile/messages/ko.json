@@ -373,7 +373,25 @@
       "irreversible": "보내면 되돌릴 수 없어요",
       "send": "보내기",
       "handled": "이미 답한 질문이에요. 다시 보내지 않아도 돼요.",
-      "foldedChoices": "선택지 {count}개 대신 다르게 답해요 · 선택지 보기"
+      "foldedChoices": "선택지 {count}개 대신 다르게 답해요 · 선택지 보기",
+      "structure": {
+        "reasons": "이유",
+        "effects": "선택지별 영향",
+        "refs": "근거",
+        "source": "에이전트가 쓴 원문",
+        "recommended": "추천",
+        "other": "직접 쓰기",
+        "noteLabel": "덧붙일 말",
+        "notePlaceholder": "덧붙일 말 (선택)",
+        "preselected": "추천을 미리 골라 뒀어요",
+        "pick": "답을 하나 골라 주세요"
+      },
+      "sent": {
+        "sending": "보냈어요 · 러너에 전하는 중",
+        "delivered": "전달됐어요 · 에이전트가 이어서 일해요",
+        "detail": "“{answer}”",
+        "detailWithNote": "“{answer}” — {note}"
+      }
     },
     "humanCheck": {
       "title": "확인해 주세요",
