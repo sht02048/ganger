@@ -115,18 +115,22 @@ function ProjectDetailPage({
         actions={actions}
         autoAssignLabelId={autoAssignLabelOf(workspace, bound.connection.id)}
         heading={<VisuallyHidden>{bound.project.name}</VisuallyHidden>}
-        renderSections={({ repos, agent, progress }) => (
+        renderRunnersLink={(props) =>
+          renderRunnersLink({ ...stylex.props(linkStyles("action")), ...props })
+        }
+        renderSections={({ repos, addRepo, agent, progress }) => (
           <>
             <ProgressLine project={bound.project.name} justAdded={justAdded} progress={progress} />
             <SettingsSection
               id="repo"
-              title={t("repo")}
+              title={tm("routesTitle")}
               info={
                 <InfoTip
-                  label={ts("infoLabel", { label: t("repo") })}
-                  content={`${tm("routeHint")} ${t("repoInfo")}`}
+                  label={ts("infoLabel", { label: tm("routesTitle") })}
+                  content={`${tm("routesInfo")} ${t("repoInfo")}`}
                 />
               }
+              actions={addRepo}
             >
               {page.runnerProjects.length === 0 ? (
                 <SettingsGroup>

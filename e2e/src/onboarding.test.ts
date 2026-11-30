@@ -167,7 +167,7 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
     ).toBeLessThanOrEqual(0);
 
     await card.getByRole("button", { name: "Web의 기본 저장소 고르기" }).click();
-    await page.getByRole("menuitem", { name: "acme/web", exact: true }).click();
+    await page.getByRole("option", { name: /^acme\/web/u }).click();
     await card.getByText(settings.mapping.needAgent).waitFor();
     await card.getByRole("combobox", { name: settings.mapping.agent }).click();
     await page.getByRole("option", { name: "Claude Code", exact: true }).click();

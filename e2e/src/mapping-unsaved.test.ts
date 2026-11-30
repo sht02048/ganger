@@ -230,7 +230,7 @@ async function pickAgent(page: Page): Promise<void> {
 
 async function addFirstRepo(page: Page, project: string): Promise<void> {
   await page.getByRole("button", { name: fill(mapping.addFirstLabel, { project }) }).click();
-  await page.getByRole("menuitem", { name: "acme/web", exact: true }).click();
+  await page.getByRole("option", { name: /^acme\/web/u }).click();
 }
 
 async function leaveToGeneral(page: Page, ws: string): Promise<void> {

@@ -204,6 +204,12 @@ export {
   type StackedBarChartProps,
 } from "./components/outcome-chart";
 export { Popover, type PopoverProps } from "./components/popover";
+export {
+  PickerPopover,
+  type PickerGroup,
+  type PickerOption,
+  type PickerPopoverProps,
+} from "./components/picker-popover";
 export { ProblemCallout, type ProblemCalloutProps } from "./components/problem-callout";
 export { RadioGroup, RadioOption, type RadioOptionProps } from "./components/radio";
 export {

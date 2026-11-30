@@ -422,7 +422,15 @@ describe("Settings 저장하고 다시 열기", () => {
         check: { status: "pending", requestedAt: now.toISOString(), requestedAgoMs: 0 },
       },
     ]);
-    expect(page.runnerProjects).toEqual([{ id: repo, name: "acme/web" }]);
+    expect(page.runnerProjects).toEqual([
+      {
+        id: repo,
+        name: "acme/web",
+        github: { owner: "acme", name: "web" },
+        runners: ["runner-a"],
+        usedBy: [{ connection, projectId: webProject, name: "Web" }],
+      },
+    ]);
 
     const general = renderPage("general", page);
     expect(textOf(general)).toContain("Acme Store");
@@ -697,7 +705,7 @@ describe("Settings 저장하고 다시 열기", () => {
     const page = await loadSettingsPage(f.context, commerce, now);
     const html = renderProject(page, connection, webProject);
     const text = textOf(html);
-    expect(html).toContain('aria-label="저장소 도움말"');
+    expect(html).toContain('aria-label="티켓이 가는 저장소 도움말"');
     expect(html).toContain('<section id="agent"');
     expect(text).toContain("에이전트");
     expect(text).not.toContain("러너 이름");

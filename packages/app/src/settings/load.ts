@@ -1,4 +1,4 @@
-import { AdapterError, toTrackerConnectionId } from "@ganger/core";
+import { AdapterError, githubRepoOfRunnerProject, toTrackerConnectionId } from "@ganger/core";
 import type {
   AdapterRegistry,
   RunnerId,
@@ -57,7 +57,9 @@ import type {
   ProjectOwnership,
   Remote,
   RemoteError,
+  RepoUser,
   RunnerCheckView,
+  RunnerProjectChoice,
   RunnerSettingsView,
   SecretHint,
   SettingsDbPage,
@@ -304,6 +306,22 @@ function freshReadingTrackerOf(
 
 const toChoice = (item: { id: string; name: string }): Choice => ({ id: item.id, name: item.name });
 
+function repoUsers(db: Database): Map<string, RepoUser[]> {
+  const users = new Map<string, RepoUser[]>();
+  for (const project of listWorkspaceTrackerProjects(db)) {
+    for (const repo of getMapping(db, project.connection, project.projectId)?.repos ?? []) {
+      const list = users.get(repo.project) ?? [];
+      list.push({
+        connection: project.connection,
+        projectId: project.projectId,
+        name: project.name,
+      });
+      users.set(repo.project, list);
+    }
+  }
+  return users;
+}
+
 export function loadSettingsDb(
   context: SettingsContext,
   ws: string | undefined,
@@ -315,11 +333,22 @@ export function loadSettingsDb(
   const current = currentWorkspace(workspaces, ws);
 
   const runners = listRunners(db);
-  const runnerProjects = new Map<string, Choice>();
+  const usedBy = repoUsers(db);
+  const runnerProjects = new Map<string, RunnerProjectChoice>();
   for (const runner of runners) {
     for (const project of runner.projects) {
-      if (!runnerProjects.has(project.id))
-        runnerProjects.set(project.id, { id: project.id, name: project.displayName });
+      const known = runnerProjects.get(project.id);
+      if (known !== undefined) {
+        known.runners.push(runner.name);
+        continue;
+      }
+      runnerProjects.set(project.id, {
+        id: project.id,
+        name: project.displayName,
+        github: githubRepoOfRunnerProject(project.id),
+        runners: [runner.name],
+        usedBy: usedBy.get(project.id) ?? [],
+      });
     }
   }
 
