@@ -209,7 +209,8 @@ function ConnectionCandidates({
             </Button>
           }
         >
-          {reason(group.error)} {t("readFailedNext", { retries })}
+          {group.error === "network" ? t("readFailedNetwork") : reason(group.error)}{" "}
+          {t("readFailedNext", { retries })}
         </ProblemCallout>
       ) : (
         <>

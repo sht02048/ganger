@@ -118,7 +118,8 @@ describe("넣기 목록 화면(0239)", () => {
     };
     const text = textOf(render([acme, failed]));
     expect(text).toContain("Initech 연결에서 프로젝트를 읽지 못했어요");
-    expect(text).toContain("2번 더 시도했어요.");
+    expect(text).toContain("Linear에 닿지 않았어요. 2번 더 시도했어요.");
+    expect(text).not.toContain("다시 해 주세요");
     expect(text).toContain(p.reread);
     expect(text).not.toContain(p.noneToAdd);
     expect(text).toContain("Docs");
