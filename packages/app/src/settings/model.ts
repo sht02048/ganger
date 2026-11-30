@@ -287,17 +287,29 @@ export interface InstallSettings {
   mcp: McpView;
 }
 
+export interface RepoUser {
+  connection: string;
+  projectId: string;
+  name: string;
+}
+
+export interface RunnerProjectChoice extends Choice {
+  github: { owner: string; name: string } | null;
+  runners: string[];
+  usedBy: RepoUser[];
+}
+
 export interface SettingsPage {
   workspace: WorkspaceSettings | null;
   install: InstallSettings;
-  runnerProjects: Choice[];
+  runnerProjects: RunnerProjectChoice[];
   agents: string[];
 }
 
 export interface SettingsDbPage {
   workspace: WorkspaceDbSettings | null;
   install: InstallSettings;
-  runnerProjects: Choice[];
+  runnerProjects: RunnerProjectChoice[];
   agents: string[];
 }
 
