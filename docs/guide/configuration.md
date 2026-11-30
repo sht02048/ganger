@@ -45,6 +45,14 @@ For each repository, Ganger picks the first logged-in account that can see it, s
 
 A launchd or systemd service runs as its own user with only `PATH`. Log in to `gh` as that user, or set `GANGER_GH_CLI` to the `gh` binary if it is not on that `PATH`. Ganger never stores the `gh` token and never shows it in the app, logs, or MCP responses.
 
+## Adding a tracker project to a workspace
+
+Open Settings > **프로젝트** (projects) and choose **+ 트래커 프로젝트 넣기** (add a tracker project). Ganger reads the project list from Linear each time you open this list, so a project you just made in Linear shows up without a restart. Projects are grouped by tracker connection, then by Linear team; a project in several teams appears under its first team with **+N팀** (+N teams). Type in **프로젝트나 팀 이름으로 찾기** (find by project or team name) to narrow the list.
+
+Each connection shows its own result. If Ganger cannot reach Linear, it tries twice more, then shows the reason in that connection's place with **다시 읽기** (read again). Projects already in this workspace or in another workspace stay in the list, dimmed, with where they are; a tracker project can belong to only one workspace.
+
+After you add a project, Ganger opens its detail page. The line at the top says what is still missing (an agent, a repository, or both) until the project can take tickets. If no runner has a repository yet, the repository section links to **Runners** to add one. What you have picked so far stays while you go to Runners and come back in the same window; a full reload clears it.
+
 ## Ticket state after a merge
 
 Ganger can move a ticket to a tracker state you choose when the run's pull request is merged. Open a tracker project under Settings > **프로젝트** (projects), then pick the state in **PR이 머지되면** (when the PR is merged) under **Linear 티켓 상태** (Linear ticket state). The default is **바꾸지 않음** (don't change).
