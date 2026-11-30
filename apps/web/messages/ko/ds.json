@@ -673,7 +673,7 @@
       "hidden": "확인, 닫기, 펼치기"
     },
     "settingsRows": {
-      "note": "설정 화면의 카드 하나에 줄(라벨 · 값 · 동작 하나)을 쌓아요. 보조 설명은 라벨 옆 ⓘ 도움말로 둬요.",
+      "note": "설정 화면의 카드 하나에 줄(라벨 · 값 · 동작 하나)을 쌓아요. 보조 설명은 라벨 옆 ⓘ 도움말로 둬요. 글자를 치는 값은 바꾸기 줄(SettingsFieldRow)로 두고, 바꾸는 동안에도 라벨 자리와 줄 높이를 지켜요.",
       "group": "예시 설정",
       "name": "이름",
       "nameValue": "Acme",
@@ -694,7 +694,14 @@
       "runnersValue": "Runners 에서 더하고 고쳐요",
       "enabled": "알림 받기",
       "enabledDetail": "끄면 알림을 모두 멈춰요",
-      "question": "Question"
+      "question": "Question",
+      "fieldGroup": "바꾸기 줄",
+      "fieldEditing": "Acme 메인",
+      "fieldError": "이름을 넣어 주세요.",
+      "close": "닫기",
+      "save": "저장",
+      "keyLabel": "API 키",
+      "keyValue": "••••7f2c · 11월 20일 넣음"
     },
     "settingsSteps": {
       "note": "설정 화면에서 차례로 따라 할 단계를 카드 하나에 쌓아요. 앞 단계를 끝내기 전의 단계는 잠그고 이름만 보여요. 구역 제목 옆에는 지금 상태를 짧게 둬요(detail).",

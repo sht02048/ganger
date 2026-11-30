@@ -193,8 +193,17 @@ function seedSettings(db: Database, box: SecretBox, now: Date): void {
         id: connection.id,
         kind: TRACKER_KIND,
         name: connection.spec.name,
-        config: {},
-        secrets: { apiKey: connection.apiKey, webhookSecret: connection.webhookSecret },
+        config: {
+          lastCheck: {
+            result: connection === seededConnections[0] ? "ok" : "network",
+            at: new Date(now.getTime() - 3 * 60_000).toISOString(),
+          },
+        },
+        secrets: {
+          apiKey: connection.apiKey,
+          apiKeySavedAt: new Date(now.getTime() - 10 * 24 * 60 * 60_000).toISOString(),
+          webhookSecret: connection.webhookSecret,
+        },
       },
       now,
     );

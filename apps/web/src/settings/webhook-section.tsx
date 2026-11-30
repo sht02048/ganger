@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import {
   Button,
+  ChevronRightIcon,
   CodeBlock,
   DefinitionItem,
   DefinitionList,
@@ -19,7 +20,7 @@ import {
   SettingsSteps,
   Text,
   VisuallyHidden,
-  buttonStyles,
+  linkStyles,
   focusStyles,
   showToast,
   type SettingsStepState,
@@ -216,10 +217,14 @@ function AddressLink({ renderLink, set }: { renderLink: RenderSettingsLink; set:
   return renderLink(
     { kind: "page", page: "connections", rowId: WEBHOOK_ADDRESS_ROW_ID },
     {
-      ...stylex.props(...buttonStyles("secondary")),
-      "data-variant": "secondary",
+      ...stylex.props(linkStyles("action"), styles.link),
       "aria-label": set ? t("changeOnConnections") : t("setOnConnections"),
-      children: set ? t("change") : t("set"),
+      children: (
+        <>
+          {set ? t("change") : t("set")}
+          <ChevronRightIcon />
+        </>
+      ),
     },
   );
 }
@@ -445,7 +450,6 @@ export function AddressEditor({
   const ts = useTranslations("settings");
   const [value, setValue] = useState(initial);
   const [failed, setFailed] = useState<(typeof ADDRESS_ERRORS)[number] | null>(null);
-  const [tried, setTried] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const pickedAddress = useRef<string | null>(null);
   const submit = useSubmit();
@@ -481,7 +485,6 @@ export function AddressEditor({
       <CredentialFormFrame
         onClose={onClose}
         onSubmit={() => {
-          setTried(true);
           submit.run(
             () => actions.checkWebhookAddress({ address: value.trim() }),
             t("saved"),
@@ -498,8 +501,12 @@ export function AddressEditor({
           </>
         }
         submit={
-          <Button variant="primary" type="submit" disabled={submit.sending}>
-            {submit.sending ? t("checking") : tried ? t("recheck") : t("check")}
+          <Button
+            variant="primary"
+            type="submit"
+            busy={{ active: submit.sending, label: t("checking") }}
+          >
+            {ts("save")}
           </Button>
         }
       >
@@ -571,8 +578,12 @@ function SecretForm({
         );
       }}
       submit={
-        <Button variant="primary" type="submit" disabled={submit.sending}>
-          {submit.sending ? t("turningOn") : primaryLabel}
+        <Button
+          variant="primary"
+          type="submit"
+          busy={{ active: submit.sending, label: t("turningOn") }}
+        >
+          {primaryLabel}
         </Button>
       }
     >
@@ -779,4 +790,5 @@ const styles = stylex.create({
   on: { display: "flex", flexDirection: "column", gap: space.s3 },
   editor: { display: "flex", flexDirection: "column", gap: space.s4, minWidth: 0 },
   fields: { display: "flex", flexDirection: "column", gap: space.s4 },
+  link: { display: "inline-flex", alignItems: "center", gap: space.px2 },
 });

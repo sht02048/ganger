@@ -7,7 +7,9 @@ import {
   ExternalIcon,
   InfoIcon,
   InfoTip,
+  Input,
   SectionNav,
+  SettingsFieldRow,
   SettingsGroup,
   SettingsLayout,
   SettingsLinkRow,
@@ -889,12 +891,70 @@ function SettingsRowsPreview() {
           render={(props) => <a href="#settingsRows" {...props} />}
         />
       </SettingsGroup>
+      <SettingsFieldRowsPreview />
     </div>
   );
 }
 
+function SettingsFieldRowsPreview() {
+  const t = useTranslations("ds.blocks.settingsRows");
+  const [name, setName] = useState(t("fieldEditing"));
+  const [empty, setEmpty] = useState("");
+  return (
+    <SettingsGroup label={t("fieldGroup")}>
+      <SettingsFieldRow
+        label={t("keyLabel")}
+        value={t("keyValue")}
+        valueMono
+        action={<Button variant="ghost">{t("change")}</Button>}
+      />
+      <SettingsFieldRow
+        label={t("name")}
+        labelFor="ds-field-name"
+        field={<Input id="ds-field-name" value={name} onValueChange={setName} />}
+        action={
+          <>
+            <Button variant="ghost">{t("close")}</Button>
+            <Button variant="primary">{t("save")}</Button>
+          </>
+        }
+        onSubmit={() => {}}
+      />
+      <SettingsFieldRow
+        label={t("name")}
+        value={t("fieldEditing")}
+        status={t("saved")}
+        action={<Button variant="ghost">{t("change")}</Button>}
+      />
+      <SettingsFieldRow
+        label={t("name")}
+        labelFor="ds-field-empty"
+        field={<Input id="ds-field-empty" value={empty} onValueChange={setEmpty} invalid />}
+        below={
+          <Text variant="meta" as="p" tone="problem">
+            {t("fieldError")}
+          </Text>
+        }
+        action={
+          <>
+            <Button variant="ghost">{t("close")}</Button>
+            <Button>{t("save")}</Button>
+          </>
+        }
+        onSubmit={() => {}}
+      />
+    </SettingsGroup>
+  );
+}
+
 const styles = stylex.create({
-  settingsDemo: { width: "100%", maxWidth: size.settingsBodyWidth },
+  settingsDemo: {
+    display: "flex",
+    flexDirection: "column",
+    gap: space.s4,
+    width: "100%",
+    maxWidth: size.settingsBodyWidth,
+  },
   demo: {
     display: "flex",
     flexDirection: "column",

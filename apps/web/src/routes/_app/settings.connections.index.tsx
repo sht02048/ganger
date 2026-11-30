@@ -1,5 +1,5 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { loadRouteQuery } from "../../query/route-query";
 import { ConnectionsScreen } from "../../settings/connections-page";
 import { routerSettingsLink } from "../../settings/settings-link";
@@ -24,6 +24,7 @@ function ConnectionsRoute() {
   const { data: page } = useSuspenseQuery(settingsQuery(ws));
   const { data: setup } = useSuspenseQuery(webhookSetupQuery);
   const { data: github } = useQuery(githubAuthQuery);
+  const navigate = useNavigate();
   return (
     <ConnectionsScreen
       page={page}
@@ -31,6 +32,9 @@ function ConnectionsRoute() {
       github={github}
       actions={useSettingsActions(useSettingsQueryRefresh())}
       renderLink={routerSettingsLink}
+      openConnection={(connectionId) => {
+        void navigate({ to: "/settings/connections/$connectionId", params: { connectionId } });
+      }}
       nav={useSettingsNav("connections", ws)}
       renderGuard={renderNavigationGuard}
     />

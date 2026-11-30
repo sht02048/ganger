@@ -32,6 +32,7 @@ const actions: SettingsActions = {
   saveLabel: () => Promise.resolve({ ok: true }),
   saveConnection: () => Promise.resolve({ ok: true }),
   checkConnection: () => Promise.resolve({ ok: true }),
+  checkTrackerKey: () => Promise.resolve({ ok: false, reason: "unused" }),
   saveGitHubToken: () => Promise.resolve({ ok: true }),
   checkGitHub: () => Promise.resolve({ ok: true }),
   saveRunner: () => Promise.resolve({ ok: true }),

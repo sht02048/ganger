@@ -159,6 +159,7 @@ const page = (f: Fixture): Promise<SettingsPage> => loadSettingsPage(f.context, 
 
 const reject = () => Promise.reject(new Error("unused"));
 const noopActions: OnboardingActions = {
+  checkTrackerKey: reject,
   saveGeneral: reject,
   saveBrief: reject,
   addProject: reject,
@@ -246,7 +247,7 @@ async function connectTracker(f: Fixture): Promise<void> {
       { apiKey: "lin_api_example", webhookSecret: "" },
       now,
     ),
-  ).toEqual({ ok: true });
+  ).toMatchObject({ ok: true });
 }
 
 function connectionId(f: Fixture): TrackerConnectionId {
@@ -855,6 +856,7 @@ describe("다섯 단계를 마치기", () => {
     expect(github).toEqual({
       cli: { kind: "missing" },
       tokenSaved: false,
+      token: null,
       source: "none",
       prReadDiagnoses: [],
     });
@@ -929,6 +931,7 @@ describe("다섯 단계를 마치기", () => {
         ],
       },
       tokenSaved: false,
+      token: null,
       source: "gh",
       prReadDiagnoses: [],
     });

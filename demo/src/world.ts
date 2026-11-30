@@ -50,7 +50,7 @@ export class DemoWorld {
       tracker.connection = { ok: false, error: { kind: "unauthorized" } };
     } else {
       const spec = trackerSpecFor(apiKey);
-      tracker.connection = { ok: true, organizationName: spec.name };
+      tracker.connection = { ok: true, organizationName: spec.name, userName: "Demo" };
       const catalog = trackerCatalog(spec, this.now());
       tracker.projects.push(...catalog.projects);
       for (const project of catalog.projects) {
