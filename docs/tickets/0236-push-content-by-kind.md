@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 blocked_by: []
 ---
 
@@ -60,9 +60,9 @@ blocked_by: []
 
 ## 완료 조건
 
-- [ ] 종류별 본문·부제 계산을 시험한다(질문+선택지, 선택지 없음, 티켓 제목 없음, PR 없는 Human Check, Failed 이유 있음/없음, 긴 문장 자르기, 러너 3종).
-- [ ] v1 알림 사건 응답의 새 칸과 옛 앱 호환(새 칸이 없거나 있어도 파싱됨)을 시험한다.
-- [ ] NSE가 subtitle, body, threadIdentifier를 채우고 옛 서버 응답이면 지금처럼 동작한다. 저장소에 Swift 단위 시험이 없어 PR에 수동 확인 절차를 적는다.
-- [ ] `docs/guide/mobile.md`에 알림에 보이는 것, 잠금 화면에서 내용 숨기기, iCloud 비공개 릴레이·Tailscale DNS 연결 문제를 적는다.
-- [ ] 모바일 연결 실패 문구에 비공개 릴레이·Tailscale DNS 확인을 더한다.
-- [ ] 스펙 0002·ADR 0016에 바뀐 응답 칸을 적는다.
+- [x] 종류별 본문·부제 계산을 시험한다(질문+선택지, 선택지 없음, 티켓 제목 없음, PR 없는 Human Check, Failed 이유 있음/없음, 긴 문장 자르기, 러너 3종).
+- [x] v1 알림 사건 응답의 새 칸과 옛 앱 호환(새 칸이 없거나 있어도 파싱됨)을 시험한다.
+- [x] NSE가 subtitle, body, threadIdentifier를 채우고 옛 서버 응답이면 지금처럼 동작한다. 저장소에 Swift 단위 시험이 없어 PR에 수동 확인 절차를 적는다.
+- [x] `docs/guide/mobile.md`에 알림에 보이는 것, 잠금 화면에서 내용 숨기기, iCloud 비공개 릴레이·Tailscale DNS 연결 문제를 적는다.
+- [x] 모바일 연결 실패 문구에 비공개 릴레이·Tailscale DNS 확인을 더한다.
+- [x] 스펙 0002·ADR 0016에 바뀐 응답 칸을 적는다.
