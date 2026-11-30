@@ -786,6 +786,17 @@ describe("끊김을 알리는 때(GAN-7)", () => {
     expect(w.session.getState().dashboards.get("all")?.fetchedAt).toBe(Date.now());
   });
 
+  it("스트림만 끊긴 띠가 떠 있어도 처음 고른 Workspace는 읽어 보인다", async () => {
+    const w = world("all", { streamsFail: true });
+    await connect(w);
+    w.streams[0]?.onEnd("failed");
+    await vi.advanceTimersByTimeAsync(OUTAGE_SHOWN_MS);
+    expect(w.session.getState().phase).toBe("stale");
+    w.session.setWorkspace("ws-new");
+    await settle();
+    expect(w.session.getState().dashboards.get("ws-new")?.data).toEqual(dashboard);
+  });
+
   it("읽기가 닿지 않아도 5초 안에 회복하면 띠를 띄우지 않는다", async () => {
     const w = world();
     await connect(w);

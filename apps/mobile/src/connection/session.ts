@@ -314,7 +314,12 @@ export class LiveSession {
     this.#readPhase = "live";
     this.#readTrouble = null;
     this.#outage = this.#outageNow();
-    if (this.#streamDown && this.#visiblePhase() === "stale" && !publishRequested) {
+    if (
+      this.#streamDown &&
+      this.#visiblePhase() === "stale" &&
+      !publishRequested &&
+      this.#state.dashboards.has(workspaceId)
+    ) {
       this.#scheduleOutage();
       this.#startPolling();
       return;
