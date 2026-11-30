@@ -113,6 +113,39 @@ describe("연결 키 끝 4자리와 마지막 확인", () => {
     });
   });
 
+  it("다시 확인하는 동안 키를 바꿔 저장하면 옛 키의 확인 결과로 새 config 를 덮지 않는다", async () => {
+    const answer: { current: TrackerConnectionCheck } = { current: connected };
+    const context = contextWith(answer);
+    await saveTrackerConnectionSetting(context, { apiKey: KEY, webhookSecret: "" }, SAVED_AT);
+    const [stored] = listTrackerConnections(context.db, context.secretBox);
+    if (stored === undefined) throw new Error("연결이 없다");
+    let release: (value: TrackerConnectionCheck) => void = () => {};
+    const slow = new Promise<TrackerConnectionCheck>((resolve) => {
+      release = resolve;
+    });
+    const slowContext: SettingsContext = {
+      ...context,
+      registry: new AdapterRegistry().registerTracker({
+        kind: toTrackerKind("linear"),
+        create: () => {
+          const tracker = new FakeTracker(toTrackerKind("linear"));
+          tracker.checkConnection = () => slow;
+          return tracker;
+        },
+      }),
+    };
+    const checking = checkTrackerConnection(slowContext, { id: stored.id }, CHECKED_AT);
+    await saveTrackerConnectionSetting(
+      context,
+      { id: stored.id, apiKey: "lin_api_newKey0000", webhookSecret: "" },
+      CHECKED_AT,
+    );
+    release({ ok: false, error: { kind: "unauthorized" } });
+    await checking;
+    const after = getTrackerConnection(context.db, context.secretBox, stored.id);
+    expect(after?.config).toEqual({ lastCheck: { result: "ok", at: CHECKED_AT.toISOString() } });
+  });
+
   it("예전 연결처럼 날짜와 확인 결과가 없거나 config 가 깨져 있으면 끝 4자리만 보인다", () => {
     const context = contextWith({ current: connected });
     const view = trackerConnectionView(

@@ -184,11 +184,8 @@ function AddConnectionForm({
           number={1}
           state={keyState}
           stateLabel={stateLabel(keyState)}
-          label={
-            <label htmlFor={keyId} {...stylex.props(styles.label)}>
-              {t("stepKey")}
-            </label>
-          }
+          label={t("stepKey")}
+          labelFor={keyId}
           info={
             <InfoTip label={ts("infoLabel", { label: t("keyInfoLabel") })} content={t("keyInfo")} />
           }
@@ -234,11 +231,8 @@ function AddConnectionForm({
           number={2}
           state={laterState}
           stateLabel={stateLabel(laterState)}
-          label={
-            <label htmlFor={nameId} {...stylex.props(styles.label)}>
-              {t("stepName")}
-            </label>
-          }
+          label={t("stepName")}
+          labelFor={nameId}
         >
           <Input
             ref={nameRef}
@@ -309,7 +303,6 @@ function checkedSentence(
 
 const styles = stylex.create({
   form: { display: "flex", flexDirection: "column", gap: space.s5 },
-  label: { cursor: "pointer" },
   message: { display: "flex", flexDirection: "column", gap: space.s1 },
   actions: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: space.s2 },
 });

@@ -306,12 +306,12 @@ function ConnectionBox({
             />
           }
           value={hintText(connection.apiKey, t("connections.keyNone"))}
-          valueMono={connection.apiKey !== null}
+          valueMono={connection.apiKey !== null && connection.apiKey.last4 !== ""}
           input={{ kind: "secret", placeholder: t("credentials.keyPlaceholder") }}
           pending="checking"
           hint={
             <span {...stylex.props(styles.hint)}>
-              {connection.apiKey === null ? null : (
+              {connection.apiKey === null || connection.apiKey.last4 === "" ? null : (
                 <span>{t("connections.keyHint", { last4: connection.apiKey.last4 })}</span>
               )}
               <ExternalLink href={LINEAR_API_KEY_URL}>{t("credentials.keyGuideLink")}</ExternalLink>
@@ -450,13 +450,15 @@ function GitHubRows({
               ? t("github.tokenNoneGh")
               : t("github.tokenNone"),
         )}
-        valueMono={token !== null}
+        valueMono={token !== null && token.last4 !== ""}
         action={tokenSaved ? t("github.tokenChange") : t("github.tokenAdd")}
         input={{ kind: "secret", placeholder: t("credentials.tokenPlaceholder") }}
         pending="checking"
         hint={
           <span {...stylex.props(styles.hint)}>
-            {token === null ? null : <span>{t("github.tokenHint", { last4: token.last4 })}</span>}
+            {token === null || token.last4 === "" ? null : (
+              <span>{t("github.tokenHint", { last4: token.last4 })}</span>
+            )}
             <ExternalLink href={GITHUB_TOKEN_URL}>{t("github.guideLink")}</ExternalLink>
           </span>
         }

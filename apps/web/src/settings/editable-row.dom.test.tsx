@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { DEFAULT_TIME_ZONE } from "@ganger/app/time-zone";
-import { act } from "react";
+import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
@@ -16,21 +16,22 @@ import type { ActionResult } from "./settings-screen";
 let container: HTMLDivElement;
 let root: Root;
 
-function draw(rows: ReadonlyArray<EditableRowProps>) {
+function draw(rows: ReadonlyArray<EditableRowProps>, strict = false) {
+  const tree = (
+    <IntlProvider
+      locale={defaultLocale}
+      messages={{ ...appMessages, ...settingsMessages }}
+      timeZone={DEFAULT_TIME_ZONE}
+    >
+      <EditorProvider>
+        {rows.map((row) => (
+          <EditableRow key={row.editId} {...row} />
+        ))}
+      </EditorProvider>
+    </IntlProvider>
+  );
   act(() => {
-    root.render(
-      <IntlProvider
-        locale={defaultLocale}
-        messages={{ ...appMessages, ...settingsMessages }}
-        timeZone={DEFAULT_TIME_ZONE}
-      >
-        <EditorProvider>
-          {rows.map((row) => (
-            <EditableRow key={row.editId} {...row} />
-          ))}
-        </EditorProvider>
-      </IntlProvider>,
-    );
+    root.render(strict ? <StrictMode>{tree}</StrictMode> : tree);
   });
 }
 
@@ -204,6 +205,18 @@ describe("공통 바꾸기 줄(0240)", () => {
     await act(async () => {
       pending.resolve({ ok: true });
       await pending.promise;
+    });
+    expect(row("name-row").querySelector("input")).toBeNull();
+  });
+
+  it("StrictMode 에서 효과를 두 번 돌려도 저장이 끝나면 닫는다", async () => {
+    draw([nameRow(() => Promise.resolve({ ok: true }))], true);
+    act(() => button(row("name-row"), "이름 바꾸기").click());
+    const field = input(row("name-row"));
+    type(field, "Acme 메인");
+    await pressEnter(field);
+    await act(async () => {
+      await Promise.resolve();
     });
     expect(row("name-row").querySelector("input")).toBeNull();
   });

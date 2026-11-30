@@ -552,8 +552,8 @@ export function SettingsFieldRow({
               ) : (
                 <span
                   {...stylex.props(
-                    textStyles("ui", valueTone === "problem" ? "problem" : undefined),
                     styles.fieldValueText,
+                    textStyles("ui", valueTone === "problem" ? "problem" : undefined),
                     valueMono && styles.mono,
                     valueTone === "pass" && styles.detailPass,
                   )}
@@ -617,6 +617,7 @@ export interface SettingsStepProps {
   number: number;
   state: SettingsStepState;
   label: ReactNode;
+  labelFor?: string;
   stateLabel: string;
   info?: ReactNode;
   detail?: ReactNode;
@@ -630,6 +631,7 @@ export function SettingsStep({
   number,
   state,
   label,
+  labelFor,
   stateLabel,
   info,
   detail,
@@ -659,11 +661,20 @@ export function SettingsStep({
       <div {...stylex.props(styles.stepHead)}>
         <span {...stylex.props(styles.rowText)}>
           <span {...stylex.props(styles.labelLine)}>
-            <span
-              {...stylex.props(textStyles("title", state === "locked" ? "disabled" : "strong"))}
-            >
-              {label}
-            </span>
+            {labelFor === undefined || state === "locked" ? (
+              <span
+                {...stylex.props(textStyles("title", state === "locked" ? "disabled" : "strong"))}
+              >
+                {label}
+              </span>
+            ) : (
+              <label
+                htmlFor={labelFor}
+                {...stylex.props(textStyles("title", "strong"), styles.labelClickable)}
+              >
+                {label}
+              </label>
+            )}
             <VisuallyHidden>{stateLabel}</VisuallyHidden>
             {info === undefined || info === null ? null : (
               <span {...stylex.props(styles.infoSlot)}>{info}</span>
@@ -1119,7 +1130,7 @@ const styles = stylex.create({
     minWidth: 0,
   },
   fieldValueLine: { display: "flex", alignItems: "center", gap: space.s2, minHeight: size.input },
-  fieldValueText: { minWidth: 0, color: colors.textSecondary, overflowWrap: "anywhere" },
+  fieldValueText: { minWidth: 0, overflowWrap: "anywhere" },
   fieldBelow: { display: "flex", flexDirection: "column", gap: space.s1, minWidth: 0 },
   fieldAction: {
     gridArea: "action",

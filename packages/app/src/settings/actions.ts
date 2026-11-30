@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   AUTO_ASSIGN_LABEL_NAME,
   AdapterError,
@@ -528,15 +529,18 @@ export async function checkTrackerConnection(
       .createTracker(connection.kind, { config: connection.config, secrets: connection.secrets })
       .checkConnection(),
   );
-  saveTrackerConnectionConfig(
-    context.db,
-    connection.id,
-    {
-      ...configObject(connection.config),
-      lastCheck: { result: check.ok ? "ok" : check.reason, at: now.toISOString() },
-    },
-    now,
-  );
+  const latest = getTrackerConnection(context.db, context.secretBox, connection.id);
+  if (latest !== null && isDeepStrictEqual(latest.secrets, connection.secrets)) {
+    saveTrackerConnectionConfig(
+      context.db,
+      connection.id,
+      {
+        ...configObject(latest.config),
+        lastCheck: { result: check.ok ? "ok" : check.reason, at: now.toISOString() },
+      },
+      now,
+    );
+  }
   return check.ok ? { ok: true } : check;
 }
 

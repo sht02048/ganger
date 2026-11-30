@@ -132,12 +132,12 @@ function EditingRow({
   const [sending, setSending] = useState(false);
   const blocked = useEditorBlocked();
   const stillOpen = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    stillOpen.current = true;
+    return () => {
       stillOpen.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
   const close = () => {
     if (!sending) edit.close();
   };
