@@ -22,7 +22,7 @@ blocked_by: []
 ## 한 것(첫 PR)
 
 - `packages/tracker-linear`: 프로젝트 목록 읽기에 팀(`id`, `name`, `key`)을 더한다. 프로젝트마다 팀은 10개까지 읽는다(쿼리 복잡도를 낮게 두려고). `TrackerProject.teams` 는 선택 속성이다.
-- `packages/app`: `loadTrackerProjectLists(context, { fresh, connection })`. `fresh` 는 저장해 둔 목록(`TrackerReads`)을 건너뛰고 새로 읽어 그 결과로 저장해 둔 목록을 바꾼다. 읽기가 `network` 로 실패할 때만 500ms, 1500ms 뒤 다시 시도하고 시도 수(`attempts`)를 돌려준다. 키가 맞지 않거나(`unauthorized`) 막혔을 때(`rate-limited`)는 다시 시도해도 같아 바로 실패를 보인다.
+- `packages/app`: `loadTrackerProjectLists(context, { fresh, connection })`. `fresh` 는 저장해 둔 목록(`TrackerReads`)을 건너뛰고 새로 읽어 그 결과로 저장해 둔 목록을 바꾼다. 다시 시도는 0238 의 Linear 클라이언트 규칙(조회는 연결 실패·끊김·5xx 에서 0.5초·1.5초 뒤 두 번 더)을 따르고, 넣기 목록에서 따로 다시 시도하지 않는다. 처음에는 넣기 목록에서도 두 번 더 시도했으나, 0238 이 먼저 머지되어 겹치면 한 번 열 때 Linear 에 9번까지 갈 수 있어 뺐다.
 - 넣기 목록(`project-candidates.tsx`)은 열릴 때 연결마다 새로 읽고(`readTrackerProjectsFresh`), 결과를 화면 캐시(`trackerProjectsQuery`)에 넣는다. 묶기·찾기는 `project-candidates-model.ts` 의 순수 함수다. 팀이 넷 이상이면 팀을 접어 둔다. 여러 팀에 걸친 프로젝트는 이름순 첫 팀 아래에 두고 "+N팀"을 단다(Linear 가 주는 팀 순서는 정해져 있지 않아 이름순으로 맞췄다).
 - 넣으면 `markJustAdded` 로 표시하고 상세로 옮긴다. 상세 맨 위 진행 줄은 다 고르지 않은 동안 늘 보이고, 넣은 직후에는 "{프로젝트} 트래커 프로젝트를 넣었어요."로 시작한다. 다 고르면 넣은 직후에만 "티켓을 맡길 수 있어요"로 바뀌고, 다른 때는 사라진다.
 - 러너 저장소가 0개면 저장소 구역에 "러너에 더한 저장소가 아직 없어요"와 [Runners에서 더하기]를 보인다.
@@ -31,7 +31,7 @@ blocked_by: []
 ## 완료 조건
 
 - [x] 단위 시험: 팀 읽기(Linear), 새로 읽기와 다시 시도 2번·시도하지 않는 실패·고른 연결만 읽기, 넣기 목록의 흐린 항목, 초안 남기기와 진행 줄 계산, 러너 저장소 0개 안내.
-- [x] 브라우저 시험(`e2e/src/project-add-flow.test.ts`): 연결·팀 묶기와 흐린 항목, 찾기, 연결별 실패와 자동 재시도 2번과 다시 읽기, 열 때마다 새로 읽기, 넣은 뒤 상세로 옮기고 진행 줄.
+- [x] 브라우저 시험(`e2e/src/project-add-flow.test.ts`): 연결·팀 묶기와 흐린 항목, 찾기, 연결별 실패와 다시 읽기, 열 때마다 새로 읽기, 넣은 뒤 상세로 옮기고 진행 줄.
 - [x] 브라우저 시험(`e2e/src/mapping-unsaved.test.ts`): 에이전트만 고르고 Runners 에 다녀와도 경고 없이 남고, 저장소를 고르면 저장된다.
 - [ ] 저장소 고르기 팝오버(찾기, 이름이 비슷해요, 계정·조직 묶음, 키보드, 없을 때 링크)
 - [ ] 티켓이 가는 저장소 표와 줄 … 메뉴

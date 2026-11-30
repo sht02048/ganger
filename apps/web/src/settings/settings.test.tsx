@@ -346,7 +346,6 @@ describe("Settings 저장하고 다시 열기", () => {
       {
         connection: { id: connection, name: "Acme" },
         error: null,
-        attempts: 1,
         projects: [
           {
             id: webProject,

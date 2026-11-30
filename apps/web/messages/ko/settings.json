@@ -124,7 +124,6 @@
     "reading": "Linear에서 읽는 중이에요",
     "readNow": "방금 읽었어요",
     "readFailed": "{connection} 연결에서 프로젝트를 읽지 못했어요",
-    "readFailedNext": "{retries, plural, =0 {} other {#번 더 시도했어요. }}잠시 뒤 다시 읽어 주세요.",
     "reread": "다시 읽기",
     "rereadLabel": "{connection} 연결 다시 읽기",
     "team": "팀 · {team}",
@@ -136,7 +135,8 @@
     "noneToAdd": "넣을 프로젝트가 없어요",
     "createInTracker": "Linear에서 프로젝트를 만들면 여기서 넣을 수 있어요.",
     "noMatch": "찾는 프로젝트가 이 연결에 없어요",
-    "adding": "넣는 중…"
+    "adding": "넣는 중…",
+    "readFailedNetwork": "Linear에 닿지 않았어요. 두 번 더 시도했지만 닿지 않았어요."
   },
   "project": {
     "breadcrumb": "프로젝트",

@@ -10,7 +10,6 @@ import { TrackerReads } from "@ganger/app/tracker-reads";
 const secretBox = new SecretBox(new Uint8Array(32).fill(7));
 const acme = toTrackerConnectionId("conn-acme");
 const labs = toTrackerConnectionId("conn-labs");
-const NO_WAIT = [0, 0];
 
 class FlakyTracker extends FakeTracker {
   reads = 0;
@@ -64,7 +63,6 @@ describe("넣기 목록의 트래커 프로젝트 읽기(0239)", () => {
     const [list] = await loadTrackerProjectLists(context, { fresh: true, connection: acme });
     expect(list).toEqual({
       connection: acme,
-      attempts: 1,
       projects: {
         ok: true,
         items: [
@@ -102,7 +100,6 @@ describe("넣기 목록의 트래커 프로젝트 읽기(0239)", () => {
     const [fresh] = await loadTrackerProjectLists(context, {
       fresh: true,
       connection: acme,
-      retryDelaysMs: NO_WAIT,
     });
     expect(fresh?.projects.ok && fresh.projects.items.map((item) => item.name)).toEqual([
       "Acme Web",
@@ -116,50 +113,24 @@ describe("넣기 목록의 트래커 프로젝트 읽기(0239)", () => {
     ]);
   });
 
-  it("닿지 못하면 두 번 더 시도하고, 그래도 안 되면 실패와 시도 수를 돌려준다", async () => {
+  it("한 연결이 실패하면 그 연결만 이유와 함께 실패로 돌려주고, 다시 시도는 트래커 어댑터에 맡긴다(0238)", async () => {
     const { tracker, context } = setUp();
-    tracker(acme).failures.push(new Error("down"), new Error("down"), new Error("down"));
-    const [list] = await loadTrackerProjectLists(context, {
-      fresh: true,
-      connection: acme,
-      retryDelaysMs: NO_WAIT,
+    tracker(acme).failures.push(new AdapterError({ kind: "network" }));
+    const lists = await loadTrackerProjectLists(context, { fresh: true });
+    expect(lists.find((list) => list.connection === acme)?.projects).toEqual({
+      ok: false,
+      error: "network",
     });
-    expect(list).toEqual({
-      connection: acme,
-      attempts: 3,
-      projects: { ok: false, error: "network" },
-    });
-    expect(tracker(acme).reads).toBe(3);
-  });
-
-  it("다시 시도해 읽으면 성공으로 돌려준다", async () => {
-    const { tracker, context } = setUp();
-    tracker(acme).failures.push(new Error("down"));
-    const [list] = await loadTrackerProjectLists(context, {
-      fresh: true,
-      connection: acme,
-      retryDelaysMs: NO_WAIT,
-    });
-    expect(list?.attempts).toBe(2);
-    expect(list?.projects.ok).toBe(true);
-  });
-
-  it("키가 맞지 않으면 다시 시도하지 않는다", async () => {
-    const { tracker, context } = setUp();
-    tracker(acme).failures.push(new AdapterError({ kind: "unauthorized" }));
-    const [list] = await loadTrackerProjectLists(context, {
-      fresh: true,
-      connection: acme,
-      retryDelaysMs: NO_WAIT,
-    });
-    expect(list).toMatchObject({ attempts: 1, projects: { ok: false, error: "unauthorized" } });
+    expect(lists.find((list) => list.connection === labs)?.projects.ok).toBe(true);
     expect(tracker(acme).reads).toBe(1);
   });
 
-  it("넣기 목록 밖의 읽기는 다시 시도하지 않는다", async () => {
+  it("실패한 연결을 다시 읽으면 그 결과를 돌려준다", async () => {
     const { tracker, context } = setUp();
-    tracker(acme).failures.push(new Error("down"));
-    const [list] = await loadTrackerProjectLists(context, { connection: acme });
-    expect(list).toMatchObject({ attempts: 1, projects: { ok: false, error: "network" } });
+    tracker(acme).failures.push(new AdapterError({ kind: "unauthorized" }));
+    const [failed] = await loadTrackerProjectLists(context, { fresh: true, connection: acme });
+    expect(failed?.projects).toEqual({ ok: false, error: "unauthorized" });
+    const [again] = await loadTrackerProjectLists(context, { fresh: true, connection: acme });
+    expect(again?.projects.ok).toBe(true);
   });
 });

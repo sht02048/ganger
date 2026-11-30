@@ -146,7 +146,6 @@ describe("Settings 로더 나누기(0128)", () => {
             { id: appProject, name: "App", teams: [] },
           ],
         },
-        attempts: 1,
       },
     ]);
     const owners = (await mergedPage(context, commerce)).workspace?.trackerProjects[0]?.projects;

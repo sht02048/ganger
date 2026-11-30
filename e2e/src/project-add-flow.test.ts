@@ -203,7 +203,7 @@ describe("트래커 프로젝트 넣기 목록(브라우저, 0239)", () => {
     await acme.getByText(projects.noMatch).waitFor();
   }, 120_000);
 
-  it("읽지 못한 연결은 두 번 더 시도한 뒤 그 자리에 이유와 다시 읽기를 보이고, 다시 읽으면 목록을 보인다", async (context) => {
+  it("읽지 못한 연결은 그 자리에 이유와 다시 읽기를 보이고, 다시 읽으면 목록을 보인다", async (context) => {
     brokenTracker.down = true;
     const page = await newPage(context);
     await page.goto(`/settings/projects?ws=${workspaceId}`);
@@ -214,7 +214,7 @@ describe("트래커 프로젝트 넣기 목록(브라우저, 0239)", () => {
       name: fill(projects.groupTitle, { connection: "Initech" }),
     });
     await initech.getByText(fill(projects.readFailed, { connection: "Initech" })).waitFor();
-    expect(brokenTracker.reads - before).toBe(3);
+    expect(brokenTracker.reads).toBeGreaterThan(before);
     expect(await initech.getByText(projects.noneToAdd).count()).toBe(0);
     const acme = list.getByRole("region", {
       name: fill(projects.groupTitle, { connection: "Acme" }),

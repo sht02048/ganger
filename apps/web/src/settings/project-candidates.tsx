@@ -175,7 +175,6 @@ function ConnectionCandidates({
   }, [focusReread, reading]);
   const teams = teamGroupsOf(group, query);
   const fold = teamsFold(teams, query);
-  const retries = Math.max(0, (group.attempts ?? 1) - 1);
   return (
     <section aria-labelledby={headingId} {...stylex.props(styles.connection)}>
       <div {...stylex.props(styles.connectionHead)}>
@@ -188,7 +187,7 @@ function ConnectionCandidates({
               <Spinner />
               {t("reading")}
             </span>
-          ) : group.error === null && group.attempts !== undefined ? (
+          ) : group.error === null ? (
             t("readNow")
           ) : null}
         </Text>
@@ -209,8 +208,7 @@ function ConnectionCandidates({
             </Button>
           }
         >
-          {group.error === "network" ? t("readFailedNetwork") : reason(group.error)}{" "}
-          {t("readFailedNext", { retries })}
+          {group.error === "network" ? t("readFailedNetwork") : reason(group.error)}
         </ProblemCallout>
       ) : (
         <>

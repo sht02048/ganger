@@ -49,7 +49,6 @@ export interface TrackerProjectChoice {
 export interface ConnectionProjects {
   connection: Choice;
   error: RemoteError | null;
-  attempts?: number;
   projects: TrackerProjectChoice[];
 }
 
@@ -99,7 +98,6 @@ export interface WorkspaceSettings {
 export interface TrackerProjectList {
   connection: string;
   projects: Remote<TrackerProjectRead>;
-  attempts: number;
 }
 
 export interface BoundProjectReads {

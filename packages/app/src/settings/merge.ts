@@ -29,8 +29,8 @@ export function connectionProjectsOf(
   lists: ReadonlyArray<TrackerProjectList>,
 ): ConnectionProjects[] {
   return connections.map((connection): ConnectionProjects => {
-    const list = lists.find((candidate) => candidate.connection === connection.id);
-    const read = list?.projects ?? NO_PROJECTS_READ_YET;
+    const read =
+      lists.find((list) => list.connection === connection.id)?.projects ?? NO_PROJECTS_READ_YET;
     const owned = ownership.filter((project) => project.connection === connection.id);
     const seen = new Map<string, TrackerProjectRead>();
     for (const project of read.ok ? read.items : []) seen.set(project.id, project);
@@ -49,12 +49,7 @@ export function connectionProjectsOf(
         queuedRuns: known?.queuedRuns ?? 0,
       };
     });
-    return {
-      connection,
-      error: read.ok ? null : read.error,
-      attempts: list?.attempts ?? 0,
-      projects,
-    };
+    return { connection, error: read.ok ? null : read.error, projects };
   });
 }
 
