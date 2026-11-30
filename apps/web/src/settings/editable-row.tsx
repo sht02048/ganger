@@ -131,6 +131,16 @@ function EditingRow({
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const blocked = useEditorBlocked();
+  const stillOpen = useRef(true);
+  useEffect(
+    () => () => {
+      stillOpen.current = false;
+    },
+    [],
+  );
+  const close = () => {
+    if (!sending) edit.close();
+  };
   useReportUnsaved(value !== initial);
   useEffect(() => {
     inputRef.current?.focus();
@@ -146,6 +156,7 @@ function EditingRow({
     }
     setSending(true);
     const settle = (result: ActionResult) => {
+      if (!stillOpen.current) return;
       setSending(false);
       if (result.ok) {
         onDone();
@@ -210,7 +221,7 @@ function EditingRow({
       status={sending ? <VisuallyHidden>{pendingLabel}</VisuallyHidden> : null}
       action={
         <>
-          <Button variant="ghost" onClick={edit.close}>
+          <Button variant="ghost" disabled={sending} onClick={close}>
             {t("close")}
           </Button>
           <Button variant="primary" type="submit" busy={{ active: sending, label: pendingLabel }}>
@@ -219,7 +230,7 @@ function EditingRow({
         </>
       }
       onSubmit={submit}
-      onEscape={edit.close}
+      onEscape={close}
     />
   );
 }

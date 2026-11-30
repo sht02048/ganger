@@ -272,6 +272,7 @@ export {
   type PillStatus,
   type RunStateStatus,
   type RunnerStatus,
+  type ConnectionStatus,
   type StatusPillProps,
   type StatusTone,
   type SummaryStatus,

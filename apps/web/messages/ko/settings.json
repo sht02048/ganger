@@ -234,7 +234,7 @@
       "unreachable": "닿지 않아요",
       "unchecked": "확인하지 않았어요"
     },
-    "keyValue": "••••{last4} · {date} 넣음",
+    "keyValue": "••••{last4} · {date}에 넣었어요",
     "keyValueNoDate": "••••{last4}",
     "keyNone": "넣지 않았어요",
     "keyHint": "지금 키 ••••{last4} 를 바꿔요",
@@ -257,7 +257,8 @@
     "keyCheckedNoName": "Linear 키를 확인했어요",
     "nameFilled": "Linear 워크스페이스 이름으로 채웠어요. 여러 연결을 구분할 때 써요.",
     "nameDescription": "여러 연결을 구분할 때 써요.",
-    "saveAndWebhook": "저장하고 webhook 켜기"
+    "saveAndWebhook": "저장하고 webhook 켜기",
+    "keySaved": "넣었어요"
   },
   "github": {
     "label": "GitHub",

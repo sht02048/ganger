@@ -26,6 +26,9 @@ export function useStatusName(): (status: PillStatus) => string {
       case "online":
       case "offline":
         return t(`runnerState.${status}`);
+      case "connected":
+      case "connection-problem":
+        return t(`connectionState.${status}`);
       case "question":
       case "permission":
       case "human-check":

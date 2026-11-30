@@ -572,7 +572,7 @@ describe("연결 페이지(0214)", () => {
     const html = renderConnections(await loadSettingsPage(f.context, workspace, now));
     const text = textOf(html);
     expect(text).toContain(`${settings.connection.apiKey} `);
-    expect(text).toContain("••••acme · 11월 20일 넣음");
+    expect(text).toContain("••••acme · 11월 20일에 넣었어요");
     expect(html).toMatch(/<button[^>]*aria-label="API 키 바꾸기"[^>]*>바꾸기<\/button>/);
     expect(text).toContain(settings.connections.check);
     expect(html).not.toContain("lin_api_acme");

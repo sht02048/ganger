@@ -164,8 +164,8 @@ describe("서버 렌더", () => {
     const expected: Record<StatusTone, PillStatus[]> = {
       answer: ["waiting-for-input", "question", "permission"],
       check: ["human-check"],
-      problem: ["disconnected", "failed", "offline", "runner-issue"],
-      progress: ["running", "online"],
+      problem: ["disconnected", "failed", "offline", "connection-problem", "runner-issue"],
+      progress: ["running", "online", "connected"],
       merged: ["succeeded"],
       idle: ["queued", "paused", "canceled"],
     };

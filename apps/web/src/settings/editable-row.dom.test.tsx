@@ -191,6 +191,23 @@ describe("공통 바꾸기 줄(0240)", () => {
     expect(status(row("name-row"))).toBe("");
   });
 
+  it("저장하는 동안에는 닫기와 Esc 로 닫지 않고, 저장이 끝나야 닫는다", async () => {
+    const pending = deferred();
+    draw([nameRow(() => pending.promise)]);
+    act(() => button(row("name-row"), "이름 바꾸기").click());
+    const field = input(row("name-row"));
+    type(field, "Acme 메인");
+    await pressEnter(field);
+    expect(button(row("name-row"), settings.close).disabled).toBe(true);
+    press(field, "Escape");
+    expect(row("name-row").querySelector("input")).not.toBeNull();
+    await act(async () => {
+      pending.resolve({ ok: true });
+      await pending.promise;
+    });
+    expect(row("name-row").querySelector("input")).toBeNull();
+  });
+
   it("Esc 와 닫기는 저장하지 않고 닫고 바꾸기로 포커스를 돌린다", () => {
     const save = vi.fn<EditableRowProps["save"]>(() => Promise.resolve({ ok: true }));
     draw([nameRow(save)]);

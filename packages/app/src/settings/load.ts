@@ -126,7 +126,8 @@ const savedAtSchema = z.iso.datetime().nullish().catch(null);
 
 export function secretHintOf(value: string, savedAt: string | null): SecretHint | null {
   const trimmed = value.trim();
-  if (trimmed.length <= SECRET_HINT_LENGTH) return null;
+  if (trimmed === "") return null;
+  if (trimmed.length <= SECRET_HINT_LENGTH) return { last4: "", savedAt };
   return { last4: trimmed.slice(-SECRET_HINT_LENGTH), savedAt };
 }
 

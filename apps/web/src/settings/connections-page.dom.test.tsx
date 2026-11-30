@@ -218,7 +218,7 @@ describe("연결 상자(0240)", () => {
     const { actions, saveConnection } = actionsSpy();
     draw(install(ADDRESS), actions);
     const box = document.getElementById("connection-conn-acme");
-    expect(box?.textContent).toContain("••••7f2c · 11월 20일 넣음");
+    expect(box?.textContent).toContain("••••7f2c · 11월 20일에 넣었어요");
     act(() => buttonLabelled("API 키 바꾸기").click());
     const key = document.querySelector<HTMLInputElement>('input[name="value"]');
     expect(key?.value).toBe("");
@@ -232,6 +232,39 @@ describe("연결 상자(0240)", () => {
       apiKey: "lin_api_new",
       webhookSecret: "",
     });
+  });
+
+  it("이름 바꾸기를 연 채 같은 연결의 키 바꾸기를 열면 포커스는 키 칸에 남고, 이름 줄을 닫으면 메뉴로 돌아간다", () => {
+    const { actions } = actionsSpy();
+    draw(install(ADDRESS), actions);
+    const menu = buttonLabelled("Acme 연결 메뉴");
+    act(() => menu.click());
+    const rename = [...document.querySelectorAll('[role="menuitem"]')].find(
+      (item) => item.textContent === settings.connections.rename,
+    );
+    if (!(rename instanceof HTMLElement)) throw new Error("이름 바꾸기 메뉴가 없다");
+    act(() => rename.click());
+    const name = document.querySelector<HTMLInputElement>('input[name="value"]');
+    expect(name?.value).toBe("Acme");
+    act(() => buttonLabelled("API 키 바꾸기").click());
+    const key = document.querySelector<HTMLInputElement>('input[name="value"]');
+    expect(key?.type).toBe("password");
+    expect(document.activeElement).toBe(key);
+
+    act(() => {
+      key?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    act(() => buttonLabelled("Acme 연결 메뉴").click());
+    const again = [...document.querySelectorAll('[role="menuitem"]')].find(
+      (item) => item.textContent === settings.connections.rename,
+    );
+    if (!(again instanceof HTMLElement)) throw new Error("이름 바꾸기 메뉴가 없다");
+    act(() => again.click());
+    const reopened = document.querySelector<HTMLInputElement>('input[name="value"]');
+    act(() => {
+      reopened?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(document.activeElement).toBe(buttonLabelled("Acme 연결 메뉴"));
   });
 
   it("webhook 줄의 동작은 버튼 모양이 아닌 링크이고, 꺼져 있으면 켜기로 간다", () => {

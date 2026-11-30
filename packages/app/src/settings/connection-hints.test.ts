@@ -159,5 +159,9 @@ describe("연결 키 끝 4자리와 마지막 확인", () => {
       last4: "_old",
       savedAt: null,
     });
+    expect(pastedGitHubTokenHint([{ secrets: { token: "abcd" } }])).toEqual({
+      last4: "",
+      savedAt: null,
+    });
   });
 });

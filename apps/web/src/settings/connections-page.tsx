@@ -195,6 +195,7 @@ export function useSecretHintText(): (hint: SecretHint | null, none: string) => 
   const time = useTime();
   return (hint, none) => {
     if (hint === null) return none;
+    if (hint.last4 === "") return t("keySaved");
     if (hint.savedAt === null) return t("keyValueNoDate", { last4: hint.last4 });
     return t("keyValue", { last4: hint.last4, date: time.monthDay(hint.savedAt) });
   };
@@ -212,7 +213,7 @@ export function ConnectionStatus({ check }: { check: ConnectionCheckView | null 
         : t("unreachable");
   return (
     <span {...stylex.props(styles.status)}>
-      <StatusPill status={check.result === "ok" ? "online" : "offline"} changeMotion>
+      <StatusPill status={check.result === "ok" ? "connected" : "connection-problem"} changeMotion>
         {name}
       </StatusPill>
       <Text variant="meta">{time.ago(check.at, check.agoMs)}</Text>
@@ -353,7 +354,8 @@ function useFocusBackWhenClosed(
 ): void {
   const wasOpen = useRef(open);
   useEffect(() => {
-    if (wasOpen.current && !open) target.current?.focus();
+    const focusLost = document.activeElement === null || document.activeElement === document.body;
+    if (wasOpen.current && !open && focusLost) target.current?.focus();
     wasOpen.current = open;
   }, [open, target]);
 }
@@ -398,7 +400,7 @@ function GitHubRows({
           <span {...stylex.props(styles.head)}>
             <span>{headLabel}</span>
             {problem || view === undefined ? null : (
-              <StatusPill status="online">
+              <StatusPill status="connected">
                 {accounts.length > 0 ? t("github.ghConnected") : source}
               </StatusPill>
             )}

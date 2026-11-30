@@ -33,7 +33,11 @@ function ConnectionsRoute() {
       actions={useSettingsActions(useSettingsQueryRefresh())}
       renderLink={routerSettingsLink}
       openConnection={(connectionId) => {
-        void navigate({ to: "/settings/connections/$connectionId", params: { connectionId } });
+        void navigate({
+          to: "/settings/connections/$connectionId",
+          params: { connectionId },
+          ignoreBlocker: true,
+        });
       }}
       nav={useSettingsNav("connections", ws)}
       renderGuard={renderNavigationGuard}
