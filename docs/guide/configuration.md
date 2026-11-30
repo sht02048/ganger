@@ -49,7 +49,7 @@ A launchd or systemd service runs as its own user with only `PATH`. Log in to `g
 
 Open Settings > **프로젝트** (projects) and choose **+ 트래커 프로젝트 넣기** (add a tracker project). Ganger reads the project list from Linear each time you open this list, so a project you just made in Linear shows up without a restart. Projects are grouped by tracker connection, then by Linear team; a project in several teams appears under its first team with **+N팀** (+N teams). Type in **프로젝트나 팀 이름으로 찾기** (find by project or team name) to narrow the list.
 
-Each connection shows its own result. If a read fails, Ganger shows the reason in that connection's place with **다시 읽기** (read again). Reads that fail before reaching Linear are already tried twice more by the Linear connection. Projects already in this workspace or in another workspace stay in the list, dimmed, with where they are; a tracker project can belong to only one workspace.
+Each connection shows its own result. If a read fails, Ganger shows the reason in that connection's place with **다시 읽기** (read again). The Linear connection already tries a read twice more when it cannot connect, the connection drops, or Linear answers with a server error. Projects already in this workspace or in another workspace stay in the list, dimmed, with where they are; a tracker project can belong to only one workspace.
 
 After you add a project, Ganger opens its detail page. The line at the top says what is still missing (an agent, a repository, or both) until the project can take tickets. If no runner has a repository yet, the repository section links to **Runners** to add one. What you have picked so far stays while you go to Runners and come back in the same window; a full reload clears it.
 
