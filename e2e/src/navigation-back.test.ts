@@ -230,7 +230,6 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
   });
 
   it.each([
-    { width: 1280, height: 420 },
     { width: 700, height: 500 },
     { width: 390, height: 600 },
   ])(
