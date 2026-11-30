@@ -53,6 +53,14 @@ Each connection shows its own result. If a read fails, Ganger shows the reason i
 
 After you add a project, Ganger opens its detail page. The line at the top says what is still missing (an agent, a repository, or both) until the project can take tickets. If no runner has a repository yet, the repository section links to **Runners** to add one. What you have picked so far stays while you go to Runners and come back in the same window; a full reload clears it.
 
+## Choosing repositories for a tracker project
+
+On a tracker project's detail page, **티켓이 가는 저장소** (repositories tickets go to) is a table that reads "these tickets → this repository". Rows with a label come first; the default repository is the last row, **그 밖의 티켓 모두** (all other tickets). A ticket with one matching label goes to that row's repository; any other ticket goes to the default.
+
+Choose **+ 저장소 더하기** (add a repository) at the right of the section heading. The list has a search field, which has focus when it opens; use the arrow keys and Enter to pick, and Esc to close. Repositories whose name is close to the tracker project's name are at the top under **이름이 비슷해요** (similar names); the rest are grouped by GitHub account or organization, taken from the runner's project id (`github:owner/repo`), with others under **그 밖** (other). Each row shows `owner/repo`, the runners that have it, and which other tracker projects already use it. If the repository is not there, **Runners에서 러너에 더하기** (add it to a runner in Runners) at the bottom opens Runners.
+
+The first repository you pick becomes the default. Pick a label for each other repository so tickets with that label go there; a row without a label reaches its repository only when you choose it in the assign dialog. Change a row's label, make it the default, or remove it from the row's **…** menu.
+
 ## Ticket state after a merge
 
 Ganger can move a ticket to a tracker state you choose when the run's pull request is merged. Open a tracker project under Settings > **프로젝트** (projects), then pick the state in **PR이 머지되면** (when the PR is merged) under **Linear 티켓 상태** (Linear ticket state). The default is **바꾸지 않음** (don't change).
