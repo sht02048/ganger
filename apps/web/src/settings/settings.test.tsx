@@ -250,6 +250,7 @@ function renderProject(page: SettingsPage, connectionId: string, projectId: stri
       actions={noopActions}
       onRemoved={() => {}}
       renderLink={plainSettingsLink(page.workspace?.general.id)}
+      renderRunnersLink={(props) => <a href="/runners" {...props} />}
       nav={null}
     />,
     settingsMessages,
@@ -437,6 +438,12 @@ describe("Settings 저장하고 다시 열기", () => {
     expect(textOf(detail)).toContain("PR이 머지되면");
     expect(textOf(detail)).not.toContain(settingsJson.projects.autoLabel);
     expect(detail).toContain('value="gpt-example"');
+    expect(textOf(detail)).not.toContain(settingsJson.mapping.noRunnerProjects);
+    const noRepos = renderProject({ ...page, runnerProjects: [] }, connection, webProject);
+    expect(textOf(noRepos)).toContain(settingsJson.mapping.noRunnerProjects);
+    expect(noRepos).toMatch(
+      new RegExp(`<a href="/runners"[^>]*>${settingsJson.project.toRunners}</a>`),
+    );
     const runner = page.install.runners[0];
     if (runner === undefined) throw new Error("no runner");
     const runnerForm = renderWithMessages(

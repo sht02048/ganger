@@ -124,6 +124,7 @@
   "project": {
     "breadcrumb": "프로젝트",
     "repo": "저장소",
+    "toRunners": "Runners 열기",
     "repoInfo": "에이전트가 쓸 권한은 그 저장소의 에이전트 설정에서 미리 허용해 두세요. Ganger 화면에서는 권한 프롬프트를 허용할 수 없어요. PR 제목에 티켓 키를 넣도록 에이전트 지침에 적어 두면 브랜치가 바뀌어도 PR을 찾아요.",
     "state": "런이 시작되면",
     "stateChoose": "상태 고르기",

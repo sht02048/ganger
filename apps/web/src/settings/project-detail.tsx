@@ -28,7 +28,7 @@ import {
   type ProjectDetailActions,
   type SettingsActions,
 } from "./settings-screen";
-import { projectRowId, type RenderSettingsLink } from "./settings-page";
+import { projectRowId, type RenderSettingsLink, type SettingsLinkProps } from "./settings-page";
 
 export interface ProjectDetailScreenProps {
   page: SettingsPage;
@@ -37,6 +37,7 @@ export interface ProjectDetailScreenProps {
   actions: ProjectDetailActions;
   onRemoved: () => void;
   renderLink: RenderSettingsLink;
+  renderRunnersLink: (props: SettingsLinkProps) => ReactNode;
   nav: ReactNode;
   renderGuard?: (guard: UnsavedGuard) => ReactNode;
 }
@@ -60,6 +61,7 @@ function ProjectDetailPage({
   actions,
   onRemoved,
   renderLink,
+  renderRunnersLink,
   nav,
 }: ProjectDetailScreenProps) {
   const t = useTranslations("settings.project");
@@ -117,6 +119,15 @@ function ProjectDetailPage({
             >
               <SettingsGroup padded>
                 <EditorBlockedNotice />
+                {page.runnerProjects.length === 0 ? (
+                  <Text variant="meta" as="p">
+                    {tm("noRunnerProjects")}{" "}
+                    {renderRunnersLink({
+                      ...stylex.props(linkStyles("action")),
+                      children: t("toRunners"),
+                    })}
+                  </Text>
+                ) : null}
                 {repos}
               </SettingsGroup>
             </SettingsSection>
