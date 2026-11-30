@@ -38,6 +38,13 @@
     }
   },
   "navigationPending": "화면을 여는 중이에요",
+  "freshness": {
+    "unreachable": "서버에 닿지 않아요. 다시 연결하는 중이에요.",
+    "serverError": "서버가 요청을 처리하지 못했어요.",
+    "lastRead": "마지막으로 읽은 때",
+    "readAgain": "다시 읽기",
+    "refreshing": "새 내용을 읽는 중이에요"
+  },
   "screenError": {
     "title": "화면을 열지 못했어요",
     "body": "서버에서 이 화면의 내용을 읽지 못했어요. 서버가 켜져 있는지 확인하고 다시 읽어 보세요.",

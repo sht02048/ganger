@@ -67,6 +67,7 @@ const VISIBLE_WITHIN_MS = 3_000;
 const CONTROL_POLL_MS = 2_000;
 const DISCONNECTED_POLL_MS = 30_000;
 const SETTLE_MS = 1_500;
+const OUTAGE_SHOWN_WITHIN_MS = 10_000;
 const SEOUL = "Asia/Seoul";
 const QUERY_GC_TIME_MS = 5 * 60_000;
 const TIME_TEXT_TICK_MS = 15_000;
@@ -429,7 +430,7 @@ describe("다시 들어간 화면(브라우저, 0126)", () => {
 
 describe("시간 글자(브라우저, 0126)", () => {
   it("다시 읽지 않아도 카드의 지난 시간이 흐른다", async (context) => {
-    const { page, serverCalls } = await newPage(context, { stream: "blocked" });
+    const { page, serverCalls } = await newPage(context);
     const oneTickBeforeNextMinute = new Date(Date.now() - (60_000 - TIME_TEXT_TICK_MS));
     assign(toTicketKey("ACME-60"), oneTickBeforeNextMinute);
     await openDashboard(page);
@@ -442,6 +443,28 @@ describe("시간 글자(브라우저, 0126)", () => {
       .toMatch(/(^|\s)1 min$/);
 
     expect(serverCalls).toEqual([]);
+  });
+});
+
+describe("끊김 띠(브라우저, GAN-6)", () => {
+  it("변경 기록이 5초 넘게 끊기면 화면 제목 위에 띠로 알리고, 다시 읽기로 다시 붙으면 띠를 거둔다", async (context) => {
+    const { page } = await newPage(context, { stream: "blocked" });
+    await openDashboard(page);
+    const band = page.getByRole("alert").filter({ hasText: shell.freshness.unreachable });
+    expect(await band.count()).toBe(0);
+
+    await band.waitFor({ timeout: OUTAGE_SHOWN_WITHIN_MS });
+    const bandBox = await band.boundingBox();
+    const titleBox = await page.getByRole("heading", { level: 1, name: home.title }).boundingBox();
+    expect(bandBox !== null && titleBox !== null && bandBox.y < titleBox.y).toBe(true);
+    const lastRead = band.getByRole("button", {
+      name: new RegExp(`^${shell.freshness.lastRead} `),
+    });
+    expect(await lastRead.count()).toBe(1);
+
+    await page.unroute(`**${STREAM_PATH}**`);
+    await band.getByRole("button", { name: shell.freshness.readAgain }).click();
+    await band.waitFor({ state: "hidden", timeout: OUTAGE_SHOWN_WITHIN_MS });
   });
 });
 

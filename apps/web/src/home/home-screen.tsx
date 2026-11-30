@@ -94,6 +94,7 @@ export interface HomeScreenProps {
   onClearTodo: ClearTodoHandler;
   openRunId?: RunId | undefined;
   onOpenRunShown?: () => void;
+  stale?: boolean;
 }
 
 export const COLUMN_VISIBLE = 6;
@@ -102,6 +103,7 @@ export const SETTLED_VISIBLE = 5;
 
 interface CardHost {
   all: boolean;
+  stale: boolean;
   listKey: string;
   lastTags: ReadonlyMap<RunId, PillStatus | null>;
   selectedId: RunId | null;
@@ -127,6 +129,7 @@ export function HomeScreen({
   onClearTodo,
   openRunId,
   onOpenRunShown = () => {},
+  stale = false,
 }: HomeScreenProps) {
   const t = useTranslations("home");
   const cards = useRef(new Map<RunId, HTMLButtonElement>());
@@ -212,6 +215,7 @@ export function HomeScreen({
     target === null ? undefined : boardRuns(board).find((run) => run.id === target.run.id);
   const host: CardHost = {
     all,
+    stale,
     lastTags,
     listKey: `${workspaceScope}:${view}`,
     selectedId: open && target !== null ? target.run.id : null,
@@ -573,6 +577,7 @@ function AnimatedCards({
             run={run}
             tagged={tagged(run)}
             all={host.all}
+            stale={host.stale}
             selected={!leaving && host.selectedId === run.id}
             lastTags={host.lastTags}
             openRef={leaving ? null : host.cardRef(run.id)}

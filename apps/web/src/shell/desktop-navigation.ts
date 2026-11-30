@@ -13,6 +13,7 @@ import type { DesktopPage, NavScreen } from "@ganger/app/shell/nav-shortcuts";
 export interface DesktopNavigation {
   onNavigate(listener: (screen: NavScreen) => void): () => void;
   onOpenPage(listener: (page: DesktopPage) => void): () => void;
+  onWake(listener: () => void): () => void;
 }
 
 const unsubscribeSchema = z.custom<() => unknown>((value) => typeof value === "function");
@@ -24,7 +25,15 @@ const listenerSchema = z.custom<(listener: (value: unknown) => void) => unknown>
 const bridgeSchema = z.object({
   onNavigate: listenerSchema,
   onOpenPage: listenerSchema.optional(),
+  onWake: listenerSchema.optional(),
 });
+
+function unsubscribeOf(off: unknown): () => void {
+  const parsed = unsubscribeSchema.safeParse(off);
+  return () => {
+    if (parsed.success) parsed.data();
+  };
+}
 
 export function desktopNavigation(scope: object = globalThis): DesktopNavigation | null {
   const parsed = bridgeSchema.safeParse(Reflect.get(scope, DESKTOP_NAVIGATION_GLOBAL));
@@ -53,6 +62,42 @@ export function desktopNavigation(scope: object = globalThis): DesktopNavigation
         if (off.success) off.data();
       };
     },
+    onWake(listener) {
+      const subscribe = bridge.onWake;
+      if (subscribe === undefined) return () => {};
+      return unsubscribeOf(subscribe(() => listener()));
+    },
+  };
+}
+
+interface EventScope {
+  addEventListener(type: string, listener: () => void): void;
+  removeEventListener(type: string, listener: () => void): void;
+}
+
+export interface WakeScope {
+  bridge: DesktopNavigation | null;
+  window: EventScope;
+  document: EventScope & { readonly visibilityState: DocumentVisibilityState };
+}
+
+function browserWakeScope(): WakeScope {
+  return { bridge: desktopNavigation(), window, document };
+}
+
+export function listenForWake(
+  listener: () => void,
+  scope: WakeScope = browserWakeScope(),
+): () => void {
+  if (scope.bridge !== null) return scope.bridge.onWake(listener);
+  const visible = () => {
+    if (scope.document.visibilityState === "visible") listener();
+  };
+  scope.window.addEventListener("online", listener);
+  scope.document.addEventListener("visibilitychange", visible);
+  return () => {
+    scope.window.removeEventListener("online", listener);
+    scope.document.removeEventListener("visibilitychange", visible);
   };
 }
 

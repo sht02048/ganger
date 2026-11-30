@@ -27,10 +27,11 @@ import { useQueuedReasonText } from "../labels";
 
 const reject = () => Promise.reject(new Error("unused"));
 
-function render(page: HomePage) {
+function render(page: HomePage, stale = false) {
   return renderWithMessages(
     <HomeScreen
       page={page}
+      stale={stale}
       onAnswer={reject}
       onHumanCheck={reject}
       onDeny={reject}
@@ -1431,5 +1432,30 @@ describe("Dashboard 멈추기·재개(0118)", () => {
     expect(text(failed)).toContain(
       homeJson.card.pauseFailed.replace("{reason}", domain.runControlFailure["agent-not-running"]),
     );
+  });
+});
+
+describe("끊긴 동안의 카드(GAN-6)", () => {
+  const timeSpans = (html: string) =>
+    [...html.matchAll(/<span([^>]*)>([^<]*)<\/span>/g)].filter(([, attrs]) =>
+      attrs?.includes("data-time-stale"),
+    );
+
+  it("C4. 띠가 있는 동안 카드 경과 시간은 멈춘 표시(textTertiary)로 그린다", () => {
+    const page = seededPage();
+    const stale = render(page, true);
+    const live = render(page);
+
+    expect(timeSpans(stale).length).toBeGreaterThan(0);
+    expect(timeSpans(live)).toHaveLength(0);
+  });
+
+  it("C6. 읽기가 실패해도 카드는 마지막 값을 그대로 보인다", () => {
+    const page = seededPage();
+    const runIds = (html: string) => [...html.matchAll(/data-run="([^"]+)"/g)].map(([, id]) => id);
+    const shown = (html: string) => text(html.replace(/ data-time-stale=""/g, ""));
+
+    expect(runIds(render(page, true))).toEqual(runIds(render(page)));
+    expect(shown(render(page, true))).toEqual(shown(render(page)));
   });
 });
