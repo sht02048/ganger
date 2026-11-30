@@ -4,34 +4,41 @@ import { join } from "node:path";
 import { act } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  ActionList,
   Button,
   Card,
+  CardFooter,
+  CardInfo,
   Chip,
+  ChoiceChips,
   ExternalLink,
-  InlineSwitch,
+  FoldedText,
+  IconButton,
   LinkButton,
-  PopoverMenu,
+  LinkTile,
+  PressableRow,
+  RadioRow,
   RaisedBox,
   SplitButton,
   RESTING_MASCOT_PATHS,
   RestingMascot,
-  Segment,
   Sheet,
   StatusPill,
   SwitchRow,
+  TabBar,
+  TextField,
   TodoBadge,
   buttonColorsOf,
   pillColorsOf,
-  popoverHeight,
-  popoverPlacement,
 } from "./components";
-import type { MenuItem } from "./components";
+import { Platform } from "react-native";
+
 import { KeptScreen } from "../kept-screen";
+import { fakeKeyboard } from "../testing/keyboard";
 import { toneColorOf } from "./text";
 import { colors, size } from "./tokens";
 
@@ -77,6 +84,7 @@ function press(element: Element | null) {
 
 afterEach(() => {
   for (const unmount of mounted.splice(0)) unmount();
+  vi.restoreAllMocks();
 });
 
 describe("Button", () => {
@@ -141,11 +149,12 @@ describe("TodoBadge", () => {
   });
 });
 
-describe("Segment", () => {
+describe("TabBar", () => {
   const options = [
     {
       value: "queued",
       label: "Queued",
+      icon: "queued",
       todoCount: 0,
       todoLabel: "처리할 일 0개",
       accessibilityLabel: "Queued",
@@ -153,27 +162,94 @@ describe("Segment", () => {
     {
       value: "running",
       label: "Running",
+      icon: "running",
       todoCount: 2,
       todoLabel: "처리할 일 2개",
       accessibilityLabel: "Running, 처리할 일 2개",
     },
   ] as const;
 
-  it("고른 칸을 알리고 다른 칸을 누르면 값을 넘긴다", () => {
+  it("고른 탭을 알리고 다른 탭을 누르면 값을 넘긴다", () => {
     const onChange = vi.fn<(next: "queued" | "running") => void>();
-    const host = mount(<Segment options={options} value="queued" onChange={onChange} />);
+    const host = mount(
+      <TabBar label="런 상태" options={options} value="queued" onChange={onChange} />,
+    );
+    expect(host.querySelector('[role="tablist"]')?.getAttribute("aria-label")).toBe("런 상태");
     const tabs = host.querySelectorAll('[role="tab"]');
     expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
     expect(tabs[1]?.getAttribute("aria-selected")).toBe("false");
+    expect(tabs[1]?.getAttribute("aria-label")).toBe("Running, 처리할 일 2개");
     press(tabs[1] ?? null);
     expect(onChange).toHaveBeenCalledWith("running");
   });
 
-  it("처리할 일이 있는 칸에만 배지를 붙인다", () => {
-    const host = mount(<Segment options={options} value="queued" onChange={() => {}} />);
-    const tabs = host.querySelectorAll('[role="tab"]');
+  it("탭마다 아이콘과 이름을 두고, 처리할 일이 있는 탭 아이콘에만 배지를 붙인다", () => {
+    const host = mount(
+      <TabBar label="런 상태" options={options} value="queued" onChange={() => {}} />,
+    );
+    const tabs = [...host.querySelectorAll('[role="tab"]')];
+    expect(tabs.map((tab) => tab.querySelector("svg") !== null)).toEqual([true, true]);
     expect(tabs[0]?.querySelector('[data-testid="todo-badge"]')).toBeNull();
     expect(tabs[1]?.querySelector('[data-testid="todo-badge"]')?.textContent).toBe("2");
+  });
+
+  it("누르는 곳은 44보다 높다", () => {
+    const host = mount(
+      <TabBar label="런 상태" options={options} value="queued" onChange={() => {}} />,
+    );
+    const tab = host.querySelector('[role="tab"]');
+    if (!(tab instanceof HTMLElement)) throw new Error("tab not found");
+    expect(parseFloat(getComputedStyle(tab).minHeight)).toBeGreaterThanOrEqual(size.touchTarget);
+  });
+});
+
+describe("IconButton", () => {
+  it("접근 이름을 가진 44 버튼이고 문제가 있으면 점을 둔다", () => {
+    const onPress = vi.fn<() => void>();
+    const host = mount(
+      <>
+        <IconButton
+          icon="runners"
+          accessibilityLabel="Runners, 문제 러너 2대"
+          problemDot
+          onPress={onPress}
+        />
+        <IconButton icon="settings" accessibilityLabel="설정" onPress={() => {}} />
+      </>,
+    );
+    const [runners, settings] = [...host.querySelectorAll('[role="button"]')];
+    if (!(runners instanceof HTMLElement) || settings === undefined) {
+      throw new Error("buttons not found");
+    }
+    expect(runners.getAttribute("aria-label")).toBe("Runners, 문제 러너 2대");
+    expect(getComputedStyle(runners).width).toBe(`${size.touchTarget}px`);
+    expect(runners.querySelector('[data-testid="problem-dot"]')).not.toBeNull();
+    expect(settings.querySelector('[data-testid="problem-dot"]')).toBeNull();
+    press(runners);
+    expect(onPress).toHaveBeenCalledOnce();
+  });
+});
+
+describe("ChoiceChips", () => {
+  it("하나만 고른 칩 묶음이고 누르면 값을 넘긴다", () => {
+    const onChange = vi.fn<(next: "all" | "todo") => void>();
+    const host = mount(
+      <ChoiceChips
+        label="보일 카드"
+        options={[
+          { value: "all", label: "전체" },
+          { value: "todo", label: "처리할 일만 3", accessibilityLabel: "처리할 일만, 3개" },
+        ]}
+        value="all"
+        onChange={onChange}
+      />,
+    );
+    const radios = [...host.querySelectorAll('[role="radio"]')];
+    expect(radios.map((radio) => radio.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+    expect(radios[1]?.getAttribute("aria-label")).toBe("처리할 일만, 3개");
+    expect(radios[1]?.textContent).toBe("처리할 일만 3");
+    press(radios[1] ?? null);
+    expect(onChange).toHaveBeenCalledWith("todo");
   });
 });
 
@@ -231,46 +307,6 @@ describe("SwitchRow", () => {
     const host = mount(<SwitchRow label="처리할 일만" value={false} onChange={onChange} />);
     press(host.querySelector('input[type="checkbox"]'));
     expect(onChange).toHaveBeenCalledWith(true);
-  });
-});
-
-describe("InlineSwitch", () => {
-  it("라벨을 접근 이름으로 갖는 스위치 하나로 읽히고 켜짐 상태를 알린다", () => {
-    const host = mount(<InlineSwitch label="처리할 일만" value onChange={() => {}} />);
-    const switches = [...host.querySelectorAll('[role="switch"]')].filter(
-      (element) => element.closest('[aria-hidden="true"]') === null,
-    );
-    expect(switches).toHaveLength(1);
-    expect(switches[0]?.getAttribute("aria-label")).toBe("처리할 일만");
-    expect(switches[0]?.getAttribute("aria-checked")).toBe("true");
-    const track = host.querySelector('[data-testid="inline-switch-track"]');
-    expect(track?.getAttribute("aria-hidden")).toBe("true");
-  });
-
-  it("라벨 글자를 눌러도 바뀐 값을 넘긴다", () => {
-    const onChange = vi.fn<(next: boolean) => void>();
-    const host = mount(<InlineSwitch label="처리할 일만" value={false} onChange={onChange} />);
-    const label = [...host.querySelectorAll('[role="switch"] div')].find(
-      (element) => element.textContent === "처리할 일만",
-    );
-    press(label ?? null);
-    expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
-  });
-
-  it("스위치를 눌러도 한 번만 바뀐 값을 넘긴다", () => {
-    const onChange = vi.fn<(next: boolean) => void>();
-    const host = mount(<InlineSwitch label="처리할 일만" value onChange={onChange} />);
-    press(host.querySelector('[data-testid="inline-switch-track"] input'));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith(false);
-  });
-
-  it("꺼져 있으면 넘기지 않는다", () => {
-    const onChange = vi.fn<(next: boolean) => void>();
-    const host = mount(
-      <InlineSwitch label="처리할 일만" value={false} disabled onChange={onChange} />,
-    );
-    press(host.querySelector('[role="switch"]'));
-    expect(onChange).not.toHaveBeenCalled();
   });
 });
 
@@ -438,152 +474,222 @@ describe("LinkButton", () => {
   });
 });
 
-describe("PopoverMenu", () => {
-  const item = (key: string, onSelect: () => void = () => undefined): MenuItem => ({
-    key,
-    label: key,
-    icon: "external",
-    onSelect,
+describe("눌러서 여는 Card", () => {
+  it("카드 전체를 덮는 버튼이 접근 이름을 갖고, 안의 버튼은 따로 눌린다", () => {
+    const onPress = vi.fn<() => void>();
+    const onAction = vi.fn<() => void>();
+    const host = mount(
+      <Card accessibilityLabel="ACME-1 제목, Question" onPress={onPress}>
+        <CardInfo>
+          <StatusPill status="question" label="Question" />
+        </CardInfo>
+        <CardFooter>
+          <Button label="답하기" onPress={onAction} />
+        </CardFooter>
+      </Card>,
+    );
+    const cardButton = host.querySelector('[aria-label="ACME-1 제목, Question"]');
+    expect(cardButton?.getAttribute("role")).toBe("button");
+    expect(cardButton?.contains(host.querySelector('[aria-label="답하기"]'))).toBe(false);
+    press(host.querySelector('[aria-label="답하기"]'));
+    expect(onAction).toHaveBeenCalledOnce();
+    expect(onPress).not.toHaveBeenCalled();
+    press(cardButton);
+    expect(onPress).toHaveBeenCalledOnce();
   });
 
-  async function openPopover(host: HTMLElement) {
-    const button = host.querySelector('[data-testid="popover-button"]');
-    if (button === null) throw new Error("button not found");
-    await act(async () => {
-      button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    return button;
-  }
-
-  it("항목이 하나도 없으면 … 버튼을 두지 않는다", () => {
+  it("글은 화면 읽기에서 숨기고 누르기를 뒤의 카드 버튼으로 넘긴다", () => {
     const host = mount(
-      <PopoverMenu label="ACME-1 메뉴" closeLabel="메뉴 닫기" groups={[[], []]} />,
+      <Card accessibilityLabel="ACME-1" onPress={() => {}}>
+        <CardInfo>
+          <StatusPill status="question" label="Question" />
+        </CardInfo>
+      </Card>,
     );
+    const info = host.querySelector('[data-testid="pill-question"]')?.parentElement;
+    if (!(info instanceof HTMLElement)) throw new Error("info not found");
+    expect(info.getAttribute("aria-hidden")).toBe("true");
+    expect(getComputedStyle(info).pointerEvents).toBe("none");
+  });
+
+  it("onPress가 없으면 버튼을 두지 않는다", () => {
+    const host = mount(<Card>내용</Card>);
     expect(host.querySelector('[role="button"]')).toBeNull();
   });
+});
 
-  it("… 버튼은 28 상자이고, 열린 동안 고른 면을 쓴다", async () => {
-    const host = mount(
-      <PopoverMenu label="ACME-1 메뉴" closeLabel="메뉴 닫기" groups={[[item("열기")]]} />,
+describe("RadioRow 안의 내용", () => {
+  it("고른 선택지 안에 내용을 두고, contentOnly면 줄 없이 내용만 남겨 같은 입력칸을 유지한다", () => {
+    const row = (contentOnly: boolean) => (
+      <RadioRow label="다르게 답하기" selected onPress={() => {}} contentOnly={contentOnly}>
+        <TextField label="답" value="" onChangeText={() => {}} />
+      </RadioRow>
     );
-    const button = host.querySelector('[data-testid="popover-button"]');
-    if (!(button instanceof HTMLElement)) throw new Error("button not found");
-    expect(getComputedStyle(button).width).toBe(`${size.moreButton}px`);
-    expect(getComputedStyle(button).backgroundColor).not.toBe(cssColor(colors.bgSelected));
-    await openPopover(host);
-    expect(getComputedStyle(button).backgroundColor).toBe(cssColor(colors.bgSelected));
+    const { host, rerender } = mountRerendering(row(false));
+    const field = host.querySelector('[aria-label="답"]');
+    const box = host.querySelector('[data-testid="radio-open"]');
+    expect(box?.querySelector('[role="radio"]')?.getAttribute("aria-label")).toBe("다르게 답하기");
+    expect(box?.contains(field ?? null)).toBe(true);
+    rerender(row(true));
+    expect(host.querySelector('[role="radio"]')).toBeNull();
+    expect(host.querySelector('[aria-label="답"]')).toBe(field);
   });
+});
 
-  it("빈 묶음은 빼고 묶음 사이에만 구분선을 둔다. 항목을 고르면 닫고 그 항목을 부른다", async () => {
-    const onSelect = vi.fn<() => void>();
+describe("FoldedText", () => {
+  it("두 줄로 접어 두고 누르면 펼친다", () => {
     const host = mount(
-      <PopoverMenu
-        label="ACME-1 메뉴"
-        closeLabel="메뉴 닫기"
-        groups={[[item("열기"), item("PR 열기")], [], [item("취소", onSelect)]]}
+      <FoldedText
+        label="ACME-1 · Question"
+        text="긴 질문"
+        accessibilityLabel="ACME-1 · Question, 긴 질문"
+        expandLabel="전체 보기"
+        foldLabel="접기"
       />,
     );
-    await openPopover(host);
-    const menu = document.body.querySelector('[role="menu"]');
-    expect(menu?.getAttribute("aria-label")).toBe("ACME-1 메뉴");
-    expect(document.body.querySelectorAll('[role="menuitem"]')).toHaveLength(3);
-    expect(document.body.querySelectorAll('[data-testid="popover-divider"]')).toHaveLength(1);
-    press(document.body.querySelector('[role="menuitem"][aria-label="취소"]'));
-    expect(onSelect).toHaveBeenCalledOnce();
-    expect(document.body.querySelector('[role="menu"]')).toBeNull();
+    const button = host.querySelector('[data-testid="folded-text"]');
+    expect(button?.getAttribute("aria-label")).toBe("ACME-1 · Question, 긴 질문");
+    expect(button?.getAttribute("aria-expanded")).toBe("false");
+    const toggle = [...(button?.children ?? [])].at(-1);
+    if (!(toggle instanceof HTMLElement)) throw new Error("toggle not found");
+    expect(toggle.textContent).toBe("전체 보기");
+    expect(getComputedStyle(toggle).color).not.toBe(cssColor(colors.accentText));
+    expect(button?.textContent).toContain("전체 보기");
+    press(button);
+    expect(button?.getAttribute("aria-expanded")).toBe("true");
+    expect(button?.textContent).toContain("접기");
+  });
+});
+
+describe("PressableRow", () => {
+  it("접근 이름을 가진 버튼 줄이고 누르면 카드와 같은 고른 면을 쓴다", () => {
+    const onPress = vi.fn<() => void>();
+    const host = mount(
+      <PressableRow accessibilityLabel="ACME-1 제목, Succeeded" onPress={onPress}>
+        <StatusPill status="succeeded" label="Succeeded" />
+      </PressableRow>,
+    );
+    const row = host.querySelector('[data-testid="pressable-row"]');
+    expect(row?.getAttribute("role")).toBe("button");
+    expect(row?.getAttribute("aria-label")).toBe("ACME-1 제목, Succeeded");
+    press(row);
+    expect(onPress).toHaveBeenCalledOnce();
+  });
+});
+
+describe("LinkTile과 ActionList", () => {
+  it("타일은 브랜드 마크와 이름, ↗ 붙은 설명을 가진 링크다", () => {
+    const onPress = vi.fn<() => void>();
+    const host = mount(
+      <LinkTile
+        mark="github"
+        title="PR #7"
+        caption="Merged"
+        accessibilityLabel="PR #7 GitHub에서 열기"
+        onPress={onPress}
+      />,
+    );
+    const tile = host.querySelector('[role="link"]');
+    expect(tile?.getAttribute("aria-label")).toBe("PR #7 GitHub에서 열기");
+    expect(tile?.querySelector('[data-testid="brand-mark-github"]')).not.toBeNull();
+    expect(tile?.textContent).toBe("PR #7Merged ↗");
+    press(tile);
+    expect(onPress).toHaveBeenCalledOnce();
   });
 
-  it("iOS에서는 팝오버가 다 닫힌 뒤 항목 동작을 불러 다음 시트가 뜨게 한다", async () => {
+  it("목록 줄은 버튼이고 줄 사이에만 구분선을 두며, 항목이 없으면 그리지 않는다", () => {
+    const onPress = vi.fn<() => void>();
+    const host = mount(
+      <ActionList
+        items={[
+          { key: "a", label: "런 상세 보기", chevron: true, onPress },
+          {
+            key: "b",
+            label: "확인했어요",
+            hint: "To do에서 빼요",
+            separator: " · ",
+            onPress: () => {},
+          },
+        ]}
+      />,
+    );
+    const rows = [...host.querySelectorAll('[role="button"]')];
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
+      "런 상세 보기",
+      "확인했어요",
+    ]);
+    expect(rows[1]?.textContent).toBe("확인했어요 · To do에서 빼요");
+    expect(rows.map((row) => getComputedStyle(row).borderTopWidth !== "0px")).toEqual([
+      false,
+      true,
+    ]);
+    press(rows[0] ?? null);
+    expect(onPress).toHaveBeenCalledOnce();
+    expect(
+      mount(<ActionList items={[]} />).querySelector('[data-testid="action-list"]'),
+    ).toBeNull();
+  });
+});
+
+describe("Sheet 머리와 키보드", () => {
+  it("iOS에서는 키보드가 오르기 시작할 때(keyboardWillShow) 바로 맞춘다", () => {
     const os = Platform.OS;
     Reflect.set(Platform, "OS", "ios");
     try {
-      const order: string[] = [];
-      const host = mount(
-        <PopoverMenu
-          label="ACME-1 메뉴"
-          closeLabel="메뉴 닫기"
-          groups={[[item("취소", () => order.push("selected"))]]}
-        />,
+      const keyboard = fakeKeyboard();
+      mount(
+        <Sheet visible title="질문에 답하기" closeLabel="닫기" onClose={() => {}}>
+          내용
+        </Sheet>,
       );
-      await openPopover(host);
-      await act(async () => {
-        document.body
-          .querySelector('[role="menuitem"]')
-          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-        order.push("pressed");
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
-      expect(order).toEqual(["pressed", "selected"]);
-      expect(document.body.querySelector('[role="menu"]')).toBeNull();
+      const sheet = document.body.querySelector('[data-testid="sheet"]');
+      if (!(sheet instanceof HTMLElement)) throw new Error("sheet not found");
+      act(() => keyboard.emit("keyboardDidShow"));
+      expect(getComputedStyle(sheet).paddingBottom).toBe("16px");
+      act(() => keyboard.emit("keyboardWillShow"));
+      expect(getComputedStyle(sheet).paddingBottom).toBe("8px");
+      act(() => keyboard.emit("keyboardWillHide"));
+      expect(getComputedStyle(sheet).paddingBottom).toBe("16px");
     } finally {
       Reflect.set(Platform, "OS", os);
     }
   });
 
-  it("폭은 220이고 항목 높이는 44다", async () => {
-    const host = mount(
-      <PopoverMenu label="ACME-1 메뉴" closeLabel="메뉴 닫기" groups={[[item("열기")]]} />,
+  it("closeButton이면 제목 줄에 닫기 버튼을 두고, eyebrow를 제목 위에 둔다", () => {
+    const onClose = vi.fn<() => void>();
+    mount(
+      <Sheet
+        visible
+        closeButton
+        title="질문에 답하기"
+        eyebrow="ACME-1"
+        closeLabel="닫기"
+        onClose={onClose}
+      >
+        내용
+      </Sheet>,
     );
-    await openPopover(host);
-    const menu = document.body.querySelector('[role="menu"]');
-    if (!(menu instanceof HTMLElement)) throw new Error("menu not found");
-    expect(getComputedStyle(menu).width).toBe(`${size.popoverWidth}px`);
-    const entry = menu.querySelector('[role="menuitem"]');
-    if (!(entry instanceof HTMLElement)) throw new Error("item not found");
-    expect(getComputedStyle(entry).height).toBe(`${size.touchTarget}px`);
-  });
-});
-
-describe("popoverPlacement", () => {
-  const screen = { width: 390, height: 844 };
-  const insets = { top: 47, bottom: 34 };
-  const anchor = { x: 340, y: 100, width: 28, height: 28 };
-
-  it("버튼 바로 아래에 오른쪽을 맞춘다", () => {
-    expect(popoverPlacement({ anchor, menuHeight: 100, screen, insets })).toEqual({
-      top: 132,
-      left: 368 - size.popoverWidth,
-    });
+    const closers = document.body.querySelectorAll('[aria-label="닫기"]');
+    expect(closers).toHaveLength(2);
+    press(closers[1] ?? null);
+    expect(onClose).toHaveBeenCalledOnce();
+    const text = document.body.textContent ?? "";
+    expect(text.indexOf("ACME-1")).toBeLessThan(text.indexOf("질문에 답하기"));
   });
 
-  it("왼쪽·오른쪽 가장자리에서 잘리지 않는다", () => {
-    const left = popoverPlacement({
-      anchor: { ...anchor, x: 0 },
-      menuHeight: 100,
-      screen,
-      insets,
-    });
-    expect(left.left).toBe(8);
-    const right = popoverPlacement({
-      anchor: { ...anchor, x: 380, width: 28 },
-      menuHeight: 100,
-      screen,
-      insets,
-    });
-    expect(right.left + size.popoverWidth).toBeLessThanOrEqual(screen.width - 8);
-  });
-
-  it("아래 자리가 모자라면 버튼 위로 올리고, 위로도 모자라면 안전 영역 아래에 붙인다", () => {
-    const low = popoverPlacement({
-      anchor: { ...anchor, y: 760 },
-      menuHeight: 100,
-      screen,
-      insets,
-    });
-    expect(low.top).toBe(760 - 4 - 100);
-    const tall = popoverPlacement({
-      anchor: { ...anchor, y: 120 },
-      menuHeight: 760,
-      screen,
-      insets,
-    });
-    expect(tall.top).toBe(47 + 8);
-  });
-
-  it("높이는 항목 수와 구분선으로 센다", () => {
-    const one = [{ key: "a", label: "a", icon: "external" as const, onSelect: () => undefined }];
-    expect(popoverHeight([one, one]) - popoverHeight([one])).toBeGreaterThan(size.touchTarget);
-    expect(popoverHeight([one])).toBe(size.touchTarget + 4 * 2 + 2);
+  it("키보드가 오르면 아래 여백을 줄여 보내기 줄을 키보드 바로 위에 둔다", () => {
+    const keyboard = fakeKeyboard();
+    mount(
+      <Sheet visible title="질문에 답하기" closeLabel="닫기" onClose={() => {}}>
+        내용
+      </Sheet>,
+    );
+    const sheet = document.body.querySelector('[data-testid="sheet"]');
+    if (!(sheet instanceof HTMLElement)) throw new Error("sheet not found");
+    expect(getComputedStyle(sheet).paddingBottom).toBe("16px");
+    act(() => keyboard.show());
+    expect(getComputedStyle(sheet).paddingBottom).toBe("8px");
+    act(() => keyboard.hide());
+    expect(getComputedStyle(sheet).paddingBottom).toBe("16px");
   });
 });
