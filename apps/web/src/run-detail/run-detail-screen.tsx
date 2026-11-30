@@ -884,6 +884,7 @@ function QuestionForm({
             </Text>
           ) : (
             <SentAnswer
+              key={sent === null ? "shown" : "sent"}
               question={question}
               answer={answer}
               delivered={shown !== null && shown.sentAt !== null}
