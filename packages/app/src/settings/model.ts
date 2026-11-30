@@ -27,9 +27,20 @@ export type ProjectOwner =
   | { kind: "this" }
   | { kind: "other"; workspace: Choice };
 
+export interface TrackerTeamChoice {
+  id: string;
+  name: string;
+  key: string;
+}
+
+export interface TrackerProjectRead extends Choice {
+  teams: TrackerTeamChoice[];
+}
+
 export interface TrackerProjectChoice {
   id: string;
   name: string;
+  teams?: TrackerTeamChoice[];
   owner: ProjectOwner;
   mappings: number;
   queuedRuns: number;
@@ -38,6 +49,7 @@ export interface TrackerProjectChoice {
 export interface ConnectionProjects {
   connection: Choice;
   error: RemoteError | null;
+  attempts?: number;
   projects: TrackerProjectChoice[];
 }
 
@@ -86,7 +98,8 @@ export interface WorkspaceSettings {
 
 export interface TrackerProjectList {
   connection: string;
-  projects: Remote<Choice>;
+  projects: Remote<TrackerProjectRead>;
+  attempts: number;
 }
 
 export interface BoundProjectReads {

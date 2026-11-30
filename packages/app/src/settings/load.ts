@@ -4,6 +4,7 @@ import type {
   RunnerId,
   Tracker,
   TrackerConnectionId,
+  TrackerProject,
   WorkspaceBrief,
 } from "@ganger/core";
 import type { GitHubAuth } from "@ganger/codehost-github";
@@ -61,6 +62,7 @@ import type {
   SettingsPage,
   TrackerConnectionView,
   TrackerProjectList,
+  TrackerProjectRead,
   WebhookStateView,
   WorkspaceDbSettings,
 } from "./model.js";
@@ -234,6 +236,15 @@ function readingTrackerOf(
   return context.trackerReads.wrap(context.db, connection.id, tracker);
 }
 
+function freshReadingTrackerOf(
+  context: SettingsContext,
+  connection: StoredTrackerConnection,
+): Tracker | null {
+  const tracker = trackerOf(context, connection);
+  if (tracker === null || context.trackerReads === undefined) return tracker;
+  return context.trackerReads.wrap(context.db, connection.id, tracker, { fresh: true });
+}
+
 const toChoice = (item: { id: string; name: string }): Choice => ({ id: item.id, name: item.name });
 
 export function loadSettingsDb(
@@ -401,20 +412,59 @@ function projectOwnership(
   });
 }
 
+export const PROJECT_READ_RETRY_DELAYS_MS: ReadonlyArray<number> = [500, 1500];
+
+export interface TrackerProjectReadOptions {
+  fresh?: boolean;
+  connection?: string;
+  retryDelaysMs?: ReadonlyArray<number>;
+}
+
+const toProjectRead = (project: TrackerProject): TrackerProjectRead => ({
+  id: project.id,
+  name: project.name,
+  teams: (project.teams ?? []).map((team) => ({ id: team.id, name: team.name, key: team.key })),
+});
+
+async function retried<T>(
+  read: () => Promise<Remote<T>>,
+  delaysMs: ReadonlyArray<number>,
+): Promise<{ result: Remote<T>; attempts: number }> {
+  let result = await read();
+  let attempts = 1;
+  for (const delayMs of delaysMs) {
+    if (result.ok || result.error !== "network") break;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    result = await read();
+    attempts += 1;
+  }
+  return { result, attempts };
+}
+
 export async function loadTrackerProjectLists(
   context: SettingsContext,
+  options: TrackerProjectReadOptions = {},
 ): Promise<TrackerProjectList[]> {
-  const connections = listTrackerConnections(context.db, context.secretBox);
+  const connections = listTrackerConnections(context.db, context.secretBox).filter(
+    (connection) => options.connection === undefined || connection.id === options.connection,
+  );
   return Promise.all(
     connections.map(async (connection): Promise<TrackerProjectList> => {
-      const tracker = readingTrackerOf(context, connection);
-      return {
-        connection: connection.id,
-        projects:
-          tracker === null
-            ? { ok: false, error: "invalid" }
-            : await remote(async () => (await tracker.listProjects()).map(toChoice)),
-      };
+      const tracker =
+        options.fresh === true
+          ? freshReadingTrackerOf(context, connection)
+          : readingTrackerOf(context, connection);
+      if (tracker === null)
+        return {
+          connection: connection.id,
+          projects: { ok: false, error: "invalid" },
+          attempts: 1,
+        };
+      const { result, attempts } = await retried(
+        () => remote(async () => (await tracker.listProjects()).map(toProjectRead)),
+        options.fresh === true ? (options.retryDelaysMs ?? PROJECT_READ_RETRY_DELAYS_MS) : [],
+      );
+      return { connection: connection.id, projects: result, attempts };
     }),
   );
 }

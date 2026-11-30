@@ -10,6 +10,7 @@ import type {
   SettingsPage,
   TrackerProjectChoice,
   TrackerProjectList,
+  TrackerProjectRead,
 } from "./model.js";
 
 export interface SettingsTrackerReads {
@@ -18,6 +19,7 @@ export interface SettingsTrackerReads {
 }
 
 const NOT_READ_YET: Remote<Choice> = { ok: true, items: [] };
+const NO_PROJECTS_READ_YET: Remote<TrackerProjectRead> = { ok: true, items: [] };
 
 const byName = (a: Choice, b: Choice) => a.name.localeCompare(b.name);
 
@@ -27,26 +29,32 @@ export function connectionProjectsOf(
   lists: ReadonlyArray<TrackerProjectList>,
 ): ConnectionProjects[] {
   return connections.map((connection): ConnectionProjects => {
-    const listed = lists.find((list) => list.connection === connection.id)?.projects;
-    const read = listed ?? NOT_READ_YET;
+    const list = lists.find((candidate) => candidate.connection === connection.id);
+    const read = list?.projects ?? NO_PROJECTS_READ_YET;
     const owned = ownership.filter((project) => project.connection === connection.id);
-    const seen = new Map<string, Choice>();
+    const seen = new Map<string, TrackerProjectRead>();
     for (const project of read.ok ? read.items : []) seen.set(project.id, project);
     for (const project of owned) {
       if (project.owner.kind === "this" && !seen.has(project.projectId))
-        seen.set(project.projectId, { id: project.projectId, name: project.name });
+        seen.set(project.projectId, { id: project.projectId, name: project.name, teams: [] });
     }
     const projects = [...seen.values()].map((project): TrackerProjectChoice => {
       const known = owned.find((candidate) => candidate.projectId === project.id);
       return {
         id: project.id,
         name: project.name,
+        teams: project.teams,
         owner: known?.owner ?? { kind: "free" },
         mappings: known?.mappings ?? 0,
         queuedRuns: known?.queuedRuns ?? 0,
       };
     });
-    return { connection, error: read.ok ? null : read.error, projects };
+    return {
+      connection,
+      error: read.ok ? null : read.error,
+      attempts: list?.attempts ?? 0,
+      projects,
+    };
   });
 }
 
