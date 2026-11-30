@@ -182,7 +182,7 @@ function toRunInput(input: PendingInput): V1RunInput | null {
           text: structure === undefined ? text : answer,
           answer,
         })),
-        after,
+        after: structure === undefined ? after : [],
         answered: input.answered,
       };
     }

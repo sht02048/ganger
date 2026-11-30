@@ -86,7 +86,8 @@ describe("toV1RunDetail", () => {
   });
 
   it("구조 질문은 모바일이 원문 문단과 options 원문 선택지로 그대로 보이게 싣는다", () => {
-    const body = "캐시를 어디에 둘까요?\n\nWhy:\n- 느려요\n\nRefs: AGENTS.md";
+    const body =
+      "캐시를 어디에 둘까요?\n\nWhy:\n- 느려요\n\nRefs: AGENTS.md\n\n저는 SQLite가 낫다고 봐요.";
     const { input } = toV1RunDetail({
       ...detail,
       status: {
@@ -103,7 +104,13 @@ describe("toV1RunDetail", () => {
     });
     expect(input).toMatchObject({
       kind: "question",
-      lead: ["캐시를 어디에 둘까요?", "Why:\n- 느려요", "Refs: AGENTS.md"],
+      lead: [
+        "캐시를 어디에 둘까요?",
+        "Why:\n- 느려요",
+        "Refs: AGENTS.md",
+        "저는 SQLite가 낫다고 봐요.",
+      ],
+      after: [],
       choices: [
         { text: "SQLite (추천)", answer: "SQLite (추천)" },
         { text: "메모리", answer: "메모리" },
