@@ -57,7 +57,7 @@ function bodyAfterImports(source: string): string {
 }
 
 describe("서버 진입점", () => {
-  it.each(SERVER_ENTRIES)("%s 는 다른 일보다 먼저 연결 시도 시간을 늘린다", (entry) => {
+  it.each(SERVER_ENTRIES)("%s 는 import 다음 첫 문장으로 연결 시도 시간을 늘린다", (entry) => {
     const source = readFileSync(new URL(entry, REPO), "utf8");
     expect(source).toContain(
       'import { lengthenConnectAttempts } from "@ganger/app/network/connect-attempt";',

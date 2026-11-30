@@ -35,7 +35,7 @@ jq -r '.event' ~/.ganger/logs/*.jsonl | sort | uniq -c | sort -rn
 
 ## Connection timeouts
 
-If the server log shows `fetch failed` with `AggregateError` and `ETIMEDOUT` for Linear, GitHub, or push requests, the server could not connect to any address of that host in time. This happens on hosts without a working IPv6 route and a slow IPv4 connection. The server processes wait up to 2.5 seconds for each address before trying the next one (Node.js waits 250 ms by default). To wait longer, set `NODE_OPTIONS=--network-family-autoselection-attempt-timeout=<milliseconds>` in the environment of the process that runs `start`; a shorter value has no effect.
+If the server log shows `fetch failed` with `AggregateError` and `ETIMEDOUT` for Linear, GitHub, or push requests, the server could not connect to any address of that host in time. This happens on hosts without a working IPv6 route and a slow IPv4 connection. The server processes wait up to 2.5 seconds for each address before trying the next one (Node.js waits 250 ms by default). To wait longer, set `NODE_OPTIONS=--network-family-autoselection-attempt-timeout=<milliseconds>` in the environment of the process that runs `start`; a shorter value has no effect. The server that the desktop app starts inherits the app's environment, so on macOS set it with `launchctl setenv NODE_OPTIONS ...` and restart the app.
 
 ## Diagnostics bundle
 

@@ -139,7 +139,7 @@ Settings 의 트래커 프로젝트·라벨·상태 읽기(`packages/app/src/tra
 
 ## 후속 티켓 후보
 
-1. **연결 시도 시간 늘리기.** 0241 에서 했다. 근본 원인은 250ms 시도 시간이다. 서버 프로세스(web, worker, `ganger start`)의 진입에서 `net.setDefaultAutoSelectFamilyAttemptTimeout` 을 더 길게(예: 1~2초) 잡으면 GitHub·푸시 등 다른 `fetch` 도 함께 낫는다. 프로세스 전체 설정이고 이 티켓의 범위(`packages/tracker-linear`, worker 의 Linear 호출부) 밖이라 따로 한다. 같은 Mac 에서 GitHub 요청도 같은 오류가 나는지 먼저 로그로 확인한다.
+1. **연결 시도 시간 늘리기.** [0241](../tickets/0241-autoselectfamily-timeout.md)에서 서버 진입점(web, worker, CLI, 데스크톱 주 프로세스)의 시도 시간을 2500ms 로 올렸다(위 「0241 에서 한 것」).
 2. **`ganger logs` 사람용 줄에 맨 안쪽 원인 보이기.** `humanLine` 이 `err.cause` 의 가장 안쪽 `name`·`code`(예: `AggregateError ETIMEDOUT`)를 붙이면 운영자가 `--json` 없이 원인을 본다. `packages/log` 를 고친다.
 3. **30초 타임아웃 2건.** 느린 TLS 와 겹쳐 생긴 것으로 보이지만 근거가 적다. 1번 뒤에도 남는지 본다.
 4. **다시 시도의 시간 상한.** 위 「근거」의 늦은 실패가 실제로 보이면, 첫 시도부터 정한 시간이 지나면 다시 시도하지 않게 한다.

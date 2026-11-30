@@ -12,7 +12,7 @@ blocked_by: []
 
 ## 결정
 
-- 서버가 도는 모든 Node 진입점이 다른 일보다 먼저 `lengthenConnectAttempts()`(`packages/app/src/network/connect-attempt.ts`)를 부른다. `net.setDefaultAutoSelectFamilyAttemptTimeout` 을 2500ms 로 올린다.
+- 서버가 도는 모든 Node 진입점이 import 다음 첫 문장으로 `lengthenConnectAttempts()`(`packages/app/src/network/connect-attempt.ts`)를 부른다. import 하는 모듈은 불러올 때 연결하지 않아, 첫 요청보다 먼저 값이 바뀐다. `net.setDefaultAutoSelectFamilyAttemptTimeout` 을 2500ms 로 올린다.
   - web(`apps/web/src/server.ts`), worker(`apps/worker/src/main.ts`), CLI(`apps/cli/src/cli.ts`: `ganger start`·`ganger mcp`), 데스크톱 Electron 주 프로세스(`apps/desktop/src/main/main.ts`: 업데이트 확인 `fetch`). 서버 배포물과 데스크톱 앱이 띄우는 서버는 같은 web·worker·CLI 진입점을 쓴다.
 - 값 2500ms 의 근거:
   - 첫 SYN 이 하나 버려지면 macOS·Linux 는 1초 뒤에 다시 보내, 연결이 1초를 넘는다. 1000ms 이하로는 패킷 하나만 잃어도 실패한다(로컬 재현에서 1000ms 도 실패).
@@ -34,7 +34,7 @@ blocked_by: []
 
 ## 완료 조건
 
-- [x] 진입점 네 곳이 다른 일보다 먼저 `lengthenConnectAttempts()` 를 부르는 단위 시험.
+- [x] 진입점 네 곳이 import 다음 첫 문장으로 `lengthenConnectAttempts()` 를 부르는 단위 시험.
 - [x] 함수 시험: 250ms 를 2500ms 로 올림, 더 긴 값은 그대로, 인자 없이 `node:net` 기본값을 바꿈.
 - [x] 로컬 재현(느린 IPv4 + 막힌 IPv6): 기본값과 1000ms 는 `AggregateError` `ETIMEDOUT`, 2500ms 는 성공. Node 24 와 Electron 의 `fetch` 모두.
 - [x] Electron 의 기본값을 로컬에서 잼(250ms).
