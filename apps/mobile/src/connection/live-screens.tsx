@@ -18,15 +18,16 @@ import type { MobileSnapshot } from "../screen-model";
 import { SettingsScreen } from "../settings/settings-screen";
 import { KeptScreen } from "../kept-screen";
 import { useFirstPaint } from "../startup/first-paint";
-import { followForeground, isForegroundAppState } from "./app-state";
+import { followForeground, followNetworkReconnect, isForegroundAppState } from "./app-state";
 import { openChangeStream } from "./change-stream";
 import { createV1Client } from "./client";
 import type { FetchLike } from "./client";
 import { OfflineCache } from "./offline-cache";
 import type { CacheFiles } from "./offline-cache";
+import { networkSignal } from "./network-signal";
 import { LiveSession } from "./session";
 import type { SessionState } from "./session";
-import { nextStaleBandChangeIn, staleBandText } from "./stale-band";
+import { lastReadText, nextStaleBandChangeIn } from "./stale-band";
 
 function staleReasonText(reason: SessionState["staleReason"]): string {
   return reason === "server-error"
@@ -74,9 +75,11 @@ function statusText({ phase, staleReason, neededUpdate }: SessionState): string 
 function StaleBand({
   fetchedAt,
   reason,
+  onRetry,
 }: {
   fetchedAt: number;
   reason: SessionState["staleReason"];
+  onRetry: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -86,16 +89,45 @@ function StaleBand({
     );
     return () => clearTimeout(timer);
   }, [fetchedAt, now]);
-  return <NoticeBand message={staleBandText(fetchedAt, now, staleReasonText(reason))} />;
+  return (
+    <NoticeBand
+      message={staleReasonText(reason)}
+      detail={lastReadText(fetchedAt, now)}
+      action={{ label: t("connection.band.staleRetry"), onPress: onRetry }}
+    />
+  );
 }
 
-function ConnectionBand({ state, workspaceId }: { state: SessionState; workspaceId: string }) {
+function ConnectionBand({
+  state,
+  workspaceId,
+  onRetry,
+}: {
+  state: SessionState;
+  workspaceId: string;
+  onRetry: () => void;
+}) {
   const fetchedAt = state.dashboards.get(workspaceId)?.fetchedAt;
   if (state.phase === "stale" && fetchedAt !== undefined) {
-    return <StaleBand key={fetchedAt} fetchedAt={fetchedAt} reason={state.staleReason} />;
+    return (
+      <StaleBand
+        key={fetchedAt}
+        fetchedAt={fetchedAt}
+        reason={state.staleReason}
+        onRetry={onRetry}
+      />
+    );
   }
   const message = bandText(state);
-  return message === null ? null : <NoticeBand message={message} />;
+  if (message === null) return null;
+  return state.phase === "stale" ? (
+    <NoticeBand
+      message={message}
+      action={{ label: t("connection.band.staleRetry"), onPress: onRetry }}
+    />
+  ) : (
+    <NoticeBand message={message} />
+  );
 }
 
 type Screen = "dashboard" | "runners" | "settings";
@@ -259,6 +291,11 @@ export function LiveScreens({
     };
   }, [cache, session]);
 
+  useEffect(
+    () => followNetworkReconnect(networkSignal, () => session.networkConnected()),
+    [session],
+  );
+
   useEffect(() => session.setWorkspace(view.workspaceId), [session, view.workspaceId]);
 
   const snapshot = useMemo<MobileSnapshot>(
@@ -292,7 +329,11 @@ export function LiveScreens({
   };
 
   const band = showsBand(state.phase) ? (
-    <ConnectionBand state={state} workspaceId={view.workspaceId} />
+    <ConnectionBand
+      state={state}
+      workspaceId={view.workspaceId}
+      onRetry={() => void session.refresh()}
+    />
   ) : null;
   const settings = (
     <SettingsScreen
@@ -367,6 +408,7 @@ export function LiveScreens({
           band={screen === "dashboard" ? band : null}
           actionsDisabled={state.phase !== "live" || !state.actionsReady}
           port={port}
+          onRefresh={() => session.refresh()}
           {...(state.phase === "loading" || state.phase === "live"
             ? {}
             : { onRetry: () => void session.refresh() })}

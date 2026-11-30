@@ -10,6 +10,7 @@ import {
   RestingMascot,
   Sheet,
   TabBar,
+  usePullRefresh,
 } from "../design/components";
 import type { IconName } from "../design/components";
 import { Text } from "../design/text";
@@ -233,6 +234,7 @@ export function DashboardScreen({
   actionsDisabled = false,
   port = demoRunPort,
   onRetry,
+  onRefresh,
   openRun = null,
   openRunSettled = false,
   onOpenRunHandled,
@@ -246,11 +248,13 @@ export function DashboardScreen({
   actionsDisabled?: boolean;
   port?: RunPort;
   onRetry?: () => void;
+  onRefresh?: () => Promise<void>;
   openRun?: { id: string; action: boolean } | null;
   openRunSettled?: boolean;
   onOpenRunHandled?: () => void;
 }) {
   const [picking, setPicking] = useState(false);
+  const refreshControl = usePullRefresh(onRefresh);
   const [sheet, setSheet] = useState<OpenRunSheet | null>(null);
   const previewedOpenRun = useRef<{ id: string; action: boolean } | null>(null);
   const [noticeSheet, setNoticeSheet] = useState<OpenRunSheet | null>(null);
@@ -449,7 +453,10 @@ export function DashboardScreen({
           onPress={onOpenSettings}
         />
       </View>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        {...(refreshControl === undefined ? {} : { refreshControl })}
+      >
         {showBoard ? (
           <>
             <View testID="dashboard-count-row" style={styles.heading}>

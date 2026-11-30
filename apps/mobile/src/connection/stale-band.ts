@@ -9,14 +9,18 @@ export function nextStaleBandChangeIn(fetchedAt: number, now: number): number {
   return MINUTE_MS - (ago % MINUTE_MS);
 }
 
-export function staleBandText(fetchedAt: number, now: number, reason: string): string {
-  const ago = Math.max(0, now - fetchedAt);
-  if (ago < MINUTE_MS) return t("connection.band.staleJustNow", { reason });
+function readAgo(ago: number): string {
+  if (ago < MINUTE_MS) return t("time.justNow");
   if (ago < HOUR_MS) {
-    return t("connection.band.stale", { reason, minutes: Math.floor(ago / MINUTE_MS) });
+    return t("time.ago", { duration: t("time.minutes", { minutes: Math.floor(ago / MINUTE_MS) }) });
   }
   if (ago < DAY_MS) {
-    return t("connection.band.staleHours", { reason, hours: Math.floor(ago / HOUR_MS) });
+    return t("time.ago", { duration: t("time.hours", { hours: Math.floor(ago / HOUR_MS) }) });
   }
-  return t("connection.band.staleDays", { reason, days: Math.floor(ago / DAY_MS) });
+  const days = Math.floor(ago / DAY_MS);
+  return t("time.ago", { duration: days === 1 ? t("time.day") : t("time.days", { days }) });
+}
+
+export function lastReadText(fetchedAt: number, now: number): string {
+  return t("connection.band.staleLastRead", { ago: readAgo(Math.max(0, now - fetchedAt)) });
 }

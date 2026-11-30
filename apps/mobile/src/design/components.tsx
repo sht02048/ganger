@@ -1,17 +1,19 @@
 import { createContext, useContext, useState } from "react";
-import type { ComponentRef, ReactNode, Ref } from "react";
+import type { ComponentRef, ReactElement, ReactNode, Ref } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Switch as NativeSwitch,
   TextInput,
   View,
 } from "react-native";
+import type { RefreshControlProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 
@@ -492,12 +494,55 @@ export function CameraFrame({ children }: { children: ReactNode }) {
   );
 }
 
-export function NoticeBand({ message }: { message: string }) {
+export function usePullRefresh(
+  onRefresh: (() => Promise<void>) | undefined,
+): ReactElement<RefreshControlProps> | undefined {
+  const [refreshing, setRefreshing] = useState(false);
+  if (onRefresh === undefined) return undefined;
+  const pull = () => {
+    setRefreshing(true);
+    void onRefresh()
+      .catch(() => undefined)
+      .finally(() => setRefreshing(false));
+  };
+  return (
+    <RefreshControl
+      testID="pull-refresh"
+      refreshing={refreshing}
+      tintColor={colors.textTertiary}
+      onRefresh={pull}
+    />
+  );
+}
+
+export function NoticeBand({
+  message,
+  detail,
+  action,
+}: {
+  message: string;
+  detail?: string;
+  action?: { label: string; onPress: () => void };
+}) {
   return (
     <View accessibilityRole="alert" testID="notice-band" style={styles.band}>
-      <Text variant="meta" tone="primary">
-        {message}
-      </Text>
+      <View style={styles.bandText}>
+        <Text
+          variant="meta"
+          tone="primary"
+          {...(detail === undefined ? {} : { weight: "semibold" as const })}
+        >
+          {message}
+        </Text>
+        {detail === undefined ? null : (
+          <Text variant="small" tone="secondary">
+            {detail}
+          </Text>
+        )}
+      </View>
+      {action === undefined ? null : (
+        <Button label={action.label} compact onPress={action.onPress} />
+      )}
     </View>
   );
 }
@@ -1396,10 +1441,14 @@ const styles = StyleSheet.create({
   sheetFooter: { gap: space.s2 },
   cameraFrame: { aspectRatio: 1, borderRadius: radius.cameraFrame, overflow: "hidden" },
   band: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.s3,
     paddingHorizontal: space.s4,
     paddingVertical: space.s2,
     backgroundColor: colors.problemSoft,
   },
+  bandText: { flex: 1 },
   buttonCompact: { paddingHorizontal: space.s3 },
   backButton: {
     width: size.touchTarget,

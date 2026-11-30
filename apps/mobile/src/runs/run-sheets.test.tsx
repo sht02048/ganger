@@ -180,7 +180,7 @@ describe("캐시한 런 상세(M56)", () => {
       cachedPort(() => new Promise(() => undefined)),
     );
     expect(document.body.textContent).toContain("캐시한 보고");
-    expect(document.body.textContent).not.toContain("기준");
+    expect(document.body.querySelector('[data-testid="notice-band"]')).toBeNull();
   });
 
   it("새로 읽지 못하면 캐시의 저장 시각을 띠로 보인다", async () => {
@@ -188,7 +188,9 @@ describe("캐시한 런 상세(M56)", () => {
     await open({ kind: "detail", run: questionRun }, port);
     await settle();
     expect(document.body.textContent).toContain("캐시한 보고");
-    expect(document.body.textContent).toContain("런 내용을 새로 읽지 못했어요 · 5분 전 기준");
+    expect(document.body.querySelector('[data-testid="notice-band"]')?.textContent).toBe(
+      "런 내용을 새로 읽지 못했어요마지막으로 읽음 · 5 min ago",
+    );
   });
 
   it("연결이 돌아오면 다시 읽어 새 내용으로 바꾸고 띠를 지운다", async () => {
@@ -202,11 +204,11 @@ describe("캐시한 런 상세(M56)", () => {
       true,
     );
     await settle();
-    expect(document.body.textContent).toContain("5분 전 기준");
+    expect(document.body.textContent).toContain("5 min ago");
     await setDisabled(false);
     await settle();
     expect(detail).toHaveBeenCalledTimes(2);
-    expect(document.body.textContent).not.toContain("5분 전 기준");
+    expect(document.body.textContent).not.toContain("5 min ago");
     expect(document.body.textContent).not.toContain("캐시한 보고");
   });
 

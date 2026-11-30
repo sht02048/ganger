@@ -2,11 +2,37 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
+import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AppScreens } from "./app-screens";
+import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "./dashboard/dashboard-screen";
+import { busySnapshot } from "./demo/data";
+
+vi.mock("react-native", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-native")>();
+  const { createElement } = await import("react");
+  return {
+    ...actual,
+    RefreshControl: ({
+      refreshing,
+      onRefresh,
+      children,
+    }: {
+      refreshing: boolean;
+      onRefresh?: () => void;
+      children?: ReactNode;
+    }) =>
+      createElement(
+        "div",
+        { "data-testid": "pull-refresh", "aria-busy": refreshing },
+        createElement("button", { "aria-label": "pull", onClick: onRefresh }),
+        children,
+      ),
+  };
+});
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -152,6 +178,61 @@ describe("Dashboard 데모", () => {
       await Promise.resolve();
     });
     expect(document.body.textContent).toContain("데모 모드에서는 보내지 않아요");
+  });
+});
+
+describe("당겨서 새로고침(GAN-7)", () => {
+  function mountDashboard(onRefresh?: () => Promise<void>): HTMLElement {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() => {
+      root.render(
+        <SafeAreaProvider
+          initialMetrics={{
+            frame: { x: 0, y: 0, width: 390, height: 844 },
+            insets: { top: 0, left: 0, right: 0, bottom: 0 },
+          }}
+        >
+          <DashboardScreen
+            snapshot={busySnapshot(NOW)}
+            view={INITIAL_DASHBOARD_VIEW}
+            onViewChange={() => undefined}
+            onOpenRunners={() => undefined}
+            onOpenSettings={() => undefined}
+            {...(onRefresh === undefined ? {} : { onRefresh })}
+          />
+        </SafeAreaProvider>,
+      );
+    });
+    mounted.push(() => {
+      act(() => root.unmount());
+      host.remove();
+    });
+    return host;
+  }
+
+  it("Dashboard를 당기면 다시 읽기를 부르고, 끝날 때까지 새로고침 표시를 보인다", async () => {
+    let finish: () => void = () => undefined;
+    const onRefresh = vi.fn<() => Promise<void>>(
+      () => new Promise<void>((resolve) => (finish = resolve)),
+    );
+    const host = mountDashboard(onRefresh);
+    const control = () => host.querySelector('[data-testid="pull-refresh"]');
+    expect(control()?.getAttribute("aria-busy")).toBe("false");
+    press(byLabel(host, "pull"));
+    expect(onRefresh).toHaveBeenCalledOnce();
+    expect(control()?.getAttribute("aria-busy")).toBe("true");
+    await act(async () => {
+      finish();
+      await Promise.resolve();
+    });
+    expect(control()?.getAttribute("aria-busy")).toBe("false");
+  });
+
+  it("다시 읽을 곳이 없는 데모 Dashboard는 당겨서 새로고침을 달지 않는다", () => {
+    const host = mountDashboard();
+    expect(host.querySelector('[data-testid="pull-refresh"]')).toBeNull();
   });
 });
 
