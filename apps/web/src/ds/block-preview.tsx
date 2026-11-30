@@ -61,6 +61,7 @@ import {
   OutcomeSwatch,
   PageHeader,
   Popover,
+  PickerPopover,
   QuestionForm,
   RadioGroup,
   RadioOption,
@@ -106,6 +107,7 @@ export const blockSectionIds = [
   "disclosure",
   "dividedList",
   "popover",
+  "pickerPopover",
   "kanban",
   "sheet",
   "settingsRows",
@@ -577,6 +579,36 @@ export function BlockSections() {
             >
               <Text variant="body">{t("popover.body")}</Text>
             </Popover>
+          </Demo>
+        </Section>
+      </div>
+
+      <div id="pickerPopover">
+        <Section title={tNav("pickerPopover")} note={t("pickerPopover.note")}>
+          <Demo>
+            <PickerPopover
+              trigger={t("pickerPopover.trigger")}
+              searchLabel={t("pickerPopover.searchLabel")}
+              searchPlaceholder={t("pickerPopover.search")}
+              groups={[
+                {
+                  id: "similar",
+                  label: t("pickerPopover.similar"),
+                  options: [{ value: "web", label: "web", detail: "acme/web · runner-a" }],
+                },
+                {
+                  id: "acme",
+                  label: "acme",
+                  options: [
+                    { value: "api", label: "api", detail: "acme/api · runner-a" },
+                    { value: "docs", label: "docs", detail: "acme/docs · runner-b" },
+                  ],
+                },
+              ]}
+              empty={t("pickerPopover.empty")}
+              footer={<Text variant="meta">{t("pickerPopover.footer")}</Text>}
+              onPick={() => {}}
+            />
           </Demo>
         </Section>
       </div>

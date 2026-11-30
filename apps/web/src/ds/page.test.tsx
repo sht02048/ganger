@@ -69,6 +69,7 @@ describe("/ds 서버 렌더", () => {
       "disclosure",
       "dividedList",
       "popover",
+      "pickerPopover",
       "kanban",
       "sheet",
       "settingsRows",
