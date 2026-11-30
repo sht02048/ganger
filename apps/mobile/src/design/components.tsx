@@ -1,5 +1,5 @@
-import { createContext, useContext, useRef, useState } from "react";
-import type { ComponentRef, ReactNode } from "react";
+import { createContext, useContext, useState } from "react";
+import type { ComponentRef, ReactNode, Ref } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -10,30 +10,24 @@ import {
   Switch as NativeSwitch,
   TextInput,
   View,
-  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 
+import { useKeyboardVisible } from "./keyboard";
 import { Text, toneColorOf } from "./text";
 import type { TextTone } from "./text";
-import {
-  brandArt,
-  colors,
-  fontFamily,
-  fontSize,
-  lineHeight,
-  radius,
-  shadow,
-  size,
-  space,
-} from "./tokens";
+import { brandArt, colors, fontFamily, fontSize, lineHeight, radius, size, space } from "./tokens";
 
 export function Card({
   emphasis = "none",
+  accessibilityLabel,
+  onPress,
   children,
 }: {
   emphasis?: "none" | "problem";
+  accessibilityLabel?: string;
+  onPress?: () => void;
   children: ReactNode;
 }) {
   return (
@@ -41,6 +35,31 @@ export function Card({
       testID={emphasis === "problem" ? "card-problem" : "card"}
       style={[styles.card, emphasis === "problem" ? styles.cardProblem : null]}
     >
+      {onPress === undefined ? null : (
+        <Pressable
+          testID="card-press"
+          accessibilityRole="button"
+          {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
+          onPress={onPress}
+          style={({ pressed }) => [styles.cardPress, pressed ? styles.cardPressed : null]}
+        />
+      )}
+      {children}
+    </View>
+  );
+}
+
+export function CardInfo({ children, grow = false }: { children: ReactNode; grow?: boolean }) {
+  return (
+    <View aria-hidden style={[styles.cardInfo, grow ? styles.cardInfoGrow : null]}>
+      {children}
+    </View>
+  );
+}
+
+export function CardFooter({ children }: { children: ReactNode }) {
+  return (
+    <View testID="card-footer" style={styles.cardFooter}>
       {children}
     </View>
   );
@@ -108,24 +127,31 @@ export function Button({
 }
 
 export function TextField({
+  ref,
   label,
+  labelHidden = false,
   value,
   onChangeText,
   multiline = false,
+  grow = false,
   placeholder,
   maxLength,
 }: {
+  ref?: Ref<ComponentRef<typeof TextInput>>;
   label: string;
+  labelHidden?: boolean;
   value: string;
   onChangeText: (next: string) => void;
   multiline?: boolean;
+  grow?: boolean;
   placeholder?: string;
   maxLength?: number;
 }) {
   return (
-    <View style={styles.field}>
-      <Text variant="meta">{label}</Text>
+    <View style={[styles.field, grow ? styles.grow : null]}>
+      {labelHidden ? null : <Text variant="meta">{label}</Text>}
       <TextInput
+        {...(ref === undefined ? {} : { ref })}
         accessibilityLabel={label}
         autoCapitalize={multiline ? "sentences" : "none"}
         autoCorrect={multiline}
@@ -135,22 +161,34 @@ export function TextField({
         {...(placeholder === undefined ? {} : { placeholder })}
         {...(maxLength === undefined ? {} : { maxLength })}
         placeholderTextColor={colors.textDisabled}
-        style={[styles.fieldInput, multiline ? styles.fieldMultiline : null]}
+        style={[
+          styles.fieldInput,
+          multiline ? styles.fieldMultiline : null,
+          grow ? styles.fieldGrow : null,
+        ]}
       />
     </View>
   );
+}
+
+function RadioMark({ selected }: { selected: boolean }) {
+  return <View style={[styles.radioMark, selected ? styles.radioMarkSelected : null]} />;
 }
 
 export function RadioRow({
   label,
   selected,
   onPress,
+  children,
+  contentOnly = false,
 }: {
   label: string;
   selected: boolean;
   onPress: () => void;
+  children?: ReactNode;
+  contentOnly?: boolean;
 }) {
-  return (
+  const row = (
     <Pressable
       accessibilityRole="radio"
       accessibilityLabel={label}
@@ -158,12 +196,84 @@ export function RadioRow({
       onPress={onPress}
       style={[styles.radioRow, selected ? styles.radioRowSelected : null]}
     >
-      <View style={[styles.radioMark, selected ? styles.radioMarkSelected : null]} />
+      <RadioMark selected={selected} />
       <View style={styles.radioLabel}>
         <Text variant="body" tone="primary">
           {label}
         </Text>
       </View>
+    </Pressable>
+  );
+  if (children === undefined || children === null) return row;
+  return (
+    <View
+      testID="radio-open"
+      style={contentOnly ? styles.radioContentOnly : [styles.radioOpen, styles.radioRowSelected]}
+    >
+      {contentOnly ? null : row}
+      <View style={[styles.radioContent, contentOnly ? styles.radioContentBare : null]}>
+        {children}
+      </View>
+    </View>
+  );
+}
+
+export function TextButton({
+  label,
+  accessibilityLabel,
+  tone = "secondary",
+  expanded,
+  onPress,
+}: {
+  label: string;
+  accessibilityLabel?: string;
+  tone?: "secondary" | "accent";
+  expanded?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      {...(expanded === undefined ? {} : { "aria-expanded": expanded })}
+      onPress={onPress}
+      style={({ pressed }) => [styles.textButton, pressed ? styles.pressed : null]}
+    >
+      <Text variant="meta" tone={tone}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function FoldedText({
+  label,
+  text,
+  expandLabel,
+  foldLabel,
+}: {
+  label: string;
+  text: string;
+  expandLabel: string;
+  foldLabel: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <Pressable
+      testID="folded-text"
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${text}`}
+      aria-expanded={expanded}
+      onPress={() => setExpanded((current) => !current)}
+      style={({ pressed }) => [styles.folded, pressed ? styles.pressed : null]}
+    >
+      <Text variant="small">{label}</Text>
+      <Text variant="body" tone="primary" {...(expanded ? {} : { numberOfLines: 2 })}>
+        {text}
+      </Text>
+      <Text variant="small" tone="accent">
+        {expanded ? foldLabel : expandLabel}
+      </Text>
     </Pressable>
   );
 }
@@ -266,7 +376,12 @@ export function Chip({
   );
 }
 
-const MORE_BUTTON_HIT_SLOP = (size.touchTarget - size.moreButton) / 2;
+const CHOICE_CHIP_HIT_SLOP = {
+  top: (size.touchTarget - size.choiceChip) / 2,
+  bottom: (size.touchTarget - size.choiceChip) / 2,
+  left: 0,
+  right: 0,
+};
 
 const LINK_BUTTON_HIT_SLOP = {
   top: (size.touchTarget - size.linkButton) / 2,
@@ -374,177 +489,316 @@ export function LinkButton({
   );
 }
 
-export interface MenuItem {
-  key: string;
-  label: string;
-  icon: MenuIcon;
-  tone?: "primary" | "problem";
-  accessibilityLabel?: string;
-  onSelect: () => void;
-}
+export type IconName = "runners" | "settings" | "queued" | "running" | "done";
 
-export interface PopoverAnchor {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+const ICON_PATHS: Record<IconName, string> = {
+  runners:
+    "M5 4h14a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 13h14a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z",
+  settings:
+    "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1",
+  queued: "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM12 8v4l3 2",
+  running: "M3 12h4l3-7 4 14 3-7h4",
+  done: "M5 12l5 5L19 7",
+};
 
-const POPOVER_BORDER = 1;
-const POPOVER_EDGE = space.s2;
-const POPOVER_GAP = space.s1;
-const POPOVER_PADDING = space.s1;
-const MENU_DIVIDER_SPACE = space.s1;
-
-export function popoverHeight(groups: ReadonlyArray<ReadonlyArray<MenuItem>>): number {
-  const items = groups.reduce((count, group) => count + group.length, 0);
-  const dividers = Math.max(0, groups.length - 1);
+function Icon({ name, color, iconSize }: { name: IconName; color: string; iconSize: number }) {
   return (
-    items * size.touchTarget +
-    dividers * (StyleSheet.hairlineWidth + MENU_DIVIDER_SPACE * 2) +
-    POPOVER_PADDING * 2 +
-    POPOVER_BORDER * 2
+    <Svg width={iconSize} height={iconSize} viewBox="0 0 24 24" aria-hidden>
+      <Path
+        d={ICON_PATHS[name]}
+        fill="none"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
   );
 }
 
-export function popoverPlacement({
-  anchor,
-  menuHeight,
-  screen,
-  insets,
+export function IconButton({
+  icon,
+  accessibilityLabel,
+  problemDot = false,
+  onPress,
 }: {
-  anchor: PopoverAnchor;
-  menuHeight: number;
-  screen: { width: number; height: number };
-  insets: { top: number; bottom: number };
-}): { top: number; left: number } {
-  const rightAligned = anchor.x + anchor.width - size.popoverWidth;
-  const maxLeft = screen.width - size.popoverWidth - POPOVER_EDGE;
-  const left = Math.max(POPOVER_EDGE, Math.min(rightAligned, maxLeft));
-  const below = anchor.y + anchor.height + POPOVER_GAP;
-  const bottomLimit = screen.height - insets.bottom - POPOVER_EDGE;
-  if (below + menuHeight <= bottomLimit) return { top: below, left };
-  const above = anchor.y - POPOVER_GAP - menuHeight;
-  return { top: Math.max(insets.top + POPOVER_EDGE, above), left };
+  icon: IconName;
+  accessibilityLabel: string;
+  problemDot?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({ pressed }) => [styles.iconButton, pressed ? styles.pressed : null]}
+    >
+      <Icon name={icon} color={colors.textSecondary} iconSize={size.iconButtonIcon} />
+      {problemDot ? <View testID="problem-dot" style={styles.problemDot} /> : null}
+    </Pressable>
+  );
 }
 
-export function PopoverMenu({
+export function PickerButton({
   label,
-  closeLabel,
-  groups,
+  accessibilityLabel,
+  onPress,
 }: {
   label: string;
-  closeLabel: string;
-  groups: ReadonlyArray<ReadonlyArray<MenuItem>>;
+  accessibilityLabel: string;
+  onPress: () => void;
 }) {
-  const button = useRef<ComponentRef<typeof View>>(null);
-  const afterDismiss = useRef<(() => void) | null>(null);
-  const [anchor, setAnchor] = useState<PopoverAnchor | null>(null);
-  const screenShown = useContext(ScreenShown);
-  const screen = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const filled = groups.filter((group) => group.length > 0);
-  if (filled.length === 0) return null;
-  const open = () => {
-    button.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
-  };
-  const close = () => setAnchor(null);
-  const choose = (item: MenuItem) => {
-    close();
-    if (Platform.OS === "ios") afterDismiss.current = item.onSelect;
-    else item.onSelect();
-  };
-  const dismissed = () => {
-    const chosen = afterDismiss.current;
-    afterDismiss.current = null;
-    chosen?.();
-  };
-  const placement =
-    anchor === null
-      ? null
-      : popoverPlacement({ anchor, menuHeight: popoverHeight(filled), screen, insets });
   return (
-    <>
-      <Pressable
-        ref={button}
-        testID="popover-button"
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        aria-expanded={anchor !== null}
-        hitSlop={MORE_BUTTON_HIT_SLOP}
-        onPress={open}
-        style={({ pressed }) => [
-          styles.moreButton,
-          anchor === null ? null : styles.moreButtonOpen,
-          pressed ? styles.pressed : null,
-        ]}
-      >
-        <Svg width={size.moreIcon} height={size.moreIcon} viewBox="0 0 20 20" aria-hidden>
-          <Path
-            d="M4.5 10h.01M10 10h.01M15.5 10h.01"
-            fill="none"
-            stroke={colors.textSecondary}
-            strokeWidth={2.5}
-            strokeLinecap="round"
-          />
-        </Svg>
-      </Pressable>
-      <Modal
-        visible={anchor !== null && screenShown}
-        transparent
-        animationType="none"
-        onRequestClose={close}
-        onDismiss={dismissed}
-      >
-        <View
-          accessibilityViewIsModal
-          onAccessibilityEscape={close}
-          style={StyleSheet.absoluteFill}
-        >
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({ pressed }) => [styles.pickerButton, pressed ? styles.pressed : null]}
+    >
+      <Text variant="title" weight="semibold" numberOfLines={1}>
+        {label}
+      </Text>
+      <Svg width={size.chevron} height={size.chevron} viewBox="0 0 12 12" aria-hidden>
+        <Path
+          d="M2.5 4.5L6 8l3.5-3.5"
+          fill="none"
+          stroke={colors.textSecondary}
+          strokeWidth={1.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
+    </Pressable>
+  );
+}
+
+export interface ChoiceChipOption<Value extends string> {
+  value: Value;
+  label: string;
+  accessibilityLabel?: string;
+}
+
+export function ChoiceChips<Value extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: ReadonlyArray<ChoiceChipOption<Value>>;
+  value: Value;
+  onChange: (next: Value) => void;
+}) {
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.choiceChips}>
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
           <Pressable
-            testID="popover-backdrop"
-            accessibilityRole="button"
-            accessibilityLabel={closeLabel}
-            onPress={close}
-            style={StyleSheet.absoluteFill}
-          />
-          {placement === null ? null : (
-            <View
-              testID="popover"
-              accessibilityRole="menu"
-              accessibilityLabel={label}
-              style={[styles.popover, { top: placement.top, left: placement.left }]}
-            >
-              {filled.map((group, index) => (
-                <View key={group.map((item) => item.key).join(":")}>
-                  {index === 0 ? null : (
-                    <View testID="popover-divider" style={styles.menuDivider} />
-                  )}
-                  {group.map((item) => (
-                    <Pressable
-                      key={item.key}
-                      accessibilityRole="menuitem"
-                      accessibilityLabel={item.accessibilityLabel ?? item.label}
-                      onPress={() => choose(item)}
-                      style={({ pressed }) => [styles.menuItem, pressed ? styles.pressed : null]}
-                    >
-                      <MenuGlyph
-                        icon={item.icon}
-                        color={toneColorOf(item.tone ?? "primary")}
-                        iconSize={size.menuIcon}
-                      />
-                      <Text variant="body" tone={item.tone ?? "primary"} numberOfLines={1}>
-                        {item.label}
-                      </Text>
-                    </Pressable>
-                  ))}
+            key={option.value}
+            accessibilityRole="radio"
+            accessibilityLabel={option.accessibilityLabel ?? option.label}
+            aria-checked={selected}
+            hitSlop={CHOICE_CHIP_HIT_SLOP}
+            onPress={() => onChange(option.value)}
+            style={({ pressed }) => [
+              styles.choiceChip,
+              selected ? styles.choiceChipSelected : null,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <Text variant="meta" tone={selected ? "primary" : "secondary"} numberOfLines={1}>
+              {option.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export interface TabOption<Value extends string> {
+  value: Value;
+  label: string;
+  icon: IconName;
+  todoCount: number;
+  todoLabel: string;
+  accessibilityLabel: string;
+}
+
+export function TabBar<Value extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: ReadonlyArray<TabOption<Value>>;
+  value: Value;
+  onChange: (next: Value) => void;
+}) {
+  return (
+    <View
+      testID="tab-bar"
+      accessibilityRole="tablist"
+      accessibilityLabel={label}
+      style={styles.tabBar}
+    >
+      {options.map((option) => {
+        const selected = option.value === value;
+        const tone = selected ? "accent" : "tertiary";
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="tab"
+            accessibilityLabel={option.accessibilityLabel}
+            aria-selected={selected}
+            onPress={() => onChange(option.value)}
+            style={({ pressed }) => [styles.tabItem, pressed ? styles.pressed : null]}
+          >
+            <View style={styles.tabIcon}>
+              <Icon name={option.icon} color={toneColorOf(tone)} iconSize={size.tabIcon} />
+              {option.todoCount === 0 ? null : (
+                <View style={styles.tabBadge}>
+                  <TodoBadge count={option.todoCount} label={option.todoLabel} />
                 </View>
-              ))}
+              )}
             </View>
-          )}
-        </View>
-      </Modal>
-    </>
+            <Text
+              variant="small"
+              tone={tone}
+              {...(selected ? { weight: "semibold" as const } : {})}
+            >
+              {option.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export type BrandMarkName = "linear" | "github";
+
+const BRAND_MARKS: Record<BrandMarkName, { viewBox: string; path: string }> = {
+  linear: {
+    viewBox: "0 0 100 100",
+    path: "M1.2 61.5c-.2-1 1-1.6 1.7-.9l36.5 36.5c.7.7.1 1.9-.9 1.7C20 94.7 5.3 80 1.2 61.5ZM0 46.9c0 .3.1.6.3.8l52 52c.2.2.5.3.8.3 2.4-.1 4.7-.4 7-.9.8-.2 1.1-1.2.5-1.8L2.7 39.4c-.6-.6-1.6-.3-1.8.5-.5 2.3-.8 4.6-.9 7Zm4.2-17.2c-.2.4-.1.9.2 1.2l64.7 64.7c.3.3.8.4 1.2.2 1.8-.8 3.5-1.7 5.1-2.7.5-.3.6-1.1.2-1.5L8.4 24.4c-.4-.4-1.2-.3-1.5.2-1 1.6-1.9 3.3-2.7 5.1Zm8.5-11.6c-.4-.4-.4-1 0-1.4C21.8 6.4 35.2 0 50.1 0 77.7 0 100 22.3 100 49.9c0 14.9-6.4 28.3-16.7 37.4-.4.4-1 .4-1.4 0L12.7 18.1Z",
+  },
+  github: {
+    viewBox: "0 0 16 16",
+    path: "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z",
+  },
+};
+
+export function BrandMark({ name }: { name: BrandMarkName }) {
+  const mark = BRAND_MARKS[name];
+  return (
+    <Svg
+      testID={`brand-mark-${name}`}
+      width={size.brandMark}
+      height={size.brandMark}
+      viewBox={mark.viewBox}
+      aria-hidden
+    >
+      <Path d={mark.path} fill={colors.textPrimary} />
+    </Svg>
+  );
+}
+
+export function LinkTile({
+  mark,
+  title,
+  caption,
+  accessibilityLabel,
+  disabled = false,
+  onPress,
+}: {
+  mark: BrandMarkName;
+  title: string;
+  caption: string;
+  accessibilityLabel: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      testID={`link-tile-${mark}`}
+      accessibilityRole="link"
+      accessibilityLabel={accessibilityLabel}
+      aria-disabled={disabled}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.linkTile,
+        pressed && !disabled ? styles.pressed : null,
+        disabled ? styles.disabled : null,
+      ]}
+    >
+      <BrandMark name={mark} />
+      <Text variant="control" numberOfLines={1}>
+        {title}
+      </Text>
+      <Text variant="small" numberOfLines={1}>
+        {caption} ↗
+      </Text>
+    </Pressable>
+  );
+}
+
+export interface ListItem {
+  key: string;
+  label: string;
+  hint?: string;
+  chevron?: boolean;
+  tone?: "primary" | "problem";
+  onPress: () => void;
+}
+
+export function ActionList({ items }: { items: ReadonlyArray<ListItem> }) {
+  if (items.length === 0) return null;
+  return (
+    <View testID="action-list" style={styles.actionList}>
+      {items.map((item, index) => (
+        <Pressable
+          key={item.key}
+          accessibilityRole="button"
+          accessibilityLabel={item.label}
+          {...(item.hint === undefined ? {} : { accessibilityHint: item.hint })}
+          onPress={item.onPress}
+          style={({ pressed }) => [
+            styles.listRow,
+            index === 0 ? null : styles.listRowDivided,
+            pressed ? styles.pressed : null,
+          ]}
+        >
+          <View style={styles.listLabel}>
+            <Text variant="body" tone={item.tone ?? "primary"} numberOfLines={1}>
+              {item.label}
+              {item.hint === undefined ? null : (
+                <Text variant="meta">
+                  {" · "}
+                  {item.hint}
+                </Text>
+              )}
+            </Text>
+          </View>
+          {item.chevron === true ? (
+            <Svg width={size.chevron} height={size.chevron} viewBox="0 0 12 12" aria-hidden>
+              <Path
+                d="M4.5 2.5L8 6l-3.5 3.5"
+                fill="none"
+                stroke={colors.textTertiary}
+                strokeWidth={1.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </Svg>
+          ) : null}
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -629,14 +883,6 @@ export function RaisedBox({ children }: { children: ReactNode }) {
   );
 }
 
-export interface SegmentOption<Value extends string> {
-  value: Value;
-  label: string;
-  todoCount: number;
-  todoLabel: string;
-  accessibilityLabel: string;
-}
-
 export function Meter({ label, percent }: { label: string; percent: number }) {
   const value = Math.min(100, Math.max(0, percent));
   return (
@@ -649,39 +895,6 @@ export function Meter({ label, percent }: { label: string; percent: number }) {
       style={styles.meterTrack}
     >
       <View style={[styles.meterFill, { width: `${value}%` }]} />
-    </View>
-  );
-}
-
-export function Segment<Value extends string>({
-  options,
-  value,
-  onChange,
-}: {
-  options: ReadonlyArray<SegmentOption<Value>>;
-  value: Value;
-  onChange: (next: Value) => void;
-}) {
-  return (
-    <View accessibilityRole="tablist" style={styles.segment}>
-      {options.map((option) => {
-        const selected = option.value === value;
-        return (
-          <Pressable
-            key={option.value}
-            accessibilityRole="tab"
-            accessibilityLabel={option.accessibilityLabel}
-            aria-selected={selected}
-            onPress={() => onChange(option.value)}
-            style={[styles.segmentItem, selected ? styles.segmentItemSelected : null]}
-          >
-            <Text variant="title" tone={selected ? "accent" : "secondary"} numberOfLines={1}>
-              {option.label}
-            </Text>
-            <TodoBadge count={option.todoCount} label={option.todoLabel} />
-          </Pressable>
-        );
-      })}
     </View>
   );
 }
@@ -769,49 +982,15 @@ export function SwitchRow({
   );
 }
 
-export function InlineSwitch({
-  label,
-  value,
-  disabled = false,
-  onChange,
-}: {
-  label: string;
-  value: boolean;
-  disabled?: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="switch"
-      accessibilityLabel={label}
-      aria-checked={value}
-      aria-disabled={disabled}
-      disabled={disabled}
-      onPress={() => onChange(!value)}
-      style={styles.inlineSwitch}
-    >
-      <Text variant="small" tone="primary">
-        {label}
-      </Text>
-      <View testID="inline-switch-track" aria-hidden style={styles.inlineSwitchTrack}>
-        <NativeSwitch
-          value={value}
-          disabled={disabled}
-          trackColor={{ false: colors.switchTrack, true: colors.accent }}
-          thumbColor={colors.switchThumb}
-          ios_backgroundColor={colors.switchTrack}
-          {...{ activeThumbColor: colors.switchThumb }}
-        />
-      </View>
-    </Pressable>
-  );
-}
-
 export function Sheet({
   visible,
   title,
   closeLabel,
   onClose,
+  onDismiss,
+  eyebrow,
+  closeButton = false,
+  fill = false,
   composed = false,
   children,
 }: {
@@ -819,17 +998,23 @@ export function Sheet({
   title: string;
   closeLabel: string;
   onClose: () => void;
+  onDismiss?: () => void;
+  eyebrow?: ReactNode;
+  closeButton?: boolean;
+  fill?: boolean;
   composed?: boolean;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   const screenShown = useContext(ScreenShown);
+  const keyboard = useKeyboardVisible();
   return (
     <Modal
       visible={visible && screenShown}
       transparent
       animationType="slide"
       onRequestClose={onClose}
+      {...(onDismiss === undefined ? {} : { onDismiss })}
     >
       <KeyboardAvoidingView
         {...(Platform.OS === "ios" ? { behavior: "padding" as const } : {})}
@@ -842,13 +1027,26 @@ export function Sheet({
           style={styles.sheetBackdrop}
         />
         <View
+          testID="sheet"
           accessibilityViewIsModal
-          style={[styles.sheet, { paddingBottom: insets.bottom + space.s4 }]}
+          style={[
+            styles.sheet,
+            fill ? [styles.sheetFill, { marginTop: insets.top + space.s2 }] : null,
+            { paddingBottom: keyboard ? space.s2 : insets.bottom + space.s4 },
+          ]}
         >
           <View style={styles.sheetHandle} />
-          <Text variant="panel" heading>
-            {title}
-          </Text>
+          <View style={styles.sheetHead}>
+            {eyebrow === undefined ? null : eyebrow}
+            <View style={styles.sheetTitleRow}>
+              <View style={styles.sheetTitle}>
+                <Text variant="panel" heading>
+                  {title}
+                </Text>
+              </View>
+              {closeButton ? <TextButton label={closeLabel} onPress={onClose} /> : null}
+            </View>
+          </View>
           {composed ? children : <SheetBody>{children}</SheetBody>}
         </View>
       </KeyboardAvoidingView>
@@ -856,12 +1054,22 @@ export function Sheet({
   );
 }
 
-export function SheetBody({ children }: { children: ReactNode }) {
+export function SheetBody({
+  ref,
+  fill = false,
+  children,
+}: {
+  ref?: Ref<ComponentRef<typeof ScrollView>>;
+  fill?: boolean;
+  children: ReactNode;
+}) {
   return (
     <ScrollView
+      {...(ref === undefined ? {} : { ref })}
+      testID="sheet-body"
       keyboardShouldPersistTaps="handled"
-      style={styles.sheetBody}
-      contentContainerStyle={styles.sheetContent}
+      style={[styles.sheetBody, fill ? styles.grow : null]}
+      contentContainerStyle={[styles.sheetContent, fill ? styles.sheetContentFill : null]}
     >
       {children}
     </ScrollView>
@@ -871,6 +1079,17 @@ export function SheetBody({ children }: { children: ReactNode }) {
 export function SheetFooter({ children }: { children: ReactNode }) {
   return (
     <View testID="sheet-footer" style={styles.sheetFooter}>
+      {children}
+    </View>
+  );
+}
+
+export function SheetSendRow({ note, children }: { note: string; children: ReactNode }) {
+  return (
+    <View testID="sheet-send-row" style={styles.sendRow}>
+      <View style={styles.sendNote}>
+        <Text variant="small">{note}</Text>
+      </View>
       {children}
     </View>
   );
@@ -1056,41 +1275,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space.s2,
   },
-  moreButton: {
-    width: size.moreButton,
-    height: size.moreButton,
-    marginVertical: (lineHeight.small + space.px2 * 2 - size.moreButton) / 2,
-    marginRight: -space.s1,
-    borderRadius: radius.button,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  moreButtonOpen: { backgroundColor: colors.bgSelected },
-  popover: {
-    position: "absolute",
-    width: size.popoverWidth,
-    paddingVertical: space.s1,
-    backgroundColor: colors.bgRaised,
-    borderRadius: radius.card,
-    borderWidth: POPOVER_BORDER,
-    borderColor: colors.borderDefault,
-    shadowColor: shadow.color,
-    shadowOpacity: shadow.opacity,
-    shadowRadius: space.s4,
-    shadowOffset: { width: 0, height: space.s1 },
-  },
-  menuItem: {
-    height: size.touchTarget,
-    paddingHorizontal: space.s3 + space.px2,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.s3,
-  },
-  menuDivider: {
-    height: StyleSheet.hairlineWidth,
-    marginVertical: space.s1,
-    backgroundColor: colors.borderDefault,
-  },
   raisedBox: {
     backgroundColor: colors.bgRaised,
     borderRadius: radius.card,
@@ -1099,23 +1283,6 @@ const styles = StyleSheet.create({
     padding: space.s3 + space.px2,
     gap: space.s3,
   },
-  segment: {
-    flexDirection: "row",
-    padding: space.s1,
-    gap: space.s1,
-    borderRadius: radius.segmentOuter,
-    backgroundColor: colors.bgCard,
-  },
-  segmentItem: {
-    flex: 1,
-    minHeight: size.touchTarget,
-    flexDirection: "row",
-    gap: space.s1,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radius.segmentInner,
-  },
-  segmentItemSelected: { backgroundColor: colors.bgSelected },
   pill: {
     alignSelf: "flex-start",
     flexDirection: "row",
@@ -1133,13 +1300,116 @@ const styles = StyleSheet.create({
     gap: space.s3,
   },
   switchLabel: { flex: 1 },
-  inlineSwitch: {
+  cardPress: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: radius.card,
+  },
+  cardPressed: { backgroundColor: colors.bgSelected },
+  cardInfo: { gap: space.s2, pointerEvents: "none" },
+  cardInfoGrow: { flex: 1 },
+  cardFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.s2,
+    pointerEvents: "box-none",
+  },
+  grow: { flexGrow: 1, flexShrink: 1 },
+  fieldGrow: { flexGrow: 1 },
+  radioOpen: {
+    borderRadius: radius.button,
+    borderWidth: 1,
+    borderColor: colors.accent,
+    paddingBottom: space.s3,
+    gap: space.s2,
+  },
+  radioContent: { paddingHorizontal: space.s3 },
+  radioContentOnly: { flexGrow: 1 },
+  radioContentBare: { paddingHorizontal: 0, flexGrow: 1 },
+  textButton: { minHeight: size.touchTarget, justifyContent: "center" },
+  folded: {
+    padding: space.s3,
+    gap: space.s1,
+    borderRadius: radius.card,
+    backgroundColor: colors.bgControl,
+  },
+  iconButton: {
+    width: size.touchTarget,
+    height: size.touchTarget,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radius.button,
+  },
+  problemDot: {
+    position: "absolute",
+    top: (size.touchTarget - size.iconButtonIcon) / 2 - space.px2,
+    right: (size.touchTarget - size.iconButtonIcon) / 2 - space.px2,
+    width: size.issueDot,
+    height: size.issueDot,
+    borderRadius: radius.full,
+    backgroundColor: colors.problem,
+  },
+  pickerButton: {
     minHeight: size.touchTarget,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.px6,
+    flexShrink: 1,
+  },
+  choiceChips: { flexDirection: "row", flexWrap: "wrap", gap: space.s2 },
+  choiceChip: {
+    height: size.choiceChip,
+    paddingHorizontal: space.s3,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+    justifyContent: "center",
+  },
+  choiceChipSelected: { backgroundColor: colors.bgSelected, borderColor: colors.bgSelected },
+  tabBar: {
+    flexDirection: "row",
+    paddingHorizontal: space.s2,
+    paddingTop: space.s1,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderDefault,
+    backgroundColor: colors.bgCard,
+  },
+  tabItem: {
+    flex: 1,
+    minHeight: size.tabItem,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space.px2,
+  },
+  tabIcon: { width: size.tabIcon, height: size.tabIcon },
+  tabBadge: { position: "absolute", top: -space.s1, left: size.tabIcon - space.s2 },
+  linkTile: {
+    flex: 1,
+    minHeight: size.linkTile,
+    padding: space.s3,
+    gap: space.px6,
+    borderRadius: radius.card,
+    backgroundColor: colors.bgControl,
+  },
+  actionList: { borderRadius: radius.card, backgroundColor: colors.bgControl },
+  listRow: {
+    minHeight: size.listRow,
+    paddingHorizontal: space.s3 + space.px2,
     flexDirection: "row",
     alignItems: "center",
     gap: space.s2,
   },
-  inlineSwitchTrack: { pointerEvents: "none" },
+  listRowDivided: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderDefault,
+  },
+  listLabel: { flex: 1 },
+  sheetHead: { gap: space.s1 },
+  sheetTitleRow: { flexDirection: "row", alignItems: "center", gap: space.s2 },
+  sheetTitle: { flex: 1 },
+  sheetFill: { flexGrow: 1, maxHeight: undefined },
+  sheetContentFill: { flexGrow: 1 },
+  sendRow: { flexDirection: "row", alignItems: "center", gap: space.s3 },
+  sendNote: { flex: 1 },
   sheetRoot: { flex: 1, justifyContent: "flex-end" },
   sheetBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: colors.backdrop },
   sheetBody: { flexShrink: 1 },

@@ -3,10 +3,11 @@ import type { AppRunDetail } from "@ganger/api";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { AccessibilityInfo, Linking } from "react-native";
+import { AccessibilityInfo, Keyboard, Linking } from "react-native";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardRun } from "../dashboard/model";
+import { fakeKeyboard } from "../testing/keyboard";
 import { demoRunDetail, demoRunPort } from "./run-port";
 import type { RunPort, RunWrite, RunWriteOutcome } from "./run-port";
 import { RunSheets } from "./run-sheets";
@@ -131,6 +132,7 @@ async function open(sheet: OpenRunSheet, port: RunPort, disabled = false) {
 
 afterEach(() => {
   for (const unmount of mounted.splice(0)) unmount();
+  vi.restoreAllMocks();
 });
 
 const byLabel = (label: string) => document.body.querySelector(`[aria-label="${label}"]`);
@@ -244,7 +246,7 @@ describe("캐시한 런 상세(M56)", () => {
 });
 
 describe("답하기 시트", () => {
-  it("질문, 맥락, 선택지, 직접 쓰기, 고정된 안내와 보내기를 보인다", async () => {
+  it("질문, 맥락, 선택지, 다르게 답하기, 고정된 안내와 보내기를 보인다", async () => {
     await open({ kind: "answer", run: questionRun }, fakePort().port);
     const text = document.body.textContent ?? "";
     for (const part of [
@@ -252,7 +254,7 @@ describe("답하기 시트", () => {
       "ACME-1 결제 재시도",
       "왼쪽",
       "오른쪽",
-      "직접 쓰기",
+      "다르게 답하기",
     ]) {
       expect(text).toContain(part);
     }
@@ -280,7 +282,7 @@ describe("답하기 시트", () => {
   it("직접 쓴 답을 보낸다", async () => {
     const { port, write } = fakePort();
     await open({ kind: "answer", run: questionRun }, port);
-    await press("직접 쓰기");
+    await press("다르게 답하기");
     expect(isDisabled("보내기")).toBe(true);
     await type("직접 쓴 답", "  가운데로 해 주세요 ");
     await press("보내기");
@@ -335,6 +337,139 @@ describe("답하기 시트", () => {
     await open({ kind: "answer", run: questionRun }, fakePort().port, true);
     await press("왼쪽");
     expect(isDisabled("보내기")).toBe(true);
+  });
+});
+
+describe("답하기 시트와 키보드(0243)", () => {
+  const longQuestion: DashboardRun = {
+    ...questionRun,
+    input: {
+      kind: "question",
+      questionId: "q-1",
+      body: "어느 쪽으로 할까요? 외부 결제사가 부르는 주소라 토큰을 넣기 어려울 수 있어요.",
+      summary: "어느 쪽으로 할까요? 외부 결제사가 부르는 주소라 토큰을 넣기 어려울 수 있어요.",
+      choices: ["왼쪽", "오른쪽", "가운데"],
+      answered: false,
+    },
+  };
+  const textarea = (label: string) => {
+    const element = byLabel(label);
+    if (!(element instanceof HTMLTextAreaElement)) throw new Error(`no textarea: ${label}`);
+    return element;
+  };
+
+  it("머리에 닫기 버튼을 둔다", async () => {
+    const { onClose } = await open({ kind: "answer", run: questionRun }, fakePort().port);
+    const head = document.body.querySelectorAll('[aria-label="닫기"]');
+    expect(head).toHaveLength(2);
+    await act(async () => {
+      head[1]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("다르게 답하기를 고르면 그 선택지 안에 입력칸이 열리고 포커스가 간다", async () => {
+    await open({ kind: "answer", run: longQuestion }, fakePort().port);
+    expect(byLabel("직접 쓴 답")).toBeNull();
+    await press("다르게 답하기");
+    const box = document.body.querySelector('[data-testid="radio-open"]');
+    expect(box?.querySelector('[role="radio"]')?.getAttribute("aria-label")).toBe("다르게 답하기");
+    expect(box?.contains(textarea("직접 쓴 답"))).toBe(true);
+    expect(document.activeElement).toBe(textarea("직접 쓴 답"));
+  });
+
+  it("키보드가 오르면 질문을 두 줄로 접고 선택지를 한 줄로 줄이며, 입력칸은 그대로 남아 남은 높이를 쓴다", async () => {
+    const keyboard = fakeKeyboard();
+    await open({ kind: "answer", run: longQuestion }, fakePort().port);
+    await press("다르게 답하기");
+    const field = textarea("직접 쓴 답");
+    await type("직접 쓴 답", "서명 검사로 해 주세요");
+    await act(async () => {
+      keyboard.show();
+      await Promise.resolve();
+    });
+    const folded = document.body.querySelector('[data-testid="folded-text"]');
+    expect(folded?.textContent).toBe(
+      "ACME-1 · Question어느 쪽으로 할까요? 외부 결제사가 부르는 주소라 토큰을 넣기 어려울 수 있어요.전체 보기",
+    );
+    expect(folded?.getAttribute("aria-expanded")).toBe("false");
+    expect(document.body.querySelectorAll('[role="radio"]')).toHaveLength(0);
+    expect(byLabel("선택지 3개 대신 다르게 답해요 · 선택지 보기")).not.toBeNull();
+    expect(textarea("직접 쓴 답")).toBe(field);
+    expect(field.value).toBe("서명 검사로 해 주세요");
+    expect(document.activeElement).toBe(field);
+    expect(getComputedStyle(field).flexGrow).toBe("1");
+    expect(document.body.textContent).not.toContain("ACME-1 결제 재시도");
+    const sheet = document.body.querySelector('[data-testid="sheet"]');
+    if (!(sheet instanceof HTMLElement)) throw new Error("sheet not found");
+    expect(getComputedStyle(sheet).flexGrow).toBe("1");
+    const sendRow = document.body.querySelector('[data-testid="sheet-send-row"]');
+    expect(sendRow?.textContent).toBe("보내면 되돌릴 수 없어요보내기");
+  });
+
+  it("접은 질문을 누르면 전체를 보이고, 선택지 보기는 키보드를 내려 선택지를 다시 보인다", async () => {
+    const keyboard = fakeKeyboard();
+    const dismiss = vi.spyOn(Keyboard, "dismiss").mockImplementation(() => keyboard.hide());
+    await open({ kind: "answer", run: longQuestion }, fakePort().port);
+    await press("다르게 답하기");
+    await act(async () => {
+      keyboard.show();
+      await Promise.resolve();
+    });
+    const folded = document.body.querySelector('[data-testid="folded-text"]');
+    await act(async () => {
+      folded?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(folded?.getAttribute("aria-expanded")).toBe("true");
+    expect(folded?.textContent).toContain("접기");
+    await press("선택지 3개 대신 다르게 답해요 · 선택지 보기");
+    expect(dismiss).toHaveBeenCalledOnce();
+    expect(document.body.querySelector('[data-testid="folded-text"]')).toBeNull();
+    expect(document.body.querySelectorAll('[role="radio"]')).toHaveLength(4);
+    expect(document.body.textContent).toContain("ACME-1 결제 재시도");
+  });
+
+  it("Human Check 덧붙일 말을 쓸 때도 요청을 접고 입력칸이 남은 높이를 쓴다", async () => {
+    const keyboard = fakeKeyboard();
+    await open({ kind: "human-check", run: checkRun }, fakePort().port);
+    const field = textarea("에이전트에게 함께 보낼 말(선택)");
+    await act(async () => {
+      keyboard.show();
+      await Promise.resolve();
+    });
+    expect(document.body.querySelector('[data-testid="folded-text"]')?.textContent).toContain(
+      "ACME-1 · Human Check",
+    );
+    expect(document.body.querySelector('[role="link"]')).toBeNull();
+    expect(textarea("에이전트에게 함께 보낼 말(선택)")).toBe(field);
+    expect(getComputedStyle(field).flexGrow).toBe("1");
+    const buttons = document.body.querySelector('[data-testid="human-check-buttons"]');
+    if (!(buttons instanceof HTMLElement)) throw new Error("buttons not found");
+    expect(getComputedStyle(buttons).flexDirection).toBe("row");
+  });
+
+  it("거절 이유를 쓸 때도 요청을 접고 입력칸이 남은 높이를 쓴다", async () => {
+    const keyboard = fakeKeyboard();
+    await open({ kind: "deny", run: permissionRun }, fakePort().port);
+    const field = textarea("거절 이유(선택)");
+    await act(async () => {
+      keyboard.show();
+      await Promise.resolve();
+    });
+    expect(document.body.querySelector('[data-testid="folded-text"]')?.textContent).toContain(
+      "ACME-1 · Permissionpnpm test",
+    );
+    expect(document.body.textContent).not.toContain("허용은 러너의 Orca에서 해요");
+    expect(textarea("거절 이유(선택)")).toBe(field);
+    expect(getComputedStyle(field).flexGrow).toBe("1");
+    await act(async () => {
+      keyboard.hide();
+      await Promise.resolve();
+    });
+    expect(document.body.querySelector('[data-testid="folded-text"]')).toBeNull();
+    expect(document.body.textContent).toContain("허용은 러너의 Orca에서 해요");
   });
 });
 

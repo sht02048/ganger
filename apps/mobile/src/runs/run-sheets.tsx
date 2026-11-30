@@ -9,8 +9,8 @@ import type {
   V1MergeMethod,
 } from "@ganger/api";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import type { ComponentRef, ReactNode } from "react";
+import { AccessibilityInfo, Keyboard, ScrollView, StyleSheet, TextInput, View } from "react-native";
 
 import { staleBandText } from "../connection/stale-band";
 import type { DashboardRun } from "../dashboard/model";
@@ -20,6 +20,7 @@ import {
   Card,
   Chip,
   ExternalLink,
+  FoldedText,
   LinkButton,
   NoticeBand,
   RadioRow,
@@ -27,10 +28,13 @@ import {
   Sheet,
   SheetBody,
   SheetFooter,
+  SheetSendRow,
   SplitButton,
+  TextButton,
   TextField,
 } from "../design/components";
-import type { ChipTone } from "../design/components";
+import type { ChipTone, PillStatus } from "../design/components";
+import { useKeyboardVisible } from "../design/keyboard";
 import { Text, TextLink } from "../design/text";
 import type { TextTone } from "../design/text";
 import { space } from "../design/tokens";
@@ -320,6 +324,17 @@ function DetailGate({
 
 type QuestionInput = Extract<AppRunInput, { kind: "question" }>;
 
+function FoldedRequest({ run, kind, text }: { run: DashboardRun; kind: PillStatus; text: string }) {
+  return (
+    <FoldedText
+      label={t("actions.folded.label", { key: run.ticketKey, kind: t(`status.${kind}`) })}
+      text={text}
+      expandLabel={t("actions.folded.expand")}
+      foldLabel={t("actions.folded.fold")}
+    />
+  );
+}
+
 function AnswerForm({
   run,
   input,
@@ -337,6 +352,20 @@ function AnswerForm({
     input.choices.length === 0 ? "other" : null,
   );
   const [other, setOther] = useState("");
+  const [otherPicks, setOtherPicks] = useState(0);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
+  const body = useRef<ComponentRef<typeof ScrollView>>(null);
+  const keyboard = useKeyboardVisible();
+  const folded = keyboard && picked === "other";
+  useEffect(() => {
+    if (otherPicks === 0) return;
+    field.current?.focus();
+    body.current?.scrollToEnd();
+  }, [otherPicks]);
+  const pickOther = () => {
+    setPicked("other");
+    setOtherPicks((count) => count + 1);
+  };
   const { sending, busyLabel, message, messageTone, locked, send } = useRunWrite(
     port,
     run,
@@ -349,61 +378,83 @@ function AnswerForm({
       : picked === null
         ? ""
         : (input.choices[picked]?.answer ?? "");
+  const otherField = (
+    <TextField
+      ref={field}
+      multiline
+      grow={folded}
+      labelHidden={input.choices.length > 0}
+      label={t("actions.answer.otherLabel")}
+      placeholder={t("actions.answer.otherPlaceholder")}
+      maxLength={V1_TEXT_MAX_LENGTH}
+      value={other}
+      onChangeText={setOther}
+    />
+  );
   return (
     <>
-      <SheetBody>
-        <ContextLine run={run} />
-        {input.lead.map((paragraph, index) => (
-          <Text key={`${index}:${paragraph}`} variant="body" tone="primary">
-            {paragraph}
-          </Text>
-        ))}
-        {input.choices.length === 0 ? null : (
+      <SheetBody ref={body} fill={folded}>
+        {folded ? null : <ContextLine run={run} />}
+        {folded ? (
+          <FoldedRequest run={run} kind="question" text={input.lead.join("\n")} />
+        ) : (
+          input.lead.map((paragraph, index) => (
+            <Text key={`${index}:${paragraph}`} variant="body" tone="primary">
+              {paragraph}
+            </Text>
+          ))
+        )}
+        {input.choices.length === 0 ? (
+          otherField
+        ) : (
           <View
             accessibilityRole="radiogroup"
             accessibilityLabel={t("actions.answer.choices")}
-            style={styles.group}
+            style={[styles.group, folded ? styles.grow : null]}
           >
-            {input.choices.map((choice, index) => (
-              <RadioRow
-                key={`${index}:${choice.answer}`}
-                label={choice.text}
-                selected={picked === index}
-                onPress={() => setPicked(index)}
+            {folded ? (
+              <TextButton
+                label={t("actions.answer.foldedChoices", { count: input.choices.length })}
+                onPress={() => Keyboard.dismiss()}
               />
-            ))}
+            ) : (
+              input.choices.map((choice, index) => (
+                <RadioRow
+                  key={`${index}:${choice.answer}`}
+                  label={choice.text}
+                  selected={picked === index}
+                  onPress={() => setPicked(index)}
+                />
+              ))
+            )}
             <RadioRow
               label={t("actions.answer.other")}
               selected={picked === "other"}
-              onPress={() => setPicked("other")}
-            />
+              onPress={pickOther}
+              contentOnly={folded}
+            >
+              {picked === "other" ? otherField : null}
+            </RadioRow>
           </View>
         )}
-        {input.after.map((paragraph, index) => (
-          <Text key={`${index}:${paragraph}`} variant="meta">
-            {paragraph}
-          </Text>
-        ))}
-        {picked === "other" ? (
-          <TextField
-            multiline
-            label={t("actions.answer.otherLabel")}
-            placeholder={t("actions.answer.otherPlaceholder")}
-            maxLength={V1_TEXT_MAX_LENGTH}
-            value={other}
-            onChangeText={setOther}
-          />
-        ) : null}
+        {folded
+          ? null
+          : input.after.map((paragraph, index) => (
+              <Text key={`${index}:${paragraph}`} variant="meta">
+                {paragraph}
+              </Text>
+            ))}
       </SheetBody>
       <SheetFooter>
         <SheetMessage message={message} tone={messageTone} />
-        <Text variant="small">{t("actions.answer.irreversible")}</Text>
-        <Button
-          variant="primary"
-          label={busyLabel ?? t("actions.answer.send")}
-          disabled={disabled || sending || locked || answer === ""}
-          onPress={() => void send({ action: "answer", questionId: input.questionId, answer })}
-        />
+        <SheetSendRow note={t("actions.answer.irreversible")}>
+          <Button
+            variant="primary"
+            label={busyLabel ?? t("actions.answer.send")}
+            disabled={disabled || sending || locked || answer === ""}
+            onPress={() => void send({ action: "answer", questionId: input.questionId, answer })}
+          />
+        </SheetSendRow>
       </SheetFooter>
     </>
   );
@@ -439,6 +490,7 @@ function HumanCheckForm({
   onClose: () => void;
 }) {
   const [note, setNote] = useState("");
+  const folded = useKeyboardVisible();
   const { sending, busyLabel, message, messageTone, locked, send } = useRunWrite(
     port,
     run,
@@ -455,11 +507,16 @@ function HumanCheckForm({
   const off = disabled || sending || locked;
   return (
     <>
-      <SheetBody>
-        <ContextLine run={run} />
-        <RequestBody body={input.body} />
+      <SheetBody fill={folded}>
+        {folded ? null : <ContextLine run={run} />}
+        {folded ? (
+          <FoldedRequest run={run} kind="human-check" text={input.body} />
+        ) : (
+          <RequestBody body={input.body} />
+        )}
         <TextField
           multiline
+          grow={folded}
           label={t("actions.humanCheck.noteLabel")}
           maxLength={V1_TEXT_MAX_LENGTH}
           value={note}
@@ -469,17 +526,23 @@ function HumanCheckForm({
       <SheetFooter>
         <SheetMessage message={message} tone={messageTone} />
         <Text variant="small">{t("actions.humanCheck.after")}</Text>
-        <Button
-          variant="primary"
-          label={labelOf("confirmed", t("actions.humanCheck.confirm"))}
-          disabled={off}
-          onPress={() => decide("confirmed")}
-        />
-        <Button
-          label={labelOf("changes-requested", t("actions.humanCheck.requestChanges"))}
-          disabled={off}
-          onPress={() => decide("changes-requested")}
-        />
+        <View testID="human-check-buttons" style={folded ? styles.buttonRow : styles.group}>
+          <View style={folded ? styles.grow : null}>
+            <Button
+              variant="primary"
+              label={labelOf("confirmed", t("actions.humanCheck.confirm"))}
+              disabled={off}
+              onPress={() => decide("confirmed")}
+            />
+          </View>
+          <View style={folded ? styles.grow : null}>
+            <Button
+              label={labelOf("changes-requested", t("actions.humanCheck.requestChanges"))}
+              disabled={off}
+              onPress={() => decide("changes-requested")}
+            />
+          </View>
+        </View>
       </SheetFooter>
     </>
   );
@@ -501,6 +564,7 @@ function DenyForm({
   onClose: () => void;
 }) {
   const [reason, setReason] = useState("");
+  const folded = useKeyboardVisible();
   const { sending, busyLabel, message, messageTone, locked, send } = useRunWrite(
     port,
     run,
@@ -509,14 +573,19 @@ function DenyForm({
   );
   return (
     <>
-      <SheetBody>
-        <ContextLine run={run} />
-        <Text variant="body" tone="primary">
-          {input.detail}
-        </Text>
-        <Text variant="meta">{t("actions.deny.allowOnRunner")}</Text>
+      <SheetBody fill={folded}>
+        {folded ? null : <ContextLine run={run} />}
+        {folded ? (
+          <FoldedRequest run={run} kind="permission" text={input.detail} />
+        ) : (
+          <Text variant="body" tone="primary">
+            {input.detail}
+          </Text>
+        )}
+        {folded ? null : <Text variant="meta">{t("actions.deny.allowOnRunner")}</Text>}
         <TextField
           multiline
+          grow={folded}
           label={t("actions.deny.reasonLabel")}
           maxLength={V1_TEXT_MAX_LENGTH}
           value={reason}
@@ -551,6 +620,7 @@ function InputSheet({
 }) {
   const { read, staleNotice } = useRunDetail(port, sheet.run, disabled);
   const closeSheet = useCloseUnlessSending(onClose);
+  const keyboard = useKeyboardVisible();
   const { run, kind } = sheet;
   const title =
     kind === "answer"
@@ -559,7 +629,15 @@ function InputSheet({
         ? t("actions.humanCheck.title")
         : t("actions.deny.title");
   return (
-    <Sheet visible composed title={title} closeLabel={t("common.close")} onClose={closeSheet}>
+    <Sheet
+      visible
+      composed
+      closeButton
+      fill={keyboard}
+      title={title}
+      closeLabel={t("common.close")}
+      onClose={closeSheet}
+    >
       <DetailGate read={read} staleNotice={staleNotice}>
         {({ input }) => {
           if (kind === "answer" && input?.kind === "question" && !input.answered) {
@@ -1275,6 +1353,8 @@ function OpenSheet({ sheet, port, disabled, onClose }: RunSheetsProps & { sheet:
 
 const styles = StyleSheet.create({
   group: { gap: space.s2 },
+  grow: { flexGrow: 1, flexShrink: 1 },
+  buttonRow: { flexDirection: "row", gap: space.s2 },
   ticket: { gap: space.s2 },
   prHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.s2 },
   merge: { gap: space.px6 },

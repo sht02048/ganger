@@ -1,7 +1,7 @@
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
-import { Button, Card, Chip, PopoverMenu, StatusPill } from "../design/components";
-import type { ButtonVariant, MenuItem, PillStatus } from "../design/components";
+import { Button, Card, CardFooter, CardInfo, Chip, StatusPill } from "../design/components";
+import type { ButtonVariant, PillStatus } from "../design/components";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
 import { agentName, formatAgo, formatDuration, queuedLine } from "../format";
@@ -74,7 +74,23 @@ function inputHandled(run: DashboardRun): boolean {
   return run.input.kind === "permission" ? run.input.denied : run.input.answered;
 }
 
-function detailOf(run: DashboardRun): string | null {
+export function statusOf(run: DashboardRun): PillStatus {
+  const pill = pillOf(run);
+  if (pill !== null) return pill;
+  switch (run.state) {
+    case "ended":
+      return run.summary;
+    case "queued":
+    case "running":
+    case "paused":
+    case "waiting-for-input":
+    case "disconnected":
+    case "unknown":
+      return run.state;
+  }
+}
+
+export function detailOf(run: DashboardRun): string | null {
   switch (run.state) {
     case "waiting-for-input":
       if (run.input === null) return t("card.inputUnknown");
@@ -131,47 +147,6 @@ export function runMenuGroups(run: DashboardRun): RunMenuAction[][] {
   return [links, runActionsOf(run)].filter((group) => group.length > 0);
 }
 
-function menuItemOf(run: DashboardRun, action: RunMenuAction, onSelect: () => void): MenuItem {
-  switch (action) {
-    case "open-ticket":
-      return { key: action, label: t("actions.menu.openTicket"), icon: "external", onSelect };
-    case "open-pr": {
-      const pr = run.pullRequest?.displayId ?? "";
-      return {
-        key: action,
-        label: t("actions.menu.openPr", { pr }),
-        accessibilityLabel: t("runDetail.prLinkLabel", { pr }),
-        icon: "external",
-        onSelect,
-      };
-    }
-    case "clear-todo":
-      return { key: action, label: t("actions.menu.clearTodo"), icon: "check", onSelect };
-    case "retry":
-      return { key: action, label: t("card.retry"), icon: "retry", onSelect };
-    case "cancel":
-      return {
-        key: action,
-        label: t("actions.menu.cancel"),
-        icon: "cancel",
-        tone: "problem",
-        onSelect,
-      };
-  }
-}
-
-function RunMenu({ run, onMenu }: { run: DashboardRun; onMenu: (action: RunMenuAction) => void }) {
-  return (
-    <PopoverMenu
-      label={t("card.menu", { key: run.ticketKey })}
-      closeLabel={t("card.menuClose")}
-      groups={runMenuGroups(run).map((group) =>
-        group.map((action) => menuItemOf(run, action, () => onMenu(action))),
-      )}
-    />
-  );
-}
-
 export type RunCardAction = "answer" | "human-check" | "deny" | "resume" | "detail" | "retry";
 
 function actionOf(
@@ -202,7 +177,7 @@ function actionOf(
   }
 }
 
-function timeOf(run: DashboardRun): string | null {
+export function timeOf(run: DashboardRun): string | null {
   switch (run.state) {
     case "queued":
       return formatDuration(run.waitMs);
@@ -236,20 +211,30 @@ function isStuck(run: DashboardRun): boolean {
   return run.state === "queued" && run.queuedReason.kind === "blockers-stuck";
 }
 
+function ticketName({ ticketKey, ticketTitle }: DashboardRun): string {
+  return ticketTitle === null ? ticketKey : `${ticketKey} ${ticketTitle}`;
+}
+
+export function runCardLabel(run: DashboardRun): string {
+  return [ticketName(run), t(`status.${statusOf(run)}`), detailOf(run)]
+    .filter((part) => part !== null)
+    .join(t("card.labelSeparator"));
+}
+
 export function RunCard({
   run,
   showWorkspace = false,
   actionsDisabled = false,
   confirming = false,
   onAction,
-  onMenu,
+  onOpen,
 }: {
   run: DashboardRun;
   showWorkspace?: boolean;
   actionsDisabled?: boolean;
   confirming?: boolean;
   onAction: (action: RunCardAction) => void;
-  onMenu?: (action: RunMenuAction) => void;
+  onOpen?: () => void;
 }) {
   const pill = pillOf(run);
   const detail = detailOf(run);
@@ -268,66 +253,59 @@ export function RunCard({
     run.cancelling ? t("card.cancelling") : null,
     controlNote(run),
     run.pullRequest === null ? null : t("card.pullRequest", { pr: run.pullRequest.displayId }),
+    time,
   ]
     .filter((part) => part !== null)
     .join(" · ");
   return (
-    <Card emphasis={stuck ? "problem" : "none"}>
-      <View style={styles.head}>
-        <View style={styles.headMain}>
-          {pill === null ? null : <StatusPill status={pill} label={t(`status.${pill}`)} />}
-          <Text variant="title" numberOfLines={2}>
-            <Text variant="meta">{run.ticketKey} </Text>
-            {run.ticketTitle}
-          </Text>
-        </View>
-        {onMenu === undefined ? null : <RunMenu run={run} onMenu={onMenu} />}
-      </View>
-      <BlockerChips run={run} />
-      {detail === null ? null : (
-        <Text variant="meta" tone={stuck ? "problem" : "secondary"} numberOfLines={2}>
-          {detail}
+    <Card
+      emphasis={stuck ? "problem" : "none"}
+      accessibilityLabel={runCardLabel(run)}
+      {...(onOpen === undefined ? {} : { onPress: onOpen })}
+    >
+      <CardInfo>
+        {pill === null ? null : <StatusPill status={pill} label={t(`status.${pill}`)} />}
+        <Text variant="title" numberOfLines={2}>
+          <Text variant="meta">{run.ticketKey} </Text>
+          {run.ticketTitle}
         </Text>
-      )}
-      {note === null ? null : <Text variant="meta">{note}</Text>}
-      <PrChips run={run} />
-      <View style={styles.footer}>
-        <View style={styles.meta}>
+        <BlockerChips run={run} />
+        {detail === null ? null : (
+          <Text variant="meta" tone={stuck ? "problem" : "secondary"} numberOfLines={2}>
+            {detail}
+          </Text>
+        )}
+        {note === null ? null : <Text variant="meta">{note}</Text>}
+        <PrChips run={run} />
+      </CardInfo>
+      <CardFooter>
+        <CardInfo grow>
           <Text variant="small" numberOfLines={1}>
             {meta}
           </Text>
-        </View>
-        {time === null ? null : <Text variant="small">{time}</Text>}
-      </View>
-      {action === null && !showRetry ? null : (
-        <View testID="card-actions" style={styles.actions}>
-          <View testID="card-action-row" style={styles.actionRow}>
+        </CardInfo>
+        {action === null && !showRetry ? null : (
+          <View testID="card-actions" style={styles.actions}>
             {action === null ? null : (
-              <View style={styles.actionCell}>
-                <Button
-                  label={
-                    confirming && action.action === "resume"
-                      ? t("actions.confirming")
-                      : t(action.key)
-                  }
-                  variant={action.variant}
-                  disabled={action.action !== "detail" && actionsDisabled}
-                  onPress={() => onAction(action.action)}
-                />
-              </View>
+              <Button
+                label={
+                  confirming && action.action === "resume" ? t("actions.confirming") : t(action.key)
+                }
+                variant={action.variant}
+                disabled={action.action !== "detail" && actionsDisabled}
+                onPress={() => onAction(action.action)}
+              />
             )}
             {showRetry ? (
-              <View style={styles.actionCell}>
-                <Button
-                  label={t("card.retry")}
-                  disabled={actionsDisabled}
-                  onPress={() => onAction("retry")}
-                />
-              </View>
+              <Button
+                label={t("card.retry")}
+                disabled={actionsDisabled}
+                onPress={() => onAction("retry")}
+              />
             ) : null}
           </View>
-        </View>
-      )}
+        )}
+      </CardFooter>
     </Card>
   );
 }
@@ -352,11 +330,11 @@ function settledPrLabel(run: EndedRun): string | null {
 export function SettledRow({
   run,
   showWorkspace = false,
-  onMenu,
+  onOpen,
 }: {
   run: EndedRun;
   showWorkspace?: boolean;
-  onMenu?: (action: RunMenuAction) => void;
+  onOpen?: () => void;
 }) {
   const status = run.summary;
   const trailing = [
@@ -366,8 +344,8 @@ export function SettledRow({
   ]
     .filter((part) => part !== null)
     .join(" · ");
-  return (
-    <View style={styles.settled}>
+  const content = (
+    <>
       <StatusPill status={status} label={t(`status.${status}`)} />
       <View style={styles.settledTitle}>
         <Text variant="meta" tone="secondary" numberOfLines={1}>
@@ -378,25 +356,32 @@ export function SettledRow({
         </Text>
         <PrChips run={run} />
       </View>
-      {onMenu === undefined ? null : <RunMenu run={run} onMenu={onMenu} />}
-    </View>
+    </>
+  );
+  if (onOpen === undefined) return <View style={styles.settled}>{content}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[ticketName(run), t(`status.${status}`), trailing]
+        .filter((part) => part !== "")
+        .join(t("card.labelSeparator"))}
+      onPress={onOpen}
+      style={({ pressed }) => [styles.settled, pressed ? styles.settledPressed : null]}
+    >
+      {content}
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.s1 },
-  head: { flexDirection: "row", alignItems: "flex-start", gap: space.s2 },
-  headMain: { flex: 1, gap: space.s2 },
-  footer: { flexDirection: "row", alignItems: "center", gap: space.s2 },
-  meta: { flex: 1 },
-  actions: { marginTop: space.s1, gap: space.s2 },
-  actionRow: { flexDirection: "row", gap: space.s2 },
-  actionCell: { flex: 1 },
+  actions: { flexDirection: "row", gap: space.s2 },
   settled: {
     flexDirection: "row",
     alignItems: "center",
     gap: space.s2,
     paddingVertical: space.s2,
   },
+  settledPressed: { opacity: 0.8 },
   settledTitle: { flex: 1 },
 });
