@@ -1,9 +1,10 @@
-import { AdapterError, toTrackerConnectionId } from "@ganger/core";
+import { AdapterError, githubRepoOfRunnerProject, toTrackerConnectionId } from "@ganger/core";
 import type {
   AdapterRegistry,
   RunnerId,
   Tracker,
   TrackerConnectionId,
+  TrackerProject,
   WorkspaceBrief,
 } from "@ganger/core";
 import type { GitHubAuth } from "@ganger/codehost-github";
@@ -56,13 +57,16 @@ import type {
   ProjectOwnership,
   Remote,
   RemoteError,
+  RepoUser,
   RunnerCheckView,
+  RunnerProjectChoice,
   RunnerSettingsView,
   SecretHint,
   SettingsDbPage,
   SettingsPage,
   TrackerConnectionView,
   TrackerProjectList,
+  TrackerProjectRead,
   WebhookStateView,
   WorkspaceDbSettings,
 } from "./model.js";
@@ -291,7 +295,32 @@ function readingTrackerOf(
   return context.trackerReads.wrap(context.db, connection.id, tracker);
 }
 
+function freshReadingTrackerOf(
+  context: SettingsContext,
+  connection: StoredTrackerConnection,
+): Tracker | null {
+  const tracker = trackerOf(context, connection);
+  if (tracker === null || context.trackerReads === undefined) return tracker;
+  return context.trackerReads.wrap(context.db, connection.id, tracker, { fresh: true });
+}
+
 const toChoice = (item: { id: string; name: string }): Choice => ({ id: item.id, name: item.name });
+
+function repoUsers(db: Database): Map<string, RepoUser[]> {
+  const users = new Map<string, RepoUser[]>();
+  for (const project of listWorkspaceTrackerProjects(db)) {
+    for (const repo of getMapping(db, project.connection, project.projectId)?.repos ?? []) {
+      const list = users.get(repo.project) ?? [];
+      list.push({
+        connection: project.connection,
+        projectId: project.projectId,
+        name: project.name,
+      });
+      users.set(repo.project, list);
+    }
+  }
+  return users;
+}
 
 export function loadSettingsDb(
   context: SettingsContext,
@@ -304,11 +333,22 @@ export function loadSettingsDb(
   const current = currentWorkspace(workspaces, ws);
 
   const runners = listRunners(db);
-  const runnerProjects = new Map<string, Choice>();
+  const usedBy = repoUsers(db);
+  const runnerProjects = new Map<string, RunnerProjectChoice>();
   for (const runner of runners) {
     for (const project of runner.projects) {
-      if (!runnerProjects.has(project.id))
-        runnerProjects.set(project.id, { id: project.id, name: project.displayName });
+      const known = runnerProjects.get(project.id);
+      if (known !== undefined) {
+        known.runners.push(runner.name);
+        continue;
+      }
+      runnerProjects.set(project.id, {
+        id: project.id,
+        name: project.displayName,
+        github: githubRepoOfRunnerProject(project.id),
+        runners: [runner.name],
+        usedBy: usedBy.get(project.id) ?? [],
+      });
     }
   }
 
@@ -458,19 +498,36 @@ function projectOwnership(
   });
 }
 
+export interface TrackerProjectReadOptions {
+  fresh?: boolean;
+  connection?: string;
+}
+
+const toProjectRead = (project: TrackerProject): TrackerProjectRead => ({
+  id: project.id,
+  name: project.name,
+  teams: (project.teams ?? []).map((team) => ({ id: team.id, name: team.name, key: team.key })),
+});
+
 export async function loadTrackerProjectLists(
   context: SettingsContext,
+  options: TrackerProjectReadOptions = {},
 ): Promise<TrackerProjectList[]> {
-  const connections = listTrackerConnections(context.db, context.secretBox);
+  const connections = listTrackerConnections(context.db, context.secretBox).filter(
+    (connection) => options.connection === undefined || connection.id === options.connection,
+  );
   return Promise.all(
     connections.map(async (connection): Promise<TrackerProjectList> => {
-      const tracker = readingTrackerOf(context, connection);
+      const tracker =
+        options.fresh === true
+          ? freshReadingTrackerOf(context, connection)
+          : readingTrackerOf(context, connection);
       return {
         connection: connection.id,
         projects:
           tracker === null
             ? { ok: false, error: "invalid" }
-            : await remote(async () => (await tracker.listProjects()).map(toChoice)),
+            : await remote(async () => (await tracker.listProjects()).map(toProjectRead)),
       };
     }),
   );

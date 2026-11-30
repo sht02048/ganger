@@ -141,9 +141,9 @@ describe("Settings 로더 나누기(0128)", () => {
         projects: {
           ok: true,
           items: [
-            { id: webProject, name: "Web" },
-            { id: docsProject, name: "Docs" },
-            { id: appProject, name: "App" },
+            { id: webProject, name: "Web", teams: [] },
+            { id: docsProject, name: "Docs", teams: [] },
+            { id: appProject, name: "App", teams: [] },
           ],
         },
       },

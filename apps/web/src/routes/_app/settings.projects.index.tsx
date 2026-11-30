@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { markJustAdded } from "../../settings/mapping-draft-store";
 import { ProjectsScreen } from "../../settings/projects-page";
 import { routerSettingsLink } from "../../settings/settings-link";
 import { useSettingsPage } from "../../settings/settings-query";
@@ -18,6 +19,7 @@ export const Route = createFileRoute("/_app/settings/projects/")({
 
 function ProjectsRoute() {
   const { ws } = Route.useSearch();
+  const navigate = Route.useNavigate();
   return (
     <ProjectsScreen
       page={useSettingsPage(ws)}
@@ -27,6 +29,14 @@ function ProjectsRoute() {
       renderLink={routerSettingsLink}
       nav={useSettingsNav("projects", ws)}
       renderGuard={renderNavigationGuard}
+      onAdded={(connectionId, projectId) => {
+        markJustAdded(connectionId, projectId);
+        void navigate({
+          to: "/settings/projects/$connectionId/$projectId",
+          params: { connectionId, projectId },
+          search: { ws },
+        });
+      }}
     />
   );
 }

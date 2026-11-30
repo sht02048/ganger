@@ -2,7 +2,7 @@
   "status": 200,
   "headers": {
     "content-type": "application/json; charset=utf-8",
-    "x-complexity": "625"
+    "x-complexity": "3750"
   },
   "body": {
     "data": {
@@ -11,7 +11,21 @@
           {
             "id": "00000000-0000-4000-8000-000000000102",
             "name": "Example project",
-            "url": "https://linear.app/acme/project/example-project-000000000102"
+            "url": "https://linear.app/acme/project/example-project-000000000102",
+            "teams": {
+              "nodes": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000201",
+                  "name": "Engineering",
+                  "key": "ENG"
+                },
+                {
+                  "id": "00000000-0000-4000-8000-000000000202",
+                  "name": "Design",
+                  "key": "DES"
+                }
+              ]
+            }
           }
         ],
         "pageInfo": {

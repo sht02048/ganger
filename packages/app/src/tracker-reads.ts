@@ -41,6 +41,10 @@ class StaleWhileRevalidate<T> {
     this.#timing = timing;
   }
 
+  refresh(key: string, generation: number, fetch: () => Promise<T>): Promise<T> {
+    return this.#fetch(key, generation, fetch);
+  }
+
   read(key: string, generation: number, fetch: () => Promise<T>): Promise<T> {
     const entry = this.#entries.get(key);
     if (entry !== undefined && entry.generation === generation) {
@@ -108,9 +112,18 @@ export class TrackerReads {
     };
   }
 
-  wrap(db: Database, connection: TrackerConnectionId, tracker: Tracker): Tracker {
+  wrap(
+    db: Database,
+    connection: TrackerConnectionId,
+    tracker: Tracker,
+    options: { fresh?: boolean } = {},
+  ): Tracker {
     const reads = this.#readsOf(connection);
     const generation = () => trackerReadGeneration(db, connection);
+    const readProjects = (fetch: () => Promise<ReadonlyArray<TrackerProject>>) =>
+      options.fresh === true
+        ? reads.projects.refresh("", generation(), fetch)
+        : reads.projects.read("", generation(), fetch);
     return {
       kind: tracker.kind,
       checkConnection: () => tracker.checkConnection(),
@@ -122,7 +135,7 @@ export class TrackerReads {
         ),
       listLabeledTickets: (input) => tracker.listLabeledTickets(input),
       listComments: (key, page) => tracker.listComments(key, page),
-      listProjects: () => reads.projects.read("", generation(), () => tracker.listProjects()),
+      listProjects: () => readProjects(() => tracker.listProjects()),
       listLabels: (projectId) =>
         reads.labels.read(projectId, generation(), () => tracker.listLabels(projectId)),
       createLabel: (input) => tracker.createLabel(input),

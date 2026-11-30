@@ -61,6 +61,7 @@ import {
   OutcomeSwatch,
   PageHeader,
   Popover,
+  PickerPopover,
   QuestionForm,
   QuestionSent,
   RadioGroup,
@@ -107,6 +108,7 @@ export const blockSectionIds = [
   "disclosure",
   "dividedList",
   "popover",
+  "pickerPopover",
   "kanban",
   "sheet",
   "settingsRows",
@@ -657,6 +659,36 @@ export function BlockSections() {
         </Section>
       </div>
 
+      <div id="pickerPopover">
+        <Section title={tNav("pickerPopover")} note={t("pickerPopover.note")}>
+          <Demo>
+            <PickerPopover
+              trigger={t("pickerPopover.trigger")}
+              searchLabel={t("pickerPopover.searchLabel")}
+              searchPlaceholder={t("pickerPopover.search")}
+              groups={[
+                {
+                  id: "similar",
+                  label: t("pickerPopover.similar"),
+                  options: [{ value: "web", label: "web", detail: "acme/web · runner-a" }],
+                },
+                {
+                  id: "acme",
+                  label: "acme",
+                  options: [
+                    { value: "api", label: "api", detail: "acme/api · runner-a" },
+                    { value: "docs", label: "docs", detail: "acme/docs · runner-b" },
+                  ],
+                },
+              ]}
+              empty={t("pickerPopover.empty")}
+              footer={<Text variant="meta">{t("pickerPopover.footer")}</Text>}
+              onPick={() => {}}
+            />
+          </Demo>
+        </Section>
+      </div>
+
       <div id="kanban">
         <Section title={tNav("kanban")} note={t("kanban.note")}>
           <div {...stylex.props(styles.kanban)}>
@@ -748,6 +780,9 @@ export function BlockSections() {
                     menu={
                       <Menu variant="icon" label={t("kanban.menuLabel")} trigger={<MoreIcon />}>
                         <MenuItem value="pause">{t("kanban.pause")}</MenuItem>
+                        <MenuItem value="cancel" tone="danger">
+                          {t("kanban.cancel")}
+                        </MenuItem>
                       </Menu>
                     }
                     onOpen={() => setSheetOpen(true)}

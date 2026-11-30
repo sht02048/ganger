@@ -43,11 +43,16 @@
     "runners": "Runners",
     "runnersWithIssues": "Runners, 문제 러너 {count}대",
     "settings": "설정",
-    "todoOnly": "처리할 일만",
+    "tabBar": "런 상태",
+    "count": "{count}개",
+    "countWithTodo": "{count}개 · 처리할 일 {todo}개",
+    "filter": {
+      "label": "보일 카드",
+      "all": "전체",
+      "todo": "처리할 일만 {count}",
+      "todoLabel": "처리할 일만, {count}개"
+    },
     "todoCount": "처리할 일 {count}개",
-    "countTodo": "처리할 일 {count}",
-    "countRest": "{column} {count}",
-    "countSeparator": " · ",
     "humanCheckGroup": "확인해 주세요",
     "settledGroup": "처리할 일 없이 끝났어요",
     "summary": {
@@ -141,8 +146,17 @@
     },
     "detail": "런 상세",
     "retry": "다시 맡기기",
-    "menu": "{key} 메뉴",
-    "menuClose": "메뉴 닫기"
+    "labelSeparator": ", ",
+    "metaSeparator": " · ",
+    "ticketName": "{key} {title}"
+  },
+  "cardSheet": {
+    "ticketTile": "Linear 티켓",
+    "ticketTileLabel": "Linear에서 {key} 열기",
+    "prCaption": "GitHub",
+    "detail": "런 상세 보기",
+    "clearTodoHint": "To do에서 빼요",
+    "time": "· {time}"
   },
   "runners": {
     "title": "Runners",
@@ -353,12 +367,13 @@
     "answer": {
       "title": "질문에 답하기",
       "choices": "답 고르기",
-      "other": "직접 쓰기",
+      "other": "다르게 답하기",
       "otherLabel": "직접 쓴 답",
       "otherPlaceholder": "에이전트에게 보낼 답을 써 주세요",
       "irreversible": "보내면 되돌릴 수 없어요",
       "send": "보내기",
-      "handled": "이미 답한 질문이에요. 다시 보내지 않아도 돼요."
+      "handled": "이미 답한 질문이에요. 다시 보내지 않아도 돼요.",
+      "foldedChoices": "선택지 {count}개 대신 다르게 답해요 · 선택지 보기"
     },
     "humanCheck": {
       "title": "확인해 주세요",
@@ -382,7 +397,6 @@
     },
     "menu": {
       "openTicket": "Linear에서 열기",
-      "openPr": "PR {pr} 열기",
       "cancel": "런 취소",
       "clearTodo": "확인했어요",
       "ticketFailedTitle": "Linear를 열지 못했어요",
@@ -412,6 +426,12 @@
     "clearTodo": {
       "done": "To do에서 뺐어요",
       "failedTitle": "To do에서 빼지 못했어요"
+    },
+    "folded": {
+      "label": "{key} · {kind}",
+      "expand": "전체 보기",
+      "fold": "접기",
+      "accessibilityLabel": "{label}, {text}"
     }
   },
   "runDetail": {

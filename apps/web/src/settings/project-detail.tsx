@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import {
   Dialog,
   DialogClose,
+  buttonStyles,
   InfoTip,
   Select,
   SettingsGroup,
@@ -12,13 +13,20 @@ import {
   linkStyles,
 } from "@ganger/ui";
 import { breakpoints, size } from "@ganger/ui/tokens.stylex";
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import type { BoundProject, SettingsPage, WorkspaceSettings } from "@ganger/app/settings/model";
 import type { UnsavedGuard } from "./navigation-guard";
 import { AutoSaveStatusText, EditorBlockedNotice, RevertedMessage, useAutoSave } from "./row-state";
 import { PROJECT_EDITOR_SELECTOR } from "./blocked-editor";
 import { MappingEditor, ReloadFromTracker, autoAssignLabelOf } from "./mapping-editor";
+import {
+  forgetJustAdded,
+  forgetKeptDraft,
+  isJustAdded,
+  missingOf,
+  type MappingProgress,
+} from "./mapping-draft-store";
 import { SettingsFrame, withSettingsEditors } from "./settings-frame";
 import {
   SubmitError,
@@ -69,6 +77,8 @@ function ProjectDetailPage({
   const tm = useTranslations("settings.mapping");
   const workspace = page.workspace;
   const bound = findBoundProject(workspace, connectionId, projectId);
+  const [justAdded] = useState(() => isJustAdded(connectionId, projectId));
+  useEffect(() => forgetJustAdded(connectionId, projectId), [connectionId, projectId]);
   const toProjects = renderLink(
     { kind: "page", page: "projects", rowId: projectRowId(connectionId, projectId) },
     { ...stylex.props(linkStyles("action")), children: ts("pages.projects") },
@@ -105,29 +115,38 @@ function ProjectDetailPage({
         actions={actions}
         autoAssignLabelId={autoAssignLabelOf(workspace, bound.connection.id)}
         heading={<VisuallyHidden>{bound.project.name}</VisuallyHidden>}
-        renderSections={({ repos, agent }) => (
+        renderRunnersLink={(props) =>
+          renderRunnersLink({ ...stylex.props(linkStyles("action")), ...props })
+        }
+        renderSections={({ repos, addRepo, agent, progress }) => (
           <>
+            <ProgressLine project={bound.project.name} justAdded={justAdded} progress={progress} />
             <SettingsSection
               id="repo"
-              title={t("repo")}
+              title={tm("routesTitle")}
               info={
                 <InfoTip
-                  label={ts("infoLabel", { label: t("repo") })}
-                  content={`${tm("routeHint")} ${t("repoInfo")}`}
+                  label={ts("infoLabel", { label: tm("routesTitle") })}
+                  content={`${tm("routesInfo")} ${t("repoInfo")}`}
                 />
               }
+              actions={addRepo}
             >
-              <SettingsGroup padded>
-                <EditorBlockedNotice />
-                {page.runnerProjects.length === 0 ? (
-                  <Text variant="meta" as="p">
-                    {tm("noRunnerProjects")}{" "}
-                    {renderRunnersLink({
-                      ...stylex.props(linkStyles("action")),
+              {page.runnerProjects.length === 0 ? (
+                <SettingsGroup>
+                  <SettingsRow
+                    label={t("noRunnerRepos")}
+                    detail={t("noRunnerReposDetail")}
+                    control={renderRunnersLink({
+                      ...stylex.props(...buttonStyles("secondary")),
+                      "data-variant": "secondary",
                       children: t("toRunners"),
                     })}
-                  </Text>
-                ) : null}
+                  />
+                </SettingsGroup>
+              ) : null}
+              <SettingsGroup padded>
+                <EditorBlockedNotice />
                 {repos}
               </SettingsGroup>
             </SettingsSection>
@@ -167,6 +186,41 @@ function ProjectDetailPage({
         />
       </SettingsGroup>
     </SettingsFrame>
+  );
+}
+
+function ProgressLine({
+  project,
+  justAdded,
+  progress,
+}: {
+  project: string;
+  justAdded: boolean;
+  progress: MappingProgress;
+}) {
+  const t = useTranslations("settings.project");
+  const missing = missingOf(progress);
+  const visible = missing !== null || justAdded;
+  return (
+    <div role="status">
+      {visible ? (
+        <SettingsGroup>
+          <SettingsRow
+            label={
+              missing === null
+                ? t("progressReady")
+                : [
+                    justAdded ? t("progressAdded", { project }) : null,
+                    t("progressNext", { missing }),
+                  ]
+                    .filter((part) => part !== null)
+                    .join(" ")
+            }
+            detail={`${t("progressAgent", { done: String(progress.agent) })} · ${t("progressRepo", { done: String(progress.repo) })}`}
+          />
+        </SettingsGroup>
+      ) : null}
+    </div>
   );
 }
 
@@ -349,7 +403,10 @@ function RemoveRow({
                         projectId: bound.project.id,
                       }),
                     t("projects.removed", { project: bound.project.name }),
-                    onRemoved,
+                    () => {
+                      forgetKeptDraft(bound.connection.id, bound.project.id);
+                      onRemoved();
+                    },
                   )
                 }
               >

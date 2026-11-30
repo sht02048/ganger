@@ -388,7 +388,7 @@ describe("디스크 캐시(M56)", () => {
       path: V1_PATHS.thisDevice,
       method: "DELETE",
     });
-    expect(host.textContent).toContain("Dashboard");
+    expect(host.querySelector('[data-testid="tab-bar"]')).not.toBeNull();
   });
 
   it("호환되지 않는 서버면 캐시와 업데이트 안내를 함께 보이고 행동 버튼을 끈다", async () => {
@@ -454,7 +454,7 @@ describe("연결", () => {
     await paste(connectionQrText({ server: SERVER, code: "code-1" }));
     await press("붙여 넣은 내용으로 연결");
     expect(memory.current()).toEqual({ server: SERVER, token: "new-token", deviceId: "new" });
-    expect(host.textContent).toContain("Dashboard");
+    expect(host.querySelector('[data-testid="tab-bar"]')).not.toBeNull();
     expect(host.textContent).toContain("ACME-138");
   });
 

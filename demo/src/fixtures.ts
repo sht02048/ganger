@@ -61,15 +61,29 @@ interface ProjectSpec {
   titles: string[];
 }
 
+interface CatalogProjectSpec {
+  id: string;
+  name: string;
+  teams: string[];
+}
+
 interface TrackerSpec {
   name: string;
   keyPrefix: string;
+  teams: Record<string, string>;
   projects: ProjectSpec[];
+  catalogOnly: CatalogProjectSpec[];
 }
 
 const ACME: TrackerSpec = {
   name: "Acme",
   keyPrefix: "ACME",
+  teams: { WEB: "Web Platform", GRO: "Growth", OPS: "Operations" },
+  catalogOnly: [
+    { id: "acme-web-docs", name: "Web Docs", teams: ["WEB"] },
+    { id: "acme-billing", name: "Billing", teams: ["GRO", "OPS"] },
+    { id: "acme-onboarding", name: "Onboarding", teams: ["GRO"] },
+  ],
   projects: [
     {
       id: "acme-web",
@@ -126,6 +140,8 @@ const ACME: TrackerSpec = {
 const GLOBEX: TrackerSpec = {
   name: "Globex",
   keyPrefix: "GLX",
+  teams: { MOB: "Mobile" },
+  catalogOnly: [{ id: "globex-watch", name: "Watch", teams: ["MOB"] }],
   projects: [
     {
       id: "globex-mobile",
@@ -159,7 +175,11 @@ export function trackerProjectId(spec: ProjectSpec) {
 }
 
 export function runnerProjectId(spec: ProjectSpec) {
-  return toRunnerProjectId(spec.repo);
+  return toRunnerProjectId(`github:${spec.repo}`);
+}
+
+function repoName(spec: ProjectSpec): string {
+  return spec.repo.split("/").at(-1) ?? spec.repo;
 }
 
 export function demoTicketBody(title: string): string {
@@ -213,12 +233,24 @@ export function trackerCatalog(spec: TrackerSpec, now: Date): TrackerCatalog {
     }
     tickets.push(...withDemoParent(projectTickets));
   }
+  const teamsOf = (keys: ReadonlyArray<string>) =>
+    keys.map((key) => ({ id: `team-${key.toLowerCase()}`, name: spec.teams[key] ?? key, key }));
+  const firstTeam = Object.keys(spec.teams).slice(0, 1);
   return {
-    projects: spec.projects.map((project) => ({
-      id: trackerProjectId(project),
-      name: project.name,
-      url: `https://tracker.example.com/${spec.name.toLowerCase()}/project/${project.id}`,
-    })),
+    projects: [
+      ...spec.projects.map((project) => ({
+        id: trackerProjectId(project),
+        name: project.name,
+        url: `https://tracker.example.com/${spec.name.toLowerCase()}/project/${project.id}`,
+        teams: teamsOf(firstTeam),
+      })),
+      ...spec.catalogOnly.map((project) => ({
+        id: toTrackerProjectId(project.id),
+        name: project.name,
+        url: `https://tracker.example.com/${spec.name.toLowerCase()}/project/${project.id}`,
+        teams: teamsOf(project.teams),
+      })),
+    ],
     states,
     labels,
     tickets,
@@ -246,7 +278,7 @@ export function demoRelations(catalog: TrackerCatalog): Array<[TicketKey, Ticket
 export const RUNNER_PROJECTS: ReadonlyArray<RunnerProject> = TRACKERS.flatMap((spec) =>
   spec.projects.map((project) => ({
     id: runnerProjectId(project),
-    displayName: project.repo,
+    displayName: repoName(project),
     setupState: "ready",
   })),
 );

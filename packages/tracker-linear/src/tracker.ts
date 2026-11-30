@@ -38,6 +38,7 @@ export const LINEAR_TRACKER_KIND = toTrackerKind("linear");
 export const LINEAR_MAX_PAGE_SIZE = 250;
 const DEFAULT_PAGE_SIZE = 50;
 const LABELS_PER_TICKET = 100;
+const TEAMS_PER_PROJECT = 10;
 const MAX_PAGES = 200;
 
 export const linearConnectionSettingsSchema = z.object({
@@ -148,7 +149,7 @@ const QUERY_COMMENTS = `query TicketComments($id: String!, $first: Int!, $after:
 
 const QUERY_PROJECTS = `query Projects($first: Int!, $after: String) {
   projects(first: $first, after: $after) {
-    nodes { id name url }
+    nodes { id name url teams(first: ${TEAMS_PER_PROJECT}) { nodes { id name key } } }
     ${PAGE_INFO}
   }
 }`;
@@ -308,11 +309,19 @@ const commentSchema = z
   }));
 
 const projectSchema = z
-  .object({ id: idSchema, name: z.string(), url: z.string() })
+  .object({
+    id: idSchema,
+    name: z.string(),
+    url: z.string(),
+    teams: z.object({
+      nodes: z.array(z.object({ id: idSchema, name: z.string(), key: z.string() })),
+    }),
+  })
   .transform((project): TrackerProject => ({
     id: toTrackerProjectId(project.id),
     name: project.name,
     url: project.url,
+    teams: project.teams.nodes,
   }));
 
 const workflowStateSchema = stateSchema.extend({ position: z.number() });

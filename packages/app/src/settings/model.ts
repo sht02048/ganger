@@ -27,9 +27,20 @@ export type ProjectOwner =
   | { kind: "this" }
   | { kind: "other"; workspace: Choice };
 
+export interface TrackerTeamChoice {
+  id: string;
+  name: string;
+  key: string;
+}
+
+export interface TrackerProjectRead extends Choice {
+  teams: TrackerTeamChoice[];
+}
+
 export interface TrackerProjectChoice {
   id: string;
   name: string;
+  teams?: TrackerTeamChoice[];
   owner: ProjectOwner;
   mappings: number;
   queuedRuns: number;
@@ -86,7 +97,7 @@ export interface WorkspaceSettings {
 
 export interface TrackerProjectList {
   connection: string;
-  projects: Remote<Choice>;
+  projects: Remote<TrackerProjectRead>;
 }
 
 export interface BoundProjectReads {
@@ -276,17 +287,29 @@ export interface InstallSettings {
   mcp: McpView;
 }
 
+export interface RepoUser {
+  connection: string;
+  projectId: string;
+  name: string;
+}
+
+export interface RunnerProjectChoice extends Choice {
+  github: { owner: string; name: string } | null;
+  runners: string[];
+  usedBy: RepoUser[];
+}
+
 export interface SettingsPage {
   workspace: WorkspaceSettings | null;
   install: InstallSettings;
-  runnerProjects: Choice[];
+  runnerProjects: RunnerProjectChoice[];
   agents: string[];
 }
 
 export interface SettingsDbPage {
   workspace: WorkspaceDbSettings | null;
   install: InstallSettings;
-  runnerProjects: Choice[];
+  runnerProjects: RunnerProjectChoice[];
   agents: string[];
 }
 

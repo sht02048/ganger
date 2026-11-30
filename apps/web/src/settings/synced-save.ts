@@ -47,15 +47,17 @@ export function createSavedResync(): {
 export function useSyncedSave<V>({
   saved,
   savedKey,
+  initialDraft,
   send,
   onSaved,
 }: {
   saved: V;
   savedKey: string;
+  initialDraft?: V;
   send: (value: V) => Promise<ActionResult>;
   onSaved: () => void;
 }) {
-  const [draft, setDraft] = useState(saved);
+  const [draft, setDraft] = useState(initialDraft ?? saved);
   const [state, setState] = useState<SubmitState>({ kind: "idle" });
   const [savedOnce, setSavedOnce] = useState(false);
   const latest = useRef({ saved, send, onSaved });
@@ -76,7 +78,10 @@ export function useSyncedSave<V>({
   const sending = useRef(false);
   sending.current = state.kind === "sending";
   const [resync] = useState(createSavedResync);
+  const syncedKey = useRef(savedKey);
   useEffect(() => {
+    if (syncedKey.current === savedKey) return;
+    syncedKey.current = savedKey;
     if (resync.savedChanged(sending.current)) setDraft(latest.current.saved);
   }, [savedKey, resync]);
   useEffect(() => {
