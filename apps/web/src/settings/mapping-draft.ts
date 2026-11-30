@@ -29,6 +29,16 @@ export function isCompleteDraft(draft: MappingDraft): draft is MappingDraft & { 
   return draft.agent !== null && draft.repos.some((repo) => repo.isDefault);
 }
 
+export function isUnsavedDraft(
+  draft: MappingDraft,
+  saved: MappingDraft,
+  repoChoices: number,
+): boolean {
+  if (isCompleteDraft(draft)) return false;
+  if (draft.repos.length === 0 && repoChoices === 0) return false;
+  return mappingDraftKey(draft) !== mappingDraftKey(saved);
+}
+
 export function withRepoAdded(draft: MappingDraft, id: string): MappingDraft {
   if (draft.repos.some((repo) => repo.id === id)) return draft;
   const isDefault = !draft.repos.some((repo) => repo.isDefault);

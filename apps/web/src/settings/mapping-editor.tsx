@@ -22,6 +22,7 @@ import type { BoundProject, Choice, WorkspaceSettings } from "@ganger/app/settin
 import { useAgentName } from "../labels";
 import {
   isCompleteDraft,
+  isUnsavedDraft,
   labelOwner,
   mappingDraftKey,
   mappingDraftOf,
@@ -169,8 +170,7 @@ export function MappingEditor({
     control?.focus();
   }, [failure, statusTarget]);
   useReportUnsaved(
-    (!isCompleteDraft(draft) && mappingDraftKey(draft) !== mappingDraftKey(saved)) ||
-      model.trim() !== draft.model,
+    isUnsavedDraft(draft, saved, runnerProjects.length) || model.trim() !== draft.model,
   );
   const missing =
     draft.repos.length === 0 && draft.agent !== null
