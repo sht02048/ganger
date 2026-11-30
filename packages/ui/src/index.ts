@@ -370,6 +370,7 @@ export {
 export { Switch, type SwitchProps } from "./components/switch";
 export {
   SectionNav,
+  SettingsFieldRow,
   SettingsGroup,
   SettingsLayout,
   SettingsLinkRow,
@@ -381,6 +382,7 @@ export {
   type SectionNavItem,
   type SectionNavProps,
   type SettingsDetailTone,
+  type SettingsFieldRowProps,
   type SettingsLayoutProps,
   type SettingsLinkRowProps,
   type SettingsLinkRowRenderProps,

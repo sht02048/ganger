@@ -25,6 +25,7 @@ import {
   SettingsLayout,
   SettingsLinkRow,
   SettingsNav,
+  SettingsFieldRow,
   SettingsRow,
   SettingsSection,
   Switch,
@@ -1707,6 +1708,42 @@ describe("설정 한 페이지 부품(티켓 0119)", () => {
     expect(html.match(/role="status"/g)).toHaveLength(2);
     expect(html).toContain(">바꾸기</button>");
     expect(html.match(/>Acme</g)).toHaveLength(2);
+  });
+
+  it("SettingsFieldRow 는 보기에서 라벨·값·동작과 상태 칸을 그리고, 바꾸는 중에는 같은 줄을 폼으로 바꿔 라벨을 입력칸에 잇는다", () => {
+    const closed = renderToString(
+      <SettingsFieldRow
+        id="name-row"
+        label="이름"
+        value="Acme"
+        status="저장했어요"
+        action={<Button>바꾸기</Button>}
+      />,
+    );
+    expect(closed).toMatch(/^<div id="name-row"/);
+    expect(closed).not.toContain("<form");
+    expect(closed).not.toContain("data-editing");
+    expect(closed).toMatch(/role="status"[^>]*>저장했어요</);
+    expect(closed).toContain(">Acme<");
+
+    const open = renderToString(
+      <SettingsFieldRow
+        id="name-row"
+        label="이름"
+        labelFor="name-input"
+        value="Acme"
+        field={<Input id="name-input" value="Acme 메인" onValueChange={() => {}} />}
+        below={<p>이름을 넣어 주세요.</p>}
+        action={<Button type="submit">저장</Button>}
+        onSubmit={() => {}}
+        onEscape={() => {}}
+      />,
+    );
+    expect(open).toMatch(/^<form noValidate="" id="name-row" data-editing=""/);
+    expect(open).toContain('<label for="name-input"');
+    expect(open).toContain("이름을 넣어 주세요.");
+    expect(open).not.toContain(">Acme<");
+    expect(open.match(/role="status"/g)).toHaveLength(1);
   });
 
   it("SettingsRow 의 detailTone pass 는 둘째 줄 앞에 확인 표시를 그리고 그 표시는 읽지 않는다", () => {
