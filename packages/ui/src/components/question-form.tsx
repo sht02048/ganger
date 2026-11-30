@@ -291,10 +291,11 @@ function ProseQuestionForm({
 function DecisionQuestionForm({
   lead,
   choices,
+  after = [],
   structure,
   labels,
   onSend,
-}: Omit<QuestionFormProps, "after" | "structure"> & { structure: QuestionStructureItem }) {
+}: Omit<QuestionFormProps, "structure"> & { structure: QuestionStructureItem }) {
   const free = choices.length === 0;
   const recommended = choices.findIndex((choice) => choice.recommended === true);
   const [draft, setDraft] = useState<DecisionDraft>(() =>
@@ -460,6 +461,15 @@ function DecisionQuestionForm({
             </span>
           </RadioGroup>
         </fieldset>
+      )}
+      {after.length === 0 ? null : (
+        <div {...stylex.props(styles.paragraphs)}>
+          {after.map((paragraph, index) => (
+            <p key={index} {...stylex.props(textStyles("ui"), styles.paragraph, styles.after)}>
+              {paragraph}
+            </p>
+          ))}
+        </div>
       )}
       {refs.length === 0 ? null : (
         <ul aria-label={words.refs} {...stylex.props(styles.refs)}>

@@ -60,6 +60,7 @@ type Label = "Why" | "Effects" | "Refs";
 interface Sections {
   before: string;
   sections: Map<Label, string[]>;
+  trailing: string;
 }
 
 export function readQuestion(body: string, options: ReadonlyArray<string>): ReadQuestion {
@@ -96,28 +97,44 @@ function labelledSections(body: string): Sections | null {
   const lines = body.split("\n");
   const before: string[] = [];
   const sections = new Map<Label, string[]>();
+  const trailing: string[] = [];
   let current: string[] | null = null;
+  let afterBlank = false;
   for (const line of lines) {
     const match = LABEL_LINE.exec(line);
     const label = match?.[1];
     if (label === "Why" || label === "Effects" || label === "Refs") {
       current = sections.get(label) ?? [];
       sections.set(label, current);
+      afterBlank = false;
       const rest = (match?.[2] ?? "").trim();
       if (rest !== "") current.push(rest);
       continue;
     }
-    if (current === null) before.push(line);
-    else current.push(line);
+    if (current === null) {
+      (sections.size === 0 ? before : trailing).push(line);
+      continue;
+    }
+    if (line.trim() === "") {
+      afterBlank = true;
+      continue;
+    }
+    if (afterBlank && !BULLET.test(line)) {
+      current = null;
+      trailing.push(line);
+      continue;
+    }
+    afterBlank = false;
+    current.push(line);
   }
   if (sections.size === 0) return null;
-  return { before: before.join("\n"), sections };
+  return { before: before.join("\n"), sections, trailing: trailing.join("\n") };
 }
 
 function structuredQuestion(
   body: string,
   options: ReadonlyArray<string>,
-  { before, sections }: Sections,
+  { before, sections, trailing }: Sections,
 ): ReadQuestion {
   const lead = paragraphsOf(before);
   const effects = itemsOf(sections.get("Effects") ?? []);
@@ -136,7 +153,7 @@ function structuredQuestion(
         minus: effect?.minus ?? null,
       };
     }),
-    after: [],
+    after: paragraphsOf(trailing),
     structure: {
       headline: lead[0] ?? "",
       reasons: itemsOf(sections.get("Why") ?? []),
@@ -164,7 +181,8 @@ function effectOf(
   names: ReadonlyArray<string>,
 ): { plus: string | null; minus: string | null } | null {
   const longestFirst = names.toSorted((a, b) => b.length - a.length);
-  for (const effect of effects) {
+  for (const written of effects) {
+    const effect = written.replace(/\s*\(추천\)(?=\s*[:：])/, "");
     const name = longestFirst.find((candidate) => labelColon(effect, candidate) !== null);
     if (name === undefined) continue;
     return splitEffect(effect.slice(labelColon(effect, name) ?? 0).trim());

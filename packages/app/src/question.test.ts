@@ -308,6 +308,26 @@ describe("readQuestion with Why, Effects and Refs labels", () => {
     expect(read.choices.map((choice) => choice.plus)).toEqual(["빨라요", "싸요"]);
   });
 
+  test("keeps prose after a section out of the last effect and refs", () => {
+    const read = readQuestion(
+      "할까요?\n\nEffects:\n- 예: 빨라요 / 비어요\n- 아니요: 남아요 / 느려요\n\n저는 예가 낫다고 봐요.\n\nRefs: a.ts\n\n확인해 주세요, 고마워요",
+      ["예", "아니요"],
+    );
+    expect(read.choices[1]).toMatchObject({ plus: "남아요", minus: "느려요" });
+    expect(read.structure?.refs.map((ref) => ref.text)).toEqual(["a.ts"]);
+    expect(read.after).toEqual(["저는 예가 낫다고 봐요.", "확인해 주세요, 고마워요"]);
+  });
+
+  test("keeps bullets after a blank line in the same section", () => {
+    const read = readQuestion("할까요?\n\nWhy:\n- 하나\n\n- 둘", ["예", "아니요"]);
+    expect(read.structure?.reasons).toEqual(["하나", "둘"]);
+  });
+
+  test("matches an effect written with a glued (추천) marker", () => {
+    const read = readQuestion("할까요?\n\nEffects:\n- 예(추천): 빨라요", ["예 (추천)", "아니요"]);
+    expect(read.choices[0]).toMatchObject({ plus: "빨라요" });
+  });
+
   test("splits an effect only at a spaced slash", () => {
     const read = readQuestion("할까요?\n\nEffects:\n- 예: I/O 가 줄어요", ["예", "아니요"]);
     expect(read.choices[0]).toMatchObject({ plus: "I/O 가 줄어요", minus: null });
