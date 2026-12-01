@@ -283,6 +283,7 @@ async function advance(ms: number) {
 }
 
 async function paste(text: string) {
+  if (byLabel("QR 내용 붙여 넣기") === null) await press("코드 붙여 넣어 연결");
   const input = document.body.querySelector<HTMLInputElement>(
     'input[aria-label="QR 내용 붙여 넣기"]',
   );
@@ -371,7 +372,7 @@ describe("디스크 캐시(M56)", () => {
       },
     };
     const host = await mount(memoryStore(null).store, server.fetcher, null, files);
-    expect(host.textContent).toContain("서버에 연결해요");
+    expect(host.textContent).toContain("맥의 Ganger와");
   });
 
   it("캐시 폴더를 지우지 못해도 새 연결을 끊지 않는다", async () => {
@@ -453,7 +454,7 @@ describe("연결", () => {
     const server = fakeServer();
     const memory = memoryStore(null);
     const host = await mount(memory.store, server.fetcher);
-    expect(host.textContent).toContain("서버에 연결해요");
+    expect(host.textContent).toContain("맥의 Ganger와");
     await paste(connectionQrText({ server: SERVER, code: "code-1" }));
     await press("붙여 넣은 내용으로 연결");
     expect(memory.current()).toEqual({ server: SERVER, token: "new-token", deviceId: "new" });
@@ -495,8 +496,9 @@ describe("연결", () => {
     const host = await mount(memoryStore(null).store, fakeServer().fetcher);
     await press("QR 읽기");
     expect(host.textContent).toContain(
-      "서버 맥의 Settings › 모바일에서 QR 내용 복사를 누르고 아래 칸에 붙여 넣으면 연결할 수 있어요.",
+      "서버 맥의 Settings › 모바일에서 QR 내용 복사를 누른 뒤 아래 코드 붙여 넣어 연결을 누르면 돼요.",
     );
+    await press("코드 붙여 넣어 연결");
     expect(byLabel("QR 내용 붙여 넣기")).not.toBeNull();
   });
 
@@ -535,7 +537,7 @@ describe("연결 끊기와 거절", () => {
     expect(host.textContent).toContain("연결을 끊지 못했어요");
     await press("이 기기에서만 지우기");
     expect(memory.current()).toBeNull();
-    expect(host.textContent).toContain("서버에 연결해요");
+    expect(host.textContent).toContain("맥의 Ganger와");
   });
 
   it("이 기기에서 지우기가 실패하면 끊었다고 하지 않고 연결 화면으로 가지 않는다", async () => {
@@ -549,7 +551,7 @@ describe("연결 끊기와 거절", () => {
     await press("이 기기에서만 지우기");
     expect(memory.current()).toEqual(STORED);
     expect(host.textContent).toContain("이 기기에서 연결을 지우지 못했어요");
-    expect(host.textContent).not.toContain("서버에 연결해요");
+    expect(host.textContent).not.toContain("맥의 Ganger와");
   });
 
   it("기기를 지워 토큰이 거절되면 연결을 지우고 연결 화면으로 돌아간다", async () => {
@@ -830,7 +832,7 @@ describe("앱 아이콘 배지", () => {
     const { device, counts } = badgeDevice();
     await mount(memoryStore(null).store, fakeServer().fetcher, null, undefined, undefined, device);
     expect(counts).toEqual([0]);
-    await press("데모로 둘러보기");
+    await press("서버 없이 둘러보기");
     expect(counts).toEqual([0, 0]);
   });
 });
@@ -945,7 +947,7 @@ describe("첫 화면과 스플래시(티켓 0226)", () => {
       memoryCacheFiles().files,
       gate.ready,
     );
-    expect(host.textContent).toContain("서버에 연결해요");
+    expect(host.textContent).toContain("맥의 Ganger와");
     expect(splash.hides).toBe(1);
   });
 

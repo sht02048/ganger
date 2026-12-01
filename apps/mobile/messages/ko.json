@@ -270,16 +270,24 @@
     }
   },
   "connection": {
-    "title": "서버에 연결해요",
-    "body": "서버 맥의 Ganger에서 Settings › 모바일을 열고 휴대폰에서 열기를 켜면 QR이 보여요. 카메라로 읽거나, QR 내용을 복사해 아래 칸에 붙여 넣어 주세요.",
+    "brand": "Ganger",
+    "title": "맥의 Ganger와\n연결해요",
+    "lead": "맥에 뜬 QR 하나만 읽으면 끝나요.",
+    "stepsLabel": "연결하는 순서",
+    "steps": {
+      "open": "맥에서 Ganger를 열어요",
+      "settings": "Settings › 모바일로 가요",
+      "qr": "휴대폰에서 열기를 켜면 QR이 보여요"
+    },
     "scan": "QR 읽기",
     "scanning": "QR을 화면에 맞춰 주세요",
     "stopScan": "그만 읽기",
-    "cameraDenied": "카메라를 쓸 수 없어요. 서버 맥의 Settings › 모바일에서 QR 내용 복사를 누르고 아래 칸에 붙여 넣으면 연결할 수 있어요. 카메라는 iPhone 설정의 Ganger에서 허용할 수 있어요.",
+    "cameraDenied": "카메라를 쓸 수 없어요. 서버 맥의 Settings › 모바일에서 QR 내용 복사를 누른 뒤 아래 코드 붙여 넣어 연결을 누르면 돼요. 카메라는 iPhone 설정의 Ganger에서 허용할 수 있어요.",
     "connecting": "연결하는 중이에요",
+    "paste": "코드 붙여 넣어 연결",
     "pasteLabel": "QR 내용 붙여 넣기",
     "pasteSubmit": "붙여 넣은 내용으로 연결",
-    "demo": "데모로 둘러보기",
+    "demo": "서버 없이 둘러보기",
     "disconnected": "이 기기 연결을 끊었어요.",
     "revoked": "이 기기의 연결이 지워졌어요. QR을 다시 읽어 연결해 주세요.",
     "defaultDeviceName": "iPhone",

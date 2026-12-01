@@ -2,7 +2,14 @@ import { deviceNameSchema, parseConnectionQr } from "@ganger/api";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
-import { Button, TextField } from "../design/components";
+import {
+  BrandMascot,
+  Button,
+  StepList,
+  TextButton,
+  TextField,
+  Wordmark,
+} from "../design/components";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
 import { t } from "../i18n";
@@ -47,6 +54,7 @@ export function ConnectScreen({
   const [scanning, setScanning] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
+  const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
 
   const connectWith = async (text: string) => {
@@ -69,51 +77,90 @@ export function ConnectScreen({
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <View style={styles.heading}>
-        <Text variant="page" heading>
-          {t("connection.title")}
-        </Text>
-        <Text variant="body" tone="secondary">
-          {t("connection.body")}
-        </Text>
-      </View>
-      {notice === null ? null : (
-        <Text variant="meta" tone="secondary" accessibilityRole="alert">
-          {t(notice)}
-        </Text>
-      )}
-      {error === null ? null : (
-        <Text variant="meta" tone="problem" accessibilityRole="alert">
-          {t(error)}
-        </Text>
-      )}
-      {connecting ? <Text variant="meta">{t("connection.connecting")}</Text> : null}
-      {scanning ? (
-        <>
-          <Text variant="meta">{t("connection.scanning")}</Text>
-          <QrScanner onRead={(text) => void connectWith(text)} />
-          <Button label={t("connection.stopScan")} onPress={() => setScanning(false)} />
-        </>
-      ) : (
-        <Button
-          label={t("connection.scan")}
-          variant="primary"
-          disabled={connecting}
-          onPress={() => setScanning(true)}
+      <View style={styles.intro}>
+        <View style={styles.brand}>
+          <BrandMascot />
+          <Wordmark label={t("connection.brand")} />
+        </View>
+        <View style={styles.heading}>
+          <Text variant="page" heading>
+            {t("connection.title")}
+          </Text>
+          <Text variant="body" tone="secondary">
+            {t("connection.lead")}
+          </Text>
+        </View>
+        <StepList
+          label={t("connection.stepsLabel")}
+          steps={[
+            t("connection.steps.open"),
+            t("connection.steps.settings"),
+            t("connection.steps.qr"),
+          ]}
         />
-      )}
-      <TextField label={t("connection.pasteLabel")} value={pasted} onChangeText={setPasted} />
-      <Button
-        label={t("connection.pasteSubmit")}
-        disabled={connecting || pasted.trim() === ""}
-        onPress={() => void connectWith(pasted)}
-      />
-      <Button label={t("connection.demo")} disabled={connecting} onPress={onDemo} />
+      </View>
+      <View testID="connect-actions" style={styles.actions}>
+        {notice === null ? null : (
+          <Text variant="meta" tone="secondary" accessibilityRole="alert">
+            {t(notice)}
+          </Text>
+        )}
+        {error === null ? null : (
+          <Text variant="meta" tone="problem" accessibilityRole="alert">
+            {t(error)}
+          </Text>
+        )}
+        {connecting ? <Text variant="meta">{t("connection.connecting")}</Text> : null}
+        {scanning ? (
+          <>
+            <Text variant="meta">{t("connection.scanning")}</Text>
+            <QrScanner onRead={(text) => void connectWith(text)} />
+            <Button label={t("connection.stopScan")} onPress={() => setScanning(false)} />
+          </>
+        ) : (
+          <Button
+            label={t("connection.scan")}
+            variant="primary"
+            large
+            icon="qr"
+            disabled={connecting}
+            onPress={() => setScanning(true)}
+          />
+        )}
+        {pasting ? (
+          <>
+            <TextField label={t("connection.pasteLabel")} value={pasted} onChangeText={setPasted} />
+            <Button
+              label={t("connection.pasteSubmit")}
+              disabled={connecting || pasted.trim() === ""}
+              onPress={() => void connectWith(pasted)}
+            />
+          </>
+        ) : (
+          <Button
+            label={t("connection.paste")}
+            disabled={connecting}
+            onPress={() => setPasting(true)}
+          />
+        )}
+        <View style={styles.demo}>
+          <TextButton
+            label={t("connection.demo")}
+            underline
+            disabled={connecting}
+            onPress={onDemo}
+          />
+        </View>
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: space.s4, gap: space.s3 },
-  heading: { gap: space.s1 },
+  content: { flexGrow: 1, justifyContent: "space-between", padding: space.s4, gap: space.s6 },
+  intro: { gap: space.s5 },
+  brand: { flexDirection: "row", alignItems: "center", gap: space.s2 },
+  heading: { gap: space.s2 },
+  actions: { gap: space.s3 },
+  demo: { alignItems: "center" },
 });

@@ -9,7 +9,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   ActionList,
+  BrandMascot,
   Button,
+  DEFAULT_MASCOT_ART,
   Card,
   CardFooter,
   CardInfo,
@@ -24,6 +26,9 @@ import {
   RadioRow,
   RaisedBox,
   SplitButton,
+  StepList,
+  TextButton,
+  Wordmark,
   RESTING_MASCOT_PATHS,
   RestingMascot,
   Sheet,
@@ -38,6 +43,7 @@ import {
 import { Platform } from "react-native";
 
 import { KeptScreen } from "../kept-screen";
+import { WORDMARK } from "./wordmark";
 import { fakeKeyboard } from "../testing/keyboard";
 import { toneColorOf } from "./text";
 import { colors, size } from "./tokens";
@@ -450,6 +456,71 @@ describe("RestingMascot", () => {
     const host = mount(<RestingMascot />);
     const mascot = host.querySelector('[data-testid="mascot-resting"]');
     expect(mascot?.getAttribute("aria-hidden")).toBe("true");
+  });
+});
+
+describe("연결 화면 브랜드와 안내(GAN-13)", () => {
+  const brandFile = (name: string) =>
+    readFileSync(join(import.meta.dirname, `../../../../packages/ui/brand/${name}`), "utf8");
+
+  it("윙크 마스코트는 브랜드 원본 그림과 같고 화면 읽기에서 숨는다", () => {
+    const source = brandFile("mascot-default.svg");
+    for (const path of [DEFAULT_MASCOT_ART.body, DEFAULT_MASCOT_ART.brim, DEFAULT_MASCOT_ART.wink])
+      expect(source).toContain(`d="${path}"`);
+    const { cx, cy, r } = DEFAULT_MASCOT_ART.eye;
+    expect(source).toContain(`<circle cx="${cx}" cy="${cy}" r="${r}"`);
+    const host = mount(<BrandMascot />);
+    expect(host.querySelector('[data-testid="mascot-default"]')?.getAttribute("aria-hidden")).toBe(
+      "true",
+    );
+  });
+
+  it("워드마크는 브랜드 원본 그림과 같고 이름으로 읽힌다", () => {
+    const source = brandFile("wordmark.svg");
+    expect(source).toContain(`viewBox="0 0 ${WORDMARK.width} ${WORDMARK.height}"`);
+    expect(source).toContain(`d="${WORDMARK.path}"`);
+    const host = mount(<Wordmark label="Ganger" />);
+    const mark = host.querySelector('[data-testid="wordmark"]');
+    expect(mark?.getAttribute("aria-label")).toBe("Ganger");
+    expect(mark?.getAttribute("role")).toBe("img");
+  });
+
+  it("단계 목록은 카드 하나 안의 번호 목록으로 읽힌다", () => {
+    const host = mount(<StepList label="순서" steps={["하나", "둘"]} />);
+    expect(host.querySelectorAll('[data-testid="card"]')).toHaveLength(1);
+    const list = host.querySelector('[data-testid="step-list"]');
+    expect(list?.getAttribute("role")).toBe("list");
+    expect(list?.getAttribute("aria-label")).toBe("순서");
+    const items = host.querySelectorAll('[role="listitem"]');
+    expect([...items].map((item) => item.textContent)).toEqual(["1하나", "2둘"]);
+  });
+
+  it("큰 주 버튼은 높이 52에 QR 틀 아이콘을 단다", () => {
+    const host = mount(<Button label="QR 읽기" variant="primary" large icon="qr" />);
+    const button = host.querySelector<HTMLElement>('[aria-label="QR 읽기"]');
+    if (button === null) throw new Error("no button");
+    expect(getComputedStyle(button).minHeight).toBe(`${size.primaryAction}px`);
+    expect(button.querySelector("svg")).not.toBeNull();
+  });
+
+  it("밑줄 글자 버튼은 누르는 곳 44에 흐린 밑줄 글자이고 꺼질 수 있다", () => {
+    const onPress = vi.fn<() => void>();
+    const host = mount(
+      <TextButton label="서버 없이 둘러보기" underline disabled onPress={onPress} />,
+    );
+    const button = host.querySelector<HTMLElement>('[aria-label="서버 없이 둘러보기"]');
+    if (button === null) throw new Error("no button");
+    expect(getComputedStyle(button).minHeight).toBe(`${size.touchTarget}px`);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    const label = button.firstElementChild;
+    if (label === null) throw new Error("no label");
+    const decoration = getComputedStyle(label);
+    expect(`${decoration.textDecorationLine} ${decoration.textDecoration}`).toContain("underline");
+    expect(getComputedStyle(label).color).toBe(cssColor(colors.textTertiary));
+    act(() => {
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(onPress).not.toHaveBeenCalled();
   });
 });
 

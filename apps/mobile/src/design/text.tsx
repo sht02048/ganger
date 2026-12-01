@@ -49,6 +49,7 @@ export function Text({
   weight,
   numberOfLines,
   heading = false,
+  underline = false,
   accessibilityRole,
   children,
 }: {
@@ -57,6 +58,7 @@ export function Text({
   weight?: "semibold";
   numberOfLines?: number;
   heading?: boolean;
+  underline?: boolean;
   accessibilityRole?: "alert";
   children: ReactNode;
 }) {
@@ -68,6 +70,7 @@ export function Text({
       style={[
         styles[variant],
         weight === "semibold" ? styles.semibold : null,
+        underline ? styles.link : null,
         { color: toneColor[tone ?? variantTone[variant]] },
       ]}
     >
