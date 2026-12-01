@@ -6,7 +6,7 @@ Ganger does not build or upload the app when you release. A TestFlight build is 
 
 ## Before you start
 
-- Do steps 1 to 5 of [iPhone builds](mobile.md) first: EAS CLI, the Expo project, the three build values, and the push key. Step 5 (registering an iPhone) is not needed for TestFlight.
+- Do steps 1 to 4 of [iPhone builds](mobile.md) first: EAS CLI, the Expo project, the three build values, and the push key. TestFlight does not need step 5 (registering an iPhone).
 - Use the same Apple Developer team that signs the desktop app, and the same `GANGER_IOS_BUNDLE_ID` as your other builds. App Store Connect, EAS credentials, and the shared keychain group all follow the bundle ID.
 - You need the **Account Holder** or **Admin** role in App Store Connect to create the app record, and at least **App Manager** to upload builds and manage TestFlight.
 
@@ -106,7 +106,7 @@ A TestFlight build and a development or preview build share the bundle ID, so in
 
 Use the URLs of the repository you build from.
 
-**App Privacy** asks what data you, the developer, and your partners collect. The app sends data only to the Ganger server each user runs and connects to, and to Expo's push service and Apple only to deliver that server's notifications; the [privacy policy](../privacy.md) lists exactly what goes where. You run no server for the app and receive none of that data, so the answer is **Data Not Collected**. If you change the app to send data anywhere else, answer again.
+**App Privacy** asks what data you, the developer, and your partners collect. The app sends data only to the Ganger server each user runs and connects to, and to Expo's push service and Apple only to deliver that server's notifications; the [privacy policy](../privacy.md) lists exactly what goes where. You run no server for the app and receive none of that data, so **Data Not Collected** fits. Registering for push sends the APNs token and an installation ID to Expo under your Expo project. If you count that as data your partner keeps, answer **Identifiers > Device ID**, used for **App Functionality** and not linked to the user, instead. If you change the app to send data anywhere else, answer again.
 
 ## Review notes
 
@@ -143,4 +143,4 @@ Before you upload a build, check `MIN_SERVER_CONTRACT_VERSION` against the serve
 
 ## Out of scope
 
-Releasing the app on the App Store (store listing, screenshots, App Review for release) is not covered here yet.
+Releasing the app on the App Store (store listing, screenshots, App Review for release) is not covered here yet. Before you do, note that a release candidate and its final release share one app version (`0.9.0-rc.1` and `0.9.0` are both `0.9.0`). Once a version is live on the App Store, App Store Connect accepts no more builds with that version.
