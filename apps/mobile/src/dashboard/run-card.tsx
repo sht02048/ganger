@@ -1,6 +1,9 @@
+import { blockerChipState } from "@ganger/core/blockers";
+import type { BlockerChipState } from "@ganger/core/blockers";
 import { StyleSheet, View } from "react-native";
 
 import {
+  BlockerChip,
   Button,
   Card,
   CardActions,
@@ -55,20 +58,47 @@ function PrChips({ run }: { run: DashboardRun }) {
   );
 }
 
-function blockersOf(run: DashboardRun): Array<{ key: string }> {
+interface BlockerChipView {
+  key: string;
+  state: BlockerChipState;
+  stateName: string;
+}
+
+function blockerChipsOf(run: DashboardRun): BlockerChipView[] {
   if (run.state !== "queued") return [];
   const reason = run.queuedReason;
-  if (reason.kind === "blockers-waiting") return [...reason.blockers, ...reason.finished];
-  return reason.kind === "blockers-stuck" ? reason.blockers : [];
+  if (reason.kind !== "blockers-waiting" && reason.kind !== "blockers-stuck") return [];
+  const blockers =
+    reason.kind === "blockers-waiting" ? [...reason.blockers, ...reason.finished] : reason.blockers;
+  const cycleKey =
+    reason.kind === "blockers-stuck" && reason.cause === "cycle"
+      ? (reason.blocker?.key ?? null)
+      : null;
+  return blockers.map((blocker) => {
+    if (blocker.key === cycleKey) {
+      return { key: blocker.key, state: "stuck", stateName: t("card.blocker.stuckCause.cycle") };
+    }
+    const state = blockerChipState(blocker.stateCategory);
+    return {
+      key: blocker.key,
+      state,
+      stateName: state === "canceled" ? t("card.blocker.stuckCause.canceled") : blocker.stateName,
+    };
+  });
 }
 
 function BlockerChips({ run }: { run: DashboardRun }) {
-  const blockers = blockersOf(run);
-  if (blockers.length === 0) return null;
+  const chips = blockerChipsOf(run);
+  if (chips.length === 0) return null;
   return (
     <View style={styles.chips}>
-      {blockers.map((blocker) => (
-        <Chip key={blocker.key} label={blocker.key} />
+      {chips.map((chip) => (
+        <BlockerChip
+          key={chip.key}
+          state={chip.state}
+          ticketKey={chip.key}
+          stateName={chip.stateName}
+        />
       ))}
     </View>
   );
@@ -251,7 +281,7 @@ export function runCardLabel(run: DashboardRun, showWorkspace = false): string {
     ticketName(run),
     t(`status.${statusOf(run)}`),
     detailOf(run),
-    ...blockersOf(run).map((blocker) => blocker.key),
+    ...blockerChipsOf(run).map((chip) => `${chip.key} ${chip.stateName}`),
     noteOf(run),
     ...(run.pullRequest?.problems ?? []).map(prProblemLabel),
     metaOf(run, showWorkspace),

@@ -55,6 +55,21 @@ export function isBlockerFinished(category: string): boolean {
   return category === "completed";
 }
 
+export type BlockerChipState = "waiting" | "active" | "done" | "canceled" | "stuck";
+
+export function blockerChipState(stateCategory: string): BlockerChipState {
+  switch (stateCategory) {
+    case "completed":
+      return "done";
+    case "canceled":
+      return "canceled";
+    case "started":
+      return "active";
+    default:
+      return "waiting";
+  }
+}
+
 export function decideBlockerWait(input: BlockerWaitInput): BlockerWait {
   if (input.skipped || input.startRequested) return { kind: "none" };
   const unfinished = input.blockers.filter((b) => !isBlockerFinished(b.stateCategory));

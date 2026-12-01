@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideBlockerWait, findBlockersInCycle } from "./blockers.js";
+import { blockerChipState, decideBlockerWait, findBlockersInCycle } from "./blockers.js";
 import type { BlockerWaitInput, StoredBlocker, TicketBlocker } from "./blockers.js";
 import { toAgentId, toRunId, toRunnerProjectId, toTicketKey, toTrackerStateId } from "./ids.js";
 import type { TicketKey } from "./ids.js";
@@ -130,5 +130,15 @@ describe("대기열 순서", () => {
       "low",
       "none-early",
     ]);
+  });
+});
+
+describe("blockerChipState", () => {
+  it("상태 범주를 칩 모양으로 바꾼다", () => {
+    expect(
+      ["completed", "canceled", "started", "unstarted", "backlog", "triage", ""].map(
+        blockerChipState,
+      ),
+    ).toEqual(["done", "canceled", "active", "waiting", "waiting", "waiting", "waiting"]);
   });
 });
