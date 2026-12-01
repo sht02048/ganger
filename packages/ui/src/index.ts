@@ -235,6 +235,11 @@ export {
   type PickerPopoverProps,
 } from "./components/picker-popover";
 export { ProblemCallout, type ProblemCalloutProps } from "./components/problem-callout";
+export {
+  HumanCheckBrief,
+  type HumanCheckBriefLabels,
+  type HumanCheckBriefProps,
+} from "./components/human-check-brief";
 export { RadioGroup, RadioOption, type RadioOptionProps } from "./components/radio";
 export {
   QuestionForm,

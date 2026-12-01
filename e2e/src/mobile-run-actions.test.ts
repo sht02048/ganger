@@ -125,10 +125,13 @@ async function startedRun(): Promise<StoredRun> {
   return run;
 }
 
-async function askedRun(kind?: "human-check"): Promise<{ run: StoredRun; questionId: QuestionId }> {
+async function askedRun(
+  kind?: "human-check",
+  body = "어느 쪽으로 할까요?",
+): Promise<{ run: StoredRun; questionId: QuestionId }> {
   const run = await startedRun();
   const questionId = h.runner(runnerId).ask(worktreeOf(run), {
-    body: "어느 쪽으로 할까요?",
+    body,
     options: ["A", "B"],
     at: h.now,
     ...(kind === undefined ? {} : { kind }),
@@ -402,5 +405,46 @@ describe("v1 경계", () => {
       expect(text).not.toContain(field);
     }
     expect(v1RunActionPath(run.id, "answer")).toContain(encodeURIComponent(run.id));
+  });
+
+  it("라벨 있는 Human Check는 structure를 싣고, 라벨 없는 Human Check는 싣지 않는다", async () => {
+    const labelled = [
+      "PR #984 화면을 확인해 주세요",
+      "판정 통과",
+      "",
+      "Check: 검색 결과, 로딩",
+      "",
+      "Risk: 되돌리기 쉬워요",
+      "",
+      "Refs: https://github.com/acme/app/pull/984",
+    ].join("\n");
+    const read = async (body: string) => {
+      const { run } = await askedRun("human-check", body);
+      const response = await fetch(new URL(v1RunPath(run.id), baseUrl), {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      return runDetailResponseSchema.parse(await response.json()).data.input;
+    };
+
+    expect(await read(labelled)).toMatchObject({
+      kind: "human-check",
+      body: labelled,
+      answered: false,
+      structure: {
+        headline: "PR #984 화면을 확인해 주세요",
+        rest: ["판정 통과"],
+        checks: ["검색 결과", "로딩"],
+        risk: ["되돌리기 쉬워요"],
+        refs: [
+          {
+            text: "https://github.com/acme/app/pull/984",
+            href: "https://github.com/acme/app/pull/984",
+          },
+        ],
+      },
+    });
+    const prose = await read("PR #7 화면을 확인해 주세요 https://github.com/acme/app/pull/7");
+    expect(prose).toMatchObject({ kind: "human-check" });
+    expect(prose).not.toHaveProperty("structure");
   });
 });

@@ -55,6 +55,18 @@ const runnerId = toRunnerId("runner-a");
 const agent = toAgentId("claude");
 const encryptionKey = new Uint8Array(32).fill(7);
 const CHECK_BODY = "PR #7 머지를 확인해 주세요\n\nhttps://github.com/acme/widgets/pull/7";
+const LABELLED_BODY = [
+  "PR #984 화면을 확인해 주세요",
+  "판정 통과 · 필수 CI 통과",
+  "",
+  "미리보기: https://preview.example.com/wiki",
+  "",
+  "Check: SoT 머리줄, 검색 결과, 새 커밋·덮어쓰지 않음 안내·동기화 실패, 문서·탭 이동 로딩",
+  "",
+  "Risk: 되돌리기 쉬워요 · 위키 화면만 · PR revert",
+  "",
+  "Refs: https://github.com/acme/widgets/pull/984",
+].join("\n");
 
 let dir: string;
 let db: Database;
@@ -64,6 +76,7 @@ let browser: Browser;
 let page: Page;
 let detailRun: RunId;
 let sheetRun: RunId;
+let labelledRun: RunId;
 
 const fakeAdapters: Plugin = {
   name: "e2e-fake-adapters",
@@ -141,12 +154,51 @@ describe("Human Check 답하기(브라우저, 0148)", () => {
     await hydrated(page);
     const group = page.locator('[data-todo-group="check"]');
     await group.getByText(home.board.humanCheck, { exact: true }).waitFor();
-    await group.getByRole("button", { name: home.card.check }).first().click();
+    await group
+      .locator("li[data-run]")
+      .filter({ hasText: "ACME-72" })
+      .getByRole("button", { name: home.card.check })
+      .click();
 
     const sheet = page.getByRole("dialog");
     await sheet.getByRole("button", { name: question.humanCheck.confirm }).click();
     await sheet.waitFor({ state: "hidden" });
     expect(listRunQuestions(db, sheetRun)[0]?.answer?.text).toBe("확인했어요");
+  });
+
+  it("라벨로 나눈 Human Check는 질문 탭에 제목·확인할 것·위험·근거 칩으로 보이고 답하기는 그대로다", async () => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/?ws=${workspaceId}&run=${labelledRun}`);
+    await hydrated(page);
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("tab", { name: new RegExp(home.sheet.tabs.question) }).click();
+    const panel = sheet.getByRole("tabpanel");
+
+    await panel.getByText("PR #984 화면을 확인해 주세요", { exact: true }).waitFor();
+    await panel.getByText("판정 통과 · 필수 CI 통과", { exact: true }).waitFor();
+    const checks = panel.getByRole("region", { name: question.humanCheck.checks });
+    expect(await checks.getByRole("listitem").allInnerTexts()).toEqual([
+      expect.stringContaining("SoT 머리줄"),
+      expect.stringContaining("검색 결과"),
+      expect.stringContaining("새 커밋·덮어쓰지 않음 안내·동기화 실패"),
+      expect.stringContaining("문서·탭 이동 로딩"),
+    ]);
+    await panel
+      .getByRole("region", { name: question.humanCheck.risk })
+      .getByText("되돌리기 쉬워요 · 위키 화면만 · PR revert")
+      .waitFor();
+    const refs = panel.getByRole("list", { name: question.structure.refs });
+    const chip = refs.getByRole("link", { name: "PR #984" });
+    expect(await chip.getAttribute("href")).toBe("https://github.com/acme/widgets/pull/984");
+    expect(await panel.getByText("Check:").count()).toBe(0);
+    await panel.getByRole("link", { name: "https://preview.example.com/wiki" }).waitFor();
+
+    await panel.getByLabel(question.humanCheck.noteLabel).fill("검색 결과가 달라요");
+    await panel.getByRole("button", { name: question.humanCheck.requestChanges }).click();
+    await sheet.waitFor({ state: "hidden" });
+    expect(listRunQuestions(db, labelledRun)[0]?.answer?.text).toBe(
+      "고쳐 주세요\n\n검색 결과가 달라요",
+    );
   });
 });
 
@@ -155,7 +207,7 @@ async function hydrated(target: Page): Promise<void> {
   await target.waitForLoadState("networkidle");
 }
 
-function waitingRun(key: string, questionId: string): RunId {
+function waitingRun(key: string, questionId: string, body = CHECK_BODY): RunId {
   const assigned = assignRun(db, {
     ticket: { connection, key: toTicketKey(key) },
     trackerProject,
@@ -180,7 +232,7 @@ function waitingRun(key: string, questionId: string): RunId {
     {
       id: toQuestionId(questionId),
       kind: "human-check",
-      body: CHECK_BODY,
+      body,
       options: [],
       askedAt: new Date(),
     },
@@ -230,4 +282,5 @@ function seed(target: Database): void {
   });
   detailRun = waitingRun("ACME-71", "msg-detail");
   sheetRun = waitingRun("ACME-72", "msg-sheet");
+  labelledRun = waitingRun("ACME-73", "msg-labelled", LABELLED_BODY);
 }

@@ -27,7 +27,7 @@ import type { MergePrContext } from "../home/merge-pr.js";
 import { prProblemsOf } from "../home/model.js";
 import { mergeViewOf } from "../pr-signals-view.js";
 import type { ServerGitHub } from "../pr-read-diagnosis.js";
-import { paragraphsOf, readQuestion } from "../question.js";
+import { paragraphsOf, readHumanCheck, readQuestion } from "../question.js";
 import {
   answerOnceInput,
   cancelRunOnce,
@@ -205,7 +205,20 @@ function toRunInput(input: PendingInput): V1RunInput | null {
             }),
       };
     }
-    case "human-check":
+    case "human-check": {
+      const structure = readHumanCheck(input.body);
+      return {
+        ...input,
+        ...(structure === null
+          ? {}
+          : {
+              structure: {
+                ...structure,
+                refs: structure.refs.map(({ text, href }) => ({ text, href })),
+              },
+            }),
+      };
+    }
     case "permission":
       return input;
     case "unknown":
