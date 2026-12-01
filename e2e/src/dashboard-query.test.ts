@@ -160,6 +160,7 @@ describe("Dashboard mutation(브라우저, 0126)", () => {
 
     await card(page, "ACME-1").getByRole("button", { name: home.card.answer }).click();
     const panel = page.getByRole("dialog");
+    await historyRead(serverCalls);
     await panel.getByRole("radio", { name: "SQLite" }).check();
     await panel.getByRole("button", { name: questionJson.send }).click();
     await panel.locator("[data-question-sent]").waitFor();
@@ -167,7 +168,11 @@ describe("Dashboard mutation(브라우저, 0126)", () => {
     await page.waitForTimeout(SETTLE_MS);
 
     expect(serverCalls[0]).toBe("answerQuestion");
-    expect(serverCalls.slice(1).toSorted()).toEqual(["getHomePage", "getShell"]);
+    expect(serverCalls.slice(1).toSorted()).toEqual([
+      "getHomePage",
+      "getRunInputHistory",
+      "getShell",
+    ]);
   });
 
   it("거절은 Dashboard query와 처리할 일 수가 든 셸만 다시 읽고 루트는 다시 읽지 않는다", async (context) => {
@@ -178,6 +183,7 @@ describe("Dashboard mutation(브라우저, 0126)", () => {
     await cardButton(page, "ACME-2").click();
     const panel = page.getByRole("dialog");
     await panel.getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.question}`) }).click();
+    await historyRead(serverCalls);
     await panel.getByLabel(home.permission.reasonLabel).fill("Not now.");
     await panel.getByRole("button", { name: home.permission.send }).click();
     await panel.waitFor({ state: "hidden" });
@@ -264,6 +270,7 @@ describe("답하기·거절의 거절 이유(브라우저, 0126)", () => {
 
     await card(page, "ACME-7").getByRole("button", { name: home.card.answer }).click();
     const panel = page.getByRole("dialog");
+    await historyRead(serverCalls);
     await panel.getByRole("radio", { name: "Yes" }).check();
 
     await panel.getByRole("button", { name: questionJson.send }).click();
@@ -656,6 +663,11 @@ function endedOnlyForOneTimeZone(now: Date): Date {
   const middle = differing[Math.floor(differing.length / 2)];
   if (middle === undefined) throw new Error("no time that only one time zone counts as Done");
   return middle;
+}
+
+async function historyRead(serverCalls: string[]): Promise<void> {
+  await expect.poll(() => countOf(serverCalls, "getRunInputHistory")).toBe(1);
+  serverCalls.length = 0;
 }
 
 function countOf(serverCalls: ReadonlyArray<string>, name: string): number {

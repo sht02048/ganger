@@ -4,16 +4,18 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { InputHistoryItem, QuestionHistoryItem } from "@ganger/app/home/input-history";
 import type { HomePage, HomeRun, InputWait } from "@ganger/app/home/model";
 import { DEFAULT_TIME_ZONE } from "@ganger/app/time-zone";
 import homeJson from "../../messages/ko/home.json" with { type: "json" };
 import questionJson from "../../messages/ko/question.json" with { type: "json" };
 import { appMessages, defaultLocale } from "../i18n";
 import { MutationRejectedError } from "../query/mutation-error";
-import { toQuestionId, toRunId, toTicketKey } from "@ganger/core";
+import { toPermissionRequestId, toQuestionId, toRunId, toTicketKey } from "@ganger/core";
 import { HomeScreen } from "./home-screen";
 import type { HomeScreenProps } from "./home-screen";
 import { homeMessages } from "./messages";
+import type { InputHistoryLoader } from "./sheet-input-history";
 
 const toast = vi.hoisted(() => vi.fn<(message: string) => void>());
 
@@ -163,6 +165,7 @@ function draw(page: HomePage, actions: Partial<HomeScreenProps> = {}) {
           onControl={() => Promise.resolve("requested")}
           onMerge={() => Promise.resolve({ ok: true as const, replayed: false })}
           onLoadCommits={() => Promise.resolve([])}
+          onLoadInputHistory={() => Promise.resolve([])}
           onClearTodo={resolved}
           {...actions}
         />
@@ -1092,5 +1095,292 @@ describe("Dashboard 답하기 창의 구조 질문(결정 먼저)", () => {
         (radio) => radio.checked,
       ),
     ).toBe(false);
+  });
+});
+
+const history = homeJson.sheet.history;
+const HISTORY_NOW = Date.parse("2026-11-30T01:00:00.000Z");
+
+function handled(minutes: number) {
+  return {
+    handledAt: new Date(HISTORY_NOW - minutes * 60_000).toISOString(),
+    handledAgoMs: minutes * 60_000,
+  };
+}
+
+function pastQuestion(
+  id: string,
+  minutes: number,
+  over: Partial<Omit<QuestionHistoryItem, "kind" | "id">> = {},
+): InputHistoryItem {
+  return {
+    kind: "question",
+    id: toQuestionId(id),
+    ...handled(minutes),
+    title: `질문 ${id}`,
+    choices: ["4개로 나누기", "2개 그대로"],
+    picked: "4개로 나누기",
+    written: null,
+    note: null,
+    ...over,
+  };
+}
+
+const pastCheck: InputHistoryItem = {
+  kind: "human-check",
+  id: toQuestionId("hc-1"),
+  ...handled(41),
+  title: "미리보기에서 로그인 화면을 확인해 주세요",
+  body: "미리보기에서 로그인 화면을 확인해 주세요",
+  decision: "confirmed",
+  answer: "확인했어요",
+  note: null,
+};
+
+const pastDenied: InputHistoryItem = {
+  kind: "permission",
+  id: toPermissionRequestId("p-1"),
+  ...handled(33),
+  detail: "rm -rf .turbo && pnpm build",
+  outcome: "denied",
+  denyReason: "캐시는 지우지 말고 빌드만 다시 해 주세요",
+};
+
+const pastAllowed: InputHistoryItem = {
+  kind: "permission",
+  id: toPermissionRequestId("p-2"),
+  ...handled(70),
+  detail: "gh run rerun 46588678160",
+  outcome: "allowed-on-runner",
+  denyReason: null,
+};
+
+function historyEntries(): HTMLElement[] {
+  return [...(dialog()?.querySelectorAll<HTMLElement>("[data-input-history-entry]") ?? [])];
+}
+
+function entryRow(index: number): HTMLElement {
+  const row = historyEntries()[index]?.querySelector<HTMLElement>("button[aria-expanded]");
+  if (row === undefined || row === null) throw new Error(`no history row ${index}`);
+  return row;
+}
+
+describe("「질문」 탭의 지난 질문·확인·권한 목록(GAN-19)", () => {
+  it("「질문」 탭을 열 때 한 번 불러와 최근 순으로 그리고, 줄마다 종류 아이콘 이름이 있다", async () => {
+    const load = vi.fn<InputHistoryLoader>(() =>
+      Promise.resolve([pastQuestion("q-0", 18), pastDenied, pastCheck]),
+    );
+    const page = withInput(loadSeededPage(), questionInput);
+    draw(page, { onLoadInputHistory: load });
+    const runId = targetRun(page).id;
+    await openSummary(runId);
+    expect(load).not.toHaveBeenCalled();
+    await press(tabNamed(sheet.tabs.question));
+    expect(load.mock.calls).toEqual([[runId]]);
+    const panel = panelOf(tabNamed(sheet.tabs.question));
+    expect(panel.querySelector("hr")).not.toBeNull();
+    expect(panel.textContent).toContain(`${history.title}${history.count.replace("{count}", "3")}`);
+    expect(historyEntries().map((entry) => entry.getAttribute("data-input-history-entry"))).toEqual(
+      ["question", "permission", "human-check"],
+    );
+    expect(
+      historyEntries().map((entry) =>
+        entry.querySelector('[role="img"]')?.getAttribute("aria-label"),
+      ),
+    ).toEqual([history.kind.question, history.kind.permission, history.kind.humanCheck]);
+    expect(
+      historyEntries().map((entry) => entry.querySelector("time")?.getAttribute("title")),
+    ).toEqual([history.handledLabel, history.handledLabel, history.handledLabel]);
+    expect(historyEntries()[0]?.textContent).toContain(`${history.answer} 4개로 나누기`);
+    expect(historyEntries()[1]?.textContent).toContain(
+      `${history.answer} ${history.permission.denied}`,
+    );
+    expect(historyEntries()[2]?.textContent).toContain(
+      `${history.answer} ${history.decision.confirmed}`,
+    );
+    for (const index of [0, 1, 2])
+      expect(entryRow(index).getAttribute("aria-expanded")).toBe("false");
+
+    draw(page, { onLoadInputHistory: load });
+    await settle();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("7개면 5개와 「2개 더 보기」를 보이고, 누르면 7개를 모두 보인다", async () => {
+    const items = [1, 2, 3, 4, 5, 6, 7].map((n) => pastQuestion(`h-${n}`, n * 10));
+    const page = withInput(loadSeededPage(), questionInput);
+    draw(page, { onLoadInputHistory: () => Promise.resolve(items) });
+    await openSheet(targetRun(page).id);
+    expect(historyEntries()).toHaveLength(5);
+    const more = dialogButton(history.more.replace("{count}", "2"));
+    await press(more);
+    expect(historyEntries()).toHaveLength(7);
+    expect(historyEntries().at(-1)?.textContent).toContain("질문 h-7");
+  });
+
+  it("직접 쓴 답 줄을 펼치면 쓴 글을, Permission 줄을 펼치면 명령과 거절 이유를 보인다", async () => {
+    const written = pastQuestion("q-w", 18, {
+      title: "러너 라벨을 바꿔도 될까요?",
+      choices: ["바꾸기", "그대로 두기"],
+      picked: null,
+      written: "workflow 쪽 runs-on 만 맞춰 주세요",
+    });
+    const running: HomeRun = {
+      ...baseRun("run-running", "ACME-50"),
+      state: "running",
+      hadInput: true,
+    };
+    draw(
+      { ...loadSeededPage(), running: [running] },
+      { onLoadInputHistory: () => Promise.resolve([written, pastDenied, pastAllowed]) },
+    );
+    await openSummary("run-running");
+    await press(tabNamed(sheet.tabs.question));
+    const panel = panelOf(tabNamed(sheet.tabs.question));
+    expect(panel.querySelector("hr")).toBeNull();
+    expect(panel.querySelector("form")).toBeNull();
+    expect(panel.textContent).not.toContain(sheet.question.noneWaiting);
+    expect(historyEntries()[0]?.textContent).toContain(`${history.answer} ${history.written}`);
+    expect(historyEntries()[2]?.textContent).toContain(
+      `${history.answer} ${history.permission.allowedOnRunner}`,
+    );
+
+    const writtenLine = history.writtenLine.replace("{text}", "workflow 쪽 runs-on 만 맞춰 주세요");
+    expect(panel.textContent).not.toContain(writtenLine);
+    await press(entryRow(0));
+    expect(entryRow(0).getAttribute("aria-expanded")).toBe("true");
+    const picked = historyEntries()[0]?.querySelectorAll("[data-picked]");
+    expect([...(picked ?? [])].map((line) => line.textContent)).toEqual([
+      `${history.picked} ${writtenLine}`,
+    ]);
+    expect(historyEntries()[0]?.textContent).toContain("바꾸기");
+    expect(historyEntries()[0]?.textContent).toContain("그대로 두기");
+
+    const reasonLine = history.denyReasonLine.replace(
+      "{text}",
+      "캐시는 지우지 말고 빌드만 다시 해 주세요",
+    );
+    expect(panel.textContent).not.toContain(reasonLine);
+    await press(entryRow(1));
+    expect(historyEntries()[1]?.querySelector("pre")?.textContent).toBe(
+      "rm -rf .turbo && pnpm build",
+    );
+    expect(historyEntries()[1]?.textContent).toContain(reasonLine);
+  });
+
+  it("보낸 답은 맨 위 보낸 줄에 남고, 다음 질문이 오면 지난 목록 첫 줄로 내려간다", async () => {
+    const older = pastQuestion("q-0", 30);
+    const answered = pastQuestion("q-1", 1, {
+      title: "재시도 간격을 바꿀까요?",
+      picked: "지수 백오프",
+    });
+    let stored: InputHistoryItem[] = [older];
+    const load = vi.fn<InputHistoryLoader>(() => Promise.resolve(stored));
+    const page = withInput(loadSeededPage(), questionInput);
+    const runId = targetRun(page).id;
+    draw(page, { onLoadInputHistory: load });
+    await openSheet(runId);
+    await sendQuestion();
+    stored = [answered, older];
+    const delivered: HomePage = {
+      ...withoutRun(page),
+      running: [
+        {
+          ...baseRun(runId, KEY),
+          state: "running",
+          lastAnswer: {
+            questionId: toQuestionId("q-1"),
+            text: "지수 백오프",
+            sentAt: "2026-11-30T00:59:00.000Z",
+          },
+        },
+      ],
+    };
+    draw(delivered, { onLoadInputHistory: load });
+    await settle();
+    const sent = () => dialog()?.querySelector<HTMLElement>("[data-question-sent]");
+    expect(sent()?.getAttribute("data-question-sent")).toBe("delivered");
+    expect(historyEntries().map((entry) => entry.textContent)).toEqual([
+      expect.stringContaining("질문 q-0"),
+    ]);
+    const list = dialog()?.querySelector("[data-input-history]");
+    expect(
+      (sent()?.compareDocumentPosition(list ?? document.body) ?? 0) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const next: InputWait = { ...questionInput, questionId: "q-2", body: "로그를 남길까요?" };
+    draw(withInput(page, next), { onLoadInputHistory: load });
+    await settle();
+    expect(sent()).toBeNull();
+    expect(dialog()?.querySelector("form[data-question]")).not.toBeNull();
+    expect(historyEntries().map((entry) => entry.textContent)).toEqual([
+      expect.stringContaining("재시도 간격을 바꿀까요?"),
+      expect.stringContaining("질문 q-0"),
+    ]);
+  });
+
+  function runningWithInput(): HomePage {
+    const running: HomeRun = {
+      ...baseRun("run-running", "ACME-50"),
+      state: "running",
+      hadInput: true,
+    };
+    return { ...loadSeededPage(), running: [running] };
+  }
+
+  it("Human Check 줄은 고친 결정을 답으로 보이고, 펼치면 요청 글과 함께 보낸 말을 보인다", async () => {
+    const check: InputHistoryItem = {
+      ...pastCheck,
+      decision: "changes-requested",
+      answer: "고쳐 주세요",
+      note: "로그인 버튼이 안 보여요",
+    };
+    draw(runningWithInput(), { onLoadInputHistory: () => Promise.resolve([check]) });
+    await openSummary("run-running");
+    await press(tabNamed(sheet.tabs.question));
+    expect(historyEntries()[0]?.textContent).toContain(
+      `${history.answer} ${history.decision.changesRequested}`,
+    );
+    await press(entryRow(0));
+    expect(historyEntries()[0]?.textContent).toContain("미리보기에서 로그인 화면을 확인해 주세요");
+    expect(historyEntries()[0]?.textContent).toContain(
+      history.noteLine.replace("{text}", "로그인 버튼이 안 보여요"),
+    );
+  });
+
+  it("기다리는 입력도 지난 기록도 없으면 1번 일감의 빈 안내를 보인다", async () => {
+    draw(runningWithInput(), { onLoadInputHistory: () => Promise.resolve([]) });
+    await openSummary("run-running");
+    await press(tabNamed(sheet.tabs.question));
+    const panel = panelOf(tabNamed(sheet.tabs.question));
+    expect(panel.textContent).toBe(sheet.question.noneWaiting);
+    expect(panel.querySelector("[data-input-history]")).toBeNull();
+  });
+
+  it("불러오지 못하면 안내와 다시 시도를 보이고, 다시 시도하면 목록을 그린다", async () => {
+    let fail = true;
+    const load = vi.fn<InputHistoryLoader>(() =>
+      fail ? Promise.reject(new Error("offline")) : Promise.resolve([pastDenied]),
+    );
+    draw(runningWithInput(), { onLoadInputHistory: load });
+    await openSummary("run-running");
+    await press(tabNamed(sheet.tabs.question));
+    const panel = panelOf(tabNamed(sheet.tabs.question));
+    expect(panel.querySelector('[role="status"]')?.textContent).toBe(history.failed);
+    fail = false;
+    await press(dialogButton(history.retry));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(historyEntries()).toHaveLength(1);
+    expect(panel.textContent).not.toContain(history.failed);
+  });
+
+  it("지금 Permission 과 id 가 같은 지난 질문은 목록에서 빼지 않는다", async () => {
+    const page = withInput(loadSeededPage(), { ...permissionInput, promptId: "same-id" });
+    draw(page, { onLoadInputHistory: () => Promise.resolve([pastQuestion("same-id", 5)]) });
+    await openSummary(targetRun(page).id);
+    await press(tabNamed(sheet.tabs.question));
+    expect(panelOf(tabNamed(sheet.tabs.question)).textContent).toContain(homeJson.permission.send);
+    expect(historyEntries()).toHaveLength(1);
   });
 });

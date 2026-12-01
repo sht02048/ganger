@@ -31,6 +31,7 @@ import type { ReactNode, RefObject } from "react";
 import { useTranslations } from "use-intl";
 import { LabeledTime } from "../format/labeled-time";
 import { useTime } from "../format/time";
+import type { InputHistoryItem } from "@ganger/app/home/input-history";
 import type { HomeRun, InputWait } from "@ganger/app/home/model";
 import { todoTagOf } from "@ganger/app/home/model";
 import { readQuestion, sentAnswerOf } from "@ganger/app/question";
@@ -45,6 +46,13 @@ import type { AnswerInput, DenyInput, HumanCheckInput } from "./home-screen";
 import { answerRejection, denyRejection } from "./rejection";
 import { PrTabContent } from "./sheet-pr-tab";
 import type { CommitsLoader, MergeHandler } from "./sheet-pr-tab";
+import {
+  InputHistoryBlock,
+  InputHistoryFailed,
+  useInputHistory,
+  useSharedInputHistoryLoader,
+} from "./sheet-input-history";
+import type { InputHistoryLoader, SharedInputHistoryLoader } from "./sheet-input-history";
 import { hadInput, prTabDot, questionTabDot, sheetTabs } from "./sheet-tabs";
 import type { SheetTab } from "./sheet-tabs";
 import type { AnswerRejectReason, DenyRejectReason } from "./rejection";
@@ -116,6 +124,7 @@ export function RunSheet({
   onControl,
   onMerge,
   onLoadCommits,
+  onLoadInputHistory,
   onClearTodo,
 }: {
   target: SheetTarget | null;
@@ -132,9 +141,11 @@ export function RunSheet({
   onControl: SheetControl;
   onMerge: MergeHandler;
   onLoadCommits: CommitsLoader;
+  onLoadInputHistory: InputHistoryLoader;
   onClearTodo: ClearTodoHandler;
 }) {
   const t = useTranslations("home.sheet");
+  const loadInputHistory = useSharedInputHistoryLoader(onLoadInputHistory);
   if (target === null) return null;
   const { run, tagged } = target;
   const tag = tagged ? todoTagOf(run) : null;
@@ -142,6 +153,7 @@ export function RunSheet({
   const inputKind = run.state === "waiting-for-input" ? run.input?.kind : undefined;
   const tabs = sheetTabs(run);
   const showsMore = tabs.length > 1;
+  const shownTab = tabs.includes(tab) ? tab : "run";
   const initialFocus =
     target.mode !== "answer"
       ? undefined
@@ -162,7 +174,7 @@ export function RunSheet({
     >
       <div key={run.id} {...stylex.props(styles.body)}>
         <Tabs<SheetTab>
-          value={tabs.includes(tab) ? tab : "run"}
+          value={shownTab}
           onValueChange={onTabChange}
           label={t("tabs.label")}
           variant="icons"
@@ -182,6 +194,8 @@ export function RunSheet({
                 <TabPanel value="question" keepMounted>
                   <QuestionTabContent
                     run={run}
+                    active={open && shownTab === "question"}
+                    onLoadInputHistory={loadInputHistory}
                     onAnswer={onAnswer}
                     onHumanCheck={onHumanCheck}
                     onDeny={onDeny}
@@ -308,12 +322,16 @@ function RunTabContent({
 
 function QuestionTabContent({
   run,
+  active,
+  onLoadInputHistory,
   onAnswer,
   onHumanCheck,
   onDeny,
   onSent,
 }: {
   run: HomeRun;
+  active: boolean;
+  onLoadInputHistory: SharedInputHistoryLoader;
   onAnswer: (input: AnswerInput) => Promise<void>;
   onHumanCheck: (input: HumanCheckInput) => Promise<void>;
   onDeny: (input: DenyInput) => Promise<void>;
@@ -322,6 +340,22 @@ function QuestionTabContent({
   const [sent, setSent] = useState<SentQuestion | null>(null);
   const sentView = sentViewOf(run, sent);
   const input = run.state === "waiting-for-input" ? run.input : null;
+  const asked = hadInput(run);
+  const history = useInputHistory(run, active && asked, onLoadInputHistory);
+  const current: CurrentInput | null =
+    sentView !== null
+      ? { permission: false, id: sentView.questionId }
+      : input === null
+        ? null
+        : currentInputOf(input);
+  const past = (history.items ?? []).filter((item) => !isCurrentInput(item, current));
+  const hasCurrent = sentView !== null || input !== null;
+  const pastBlock =
+    past.length > 0 ? (
+      <InputHistoryBlock items={past} divided={hasCurrent} />
+    ) : history.failed ? (
+      <InputHistoryFailed onRetry={history.retry} />
+    ) : null;
   return (
     <div {...stylex.props(styles.tab)}>
       {sentView !== null ? (
@@ -336,11 +370,28 @@ function QuestionTabContent({
           onDeny={onDeny}
           onSent={onSent}
         />
-      ) : (
+      ) : pastBlock !== null || (asked && history.items === null) ? null : (
         <NoQuestion run={run} />
       )}
+      {pastBlock}
     </div>
   );
+}
+
+interface CurrentInput {
+  permission: boolean;
+  id: string;
+}
+
+function currentInputOf(input: InputWait): CurrentInput {
+  return input.kind === "permission"
+    ? { permission: true, id: input.promptId }
+    : { permission: false, id: input.questionId };
+}
+
+function isCurrentInput(item: InputHistoryItem, current: CurrentInput | null): boolean {
+  if (current === null) return false;
+  return (item.kind === "permission") === current.permission && item.id === current.id;
 }
 
 function NoQuestion({ run }: { run: HomeRun }) {

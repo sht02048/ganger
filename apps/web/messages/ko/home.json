@@ -251,6 +251,33 @@
       "noneYet": "에이전트가 묻거나 확인·권한을 요청하면 여기에 보여요",
       "noneEnded": "질문 없이 끝났어요",
       "noneWaiting": "기다리는 질문이 없어요"
+    },
+    "history": {
+      "title": "지난 질문",
+      "count": "{count}개",
+      "answer": "답",
+      "picked": "고른 답",
+      "more": "{count}개 더 보기",
+      "handledLabel": "처리한 때",
+      "kind": {
+        "question": "질문",
+        "humanCheck": "Human Check",
+        "permission": "Permission"
+      },
+      "written": "직접 씀",
+      "decision": {
+        "confirmed": "확인했어요",
+        "changesRequested": "고쳐 주세요"
+      },
+      "permission": {
+        "denied": "거절함",
+        "allowedOnRunner": "러너에서 허용됨"
+      },
+      "writtenLine": "직접 쓴 답 — “{text}”",
+      "noteLine": "함께 보낸 말 — “{text}”",
+      "denyReasonLine": "거절 이유 — “{text}”",
+      "failed": "지난 질문을 불러오지 못했어요",
+      "retry": "다시 시도"
     }
   },
   "question": {

@@ -112,6 +112,16 @@ export {
   type TextareaProps,
 } from "./components/field";
 export { focusStyles } from "./components/focus";
+export {
+  INPUT_HISTORY_VISIBLE,
+  InputHistory,
+  type InputHistoryEntry,
+  type InputHistoryKind,
+  type InputHistoryLabels,
+  type InputHistoryLine,
+  type InputHistoryProps,
+  type InputHistoryRequest,
+} from "./components/input-history";
 export { GroupHeader, type GroupHeaderProps } from "./components/group-header";
 export {
   Actions,
@@ -139,8 +149,10 @@ export {
   CloseIcon,
   EditIcon,
   ExternalIcon,
+  HumanCheckIcon,
   InfoIcon,
   MoreIcon,
+  PermissionIcon,
   PlusIcon,
   PullRequestIcon,
   QuestionIcon,

@@ -4,6 +4,7 @@ import { CONTINUE_MESSAGE_MAX_LENGTH } from "@ganger/core";
 import { markAllTrackersChanged } from "@ganger/db";
 import { z } from "zod";
 import { denyInput, submitDenial } from "@ganger/app/home/actions";
+import { loadRunInputHistory, runInputHistoryInput } from "@ganger/app/home/input-history";
 import { loadHomePage, loadRunPrCommits, runPrCommitsInput } from "@ganger/app/home/load";
 import { mergePrInput, mergeRunPullRequest } from "@ganger/app/home/merge-pr";
 import {
@@ -73,6 +74,10 @@ export const getHomePage = createServerFn({ method: "GET" })
 export const getRunPrCommits = createServerFn({ method: "GET" })
   .validator(runPrCommitsInput)
   .handler(({ data }) => loadRunPrCommits(getDatabase(), data.runId, new Date()));
+
+export const getRunInputHistory = createServerFn({ method: "GET" })
+  .validator(runInputHistoryInput)
+  .handler(({ data }) => loadRunInputHistory(getDatabase(), data.runId, new Date()));
 
 export const answerQuestion = createServerFn({ method: "POST" })
   .validator(answerOnceInput)
