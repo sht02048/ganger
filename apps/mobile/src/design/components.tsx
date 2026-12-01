@@ -1425,7 +1425,7 @@ function useSwipeDown(onClose: (() => void) | undefined) {
         const closing =
           gesture.dy > SHEET_SWIPE_CLOSE_DISTANCE || gesture.vy > SHEET_SWIPE_CLOSE_VELOCITY;
         if (closing && onSwipeClose !== undefined) onSwipeClose();
-        else settle();
+        settle();
       },
       onPanResponderTerminate: settle,
     });
@@ -1459,6 +1459,9 @@ export function Sheet({
   const screenShown = useContext(ScreenShown);
   const keyboard = useKeyboardVisible();
   const swipe = useSwipeDown(onClose);
+  useEffect(() => {
+    if (visible) swipe.offset.setValue(0);
+  }, [visible, swipe.offset]);
   return (
     <Modal
       visible={visible && screenShown}
@@ -2122,7 +2125,7 @@ const styles = StyleSheet.create({
     gap: space.px6,
     borderRadius: radius.segmentInner,
   },
-  segmentItemSelected: { backgroundColor: colors.borderStrong },
+  segmentItemSelected: { backgroundColor: colors.bgSelected },
   segmentDot: { width: size.segmentDot, height: size.segmentDot, borderRadius: radius.full },
   dock: {
     gap: space.s2,

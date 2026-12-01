@@ -8,7 +8,6 @@ export const colors = {
 
   borderSubtle: "#181818",
   borderDefault: "#2a2a2a",
-  borderStrong: "#414141",
 
   switchTrack: "#414141",
   switchThumb: "#f5f5f5",

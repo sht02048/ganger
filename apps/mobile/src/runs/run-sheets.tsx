@@ -1577,7 +1577,6 @@ function nowTextOf(detail: AppRunDetail, run: DashboardRun, handled: ReadonlySet
         case "permission":
           return t("sheet.waitingFor.permission");
       }
-      return null;
     }
     case "ended":
       return detail.summary.outcome === "failed" ? t("sheet.failed") : null;
@@ -1785,6 +1784,11 @@ function RunSheet({
   const closeSheet = useCloseUnlessSending(onClose);
   const keyboard = useKeyboardVisible();
   const [tab, setTab] = useState<SheetTab>(openedTab);
+  const [lastOpened, setLastOpened] = useState<SheetTab>(openedTab);
+  if (lastOpened !== openedTab) {
+    setLastOpened(openedTab);
+    setTab(openedTab);
+  }
   const [composing, setComposing] = useState(false);
   const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
   const [sent, setSent] = useState<SentAnswer | null>(null);
@@ -1976,7 +1980,7 @@ function OpenSheet({ sheet, port, disabled, onClose }: RunSheetsProps & { sheet:
     case "run":
       return (
         <RunSheet
-          key={`${sheet.run.id}:${sheet.tab}`}
+          key={sheet.run.id}
           run={sheet.run}
           tab={sheet.tab}
           port={port}
