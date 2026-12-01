@@ -18,17 +18,17 @@ function draw(use: (time: TimeFormat) => string, timeZone = "UTC"): string {
 
 describe("시간 표기(ADR 0010 7번)", () => {
   it.each([
-    ["0초", 0, "<1 min", "Just now"],
-    ["59초", 59 * SECOND, "<1 min", "Just now"],
-    ["60초", MINUTE, "1 min", "1 min ago"],
-    ["59분 59초", 59 * MINUTE + 59 * SECOND, "59 min", "59 min ago"],
-    ["1시간 정각", HOUR, "1 hr", "1 hr ago"],
-    ["1시간 3분", HOUR + 3 * MINUTE, "1 hr 3 min", "1 hr ago"],
-    ["23시간 59분", 23 * HOUR + 59 * MINUTE, "23 hr 59 min", "23 hr ago"],
-    ["24시간", DAY, "1 day", "11월 17일"],
-    ["47시간", 47 * HOUR, "1 day", "11월 17일"],
-    ["49시간", 49 * HOUR, "2 days", "11월 17일"],
-  ])("%s는 경과·양과 지난 일을 영어 단위로 쓴다", (_name, ms, amount, past) => {
+    ["0초", 0, "1분 미만", "방금"],
+    ["59초", 59 * SECOND, "1분 미만", "방금"],
+    ["60초", MINUTE, "1분", "1분 전"],
+    ["59분 59초", 59 * MINUTE + 59 * SECOND, "59분", "59분 전"],
+    ["1시간 정각", HOUR, "1시간", "1시간 전"],
+    ["1시간 3분", HOUR + 3 * MINUTE, "1시간 3분", "1시간 전"],
+    ["23시간 59분", 23 * HOUR + 59 * MINUTE, "23시간 59분", "23시간 전"],
+    ["24시간", DAY, "1일", "11월 17일"],
+    ["47시간", 47 * HOUR, "1일", "11월 17일"],
+    ["49시간", 49 * HOUR, "2일", "11월 17일"],
+  ])("%s는 경과·양과 지난 일을 한국어 단위로 쓴다", (_name, ms, amount, past) => {
     const at = "2026-11-17T01:00:00.000Z";
     expect(draw((time) => time.elapsed(ms))).toBe(amount);
     expect(draw((time) => time.duration(ms))).toBe(amount);
@@ -62,7 +62,7 @@ describe("시간 표기(ADR 0010 7번)", () => {
   });
 
   it("음수 시간은 1분 안으로 쓴다", () => {
-    expect(draw((time) => time.duration(-5 * SECOND))).toBe("<1 min");
+    expect(draw((time) => time.duration(-5 * SECOND))).toBe("1분 미만");
   });
 });
 

@@ -444,12 +444,12 @@ describe("시간 글자(브라우저, 0126)", () => {
     assign(toTicketKey("ACME-60"), oneTickBeforeNextMinute);
     await openDashboard(page);
     const queued = card(page.getByRole("region", { name: home.column.queued }), "ACME-60");
-    expect(await queued.innerText()).toContain("<1 min");
+    expect(await queued.innerText()).toContain("1분 미만");
     serverCalls.length = 0;
 
     await expect
       .poll(() => queued.innerText(), { timeout: TIME_TEXT_TICK_MS * 2 })
-      .toMatch(/(^|\s)1 min$/);
+      .toMatch(/(^|\s)1분$/);
 
     expect(serverCalls).toEqual([]);
   });
@@ -467,7 +467,7 @@ describe("끊김 띠(브라우저, GAN-6)", () => {
     const titleBox = await page.getByRole("heading", { level: 1, name: home.title }).boundingBox();
     expect(bandBox !== null && titleBox !== null && bandBox.y < titleBox.y).toBe(true);
     expect(await band.getByRole("alert").innerText()).toBe(shell.freshness.unreachable);
-    expect(await band.locator("[data-last-read]").innerText()).toBe("Just now");
+    expect(await band.locator("[data-last-read]").innerText()).toBe("방금");
 
     await page.unroute(`**${STREAM_PATH}**`);
     await band.getByRole("button", { name: shell.freshness.readAgain }).click();

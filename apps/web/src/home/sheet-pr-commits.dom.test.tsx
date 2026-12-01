@@ -183,9 +183,7 @@ describe("「PR」 탭 커밋 내역 (0200, 0206)", () => {
     render(pr(), load);
     const button = toggle();
     expect(button.getAttribute("aria-expanded")).toBe("false");
-    expect(button.textContent).toBe(
-      p.commits.replace("{count}", "3").replace("{ago}", "5 min ago"),
-    );
+    expect(button.textContent).toBe(p.commits.replace("{count}", "3").replace("{ago}", "5분 전"));
     expect(commitLinks()).toHaveLength(0);
     expect(load).not.toHaveBeenCalled();
   });
@@ -214,7 +212,7 @@ describe("「PR」 탭 커밋 내역 (0200, 0206)", () => {
     const first = commitLinks()[0];
     expect(first?.textContent).toContain("Fix lint");
     expect(first?.textContent).toContain("kim");
-    expect(first?.textContent).toContain("5 min ago");
+    expect(first?.textContent).toContain("5분 전");
   });
 
   it("접었다 다시 펼쳐도 한 번만 받아 온다", async () => {
@@ -275,9 +273,9 @@ describe("「PR」 탭 커밋 내역 (0200, 0206)", () => {
     render(pr());
     await settle(() => toggle().click());
     render(pr({ commitSummary: summaryOf(commits, 10) }));
-    expect(toggle().textContent).toContain("15 min ago");
-    expect(commitLinks()[0]?.textContent).toContain("15 min ago");
-    expect(commitLinks()[1]?.textContent).toContain("40 min ago");
+    expect(toggle().textContent).toContain("15분 전");
+    expect(commitLinks()[0]?.textContent).toContain("15분 전");
+    expect(commitLinks()[1]?.textContent).toContain("40분 전");
   });
 
   it("메시지 첫 줄은 마우스를 올리면 전체 글을 보이고, 누르면 커밋 페이지를 새 탭으로 연다", async () => {

@@ -189,7 +189,7 @@ describe("캐시한 런 상세(M56)", () => {
     await settle();
     expect(document.body.textContent).toContain("캐시한 보고");
     expect(document.body.querySelector('[data-testid="notice-band"]')?.textContent).toBe(
-      "런 내용을 새로 읽지 못했어요마지막으로 읽음 · 5 min ago",
+      "런 내용을 새로 읽지 못했어요마지막으로 읽음 · 5분 전",
     );
   });
 
@@ -204,11 +204,11 @@ describe("캐시한 런 상세(M56)", () => {
       true,
     );
     await settle();
-    expect(document.body.textContent).toContain("5 min ago");
+    expect(document.body.textContent).toContain("5분 전");
     await setDisabled(false);
     await settle();
     expect(detail).toHaveBeenCalledTimes(2);
-    expect(document.body.textContent).not.toContain("5 min ago");
+    expect(document.body.textContent).not.toContain("5분 전");
     expect(document.body.textContent).not.toContain("캐시한 보고");
   });
 
@@ -878,7 +878,7 @@ describe("런 상세 PR 상자", () => {
         }),
       }),
     );
-    expect(chips("merged")).toEqual(["Merged · 3 hr ago"]);
+    expect(chips("merged")).toEqual(["Merged · 3시간 전"]);
   });
 
   it("닫힌 PR은 무채색 Closed다", async () => {
