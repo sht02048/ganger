@@ -1,12 +1,9 @@
 import { eventPushId, pushDataSchema } from "@ganger/api";
 import type { AppNotificationRecord, PushData, V1DeviceNotificationGroups } from "@ganger/api";
 
-import type { DashboardRun } from "../dashboard/model";
 import type { NotificationPreferences } from "../settings/settings-screen";
 
-export const OPEN_SHEET_ACTION = "open-sheet";
-export const QUESTION_CATEGORY = "question";
-export const HUMAN_CHECK_CATEGORY = "human-check";
+export const RETIRED_ACTION_CATEGORIES = ["question", "human-check"] as const;
 
 export function parsePushData(value: unknown): PushData | null {
   const parsed = pushDataSchema.safeParse(value);
@@ -46,46 +43,25 @@ export function notificationsToDismiss(
 
 export type PushOpen =
   | { kind: "todo"; device: string }
-  | { kind: "event"; device: string; eventId: number; action: boolean };
+  | { kind: "event"; device: string; eventId: number };
 
-export function pushOpenOf(data: unknown, actionIdentifier: string): PushOpen | null {
+export function pushOpenOf(data: unknown): PushOpen | null {
   const parsed = parsePushData(data);
   if (parsed === null || "clear" in parsed) return null;
   if ("bundleId" in parsed) return { kind: "todo", device: parsed.device };
-  return {
-    kind: "event",
-    device: parsed.device,
-    eventId: parsed.eventId,
-    action: actionIdentifier === OPEN_SHEET_ACTION,
-  };
+  return { kind: "event", device: parsed.device, eventId: parsed.eventId };
 }
 
 export type PushDestination =
   | { screen: "runners" }
-  | { screen: "dashboard"; todoOnly: boolean; run: { id: string; action: boolean } | null };
+  | { screen: "dashboard"; todoOnly: boolean; run: { id: string } | null };
 
-export function destinationOf(
-  record: AppNotificationRecord | null,
-  action: boolean,
-): PushDestination {
+export function destinationOf(record: AppNotificationRecord | null): PushDestination {
   if (record === null || record.target.kind === "unknown") {
     return { screen: "dashboard", todoOnly: false, run: null };
   }
   if (record.target.kind === "runner") return { screen: "runners" };
-  return {
-    screen: "dashboard",
-    todoOnly: false,
-    run: { id: record.target.runId, action },
-  };
-}
-
-export function sheetKindFor(
-  run: Pick<DashboardRun, "todoTag">,
-  action: boolean,
-): "answer" | "human-check" | "detail" {
-  if (action && run.todoTag === "question") return "answer";
-  if (action && run.todoTag === "human-check") return "human-check";
-  return "detail";
+  return { screen: "dashboard", todoOnly: false, run: { id: record.target.runId } };
 }
 
 export function toPreferences(

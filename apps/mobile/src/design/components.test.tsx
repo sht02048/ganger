@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   ActionList,
+  AnswerDock,
   BrandMascot,
   Button,
   DEFAULT_MASCOT_ART,
@@ -18,6 +19,7 @@ import {
   Chip,
   ChoiceChips,
   ExternalLink,
+  FoldedBand,
   FoldedText,
   IconButton,
   LinkButton,
@@ -25,6 +27,7 @@ import {
   PressableRow,
   RadioRow,
   RaisedBox,
+  SegmentedControl,
   SplitButton,
   StepList,
   TextButton,
@@ -703,6 +706,56 @@ describe("LinkTile과 ActionList", () => {
   });
 });
 
+describe("SegmentedControl", () => {
+  it("글자 탭 묶음이고 고른 탭을 알리며, 점은 이름과 함께 읽힌다", () => {
+    const onChange = vi.fn<(value: string) => void>();
+    mount(
+      <SegmentedControl
+        label="런 패널 보기"
+        options={[
+          { value: "run", label: "런" },
+          {
+            value: "question",
+            label: "질문",
+            dot: { tone: "check", label: "Human Check를 기다려요" },
+          },
+          { value: "pr", label: "PR" },
+        ]}
+        value="run"
+        onChange={onChange}
+      />,
+    );
+    const tabs = [...document.body.querySelectorAll('[role="tab"]')];
+    expect(tabs.map((tab) => tab.getAttribute("aria-label"))).toEqual([
+      "런",
+      "질문, Human Check를 기다려요",
+      "PR",
+    ]);
+    expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
+    expect(document.body.querySelector('[data-testid="segment-dot-check"]')).not.toBeNull();
+    press(tabs[2] ?? null);
+    expect(onChange).toHaveBeenCalledWith("pr");
+  });
+});
+
+describe("답 카드와 접힌 띠", () => {
+  it("확인 버튼은 청록 면에 어두운 글자다", () => {
+    expect(buttonColorsOf("confirm")).toEqual({ surface: colors.check, tone: "onAccent" });
+  });
+
+  it("접힌 띠는 이름과 펼치기를 함께 읽는 버튼이다", () => {
+    const onPress = vi.fn<() => void>();
+    mount(
+      <AnswerDock>
+        <FoldedBand label="Human Check를 기다려요" actionLabel="펼치기" onPress={onPress} />
+      </AnswerDock>,
+    );
+    const band = document.body.querySelector('[aria-label="Human Check를 기다려요, 펼치기"]');
+    press(band);
+    expect(onPress).toHaveBeenCalledOnce();
+  });
+});
+
 describe("Sheet 머리와 키보드", () => {
   it("iOS에서는 키보드가 오르기 시작할 때(keyboardWillShow) 바로 맞춘다", () => {
     const os = Platform.OS;
@@ -727,26 +780,30 @@ describe("Sheet 머리와 키보드", () => {
     }
   });
 
-  it("closeButton이면 제목 줄에 닫기 버튼을 두고, eyebrow를 제목 위에 둔다", () => {
+  it("닫기 버튼 없이 eyebrow를 제목 위에, header를 제목 아래에 두고 바깥을 누르면 닫는다", () => {
     const onClose = vi.fn<() => void>();
     mount(
       <Sheet
         visible
-        closeButton
-        title="질문에 답하기"
+        title="결제 재시도"
         eyebrow="ACME-1"
+        header="런 질문 PR"
         closeLabel="닫기"
         onClose={onClose}
       >
         내용
       </Sheet>,
     );
+    const sheet = document.body.querySelector('[data-testid="sheet"]');
+    expect(sheet?.querySelector('[aria-label="닫기"]')).toBeNull();
+    expect(sheet?.textContent).not.toContain("✕");
     const closers = document.body.querySelectorAll('[aria-label="닫기"]');
-    expect(closers).toHaveLength(2);
-    press(closers[1] ?? null);
+    expect(closers).toHaveLength(1);
+    press(closers[0] ?? null);
     expect(onClose).toHaveBeenCalledOnce();
-    const text = document.body.textContent ?? "";
-    expect(text.indexOf("ACME-1")).toBeLessThan(text.indexOf("질문에 답하기"));
+    const text = sheet?.textContent ?? "";
+    expect(text.indexOf("ACME-1")).toBeLessThan(text.indexOf("결제 재시도"));
+    expect(text.indexOf("결제 재시도")).toBeLessThan(text.indexOf("런 질문 PR"));
   });
 
   it("닫기를 주지 않으면 뒤 배경을 버튼으로 두지 않아 시트 안의 행동만 남긴다", () => {

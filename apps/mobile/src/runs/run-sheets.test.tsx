@@ -161,7 +161,7 @@ const isDisabled = (label: string) => byLabel(label)?.getAttribute("aria-disable
 describe("캐시한 런 상세(M56)", () => {
   const cached: AppRunDetail = {
     ...demoRunDetail(questionRun),
-    summary: { outcome: null, agentResult: null, report: "캐시한 보고", startError: null },
+    runner: { name: "캐시한 러너", online: true },
   };
   const cachedDetail = () => ({ data: cached, fetchedAt: Date.now() - 5 * 60_000 });
   const cachedPort = (detail: RunPort["detail"]): RunPort => ({
@@ -176,18 +176,18 @@ describe("캐시한 런 상세(M56)", () => {
 
   it("런 상세는 새 내용이 오기 전에 캐시를 띠 없이 보인다", async () => {
     await open(
-      { kind: "detail", run: questionRun },
+      { kind: "run", run: questionRun, tab: "run" },
       cachedPort(() => new Promise(() => undefined)),
     );
-    expect(document.body.textContent).toContain("캐시한 보고");
+    expect(document.body.textContent).toContain("캐시한 러너");
     expect(document.body.querySelector('[data-testid="notice-band"]')).toBeNull();
   });
 
   it("새로 읽지 못하면 캐시의 저장 시각을 띠로 보인다", async () => {
     const port = cachedPort(() => Promise.resolve({ kind: "unavailable" }));
-    await open({ kind: "detail", run: questionRun }, port);
+    await open({ kind: "run", run: questionRun, tab: "run" }, port);
     await settle();
-    expect(document.body.textContent).toContain("캐시한 보고");
+    expect(document.body.textContent).toContain("캐시한 러너");
     expect(document.body.querySelector('[data-testid="notice-band"]')?.textContent).toBe(
       "런 내용을 새로 읽지 못했어요마지막으로 읽음 · 5분 전",
     );
@@ -199,7 +199,7 @@ describe("캐시한 런 상세(M56)", () => {
       .mockResolvedValueOnce({ kind: "unavailable" })
       .mockResolvedValue({ kind: "ok", value: demoRunDetail(questionRun) });
     const { setDisabled } = await open(
-      { kind: "detail", run: questionRun },
+      { kind: "run", run: questionRun, tab: "run" },
       cachedPort(detail),
       true,
     );
@@ -209,15 +209,15 @@ describe("캐시한 런 상세(M56)", () => {
     await settle();
     expect(detail).toHaveBeenCalledTimes(2);
     expect(document.body.textContent).not.toContain("5분 전");
-    expect(document.body.textContent).not.toContain("캐시한 보고");
+    expect(document.body.textContent).not.toContain("캐시한 러너");
   });
 
   it("서버가 런을 찾지 못하면 캐시 대신 그 사실을 보인다", async () => {
     const port = cachedPort(() => Promise.resolve({ kind: "not-found" }));
-    await open({ kind: "detail", run: questionRun }, port);
+    await open({ kind: "run", run: questionRun, tab: "run" }, port);
     await settle();
     expect(document.body.textContent).toContain("런을 찾지 못했어요");
-    expect(document.body.textContent).not.toContain("캐시한 보고");
+    expect(document.body.textContent).not.toContain("캐시한 러너");
   });
 
   it("답하기 시트는 오래된 캐시로 이미 답했다고 말하지 않는다", async () => {
@@ -240,7 +240,7 @@ describe("캐시한 런 상세(M56)", () => {
       }),
       detail: () => Promise.resolve({ kind: "unavailable" }),
     };
-    await open({ kind: "answer", run: questionRun }, port);
+    await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await settle();
     expect(document.body.textContent).not.toContain("이미 답한 질문이에요");
     expect(document.body.textContent).toContain("내용을 불러오지 못했어요");
@@ -249,11 +249,12 @@ describe("캐시한 런 상세(M56)", () => {
 
 describe("답하기 시트", () => {
   it("질문, 맥락, 선택지, 다르게 답하기, 고정된 안내와 보내기를 보인다", async () => {
-    await open({ kind: "answer", run: questionRun }, fakePort().port);
+    await open({ kind: "run", run: questionRun, tab: "question" }, fakePort().port);
     const text = document.body.textContent ?? "";
     for (const part of [
       "어느 쪽으로 할까요?",
-      "ACME-1 결제 재시도",
+      "ACME-1",
+      "결제 재시도",
       "왼쪽",
       "오른쪽",
       "다르게 답하기",
@@ -267,7 +268,7 @@ describe("답하기 시트", () => {
 
   it("고르기만 해서는 보내지 않고, 보내기를 눌러야 보낸다", async () => {
     const { port, write } = fakePort();
-    const { onClose } = await open({ kind: "answer", run: questionRun }, port);
+    const { onClose } = await open({ kind: "run", run: questionRun, tab: "question" }, port);
     expect(isDisabled("보내기")).toBe(true);
     await press("오른쪽");
     expect(write).not.toHaveBeenCalled();
@@ -286,7 +287,7 @@ describe("답하기 시트", () => {
 
   it("직접 쓴 답을 보낸다", async () => {
     const { port, write } = fakePort();
-    await open({ kind: "answer", run: questionRun }, port);
+    await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press("다르게 답하기");
     expect(isDisabled("보내기")).toBe(true);
     await type("직접 쓴 답", "  가운데로 해 주세요 ");
@@ -300,7 +301,7 @@ describe("답하기 시트", () => {
 
   it("늦게 간 답이 거절되면 이유를 보이고 다시 보내지 못하게 한다", async () => {
     const { port } = fakePort({ kind: "refused", reason: "already-answered" });
-    const { onClose } = await open({ kind: "answer", run: questionRun }, port);
+    const { onClose } = await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press("왼쪽");
     await press("보내기");
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
@@ -312,7 +313,7 @@ describe("답하기 시트", () => {
 
   it("서버에 닿지 않으면 안내하고 다시 보낼 수 있게 둔다", async () => {
     const { port, write } = fakePort({ kind: "failed", cause: "unreachable" });
-    await open({ kind: "answer", run: questionRun }, port);
+    await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press("왼쪽");
     await press("보내기");
     expect(document.body.textContent).toContain("서버에 닿지 않아 보내지 못했어요");
@@ -325,7 +326,7 @@ describe("답하기 시트", () => {
     let finish: (outcome: RunWriteOutcome) => void = () => undefined;
     const { port, write } = fakePort();
     write.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
-    const { onClose } = await open({ kind: "answer", run: questionRun }, port);
+    const { onClose } = await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press("왼쪽");
     await press("보내기");
     await press("닫기");
@@ -339,7 +340,7 @@ describe("답하기 시트", () => {
   });
 
   it("연결을 확인하는 동안에는 보내기를 끈다", async () => {
-    await open({ kind: "answer", run: questionRun }, fakePort().port, true);
+    await open({ kind: "run", run: questionRun, tab: "question" }, fakePort().port, true);
     await press("왼쪽");
     expect(isDisabled("보내기")).toBe(true);
   });
@@ -402,7 +403,10 @@ describe("구조 질문 답하기 시트(GAN-3)", () => {
   const radios = () => [...document.body.querySelectorAll('[role="radio"]')];
 
   it("질문, 이유, 선택지 카드, 추천 배지, 근거, 접힌 원문을 이 순서로 세로로 보인다", async () => {
-    await open({ kind: "answer", run: questionRun }, fakePort({ kind: "sent" }, pending).port);
+    await open(
+      { kind: "run", run: questionRun, tab: "question" },
+      fakePort({ kind: "sent" }, pending).port,
+    );
     const body = document.body.querySelector('[data-testid="sheet-body"]')?.textContent ?? "";
     const order = [
       "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
@@ -437,7 +441,10 @@ describe("구조 질문 답하기 시트(GAN-3)", () => {
   });
 
   it("원문은 접혀 있다가 누르면 펼친다", async () => {
-    await open({ kind: "answer", run: questionRun }, fakePort({ kind: "sent" }, pending).port);
+    await open(
+      { kind: "run", run: questionRun, tab: "question" },
+      fakePort({ kind: "sent" }, pending).port,
+    );
     expect(document.body.textContent).not.toContain("Why:");
     await press("에이전트가 쓴 원문");
     expect(byLabel("에이전트가 쓴 원문")?.getAttribute("aria-expanded")).toBe("true");
@@ -446,7 +453,10 @@ describe("구조 질문 답하기 시트(GAN-3)", () => {
 
   it("http 근거만 링크로 열고 경로는 글자로 둔다", async () => {
     const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
-    await open({ kind: "answer", run: questionRun }, fakePort({ kind: "sent" }, pending).port);
+    await open(
+      { kind: "run", run: questionRun, tab: "question" },
+      fakePort({ kind: "sent" }, pending).port,
+    );
     const links = [...document.body.querySelectorAll('[role="link"]')].map(
       (link) => link.textContent,
     );
@@ -457,7 +467,7 @@ describe("구조 질문 답하기 시트(GAN-3)", () => {
 
   it("선택지와 덧붙인 말을 options 원문 + 빈 줄 + 덧붙인 말로 보낸다", async () => {
     const { port, write } = fakePort({ kind: "sent" }, pending);
-    await open({ kind: "answer", run: questionRun }, port);
+    await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await type("덧붙일 말", "  PR에 근거를 남겨 주세요 ");
     await press("보내기");
     expect(write.mock.calls[0]?.[1]).toEqual({
@@ -469,7 +479,7 @@ describe("구조 질문 답하기 시트(GAN-3)", () => {
 
   it("다른 선택지는 덧붙인 말 없이 options 원문만 보낸다", async () => {
     const { port, write } = fakePort({ kind: "sent" }, pending);
-    await open({ kind: "answer", run: questionRun }, port);
+    await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press("스위치 더하기, 선택지별 영향: 리뷰 지적이 풀려요 · 다시 리뷰");
     expect(document.body.querySelector('[data-testid="sheet-send-row"]')?.textContent).toBe(
       "보내면 되돌릴 수 없어요보내기",
@@ -480,7 +490,7 @@ describe("구조 질문 답하기 시트(GAN-3)", () => {
 
   it("직접 쓰기를 고르면 아래 칸이 답 칸이 되고 쓴 말만 보낸다", async () => {
     const { port, write } = fakePort({ kind: "sent" }, pending);
-    await open({ kind: "answer", run: questionRun }, port);
+    await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press("직접 쓰기");
     const field = byLabel("직접 쓴 답");
     expect(document.activeElement).toBe(field);
@@ -514,7 +524,7 @@ describe("구조 질문 답하기 시트(GAN-3)", () => {
         .mockResolvedValueOnce({ kind: "ok", value: pending })
         .mockResolvedValueOnce({ kind: "ok", value: answered })
         .mockResolvedValue({ kind: "ok", value: delivered });
-      await open({ kind: "answer", run: questionRun }, { ...port, detail });
+      await open({ kind: "run", run: questionRun, tab: "question" }, { ...port, detail });
       await type("덧붙일 말", "근거를 남겨 주세요");
       await press("보내기");
       const status = () =>
@@ -555,7 +565,7 @@ describe("구조 질문 답하기 시트(GAN-3)", () => {
         .fn<RunPort["detail"]>()
         .mockResolvedValueOnce({ kind: "ok", value: pending })
         .mockResolvedValue({ kind: "ok", value: next });
-      await open({ kind: "answer", run: questionRun }, { ...port, detail });
+      await open({ kind: "run", run: questionRun, tab: "question" }, { ...port, detail });
       await press("보내기");
       await act(async () => {
         vi.advanceTimersByTime(2_000);
@@ -587,19 +597,36 @@ describe("답하기 시트와 키보드(0243)", () => {
     return element;
   };
 
-  it("머리에 닫기 버튼을 둔다", async () => {
-    const { onClose } = await open({ kind: "answer", run: questionRun }, fakePort().port);
-    const head = document.body.querySelectorAll('[aria-label="닫기"]');
-    expect(head).toHaveLength(2);
+  it("닫기 버튼이나 ✕ 없이 바깥을 누르거나 뒤로 가면 닫는다", async () => {
+    const { onClose } = await open(
+      { kind: "run", run: questionRun, tab: "question" },
+      fakePort().port,
+    );
+    const sheet = document.body.querySelector('[data-testid="sheet"]');
+    expect(sheet?.querySelector('[aria-label="닫기"]')).toBeNull();
+    expect(sheet?.textContent).not.toContain("✕");
+    const backdrop = document.body.querySelectorAll('[aria-label="닫기"]');
+    expect(backdrop).toHaveLength(1);
     await act(async () => {
-      head[1]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      backdrop[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       await Promise.resolve();
     });
     expect(onClose).toHaveBeenCalledOnce();
+    await act(async () => {
+      for (let layer = sheet?.parentElement ?? null; layer !== null; layer = layer.parentElement) {
+        layer.dispatchEvent(new Event("webkitAnimationEnd", { bubbles: true }));
+      }
+      await Promise.resolve();
+    });
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" }));
+      await Promise.resolve();
+    });
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
   it("다르게 답하기를 고르면 그 선택지 안에 입력칸이 열리고 포커스가 간다", async () => {
-    await open({ kind: "answer", run: longQuestion }, fakePort().port);
+    await open({ kind: "run", run: longQuestion, tab: "question" }, fakePort().port);
     expect(byLabel("직접 쓴 답")).toBeNull();
     await press("다르게 답하기");
     const box = document.body.querySelector('[data-testid="radio-open"]');
@@ -610,7 +637,7 @@ describe("답하기 시트와 키보드(0243)", () => {
 
   it("키보드가 오르면 질문을 두 줄로 접고 선택지를 한 줄로 줄이며, 입력칸은 그대로 남아 남은 높이를 쓴다", async () => {
     const keyboard = fakeKeyboard();
-    await open({ kind: "answer", run: longQuestion }, fakePort().port);
+    await open({ kind: "run", run: longQuestion, tab: "question" }, fakePort().port);
     await press("다르게 답하기");
     const field = textarea("직접 쓴 답");
     await type("직접 쓴 답", "서명 검사로 해 주세요");
@@ -629,7 +656,7 @@ describe("답하기 시트와 키보드(0243)", () => {
     expect(field.value).toBe("서명 검사로 해 주세요");
     expect(document.activeElement).toBe(field);
     expect(getComputedStyle(field).flexGrow).toBe("1");
-    expect(document.body.textContent).not.toContain("ACME-1 결제 재시도");
+    expect(document.body.querySelector('[data-testid="segmented"]')).toBeNull();
     const sheet = document.body.querySelector('[data-testid="sheet"]');
     if (!(sheet instanceof HTMLElement)) throw new Error("sheet not found");
     expect(getComputedStyle(sheet).flexGrow).toBe("1");
@@ -640,7 +667,7 @@ describe("답하기 시트와 키보드(0243)", () => {
   it("접은 질문을 누르면 전체를 보이고, 선택지 보기는 키보드를 내려 선택지를 다시 보인다", async () => {
     const keyboard = fakeKeyboard();
     const dismiss = vi.spyOn(Keyboard, "dismiss").mockImplementation(() => keyboard.hide());
-    await open({ kind: "answer", run: longQuestion }, fakePort().port);
+    await open({ kind: "run", run: longQuestion, tab: "question" }, fakePort().port);
     await press("다르게 답하기");
     await act(async () => {
       keyboard.show();
@@ -657,31 +684,12 @@ describe("답하기 시트와 키보드(0243)", () => {
     expect(dismiss).toHaveBeenCalledOnce();
     expect(document.body.querySelector('[data-testid="folded-text"]')).toBeNull();
     expect(document.body.querySelectorAll('[role="radio"]')).toHaveLength(4);
-    expect(document.body.textContent).toContain("ACME-1 결제 재시도");
-  });
-
-  it("Human Check 덧붙일 말을 쓸 때도 요청을 접고 입력칸이 남은 높이를 쓴다", async () => {
-    const keyboard = fakeKeyboard();
-    await open({ kind: "human-check", run: checkRun }, fakePort().port);
-    const field = textarea("에이전트에게 함께 보낼 말(선택)");
-    await act(async () => {
-      keyboard.show();
-      await Promise.resolve();
-    });
-    expect(document.body.querySelector('[data-testid="folded-text"]')?.textContent).toContain(
-      "ACME-1 · Human Check",
-    );
-    expect(document.body.querySelector('[role="link"]')).toBeNull();
-    expect(textarea("에이전트에게 함께 보낼 말(선택)")).toBe(field);
-    expect(getComputedStyle(field).flexGrow).toBe("1");
-    const buttons = document.body.querySelector('[data-testid="human-check-buttons"]');
-    if (!(buttons instanceof HTMLElement)) throw new Error("buttons not found");
-    expect(getComputedStyle(buttons).flexDirection).toBe("row");
+    expect(document.body.querySelector('[data-testid="segmented"]')).not.toBeNull();
   });
 
   it("거절 이유를 쓸 때도 요청을 접고 입력칸이 남은 높이를 쓴다", async () => {
     const keyboard = fakeKeyboard();
-    await open({ kind: "deny", run: permissionRun }, fakePort().port);
+    await open({ kind: "run", run: permissionRun, tab: "question" }, fakePort().port);
     const field = textarea("거절 이유(선택)");
     await act(async () => {
       keyboard.show();
@@ -703,57 +711,186 @@ describe("답하기 시트와 키보드(0243)", () => {
 });
 
 describe("Human Check 시트", () => {
-  it("무엇을 확인할지와 링크, 덧붙일 말을 보인다", async () => {
-    await open({ kind: "human-check", run: checkRun }, fakePort().port);
+  const structured = (checks: string[]): AppRunDetail => ({
+    ...demoRunDetail(checkRun),
+    input: {
+      kind: "human-check",
+      questionId: "q-2",
+      body: "PR #7 화면을 확인하고 머지할까요?",
+      answered: false,
+      structure: {
+        headline: "PR #7 화면을 확인하고 머지할까요?",
+        rest: ["판정 통과 · 필수 CI 통과", "둘째 문단"],
+        checks,
+        risk: ["되돌리기 쉬워요 · PR revert"],
+        refs: [
+          { text: "PR #7", href: "https://example.com/pull/7" },
+          { text: "docs/plan.md", href: null },
+        ],
+      },
+    },
+  });
+  const dock = () => document.body.querySelector('[data-testid="answer-dock"]');
+
+  it("구조가 있으면 제목·첫 문단·확인할 것·위험·근거 칩으로 보인다", async () => {
+    await open(
+      { kind: "run", run: checkRun, tab: "question" },
+      fakePort({ kind: "sent" }, structured(["머리줄", "검색 결과"])).port,
+    );
+    const text = document.body.textContent ?? "";
+    for (const part of [
+      "PR #7 화면을 확인하고 머지할까요?",
+      "판정 통과 · 필수 CI 통과",
+      "확인할 것",
+      "머리줄",
+      "검색 결과",
+      "위험",
+      "되돌리기 쉬워요 · PR revert",
+    ]) {
+      expect(text).toContain(part);
+    }
+    expect(text).not.toContain("둘째 문단");
+    expect(text).not.toContain("더 보기");
+    const refs = document.body.querySelector('[aria-label="근거"]');
+    expect(refs?.querySelector('[role="link"]')?.textContent).toContain("PR #7");
+    expect(refs?.textContent).toContain("docs/plan.md");
+  });
+
+  it("확인할 것이 5개 이상이면 4개와 N개 더 보기를 보이고, 누르면 모두 보인다", async () => {
+    const checks = ["하나", "둘", "셋", "넷", "다섯", "여섯"];
+    await open(
+      { kind: "run", run: checkRun, tab: "question" },
+      fakePort({ kind: "sent" }, structured(checks)).port,
+    );
+    const text = () => document.body.textContent ?? "";
+    for (const shown of checks.slice(0, 4)) expect(text()).toContain(shown);
+    expect(text()).not.toContain("다섯");
+    await press("2개 더 보기");
+    expect(text()).toContain("다섯");
+    expect(text()).toContain("여섯");
+    expect(byLabel("2개 더 보기")).toBeNull();
+  });
+
+  it("구조가 없으면 줄글과 링크를 보인다", async () => {
+    await open({ kind: "run", run: checkRun, tab: "question" }, fakePort().port);
     expect(document.body.textContent).toContain("PR을 확인해 주세요");
     expect(document.body.querySelector('[role="link"]')?.textContent).toBe(
       "https://example.com/pull/7",
     );
-    expect(byLabel("에이전트에게 함께 보낼 말(선택)")).not.toBeNull();
+    expect(document.body.textContent).not.toContain("확인할 것");
   });
 
-  it.each([
-    ["확인했어요", "confirmed"],
-    ["고쳐 주세요", "changes-requested"],
-  ] as const)("%s를 덧붙일 말과 함께 보낸다", async (label, decision) => {
+  it("답 카드는 확인했어요·고쳐 주세요·나중에만 두고 늘 열린 메모 칸과 안내 줄을 두지 않는다", async () => {
+    await open({ kind: "run", run: checkRun, tab: "question" }, fakePort().port);
+    const labels = [...(dock()?.querySelectorAll("[aria-label]") ?? [])].map((element) =>
+      element.getAttribute("aria-label"),
+    );
+    expect(labels).toEqual(["확인했어요", "고쳐 주세요", "나중에"]);
+    expect(dock()?.querySelector("textarea")).toBeNull();
+    expect(document.body.querySelector("textarea")).toBeNull();
+    expect(document.body.textContent).not.toContain("답을 보내면 런이 다시 Running이 돼요");
+  });
+
+  it("확인했어요를 한 번 누르면 메모 없이 confirmed를 보낸다", async () => {
     const { port, write } = fakePort();
-    const { onClose } = await open({ kind: "human-check", run: checkRun }, port);
-    await type("에이전트에게 함께 보낼 말(선택)", "시험을 더해 주세요");
-    await press(label);
+    const { onClose } = await open({ kind: "run", run: checkRun, tab: "question" }, port);
+    await press("확인했어요");
+    expect(write).toHaveBeenCalledOnce();
     expect(write.mock.calls[0]?.[1]).toEqual({
       action: "human-check",
       questionId: "q-2",
-      decision,
-      note: "시험을 더해 주세요",
+      decision: "confirmed",
+      note: "",
     });
-    expect(onClose).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("확인을 보냈어요. 에이전트가 읽기를 기다려요");
   });
 
-  it("이미 답한 요청이면 폼 대신 안내를 보인다", async () => {
+  it("고쳐 주세요를 누르면 메모 칸과 취소·보내기가 나오고, 보내기는 changes-requested와 메모를 보낸다", async () => {
+    const { port, write } = fakePort();
+    await open({ kind: "run", run: checkRun, tab: "question" }, port);
+    await press("고쳐 주세요");
+    expect(write).not.toHaveBeenCalled();
+    const field = byLabel("에이전트에게 함께 보낼 말(선택)");
+    expect(field).toBeInstanceOf(HTMLTextAreaElement);
+    expect(document.activeElement).toBe(field);
+    expect(byLabel("취소")).not.toBeNull();
+    expect(byLabel("확인했어요")).toBeNull();
+    expect(document.body.querySelector('[data-testid="segmented"]')).toBeNull();
+    await type("에이전트에게 함께 보낼 말(선택)", "빈 상태 문구가 시안과 달라요");
+    await press("보내기");
+    expect(write.mock.calls[0]?.[1]).toEqual({
+      action: "human-check",
+      questionId: "q-2",
+      decision: "changes-requested",
+      note: "빈 상태 문구가 시안과 달라요",
+    });
+  });
+
+  it("고쳐 주세요에서 취소하면 버튼 둘로 돌아간다", async () => {
+    const { port, write } = fakePort();
+    await open({ kind: "run", run: checkRun, tab: "question" }, port);
+    await press("고쳐 주세요");
+    await press("취소");
+    expect(byLabel("에이전트에게 함께 보낼 말(선택)")).toBeNull();
+    expect(byLabel("확인했어요")).not.toBeNull();
+    expect(byLabel("고쳐 주세요")).not.toBeNull();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("나중에를 누르면 띠로 접고 아무것도 보내지 않으며, 띠를 누르면 펼친다", async () => {
+    const { port, write } = fakePort();
+    await open({ kind: "run", run: checkRun, tab: "question" }, port);
+    await press("나중에");
+    expect(byLabel("확인했어요")).toBeNull();
+    const band = document.body.querySelector('[data-testid="folded-band"]');
+    expect(band?.textContent).toBe("Human Check를 기다려요펼치기");
+    expect(write).not.toHaveBeenCalled();
+    await press("Human Check를 기다려요, 펼치기");
+    expect(byLabel("확인했어요")).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="folded-band"]')).toBeNull();
+  });
+
+  it("이미 답한 요청이면 폼 대신 보냈다는 줄을 보인다", async () => {
     const detail = demoRunDetail(checkRun);
     const answered: AppRunDetail = {
       ...detail,
       input: { kind: "human-check", questionId: "q-2", body: "확인", answered: true },
     };
-    await open({ kind: "human-check", run: checkRun }, fakePort({ kind: "sent" }, answered).port);
-    expect(document.body.textContent).toContain("이미 답한 요청이에요");
+    await open(
+      { kind: "run", run: checkRun, tab: "question" },
+      fakePort({ kind: "sent" }, answered).port,
+    );
+    expect(document.body.textContent).toContain("확인을 보냈어요");
     expect(byLabel("확인했어요")).toBeNull();
   });
 });
 
 describe("늦게 연 시트", () => {
-  it("런이 Waiting for Input이 아니면 이미 답했다고 하지 않고 상태가 바뀌었다고 말한다", async () => {
+  it("그사이 입력이 풀렸으면 이미 답했다고 하지 않고 기다리는 질문이 없다고 말한다", async () => {
     const moved: AppRunDetail = { ...demoRunDetail(questionRun), state: "running", input: null };
-    await open({ kind: "answer", run: questionRun }, fakePort({ kind: "sent" }, moved).port);
-    expect(document.body.textContent).toContain("런의 상태가 그사이 바뀌었어요");
-    expect(document.body.textContent).not.toContain("이미 답한");
+    await open(
+      { kind: "run", run: questionRun, tab: "question" },
+      fakePort({ kind: "sent" }, moved).port,
+    );
+    expect(document.body.textContent).toContain("기다리는 질문이 없어요");
+    expect(document.body.textContent).not.toContain("보냈어요");
+  });
+
+  it("입력이 없던 런은 아직 질문이 없다고 말하고 세그먼트는 흐리게 두지 않는다", async () => {
+    const running: DashboardRun = { ...base, state: "running", todoTag: null };
+    await open({ kind: "run", run: running, tab: "question" }, fakePort().port);
+    expect(document.body.textContent).toContain("아직 질문이 없어요");
+    const tab = document.body.querySelector('[role="tab"][aria-label="질문"]');
+    expect(tab?.getAttribute("aria-disabled")).not.toBe("true");
+    expect(tab?.getAttribute("aria-selected")).toBe("true");
   });
 });
 
 describe("Permission 거절 시트", () => {
   it("허용 안내를 보이고 거절을 보낸다", async () => {
     const { port, write } = fakePort();
-    await open({ kind: "deny", run: permissionRun }, port);
+    await open({ kind: "run", run: permissionRun, tab: "question" }, port);
     expect(document.body.textContent).toContain("허용은 러너의 Orca에서 해요");
     await type("거절 이유(선택)", "지금은 안 돼요");
     await press("거절 보내기");
@@ -766,7 +903,7 @@ describe("Permission 거절 시트", () => {
 
   it("러너에서 이미 처리했으면 그 이유를 보인다", async () => {
     await open(
-      { kind: "deny", run: permissionRun },
+      { kind: "run", run: permissionRun, tab: "question" },
       fakePort({ kind: "refused", reason: "resolved" }).port,
     );
     await press("거절 보내기");
@@ -794,33 +931,164 @@ describe("취소 확인 시트", () => {
   });
 });
 
-describe("런 상세", () => {
-  it("처리할 일 띠, 요약, PR 구역을 보이고 타임라인과 터미널은 싣지 않는다", async () => {
-    const detail: AppRunDetail = {
-      ...demoRunDetail(failedRun),
-      summary: {
-        outcome: "failed",
-        agentResult: "reported-failure",
-        report: "시험이 실패했어요",
-        startError: null,
-      },
+describe("런 시트 세그먼트", () => {
+  const tabs = () =>
+    [...document.body.querySelectorAll('[role="tab"]')].map((tab) =>
+      tab.getAttribute("aria-label"),
+    );
+
+  it("런 시트 하나에 런·질문·PR 글자 세그먼트를 두고 닫기나 ✕가 없다", async () => {
+    await open({ kind: "run", run: failedRun, tab: "run" }, fakePort().port);
+    expect(tabs()).toEqual(["런", "질문", "PR"]);
+    const sheet = document.body.querySelector('[data-testid="sheet"]');
+    expect(sheet?.querySelector('[aria-label="닫기"]')).toBeNull();
+    expect(sheet?.textContent).not.toContain("✕");
+    expect(sheet?.textContent).toContain("ACME-1");
+    expect(sheet?.textContent).toContain("결제 재시도");
+    expect(sheet?.querySelector('[data-testid="pill-failed"]')).not.toBeNull();
+  });
+
+  it("Queued 런은 「런」만 있다", async () => {
+    const queued: DashboardRun = {
+      ...base,
+      state: "queued",
+      todoTag: null,
+      queuedReason: { kind: "starting" },
     };
-    await open({ kind: "detail", run: failedRun }, fakePort({ kind: "sent" }, detail).port);
+    await open({ kind: "run", run: queued, tab: "question" }, fakePort().port);
+    expect(tabs()).toEqual(["런"]);
+    expect(document.body.querySelector('[role="tab"]')?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("기다리는 입력이 있으면 「질문」 옆에 점을 달고, 보내면 끈다", async () => {
+    await open({ kind: "run", run: checkRun, tab: "run" }, fakePort().port);
+    expect(tabs()).toEqual(["런", "질문, Human Check를 기다려요", "PR"]);
+    expect(document.body.querySelector('[data-testid="segment-dot-check"]')).not.toBeNull();
+    await press("질문, Human Check를 기다려요");
+    await press("확인했어요");
+    expect(document.body.querySelector('[data-testid="segment-dot-check"]')).toBeNull();
+    expect(tabs()).toEqual(["런", "질문", "PR"]);
+  });
+
+  it("질문과 Permission 은 보라 점이다", async () => {
+    await open({ kind: "run", run: permissionRun, tab: "run" }, fakePort().port);
+    expect(document.body.querySelector('[data-testid="segment-dot-answer"]')).not.toBeNull();
+    expect(tabs()).toContain("질문, 답을 기다려요");
+  });
+});
+
+describe("「런」 탭", () => {
+  const failedDetail: AppRunDetail = {
+    ...demoRunDetail(failedRun),
+    summary: {
+      outcome: "failed",
+      agentResult: "reported-failure",
+      report: "시험이 실패했어요",
+      startError: null,
+    },
+    executionMs: 62 * 60_000,
+    trackerProject: "Payments",
+    availableControl: null,
+  };
+
+  it("러너·에이전트·일한 시간, 지금, 에이전트 결과, 티켓, 런 제어를 보이고 처리할 일·답하기·PR 상자·Run 상세 보기는 없다", async () => {
+    await open(
+      { kind: "run", run: failedRun, tab: "run" },
+      fakePort({ kind: "sent" }, failedDetail).port,
+    );
+    const cells = document.body.querySelector('[data-testid="fact-cells"]');
+    expect(cells?.textContent).toContain("러너acme-runner");
+    expect(cells?.textContent).toContain("에이전트");
+    expect(cells?.textContent).toContain("일한 시간");
+    const rows = [...document.body.querySelectorAll('[data-testid="definition-row"]')].map(
+      (row) => row.textContent,
+    );
+    expect(rows[0]).toBe("지금런이 실패했어요. 이유를 보고 다시 맡길 수 있어요.");
+    expect(rows[1]).toBe("에이전트 결과완료 보고(실패)");
+    expect(rows[2]).toContain("티켓ACME-1 · Payments");
+    expect(byLabel("Linear에서 열기")).not.toBeNull();
+    expect(byLabel("다시 맡기기")).not.toBeNull();
     const text = document.body.textContent ?? "";
-    for (const part of [
+    for (const hidden of [
       "처리할 일",
-      "런이 실패했어요",
       "요약",
-      "완료 보고(실패)",
       "시험이 실패했어요",
       "PR #7",
-      "CI 실패",
+      "Run 상세 보기",
+      "런 상세 보기",
+      "타임라인",
     ]) {
-      expect(text).toContain(part);
-    }
-    for (const hidden of ["지나온 일", "터미널", "타임라인"]) {
       expect(text).not.toContain(hidden);
     }
+    expect(byLabel("답하기")).toBeNull();
+  });
+
+  it("새 필드가 없는 옛 서버 응답이면 일한 시간 칸과 프로젝트 이름을 숨긴다", async () => {
+    const { executionMs, trackerProject, availableControl, ...older } = failedDetail;
+    expect([executionMs, trackerProject, availableControl]).toEqual([
+      62 * 60_000,
+      "Payments",
+      null,
+    ]);
+    await open({ kind: "run", run: failedRun, tab: "run" }, fakePort({ kind: "sent" }, older).port);
+    const cells = document.body.querySelector('[data-testid="fact-cells"]');
+    expect(cells?.textContent).toContain("러너");
+    expect(cells?.textContent).not.toContain("일한 시간");
+    const ticket = [...document.body.querySelectorAll('[data-testid="definition-row"]')].at(2);
+    expect(ticket?.textContent).toContain("티켓ACME-1");
+    expect(ticket?.textContent).not.toContain("Payments");
+  });
+
+  it("다시 맡기기는 다시 맡기기 시트를 연다", async () => {
+    await open(
+      { kind: "run", run: failedRun, tab: "run" },
+      fakePort({ kind: "sent" }, failedDetail).port,
+    );
+    await press("다시 맡기기");
+    expect(document.body.textContent).toContain("다시 맡길까요?");
+  });
+
+  it("진행 중인 런은 지금 줄과 런 취소를 두고, 누르면 취소 확인 시트를 연다", async () => {
+    await open({ kind: "run", run: checkRun, tab: "run" }, fakePort().port);
+    const rows = [...document.body.querySelectorAll('[data-testid="definition-row"]')];
+    expect(rows[0]?.textContent).toBe("지금Human Check를 기다려요");
+    expect(rows[1]?.textContent).toBe("에이전트 결과아직 없어요");
+    await press("런 취소");
+    expect(document.body.textContent).toContain("이 런을 취소할까요?");
+  });
+
+  it("재개할 수 있는 런은 재개하기로 resume을 보낸다", async () => {
+    const paused: DashboardRun = {
+      ...base,
+      state: "paused",
+      todoTag: null,
+      pausedMs: null,
+      pauseSource: "operator",
+    };
+    const detail: AppRunDetail = { ...demoRunDetail(paused), availableControl: "resume" };
+    const { port, write } = fakePort({ kind: "sent" }, detail);
+    await open({ kind: "run", run: paused, tab: "run" }, port);
+    expect(document.body.textContent).toContain("Ganger에서 멈춤");
+    await press("재개하기");
+    expect(write.mock.calls[0]?.[1]).toEqual({ action: "resume" });
+  });
+});
+
+describe("「PR」 탭", () => {
+  it("PR 상자와 머지를 보인다", async () => {
+    const detail = demoRunDetail({
+      ...failedRun,
+      pullRequest: { ...failedRun.pullRequest!, problems: [] },
+    });
+    await open({ kind: "run", run: failedRun, tab: "pr" }, fakePort({ kind: "sent" }, detail).port);
+    expect(document.body.textContent).toContain("PR #7");
+    expect(document.body.querySelector('[aria-label="머지"]')).not.toBeNull();
+  });
+
+  it("PR이 없으면 아직 PR이 없다고 말한다", async () => {
+    await open({ kind: "run", run: checkRun, tab: "pr" }, fakePort().port);
+    expect(document.body.textContent).toContain("아직 PR이 없어요");
+    expect(document.body.textContent).toContain("에이전트가 PR을 만들면 여기에 보여요");
   });
 });
 
@@ -840,7 +1108,7 @@ describe("런 상세 PR 상자", () => {
     ...patch,
   });
   const openDetail = async (detail: AppRunDetail) => {
-    await open({ kind: "detail", run: failedRun }, fakePort({ kind: "sent" }, detail).port);
+    await open({ kind: "run", run: failedRun, tab: "pr" }, fakePort({ kind: "sent" }, detail).port);
     return document.body.textContent ?? "";
   };
   const chips = (tone: string) =>
@@ -973,7 +1241,7 @@ describe("런 상세 머지 버튼", () => {
   const openWith = async (detail: AppRunDetail, outcome: RunWriteOutcome = { kind: "sent" }) => {
     const fake = fakePort(outcome, detail);
     const detailSpy = vi.spyOn(fake.port, "detail");
-    await open({ kind: "detail", run: failedRun }, fake.port);
+    await open({ kind: "run", run: failedRun, tab: "pr" }, fake.port);
     return { ...fake, detailSpy };
   };
   const text = () => document.body.textContent ?? "";
@@ -1016,7 +1284,7 @@ describe("런 상세 머지 버튼", () => {
       ticketLink: () => Promise.resolve({ kind: "demo" }),
       write,
     };
-    await open({ kind: "detail", run: failedRun }, port);
+    await open({ kind: "run", run: failedRun, tab: "pr" }, port);
     await press("Squash 머지");
     await act(async () => {
       await Promise.resolve();
@@ -1110,7 +1378,7 @@ describe("런 상세 머지 버튼", () => {
 
   it("데모 모드에서는 보내지 않는다고 알린다", async () => {
     await open(
-      { kind: "detail", run: failedRun },
+      { kind: "run", run: failedRun, tab: "pr" },
       { ...demoRunPort, detail: () => Promise.resolve({ kind: "ok", value: withMerge({}) }) },
     );
     await press("Squash 머지");
@@ -1120,7 +1388,7 @@ describe("런 상세 머지 버튼", () => {
 
   it("연결이 끊겨 쓰기를 막은 동안에는 버튼을 끈다", async () => {
     const fake = fakePort({ kind: "sent" }, withMerge({}));
-    await open({ kind: "detail", run: failedRun }, fake.port, true);
+    await open({ kind: "run", run: failedRun, tab: "pr" }, fake.port, true);
     expect(isDisabled("Squash 머지")).toBe(true);
   });
 
@@ -1213,7 +1481,7 @@ describe("런 상세의 Linear에서 열기", () => {
       ...fakePort().port,
       ticketLink: () => Promise.resolve({ kind: "ok", value: linear }),
     };
-    await open({ kind: "detail", run: failedRun }, port);
+    await open({ kind: "run", run: failedRun, tab: "run" }, port);
     const link = byLabel("Linear에서 열기");
     expect(link?.getAttribute("role")).toBe("link");
     expect(link?.getAttribute("data-testid")).toBe("link-button");
@@ -1228,7 +1496,7 @@ describe("런 상세의 Linear에서 열기", () => {
       ...fakePort().port,
       detail: () => Promise.resolve({ kind: "unavailable" }),
     };
-    await open({ kind: "detail", run: questionRun }, port);
+    await open({ kind: "run", run: questionRun, tab: "run" }, port);
     await press("Linear에서 열기");
     expect(openURL).toHaveBeenCalledExactlyOnceWith("https://tracker.example.com/ACME-1");
     openURL.mockRestore();
@@ -1237,14 +1505,14 @@ describe("런 상세의 Linear에서 열기", () => {
   it("주소를 읽지 못하면 다시 해 달라고 말하고, 웹 주소가 아니면 열지 않는다", async () => {
     const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     await open(
-      { kind: "detail", run: failedRun },
+      { kind: "run", run: failedRun, tab: "run" },
       { ...fakePort().port, ticketLink: () => Promise.resolve({ kind: "unavailable" }) },
     );
     await press("Linear에서 열기");
     expect(document.body.textContent).toContain("Linear 티켓을 열지 못했어요");
     for (const unmount of mounted.splice(0)) unmount();
     await open(
-      { kind: "detail", run: failedRun },
+      { kind: "run", run: failedRun, tab: "run" },
       {
         ...fakePort().port,
         ticketLink: () => Promise.resolve({ kind: "ok", value: "linear://x" }),
@@ -1258,7 +1526,7 @@ describe("런 상세의 Linear에서 열기", () => {
 
   it("데모에서는 데모라고 말한다", async () => {
     await open(
-      { kind: "detail", run: failedRun },
+      { kind: "run", run: failedRun, tab: "run" },
       { ...fakePort().port, ticketLink: () => Promise.resolve({ kind: "demo" }) },
     );
     await press("Linear에서 열기");
@@ -1301,12 +1569,12 @@ describe("응답을 잃은 쓰기", () => {
 
   it("Human Check는 누른 버튼 자리에만 확인 중을 보인다", async () => {
     const world = confirmingPort();
-    await open({ kind: "human-check", run: checkRun }, world.port);
-    await press("고쳐 주세요");
+    await open({ kind: "run", run: checkRun, tab: "question" }, world.port);
+    await press("확인했어요");
     await world.confirm();
     expect(byLabel("보냈는지 확인 중이에요")).not.toBeNull();
-    expect(byLabel("확인했어요")).not.toBeNull();
-    expect(byLabel("고쳐 주세요")).toBeNull();
+    expect(byLabel("확인했어요")).toBeNull();
+    expect(byLabel("고쳐 주세요")).not.toBeNull();
   });
 
   it("확인하지 못하면 다시 보내지 못하게 하고, 다시 읽으면 결과를 확인하라고 안내한다", async () => {

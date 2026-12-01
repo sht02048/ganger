@@ -8,6 +8,7 @@ export const colors = {
 
   borderSubtle: "#181818",
   borderDefault: "#2a2a2a",
+  borderStrong: "#414141",
 
   switchTrack: "#414141",
   switchThumb: "#f5f5f5",
@@ -113,6 +114,10 @@ export const size = {
   linkTile: 64,
   listRow: 48,
   chevron: 12,
+  segmentItem: 32,
+  segmentDot: 7,
+  definitionLabel: 92,
+  cancelSlot: 96,
 } as const;
 
 export const fontFamily = {

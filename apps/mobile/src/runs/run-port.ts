@@ -268,6 +268,12 @@ function demoPrReadDiagnosis(run: DashboardRun): AppRunDetail["prReadDiagnosis"]
   };
 }
 
+function demoControl(run: DashboardRun): AppRunDetail["availableControl"] {
+  if (run.cancelling || run.control?.status === "pending") return null;
+  if (run.state === "running") return "pause";
+  return run.state === "paused" ? "resume" : null;
+}
+
 export function demoRunDetail(run: DashboardRun): AppRunDetail {
   const ended = run.state === "ended" ? run : null;
   return {
@@ -307,6 +313,9 @@ export function demoRunDetail(run: DashboardRun): AppRunDetail {
       run.todoTag === "failed"
         ? { retry: "available", continue: "available" }
         : { retry: "not-offered", continue: "not-offered" },
+    executionMs: run.executionMs,
+    trackerProject: run.trackerProject,
+    availableControl: demoControl(run),
   };
 }
 

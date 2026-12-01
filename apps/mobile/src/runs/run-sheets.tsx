@@ -8,26 +8,33 @@ import type {
   V1HumanCheckDecision,
   V1MergeMethod,
 } from "@ganger/api";
+import { questionTabDot, sheetTabs } from "@ganger/app/sheet-tabs";
+import type { QuestionTabDot, SheetTab } from "@ganger/app/sheet-tabs";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { ComponentRef, ReactNode } from "react";
 import { AccessibilityInfo, Keyboard, ScrollView, StyleSheet, TextInput, View } from "react-native";
 
 import { lastReadText } from "../connection/stale-band";
+import { RunEyebrow } from "../dashboard/card-sheet";
 import type { DashboardRun } from "../dashboard/model";
-import { prProblemLabel, prProblemTone } from "../dashboard/run-card";
+import { detailOf, prProblemLabel, prProblemTone } from "../dashboard/run-card";
 import {
+  AnswerDock,
   Button,
-  Card,
   Chip,
   ChoiceCard,
   DashList,
+  DefinitionRow,
   Disclosure,
   ExternalLink,
+  FactCells,
+  FoldedBand,
   FoldedText,
   LinkButton,
   NoticeBand,
   RadioRow,
   RaisedBox,
+  SegmentedControl,
   SentStatus,
   Sheet,
   SheetBody,
@@ -38,12 +45,13 @@ import {
   TextButton,
   TextField,
 } from "../design/components";
+import type { FactItem } from "../design/components";
 import type { ChipTone, PillStatus } from "../design/components";
 import { useKeyboardVisible } from "../design/keyboard";
 import { Text, TextLink } from "../design/text";
 import type { TextTone } from "../design/text";
-import { space } from "../design/tokens";
-import { agentName, formatAgo } from "../format";
+import { size, space } from "../design/tokens";
+import { agentName, formatAgo, formatDuration } from "../format";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { bodyParts, isWebLink } from "./body-parts";
@@ -52,10 +60,8 @@ import { openTicket } from "./open-link";
 import type { RunPort, RunRead, RunWrite, RunWriteOutcome } from "./run-port";
 
 export type OpenRunSheet =
-  | {
-      kind: "answer" | "human-check" | "deny" | "cancel" | "detail" | "retry";
-      run: DashboardRun;
-    }
+  | { kind: "run"; run: DashboardRun; tab: SheetTab }
+  | { kind: "cancel" | "retry"; run: DashboardRun }
   | { kind: "notice"; title: string; message: string };
 
 function refusalKey(action: RunWrite["action"], reason: AppRunRefusal): MessageKey {
@@ -296,10 +302,12 @@ function SheetMessage({ message, tone = "problem" }: { message: string | null; t
 function DetailGate({
   read,
   staleNotice,
+  failedExtra = null,
   children,
 }: {
   read: RunRead<AppRunDetail> | null;
   staleNotice: StaleNotice | null;
+  failedExtra?: ReactNode;
   children: (detail: AppRunDetail) => ReactNode;
 }) {
   if (read === null) {
@@ -326,6 +334,7 @@ function DetailGate({
       return (
         <SheetBody>
           <SheetMessage message={t("actions.notFound")} />
+          {failedExtra}
         </SheetBody>
       );
     case "demo":
@@ -333,6 +342,7 @@ function DetailGate({
       return (
         <SheetBody>
           <SheetMessage message={t("actions.loadFailed")} />
+          {failedExtra}
         </SheetBody>
       );
   }
@@ -375,22 +385,13 @@ function sentStateOf(detail: AppRunDetail | null, sent: SentAnswer): SentState {
   return "sending";
 }
 
-function SentAnswerView({
-  run,
-  sent,
-  delivered,
-}: {
-  run: DashboardRun;
-  sent: SentAnswer;
-  delivered: boolean;
-}) {
+function SentAnswerView({ sent, delivered }: { sent: SentAnswer; delivered: boolean }) {
   const detail =
     sent.note === null
       ? t("actions.answer.sent.detail", { answer: sent.answer })
       : t("actions.answer.sent.detailWithNote", { answer: sent.answer, note: sent.note });
   return (
     <SheetBody>
-      <ContextLine run={run} />
       <SentStatus
         delivered={delivered}
         label={t(delivered ? "actions.answer.sent.delivered" : "actions.answer.sent.sending")}
@@ -482,7 +483,6 @@ function DecisionAnswerForm({
   return (
     <>
       <SheetBody>
-        <ContextLine run={run} />
         {structure.headline === "" ? null : (
           <Text variant="panel" tone="primary" heading>
             {structure.headline}
@@ -634,7 +634,6 @@ function ProseAnswerForm({ run, input, port, disabled, onAnswered }: AnswerFormP
   return (
     <>
       <SheetBody ref={body} fill={folded}>
-        {folded ? null : <ContextLine run={run} />}
         {folded ? (
           <FoldedRequest run={run} kind="question" text={input.lead.join("\n")} />
         ) : (
@@ -717,74 +716,190 @@ function RequestBody({ body }: { body: string }) {
 
 type HumanCheckInput = Extract<AppRunInput, { kind: "human-check" }>;
 
+const CHECKS_SHOWN = 4;
+
+function HumanCheckBrief({ input }: { input: HumanCheckInput }) {
+  const openLink = useOpenLink();
+  const [allChecks, setAllChecks] = useState(false);
+  const { structure } = input;
+  if (structure === undefined) return <RequestBody body={input.body} />;
+  const hidden = structure.checks.length - CHECKS_SHOWN;
+  const checks =
+    allChecks || hidden <= 0 ? structure.checks : structure.checks.slice(0, CHECKS_SHOWN);
+  const lead = structure.rest[0];
+  return (
+    <>
+      {structure.headline === "" ? null : (
+        <Text variant="panel" tone="primary" heading>
+          {structure.headline}
+        </Text>
+      )}
+      {lead === undefined ? null : (
+        <Text variant="body" tone="secondary">
+          {lead}
+        </Text>
+      )}
+      {checks.length === 0 ? null : (
+        <View style={styles.lines}>
+          <Text variant="meta" heading>
+            {t("sheet.humanCheck.checks")}
+          </Text>
+          <DashList label={t("sheet.humanCheck.checks")} items={checks} />
+          {allChecks || hidden <= 0 ? null : (
+            <View style={styles.start}>
+              <TextButton
+                label={t("sheet.humanCheck.more", { count: hidden })}
+                onPress={() => setAllChecks(true)}
+              />
+            </View>
+          )}
+        </View>
+      )}
+      {structure.risk.length === 0 ? null : (
+        <View testID="human-check-risk" style={styles.lines}>
+          <Text variant="meta" heading>
+            {t("sheet.humanCheck.risk")}
+          </Text>
+          {structure.risk.map((line, index) => (
+            <Text key={`${index}:${line}`} variant="body" tone="primary">
+              {line}
+            </Text>
+          ))}
+        </View>
+      )}
+      {structure.refs.length === 0 ? null : (
+        <TagList
+          label={t("sheet.humanCheck.refs")}
+          items={structure.refs.map((ref) => {
+            const { href } = ref;
+            return { text: ref.text, onPress: href === null ? null : () => void openLink(href) };
+          })}
+        />
+      )}
+    </>
+  );
+}
+
+function headlineOf(input: HumanCheckInput): string {
+  const headline = input.structure?.headline ?? "";
+  return headline === "" ? (input.body.trim().split("\n")[0] ?? "") : headline;
+}
+
 function HumanCheckForm({
   run,
   input,
   port,
   disabled,
-  onClose,
+  composing,
+  onComposingChange,
+  onSent,
 }: {
   run: DashboardRun;
   input: HumanCheckInput;
   port: RunPort;
   disabled: boolean;
-  onClose: () => void;
+  composing: boolean;
+  onComposingChange: (composing: boolean) => void;
+  onSent: () => void;
 }) {
   const [note, setNote] = useState("");
-  const folded = useKeyboardVisible();
+  const [folded, setFolded] = useState(false);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (composing) field.current?.focus();
+  }, [composing]);
   const { sending, busyLabel, message, messageTone, locked, send } = useRunWrite(
     port,
     run,
-    onClose,
+    onSent,
     disabled,
   );
   const [pressed, setPressed] = useState<V1HumanCheckDecision | null>(null);
-  const decide = (decision: V1HumanCheckDecision) => {
+  const decide = (decision: V1HumanCheckDecision, written: string) => {
     setPressed(decision);
-    void send({ action: "human-check", questionId: input.questionId, decision, note: note.trim() });
+    void send({ action: "human-check", questionId: input.questionId, decision, note: written });
   };
   const labelOf = (decision: V1HumanCheckDecision, idle: string) =>
     pressed === decision ? (busyLabel ?? idle) : idle;
   const off = disabled || sending || locked;
+  if (composing) {
+    return (
+      <>
+        <SheetBody fill>
+          <Text variant="meta" numberOfLines={2}>
+            {headlineOf(input)}
+          </Text>
+          <TextField
+            ref={field}
+            multiline
+            grow
+            labelHidden
+            label={t("actions.humanCheck.noteLabel")}
+            placeholder={t("actions.humanCheck.noteLabel")}
+            maxLength={V1_TEXT_MAX_LENGTH}
+            value={note}
+            onChangeText={setNote}
+          />
+        </SheetBody>
+        <SheetFooter>
+          <SheetMessage message={message} tone={messageTone} />
+          <View style={styles.buttonRow}>
+            <View style={styles.cancelSlot}>
+              <Button
+                large
+                label={t("actions.humanCheck.cancelNote")}
+                disabled={sending}
+                onPress={() => onComposingChange(false)}
+              />
+            </View>
+            <View style={styles.grow}>
+              <Button
+                large
+                variant="confirm"
+                label={labelOf("changes-requested", t("actions.humanCheck.sendNote"))}
+                disabled={off}
+                onPress={() => decide("changes-requested", note.trim())}
+              />
+            </View>
+          </View>
+        </SheetFooter>
+      </>
+    );
+  }
   return (
     <>
-      <SheetBody fill={folded}>
-        {folded ? null : <ContextLine run={run} />}
-        {folded ? (
-          <FoldedRequest run={run} kind="human-check" text={input.body} />
-        ) : (
-          <RequestBody body={input.body} />
-        )}
-        <TextField
-          multiline
-          grow={folded}
-          label={t("actions.humanCheck.noteLabel")}
-          maxLength={V1_TEXT_MAX_LENGTH}
-          value={note}
-          onChangeText={setNote}
-        />
+      <SheetBody>
+        <HumanCheckBrief input={input} />
       </SheetBody>
-      <SheetFooter>
+      <AnswerDock>
         <SheetMessage message={message} tone={messageTone} />
-        <Text variant="small">{t("actions.humanCheck.after")}</Text>
-        <View testID="human-check-buttons" style={folded ? styles.buttonRow : styles.group}>
-          <View style={folded ? styles.grow : null}>
+        {folded ? (
+          <FoldedBand
+            label={t("sheet.questionDot.check")}
+            actionLabel={t("actions.humanCheck.unfold")}
+            onPress={() => setFolded(false)}
+          />
+        ) : (
+          <>
             <Button
-              variant="primary"
+              large
+              variant="confirm"
               label={labelOf("confirmed", t("actions.humanCheck.confirm"))}
               disabled={off}
-              onPress={() => decide("confirmed")}
+              onPress={() => decide("confirmed", "")}
             />
-          </View>
-          <View style={folded ? styles.grow : null}>
             <Button
-              label={labelOf("changes-requested", t("actions.humanCheck.requestChanges"))}
+              large
+              label={t("actions.humanCheck.requestChanges")}
               disabled={off}
-              onPress={() => decide("changes-requested")}
+              onPress={() => onComposingChange(true)}
             />
-          </View>
-        </View>
-      </SheetFooter>
+            <View style={styles.center}>
+              <TextButton label={t("actions.humanCheck.later")} onPress={() => setFolded(true)} />
+            </View>
+          </>
+        )}
+      </AnswerDock>
     </>
   );
 }
@@ -796,26 +911,25 @@ function DenyForm({
   input,
   port,
   disabled,
-  onClose,
+  onSent,
 }: {
   run: DashboardRun;
   input: PermissionInput;
   port: RunPort;
   disabled: boolean;
-  onClose: () => void;
+  onSent: () => void;
 }) {
   const [reason, setReason] = useState("");
   const folded = useKeyboardVisible();
   const { sending, busyLabel, message, messageTone, locked, send } = useRunWrite(
     port,
     run,
-    onClose,
+    onSent,
     disabled,
   );
   return (
     <>
       <SheetBody fill={folded}>
-        {folded ? null : <ContextLine run={run} />}
         {folded ? (
           <FoldedRequest run={run} kind="permission" text={input.detail} />
         ) : (
@@ -848,108 +962,144 @@ function DenyForm({
   );
 }
 
-function InputSheet({
-  sheet,
-  port,
-  disabled,
-  onClose,
-}: {
-  sheet: { kind: "answer" | "human-check" | "deny"; run: DashboardRun };
+type InputRef =
+  | { kind: "question" | "human-check"; questionId: string }
+  | { kind: "permission"; promptId: string }
+  | { kind: "unknown" };
+
+function inputIdOf(input: InputRef): string | null {
+  switch (input.kind) {
+    case "question":
+    case "human-check":
+      return input.questionId;
+    case "permission":
+      return input.promptId;
+    case "unknown":
+      return null;
+  }
+}
+
+function waitingInputOf(detail: AppRunDetail | null, run: DashboardRun) {
+  if (detail !== null) return detail.state === "waiting-for-input" ? detail.input : null;
+  return run.state === "waiting-for-input" ? run.input : null;
+}
+
+function questionDotOf(
+  detail: AppRunDetail | null,
+  run: DashboardRun,
+  handled: ReadonlySet<string>,
+): QuestionTabDot | null {
+  const input = waitingInputOf(detail, run);
+  if (input === null) return null;
+  const id = inputIdOf(input);
+  if (id !== null && handled.has(id)) return null;
+  return questionTabDot(input);
+}
+
+function handledLineOf(input: AppRunInput): MessageKey {
+  switch (input.kind) {
+    case "question":
+      return "sheet.waitingFor.questionAnswered";
+    case "human-check":
+      return "sheet.waitingFor.humanCheckAnswered";
+    case "permission":
+      return "sheet.waitingFor.permissionDenied";
+    case "unknown":
+      return "sheet.inputUnknown";
+  }
+}
+
+function NoQuestion({ run, detail }: { run: DashboardRun; detail: AppRunDetail }) {
+  const asked = run.state === "waiting-for-input" && run.input !== null;
+  if (asked || (detail.lastAnswer ?? null) !== null) {
+    return <Text variant="body">{t("sheet.question.noneWaiting")}</Text>;
+  }
+  if (detail.state === "ended") return <Text variant="body">{t("sheet.question.noneEnded")}</Text>;
+  return (
+    <View style={styles.lines}>
+      <Text variant="body" tone="primary">
+        {t("sheet.question.none")}
+      </Text>
+      <Text variant="meta">{t("sheet.question.noneYet")}</Text>
+    </View>
+  );
+}
+
+interface QuestionTabProps {
+  run: DashboardRun;
+  detail: AppRunDetail;
   port: RunPort;
   disabled: boolean;
-  onClose: () => void;
-}) {
-  const { read, staleNotice, reload } = useRunDetail(port, sheet.run, disabled);
-  const closeSheet = useCloseUnlessSending(onClose);
-  const keyboard = useKeyboardVisible();
-  const { run, kind } = sheet;
-  const [sent, setSent] = useState<SentAnswer | null>(null);
-  const sentState =
-    sent === null ? null : sentStateOf(read?.kind === "ok" ? read.value : null, sent);
-  const waitingDelivery = sentState === "sending";
-  useEffect(() => {
-    if (!waitingDelivery) return;
-    const timer = setTimeout(reload, DELIVERY_POLL_MS);
-    return () => clearTimeout(timer);
-  }, [waitingDelivery, read, reload]);
-  const title =
-    kind === "answer"
-      ? t("actions.answer.title")
-      : kind === "human-check"
-        ? t("actions.humanCheck.title")
-        : t("actions.deny.title");
+  handled: ReadonlySet<string>;
+  composing: boolean;
+  onComposingChange: (composing: boolean) => void;
+  onHandled: (id: string) => void;
+  onAnswered: (sent: SentAnswer) => void;
+}
+
+function QuestionTabBody({
+  run,
+  detail,
+  port,
+  disabled,
+  handled,
+  composing,
+  onComposingChange,
+  onHandled,
+  onAnswered,
+}: QuestionTabProps) {
+  const input = detail.state === "waiting-for-input" ? detail.input : null;
+  if (input === null) {
+    return (
+      <SheetBody>
+        <NoQuestion run={run} detail={detail} />
+      </SheetBody>
+    );
+  }
+  const id = inputIdOf(input);
+  const open = id !== null && !handled.has(id);
+  if (input.kind === "question" && open && !input.answered) {
+    return (
+      <AnswerForm
+        key={input.questionId}
+        run={run}
+        input={input}
+        port={port}
+        disabled={disabled}
+        onAnswered={onAnswered}
+      />
+    );
+  }
+  if (input.kind === "human-check" && open && !input.answered) {
+    return (
+      <HumanCheckForm
+        key={input.questionId}
+        run={run}
+        input={input}
+        port={port}
+        disabled={disabled}
+        composing={composing}
+        onComposingChange={onComposingChange}
+        onSent={() => onHandled(input.questionId)}
+      />
+    );
+  }
+  if (input.kind === "permission" && open && !input.denied) {
+    return (
+      <DenyForm
+        key={input.promptId}
+        run={run}
+        input={input}
+        port={port}
+        disabled={disabled}
+        onSent={() => onHandled(input.promptId)}
+      />
+    );
+  }
   return (
-    <Sheet
-      visible
-      composed
-      closeButton
-      fill={keyboard}
-      title={title}
-      closeLabel={t("common.close")}
-      onClose={closeSheet}
-    >
-      {sent !== null && sentState !== null && sentState !== "moved-on" ? (
-        <SentAnswerView run={run} sent={sent} delivered={sentState === "delivered"} />
-      ) : (
-        <DetailGate read={read} staleNotice={staleNotice}>
-          {({ input }) => {
-            if (kind === "answer" && input?.kind === "question" && !input.answered) {
-              return (
-                <AnswerForm
-                  key={input.questionId}
-                  run={run}
-                  input={input}
-                  port={port}
-                  disabled={disabled}
-                  onAnswered={setSent}
-                />
-              );
-            }
-            if (kind === "human-check" && input?.kind === "human-check" && !input.answered) {
-              return (
-                <HumanCheckForm
-                  key={input.questionId}
-                  run={run}
-                  input={input}
-                  port={port}
-                  disabled={disabled}
-                  onClose={onClose}
-                />
-              );
-            }
-            if (kind === "deny" && input?.kind === "permission" && !input.denied) {
-              return (
-                <DenyForm
-                  key={input.promptId}
-                  run={run}
-                  input={input}
-                  port={port}
-                  disabled={disabled}
-                  onClose={onClose}
-                />
-              );
-            }
-            const sameRequest =
-              (kind === "answer" && input?.kind === "question") ||
-              (kind === "human-check" && input?.kind === "human-check") ||
-              (kind === "deny" && input?.kind === "permission");
-            const handled: MessageKey = !sameRequest
-              ? "actions.refused.run.state-changed"
-              : kind === "answer"
-                ? "actions.answer.handled"
-                : kind === "human-check"
-                  ? "actions.humanCheck.handled"
-                  : "actions.deny.handled";
-            return (
-              <SheetBody>
-                <ContextLine run={run} />
-                <SheetMessage message={t(handled)} tone="secondary" />
-              </SheetBody>
-            );
-          }}
-        </DetailGate>
-      )}
-    </Sheet>
+    <SheetBody>
+      <SheetMessage message={t(handledLineOf(input))} tone="secondary" />
+    </SheetBody>
   );
 }
 
@@ -1407,101 +1557,358 @@ function PrBox({ detail, mergeSlot }: { detail: AppRunDetail; mergeSlot: MergeSl
   );
 }
 
-function RunDetailBody({
+function nowTextOf(detail: AppRunDetail, run: DashboardRun, handled: ReadonlySet<string>) {
+  switch (detail.state) {
+    case "running":
+      return t("sheet.running");
+    case "waiting-for-input": {
+      const input = detail.input;
+      if (input === null || input.kind === "unknown") return t("sheet.inputUnknown");
+      const id = inputIdOf(input);
+      const done =
+        (id !== null && handled.has(id)) ||
+        (input.kind === "permission" ? input.denied : input.answered);
+      if (done) return t(handledLineOf(input));
+      switch (input.kind) {
+        case "question":
+          return t("sheet.waitingFor.question");
+        case "human-check":
+          return t("sheet.waitingFor.humanCheck");
+        case "permission":
+          return t("sheet.waitingFor.permission");
+      }
+      return null;
+    }
+    case "ended":
+      return detail.summary.outcome === "failed" ? t("sheet.failed") : null;
+    case "queued":
+    case "paused":
+    case "disconnected":
+      return run.state === detail.state ? detailOf(run) : null;
+    case "unknown":
+      return null;
+  }
+}
+
+function factsOf(detail: AppRunDetail): FactItem[] {
+  const facts: FactItem[] = [
+    {
+      key: "runner",
+      label: t("sheet.runner"),
+      value: detail.runner?.name ?? t("sheet.noRunner"),
+      empty: detail.runner === null,
+    },
+    { key: "agent", label: t("sheet.agent"), value: agentName(detail.agent) },
+  ];
+  const { executionMs } = detail;
+  if (executionMs !== undefined) {
+    facts.push({
+      key: "worked",
+      label: t("sheet.worked"),
+      value: executionMs === null ? t("sheet.notStarted") : formatDuration(executionMs),
+      empty: executionMs === null,
+    });
+  }
+  return facts;
+}
+
+type ControlSheet = "cancel" | "retry" | null;
+
+function RunControls({
+  run,
   detail,
-  mergeSlot = null,
+  port,
+  disabled,
+  reload,
 }: {
+  run: DashboardRun;
   detail: AppRunDetail;
-  mergeSlot?: MergeSlot | null;
+  port: RunPort;
+  disabled: boolean;
+  reload: () => void;
 }) {
-  const { summary, pullRequest } = detail;
+  const [opened, setOpened] = useState<ControlSheet>(null);
+  const { sending, busyLabel, message, messageTone, locked, send } = useRunWrite(
+    port,
+    run,
+    reload,
+    disabled,
+  );
+  const { retry } = detail.nextActions;
+  const canResume = detail.availableControl === "resume";
+  const canRetry = retry === "available" || retry === "unavailable";
+  const canCancel = detail.state !== "ended" && detail.state !== "unknown" && !detail.cancelling;
+  if (!canResume && !canRetry && !canCancel) return null;
+  const closeControl = () => {
+    setOpened(null);
+    reload();
+  };
   return (
-    <>
-      <Card>
-        <Text variant="meta" heading>
-          {t("runDetail.next")}
-        </Text>
-        <Text variant="body" tone="primary">
-          {t(`runDetail.step.${detail.nextStep}`)}
-        </Text>
-      </Card>
-      <View style={styles.group}>
-        <Text variant="title" heading>
-          {t("runDetail.summary")}
-        </Text>
-        {summary.agentResult === null ? null : (
-          <Text variant="meta">
-            {t("runDetail.agentResult")}: {t(`card.agentResult.${summary.agentResult}`)}
-          </Text>
-        )}
-        {summary.startError === null ? null : (
-          <Text variant="meta" tone="problem">
-            {t("runDetail.startError")}: {summary.startError}
-          </Text>
-        )}
-        <Text variant="body">{summary.report ?? t("runDetail.noReport")}</Text>
+    <View style={styles.group}>
+      <SheetMessage message={message} tone={messageTone} />
+      <View style={styles.buttonRow}>
+        {canResume ? (
+          <View style={styles.grow}>
+            <Button
+              label={busyLabel ?? t("card.resume")}
+              disabled={disabled || sending || locked}
+              onPress={() => void send({ action: "resume" })}
+            />
+          </View>
+        ) : null}
+        {canRetry ? (
+          <View style={styles.grow}>
+            <Button label={t("card.retry")} onPress={() => setOpened("retry")} />
+          </View>
+        ) : null}
+        {canCancel ? (
+          <View style={styles.grow}>
+            <Button
+              variant="danger"
+              label={t("actions.menu.cancel")}
+              onPress={() => setOpened("cancel")}
+            />
+          </View>
+        ) : null}
       </View>
-      <View style={styles.group}>
-        <Text variant="title" heading>
-          {t("runDetail.pr")}
-        </Text>
-        {pullRequest === null && detail.prReadError === null ? (
-          <Text variant="meta">{t("runDetail.noPr")}</Text>
-        ) : (
-          <>
-            {mergeSlot?.merged === true ? (
-              <Text variant="meta" tone="secondary">
-                {t("runDetail.merge.done")}
-              </Text>
-            ) : null}
-            <PrBox detail={detail} mergeSlot={mergeSlot} />
-          </>
-        )}
-      </View>
-    </>
+      {opened === "cancel" ? (
+        <CancelSheet run={run} port={port} disabled={disabled} onClose={closeControl} />
+      ) : null}
+      {opened === "retry" ? (
+        <RetrySheet run={run} port={port} disabled={disabled} onClose={closeControl} />
+      ) : null}
+    </View>
   );
 }
 
-function DetailSheet({
+function RunTabBody({
   run,
+  detail,
+  port,
+  disabled,
+  handled,
+  reload,
+}: {
+  run: DashboardRun;
+  detail: AppRunDetail;
+  port: RunPort;
+  disabled: boolean;
+  handled: ReadonlySet<string>;
+  reload: () => void;
+}) {
+  const now = nowTextOf(detail, run, handled);
+  const project = detail.trackerProject;
+  const { agentResult, startError } = detail.summary;
+  return (
+    <SheetBody>
+      <FactCells items={factsOf(detail)} />
+      <View>
+        {now === null ? null : (
+          <DefinitionRow label={t("sheet.now")}>
+            <Text variant="body" tone="primary">
+              {now}
+            </Text>
+          </DefinitionRow>
+        )}
+        <DefinitionRow label={t("sheet.agentResult")}>
+          <Text variant="body" tone={agentResult === null ? "tertiary" : "primary"}>
+            {agentResult === null ? t("sheet.noAgentResult") : t(`card.agentResult.${agentResult}`)}
+          </Text>
+          {startError === null ? null : (
+            <Text variant="meta" tone="problem">
+              {startError}
+            </Text>
+          )}
+        </DefinitionRow>
+        <DefinitionRow label={t("sheet.ticket")}>
+          <Text variant="body" tone="primary">
+            {project === undefined
+              ? detail.ticketKey
+              : t("sheet.ticketValue", { key: detail.ticketKey, project })}
+          </Text>
+          <TicketLinkButton run={run} port={port} />
+        </DefinitionRow>
+      </View>
+      <RunControls run={run} detail={detail} port={port} disabled={disabled} reload={reload} />
+    </SheetBody>
+  );
+}
+
+function PrTabBody({ detail, mergeSlot }: { detail: AppRunDetail; mergeSlot: MergeSlot }) {
+  if (detail.pullRequest === null && detail.prReadError === null) {
+    return (
+      <SheetBody>
+        <View style={styles.lines}>
+          <Text variant="body" tone="primary">
+            {t("sheet.pr.none")}
+          </Text>
+          <Text variant="meta">
+            {t(detail.state === "ended" ? "sheet.pr.noneEnded" : "sheet.pr.noneYet")}
+          </Text>
+        </View>
+      </SheetBody>
+    );
+  }
+  return (
+    <SheetBody>
+      {mergeSlot.merged ? (
+        <Text variant="meta" tone="secondary">
+          {t("runDetail.merge.done")}
+        </Text>
+      ) : null}
+      <PrBox detail={detail} mergeSlot={mergeSlot} />
+    </SheetBody>
+  );
+}
+
+function questionReadOf(view: RunDetailView): RunRead<AppRunDetail> | null {
+  if (view.fresh) return view.read;
+  if (view.read !== null && view.read.kind !== "ok") return view.read;
+  return view.staleNotice === null ? null : { kind: "unavailable" };
+}
+
+function RunSheet({
+  run,
+  tab: openedTab,
   port,
   disabled,
   onClose,
 }: {
   run: DashboardRun;
+  tab: SheetTab;
   port: RunPort;
   disabled: boolean;
   onClose: () => void;
 }) {
-  const { read, staleNotice, reload } = useRunDetail(port, run, disabled, true);
+  const view = useRunDetail(port, run, disabled, true);
+  const { read, staleNotice, reload } = view;
+  const closeSheet = useCloseUnlessSending(onClose);
+  const keyboard = useKeyboardVisible();
+  const [tab, setTab] = useState<SheetTab>(openedTab);
+  const [composing, setComposing] = useState(false);
+  const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
+  const [sent, setSent] = useState<SentAnswer | null>(null);
   const [merged, setMerged] = useState(false);
+  const detail = read?.kind === "ok" ? read.value : null;
+  const questionRead = questionReadOf(view);
+  const sentState =
+    sent === null
+      ? null
+      : sentStateOf(questionRead?.kind === "ok" ? questionRead.value : null, sent);
+  const waitingDelivery = sentState === "sending";
+  useEffect(() => {
+    if (!waitingDelivery) return;
+    const timer = setTimeout(reload, DELIVERY_POLL_MS);
+    return () => clearTimeout(timer);
+  }, [waitingDelivery, read, reload]);
+  const markHandled = (id: string) => {
+    setHandled((current) => new Set(current).add(id));
+    setComposing(false);
+  };
+  const handle = (id: string) => {
+    markHandled(id);
+    reload();
+  };
+  const answered = (next: SentAnswer) => {
+    setSent(next);
+    markHandled(next.questionId);
+  };
   const onMerged = () => {
     setMerged(true);
     AccessibilityInfo.announceForAccessibility(t("runDetail.merge.done"));
     reload();
   };
+  const tabs = sheetTabs(detail?.state ?? run.state);
+  const shownTab = tabs.includes(tab) ? tab : "run";
+  const dot = questionDotOf(detail, run, handled);
+  const header =
+    composing || keyboard ? undefined : (
+      <SegmentedControl<SheetTab>
+        label={t("sheet.tabs.label")}
+        options={tabs.map((value) => ({
+          value,
+          label: t(`sheet.tabs.${value}`),
+          dot:
+            value === "question" && dot !== null
+              ? { tone: dot, label: t(`sheet.questionDot.${dot}`) }
+              : null,
+        }))}
+        value={shownTab}
+        onChange={(next) => {
+          Keyboard.dismiss();
+          setTab(next);
+        }}
+      />
+    );
+  const body = (() => {
+    switch (shownTab) {
+      case "run":
+        return (
+          <DetailGate
+            read={read}
+            staleNotice={staleNotice}
+            failedExtra={<TicketLinkButton run={run} port={port} />}
+          >
+            {(loaded) => (
+              <RunTabBody
+                run={run}
+                detail={loaded}
+                port={port}
+                disabled={disabled}
+                handled={handled}
+                reload={reload}
+              />
+            )}
+          </DetailGate>
+        );
+      case "pr":
+        return (
+          <DetailGate read={read} staleNotice={staleNotice}>
+            {(loaded) => (
+              <PrTabBody
+                detail={loaded}
+                mergeSlot={{ run, port, disabled, merged, onMerged, reload }}
+              />
+            )}
+          </DetailGate>
+        );
+      case "question":
+        if (sent !== null && sentState !== null && sentState !== "moved-on") {
+          return <SentAnswerView sent={sent} delivered={sentState === "delivered"} />;
+        }
+        return (
+          <DetailGate read={questionRead} staleNotice={null}>
+            {(loaded) => (
+              <QuestionTabBody
+                run={run}
+                detail={loaded}
+                port={port}
+                disabled={disabled}
+                handled={handled}
+                composing={composing}
+                onComposingChange={setComposing}
+                onHandled={handle}
+                onAnswered={answered}
+              />
+            )}
+          </DetailGate>
+        );
+    }
+  })();
   return (
     <Sheet
       visible
       composed
-      title={t("card.detail")}
+      fill={keyboard || composing}
+      title={
+        composing ? t("actions.humanCheck.requestChanges") : (run.ticketTitle ?? run.ticketKey)
+      }
+      {...(composing || keyboard ? {} : { eyebrow: <RunEyebrow run={run} /> })}
+      {...(header === undefined ? {} : { header })}
       closeLabel={t("common.close")}
-      onClose={onClose}
+      onClose={closeSheet}
     >
-      <View style={styles.ticket}>
-        <ContextLine run={run} />
-        <TicketLinkButton run={run} port={port} />
-      </View>
-      <DetailGate read={read} staleNotice={staleNotice}>
-        {(detail) => (
-          <SheetBody>
-            <RunDetailBody
-              detail={detail}
-              mergeSlot={{ run, port, disabled, merged, onMerged, reload }}
-            />
-          </SheetBody>
-        )}
-      </DetailGate>
+      {body}
     </Sheet>
   );
 }
@@ -1566,13 +1973,12 @@ export function RunSheets({ sheet, ...rest }: RunSheetsProps) {
 
 function OpenSheet({ sheet, port, disabled, onClose }: RunSheetsProps & { sheet: OpenRunSheet }) {
   switch (sheet.kind) {
-    case "answer":
-    case "human-check":
-    case "deny":
+    case "run":
       return (
-        <InputSheet
-          key={`${sheet.kind}:${sheet.run.id}`}
-          sheet={{ kind: sheet.kind, run: sheet.run }}
+        <RunSheet
+          key={`${sheet.run.id}:${sheet.tab}`}
+          run={sheet.run}
+          tab={sheet.tab}
           port={port}
           disabled={disabled}
           onClose={onClose}
@@ -1598,16 +2004,6 @@ function OpenSheet({ sheet, port, disabled, onClose }: RunSheetsProps & { sheet:
           onClose={onClose}
         />
       );
-    case "detail":
-      return (
-        <DetailSheet
-          key={sheet.run.id}
-          run={sheet.run}
-          port={port}
-          disabled={disabled}
-          onClose={onClose}
-        />
-      );
     case "notice":
       return (
         <Sheet visible title={sheet.title} closeLabel={t("common.close")} onClose={onClose}>
@@ -1622,9 +2018,12 @@ function OpenSheet({ sheet, port, disabled, onClose }: RunSheetsProps & { sheet:
 
 const styles = StyleSheet.create({
   group: { gap: space.s2 },
-  grow: { flexGrow: 1, flexShrink: 1 },
+  lines: { gap: space.s1 },
+  grow: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   buttonRow: { flexDirection: "row", gap: space.s2 },
-  ticket: { gap: space.s2 },
+  cancelSlot: { width: size.cancelSlot },
+  start: { alignItems: "flex-start" },
+  center: { alignItems: "center" },
   prHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.s2 },
   merge: { gap: space.px6 },
 });

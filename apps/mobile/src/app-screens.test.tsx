@@ -383,6 +383,7 @@ describe("데모 표시와 외부 링크(GAN-11)", () => {
     const host = mountApp();
     await settle(host.querySelector('[role="button"][aria-label^="ACME-150 "]'));
     await settle(inSheet("런 상세 보기"));
+    await settle(inSheet("PR"));
     await settle(inSheet("PR #212 GitHub에서 열기"));
     expect(openURL).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("데모 모드에서는 링크를 열지 않아요");

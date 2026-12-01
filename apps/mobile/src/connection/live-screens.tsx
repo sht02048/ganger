@@ -206,11 +206,7 @@ export function LiveScreens({
   const [disconnectFailed, setDisconnectFailed] = useState(false);
   const [forgetFailed, setForgetFailed] = useState(false);
   const [foreground, setForeground] = useState(() => isForegroundAppState(AppState.currentState));
-  const [openRun, setOpenRun] = useState<{
-    id: string;
-    action: boolean;
-    requestedAt: number;
-  } | null>(null);
+  const [openRun, setOpenRun] = useState<{ id: string; requestedAt: number } | null>(null);
   const notifications = useDeviceNotifications({
     client,
     device: pushDevice,
@@ -226,8 +222,8 @@ export function LiveScreens({
   });
 
   useEffect(() => {
-    const open = async ({ data, actionIdentifier }: PushResponse) => {
-      const target = pushOpenOf(data, actionIdentifier);
+    const open = async ({ data }: PushResponse) => {
+      const target = pushOpenOf(data);
       if (target === null) return;
       const thisDevice = await client.thisDevice();
       if (!thisDevice.ok || thisDevice.data.id !== target.device) return;
@@ -242,7 +238,7 @@ export function LiveScreens({
         return;
       }
       const reply = await client.notificationEvent(target.eventId);
-      const destination = destinationOf(reply.ok ? reply.data : null, target.action);
+      const destination = destinationOf(reply.ok ? reply.data : null);
       setScreen(destination.screen);
       if (destination.screen === "dashboard" && destination.run !== null) {
         setView((current) => ({

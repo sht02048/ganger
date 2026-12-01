@@ -1,9 +1,11 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { ComponentRef, ReactElement, ReactNode, Ref } from "react";
 import {
   ActivityIndicator,
+  Animated,
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   RefreshControl,
@@ -13,7 +15,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import type { RefreshControlProps } from "react-native";
+import type { GestureResponderHandlers, RefreshControlProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 import type { BlockerChipState } from "@ganger/core/blockers";
@@ -103,7 +105,7 @@ export function CardFooter({ children }: { children: ReactNode }) {
   );
 }
 
-export type ButtonVariant = "primary" | "secondary" | "danger" | "answer" | "check";
+export type ButtonVariant = "primary" | "secondary" | "danger" | "answer" | "check" | "confirm";
 
 export const ScreenShown = createContext(true);
 
@@ -113,6 +115,7 @@ const buttonColors: Record<ButtonVariant, { surface: string; tone: TextTone }> =
   danger: { surface: colors.bgControl, tone: "problem" },
   answer: { surface: colors.answerSoft, tone: "answer" },
   check: { surface: colors.checkSoft, tone: "check" },
+  confirm: { surface: colors.check, tone: "onAccent" },
 };
 
 export function buttonColorsOf(variant: ButtonVariant): { surface: string; tone: TextTone } {
@@ -1398,8 +1401,38 @@ export function SwitchRow({
 }
 
 type SheetClose =
-  | { closeLabel: string; onClose: () => void; closeButton?: boolean }
-  | { closeLabel?: never; onClose?: never; closeButton?: never };
+  | { closeLabel: string; onClose: () => void }
+  | { closeLabel?: never; onClose?: never };
+
+const SHEET_SWIPE_CLOSE_DISTANCE = size.listRow * 2;
+const SHEET_SWIPE_CLOSE_VELOCITY = 0.5;
+
+function useSwipeDown(onClose: (() => void) | undefined) {
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+  const [offset] = useState(() => new Animated.Value(0));
+  const [panHandlers, setPanHandlers] = useState<GestureResponderHandlers>({});
+  useEffect(() => {
+    const settle = () => Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start();
+    const responder = PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gesture) =>
+        close.current !== undefined && gesture.dy > space.s2 && gesture.dy > Math.abs(gesture.dx),
+      onPanResponderMove: (_, gesture) => offset.setValue(Math.max(0, gesture.dy)),
+      onPanResponderRelease: (_, gesture) => {
+        const onSwipeClose = close.current;
+        const closing =
+          gesture.dy > SHEET_SWIPE_CLOSE_DISTANCE || gesture.vy > SHEET_SWIPE_CLOSE_VELOCITY;
+        if (closing && onSwipeClose !== undefined) onSwipeClose();
+        else settle();
+      },
+      onPanResponderTerminate: settle,
+    });
+    setPanHandlers(responder.panHandlers);
+  }, [offset]);
+  return { offset, panHandlers };
+}
 
 export function Sheet({
   visible,
@@ -1408,7 +1441,7 @@ export function Sheet({
   onClose,
   onDismiss,
   eyebrow,
-  closeButton = false,
+  header,
   fill = false,
   composed = false,
   children,
@@ -1417,6 +1450,7 @@ export function Sheet({
   title: string;
   onDismiss?: () => void;
   eyebrow?: ReactNode;
+  header?: ReactNode;
   fill?: boolean;
   composed?: boolean;
   children: ReactNode;
@@ -1424,6 +1458,7 @@ export function Sheet({
   const insets = useSafeAreaInsets();
   const screenShown = useContext(ScreenShown);
   const keyboard = useKeyboardVisible();
+  const swipe = useSwipeDown(onClose);
   return (
     <Modal
       visible={visible && screenShown}
@@ -1446,33 +1481,176 @@ export function Sheet({
             style={styles.sheetBackdrop}
           />
         )}
-        <View
+        <Animated.View
           testID="sheet"
           accessibilityViewIsModal
           style={[
             styles.sheet,
             fill ? [styles.sheetFill, { marginTop: insets.top + space.s2 }] : null,
             { paddingBottom: keyboard ? space.s2 : insets.bottom + space.s4 },
+            { transform: [{ translateY: swipe.offset }] },
           ]}
         >
-          <View style={styles.sheetHandle} />
-          <View style={styles.sheetHead}>
+          <View testID="sheet-head" style={styles.sheetHead} {...swipe.panHandlers}>
+            <View style={styles.sheetHandle} />
             {eyebrow === undefined ? null : eyebrow}
-            <View style={styles.sheetTitleRow}>
-              <View style={styles.sheetTitle}>
-                <Text variant="panel" heading>
-                  {title}
-                </Text>
-              </View>
-              {closeButton && onClose !== undefined ? (
-                <TextButton label={closeLabel} onPress={onClose} />
-              ) : null}
-            </View>
+            <Text variant="panel" heading>
+              {title}
+            </Text>
+            {header === undefined ? null : header}
           </View>
           {composed ? children : <SheetBody>{children}</SheetBody>}
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+export type SegmentDot = "answer" | "check";
+
+export interface SegmentOption<Value extends string> {
+  value: Value;
+  label: string;
+  dot?: { tone: SegmentDot; label: string } | null;
+}
+
+const SEGMENT_HIT_SLOP = (size.touchTarget - size.segmentItem) / 2;
+
+export function SegmentedControl<Value extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: ReadonlyArray<SegmentOption<Value>>;
+  value: Value;
+  onChange: (next: Value) => void;
+}) {
+  return (
+    <View
+      testID="segmented"
+      accessibilityRole="tablist"
+      accessibilityLabel={label}
+      style={styles.segment}
+    >
+      {options.map((option) => {
+        const selected = option.value === value;
+        const dot = option.dot ?? null;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="tab"
+            accessibilityLabel={dot === null ? option.label : `${option.label}, ${dot.label}`}
+            aria-selected={selected}
+            hitSlop={{ top: SEGMENT_HIT_SLOP, bottom: SEGMENT_HIT_SLOP }}
+            onPress={() => onChange(option.value)}
+            style={({ pressed }) => [
+              styles.segmentItem,
+              selected ? styles.segmentItemSelected : null,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <Text
+              variant="meta"
+              tone={selected ? "primary" : "secondary"}
+              weight="semibold"
+              numberOfLines={1}
+            >
+              {option.label}
+            </Text>
+            {dot === null ? null : (
+              <View
+                testID={`segment-dot-${dot.tone}`}
+                style={[styles.segmentDot, { backgroundColor: colors[dot.tone] }]}
+              />
+            )}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function AnswerDock({ children }: { children: ReactNode }) {
+  return (
+    <View testID="answer-dock" style={styles.dock}>
+      {children}
+    </View>
+  );
+}
+
+export function FoldedBand({
+  label,
+  actionLabel,
+  onPress,
+}: {
+  label: string;
+  actionLabel: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      testID="folded-band"
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${actionLabel}`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.foldedBand, pressed ? styles.pressed : null]}
+    >
+      <View style={styles.foldedBandLabel}>
+        <Text variant="body" tone="primary" numberOfLines={1}>
+          {label}
+        </Text>
+      </View>
+      <Text variant="meta" tone="secondary">
+        {actionLabel}
+      </Text>
+    </Pressable>
+  );
+}
+
+export interface FactItem {
+  key: string;
+  label: string;
+  value: string;
+  empty?: boolean;
+}
+
+export function FactCells({ items }: { items: ReadonlyArray<FactItem> }) {
+  if (items.length === 0) return null;
+  return (
+    <View testID="fact-cells" style={styles.factCells}>
+      {items.map((item) => (
+        <View
+          key={item.key}
+          accessible
+          accessibilityLabel={`${item.label}, ${item.value}`}
+          style={styles.factCell}
+        >
+          <Text variant="small">{item.label}</Text>
+          <Text
+            variant="body"
+            tone={item.empty === true ? "tertiary" : "primary"}
+            numberOfLines={1}
+          >
+            {item.value}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function DefinitionRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <View testID="definition-row" style={styles.definitionRow}>
+      <View style={styles.definitionLabel}>
+        <Text variant="body" tone="tertiary">
+          {label}
+        </Text>
+      </View>
+      <View style={styles.definitionValue}>{children}</View>
+    </View>
   );
 }
 
@@ -1904,9 +2082,7 @@ const styles = StyleSheet.create({
     borderTopColor: colors.borderDefault,
   },
   listLabel: { flex: 1 },
-  sheetHead: { gap: space.s1 },
-  sheetTitleRow: { flexDirection: "row", alignItems: "center", gap: space.s2 },
-  sheetTitle: { flex: 1 },
+  sheetHead: { gap: space.s1, paddingTop: space.s2, marginTop: -space.s2 },
   sheetFill: { flexGrow: 1, maxHeight: undefined },
   sheetContentFill: { flexGrow: 1 },
   sendRow: { flexDirection: "row", alignItems: "center", gap: space.s3 },
@@ -1931,8 +2107,62 @@ const styles = StyleSheet.create({
     paddingTop: space.s2,
     gap: space.s3,
   },
+  segment: {
+    flexDirection: "row",
+    padding: space.px2,
+    borderRadius: radius.segmentOuter,
+    backgroundColor: colors.bgControl,
+  },
+  segmentItem: {
+    flex: 1,
+    minHeight: size.segmentItem,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space.px6,
+    borderRadius: radius.segmentInner,
+  },
+  segmentItemSelected: { backgroundColor: colors.borderStrong },
+  segmentDot: { width: size.segmentDot, height: size.segmentDot, borderRadius: radius.full },
+  dock: {
+    gap: space.s2,
+    marginHorizontal: -space.s4,
+    paddingHorizontal: space.s4,
+    paddingTop: space.s3,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderDefault,
+  },
+  foldedBand: {
+    minHeight: size.touchTarget,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.s2,
+    paddingHorizontal: space.s3,
+    borderRadius: radius.button,
+    backgroundColor: colors.bgControl,
+  },
+  foldedBandLabel: { flex: 1 },
+  factCells: { flexDirection: "row", gap: space.s2 },
+  factCell: {
+    flex: 1,
+    gap: space.px2,
+    paddingHorizontal: space.s3,
+    paddingVertical: space.s2,
+    borderRadius: radius.card,
+    backgroundColor: colors.bgControl,
+  },
+  definitionRow: {
+    flexDirection: "row",
+    gap: space.s3,
+    paddingVertical: space.s2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle,
+  },
+  definitionLabel: { width: size.definitionLabel },
+  definitionValue: { flex: 1, gap: space.s1, alignItems: "flex-start" },
   sheetHandle: {
     alignSelf: "center",
+    marginBottom: space.s2,
     width: size.sheetHandleWidth,
     height: size.sheetHandleHeight,
     borderRadius: radius.full,
