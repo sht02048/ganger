@@ -177,6 +177,7 @@ describe("Dashboard mutation(브라우저, 0126)", () => {
 
     await cardButton(page, "ACME-2").click();
     const panel = page.getByRole("dialog");
+    await panel.getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.question}`) }).click();
     await panel.getByLabel(home.permission.reasonLabel).fill("Not now.");
     await panel.getByRole("button", { name: home.permission.send }).click();
     await panel.waitFor({ state: "hidden" });
@@ -281,6 +282,7 @@ describe("답하기·거절의 거절 이유(브라우저, 0126)", () => {
 
     await cardButton(page, "ACME-8").click();
     const panel = page.getByRole("dialog");
+    await panel.getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.question}`) }).click();
     await panel.getByLabel(home.permission.reasonLabel).fill("Not now.");
     serverCalls.length = 0;
     await panel.getByRole("button", { name: home.permission.send }).click();

@@ -142,6 +142,9 @@ export {
   InfoIcon,
   MoreIcon,
   PlusIcon,
+  PullRequestIcon,
+  QuestionIcon,
+  RunIcon,
   UnknownIcon,
 } from "./components/icons";
 export {
@@ -352,8 +355,10 @@ export {
   TabPanel,
   Tabs,
   prDotTone,
+  tabDotTone,
   type PrDotState,
   type TabDot,
+  type TabDotState,
   type TabPanelProps,
   type TabProps,
   type TabsProps,

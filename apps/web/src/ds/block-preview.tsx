@@ -7,6 +7,9 @@ import {
   ChevronRightIcon,
   ExternalIcon,
   InfoIcon,
+  PullRequestIcon,
+  QuestionIcon,
+  RunIcon,
   InfoTip,
   Input,
   SectionNav,
@@ -922,6 +925,9 @@ export function BlockSections() {
               <ChevronRightIcon />
               <InfoIcon />
               <ExternalIcon />
+              <RunIcon />
+              <QuestionIcon />
+              <PullRequestIcon />
               <VisuallyHidden>{t("icons.hidden")}</VisuallyHidden>
             </span>
           </Demo>

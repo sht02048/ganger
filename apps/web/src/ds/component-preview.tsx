@@ -50,6 +50,9 @@ import {
   SplitView,
   StatusPill,
   Tab,
+  RunIcon,
+  QuestionIcon,
+  PullRequestIcon,
   TabPanel,
   Table,
   TableCell,
@@ -150,7 +153,8 @@ function Demo({ children }: { children: ReactNode }) {
 export function ComponentSections() {
   const t = useTranslations("ds");
   const [filter, setFilter] = useState<FilterKey>("all");
-  const [sheetTab, setSheetTab] = useState<"run" | "pr">("pr");
+  const [sheetTab, setSheetTab] = useState<"run" | "question" | "pr">("question");
+  const [emptySheetTab, setEmptySheetTab] = useState<"run" | "question" | "pr">("run");
   const [selected, setSelected] = useState<RunId>("r1051");
   const [workspace, setWorkspace] = useState("commerce");
   const [mergeMethod, setMergeMethod] = useState<"squash" | "merge">("squash");
@@ -320,15 +324,39 @@ export function ComponentSections() {
               {t("tabs.queued")}
             </Tab>
           </Tabs>
-          <Tabs<"run" | "pr">
+          <Tabs<"run" | "question" | "pr">
             value={sheetTab}
             onValueChange={setSheetTab}
             label={t("tabs.sheetLabel")}
+            variant="icons"
           >
-            <Tab value="run">{t("tabs.sheetRun")}</Tab>
-            <Tab value="pr" dot={{ state: "problem", label: t("tabs.sheetDot") }}>
-              {t("tabs.sheetPrWithId")}
-            </Tab>
+            <Tab value="run" icon={{ glyph: <RunIcon />, label: t("tabs.sheetRun") }} />
+            <Tab
+              value="question"
+              icon={{ glyph: <QuestionIcon />, label: t("tabs.sheetQuestion") }}
+              dot={{ state: "answer", label: t("tabs.sheetQuestionDot") }}
+            />
+            <Tab
+              value="pr"
+              icon={{ glyph: <PullRequestIcon />, label: t("tabs.sheetPrWithId") }}
+              dot={{ state: "problem", label: t("tabs.sheetDot") }}
+            />
+          </Tabs>
+          <Tabs<"run" | "question" | "pr">
+            value={emptySheetTab}
+            onValueChange={setEmptySheetTab}
+            label={t("tabs.sheetEmptyLabel")}
+            variant="icons"
+          >
+            <Tab value="run" icon={{ glyph: <RunIcon />, label: t("tabs.sheetRun") }} />
+            <Tab
+              value="question"
+              icon={{ glyph: <QuestionIcon />, label: t("tabs.sheetQuestionNone"), dim: true }}
+            />
+            <Tab
+              value="pr"
+              icon={{ glyph: <PullRequestIcon />, label: t("tabs.sheetPrNone"), dim: true }}
+            />
           </Tabs>
         </Section>
       </div>
