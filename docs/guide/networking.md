@@ -17,7 +17,7 @@ Settings > **모바일** (mobile) opens this Mac to your phone and other devices
 
 1. Install Tailscale on the server Mac and on your phone, and sign in to the same account on both. Until Tailscale is running on the Mac, the page shows these steps, a link to [download Tailscale](https://tailscale.com/download), and **다시 확인** (check again). Ganger looks for the Tailscale CLI in the same places as the webhook setup (`/usr/local/bin/tailscale`, `/opt/homebrew/bin/tailscale`, the Mac app, or `GANGER_TAILSCALE_CLI`).
 2. Select **켜기** (turn on) on **휴대폰에서 이 Mac 열기** (open this Mac from your phone). Ganger picks an HTTPS port (see below), runs `tailscale serve --bg --yes --https=<serve port> http://127.0.0.1:<port>`, and saves `https://<device>.<tailnet>.ts.net` as the web address, or `https://<device>.<tailnet>.ts.net:<serve port>` when the port is not 443. If your tailnet does not have HTTPS certificates turned on yet, the page links to the Tailscale admin page that turns them on.
-3. The page shows the address, a QR code, and the phones you connected. Scan the QR code with the Ganger app (see [the mobile guide](mobile.md)). A QR code works once, for 10 minutes.
+3. The page shows the address, a QR code, and the phones you connected. Scan the QR code with the Ganger app, or copy its contents with **QR 내용 복사** (copy QR contents) and paste them into the app (see [the mobile guide](mobile.md#8-connect-to-your-server-over-https)). A QR code works once, for 10 minutes.
 
 Ganger reads `tailscale serve status --json` first and never overwrites a port that serves something else. It picks the port in this order:
 

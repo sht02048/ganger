@@ -61,6 +61,7 @@ function harness(over: Partial<MobileActions> = {}) {
 
 let container: HTMLDivElement;
 let root: Root;
+const cleanups: Array<() => void> = [];
 
 function draw(
   access: MobileAccessView,
@@ -113,6 +114,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
   act(() => root.unmount());
   container.remove();
   vi.useRealTimers();
@@ -155,6 +157,24 @@ describe("모바일 페이지의 QR(0230)", () => {
     await settle(() => h.pending[0]?.(issued("first")));
     act(() => button(settings.mobile.qr.renew).click());
     expect(h.start).toHaveBeenLastCalledWith("first");
+  });
+
+  it("QR 내용 복사는 QR과 같은 한 번 쓰는 코드를 복사하고, 만료되면 복사 버튼을 내린다", async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    cleanups.push(() => Reflect.deleteProperty(navigator, "clipboard"));
+    const h = harness();
+    draw(ON, { devices: [], address: ADDRESS }, h);
+    await settle(() => h.pending[0]?.(issued("first")));
+    act(() => button(settings.mobile.qr.copy).click());
+    await settle();
+    expect(writeText).toHaveBeenCalledWith("ganger://connect?server=x&code=first");
+
+    act(() => {
+      vi.advanceTimersByTime(600_000);
+    });
+    expect(() => button(settings.mobile.qr.copy)).toThrow(`${settings.mobile.qr.copy} 버튼이 없다`);
   });
 
   it("휴대폰이 연결되면 QR 을 내리고 연결한 이름을 보인다", async () => {

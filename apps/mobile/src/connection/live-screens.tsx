@@ -371,19 +371,13 @@ export function LiveScreens({
     );
   }
   const askSheet = (
-    <Sheet
-      visible={notifications.asking}
-      title={t("settings.pushAskTitle")}
-      closeLabel={t("settings.pushAskDecline")}
-      onClose={notifications.decline}
-    >
+    <Sheet visible={notifications.asking} title={t("settings.pushAskTitle")}>
       <Text variant="body">{t("settings.pushAskBody")}</Text>
       <Button
-        label={t("settings.pushAskAccept")}
+        label={t("settings.pushAskContinue")}
         variant="primary"
         onPress={notifications.accept}
       />
-      <Button label={t("settings.pushAskDecline")} onPress={notifications.decline} />
     </Sheet>
   );
   return (
