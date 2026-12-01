@@ -152,6 +152,8 @@ The app connects only to an HTTPS address.
 2. On the server, open Settings > **모바일** (mobile) and select **켜기** (turn on) on **휴대폰에서 이 Mac 열기** (open this Mac from your phone). It serves the app at the Mac's Tailscale HTTPS address, for example `https://server.example.ts.net`, only inside your tailnet. If another service already uses port 443, it picks a free port and the address carries it, for example `https://server.example.ts.net:8444`; the app connects to it the same way (see [Open it from your phone](networking.md#open-it-from-your-phone)).
 3. The page shows a QR code right away. Scan it with the app. If it expired, choose **새 QR 만들기** (new QR code).
 
+To connect without the camera, choose **QR 내용 복사** (copy QR contents) on the server, paste it into **QR 내용 붙여 넣기** (paste QR contents) in the app, and choose **붙여 넣은 내용으로 연결** (connect with pasted contents). The copied text holds the same connection code as the QR code, so it also works once, for 10 minutes. You can move it with Universal Clipboard or any app you trust.
+
 The phones you connected are listed under the QR code. **연결 끊기** (disconnect) removes a phone's device token.
 
 If you connected a development build before you set the first three values, disconnect it in the app (**이 기기 연결 끊기**, disconnect this device) and connect again: the NSE reads the device token from the shared keychain, and the app saves it there only when it connects.
@@ -206,6 +208,8 @@ Both builds use the same bundle ID (`GANGER_IOS_BUNDLE_ID`), so an iPhone holds 
 ## Notifications
 
 A notification shows what needs you, so you can decide from the lock screen whether to open the app.
+
+After you connect, the app explains what it notifies you about and shows one button, **계속** (continue). It then shows the iPhone's permission prompt, where you allow or deny notifications. You can turn notifications on or off later in the app's **설정** (settings).
 
 - **Title**: the kind and the ticket key, for example `Question · DEE-94`. A runner notification shows `Runner Issue` and the runner name.
 - **Subtitle**: the ticket title, when the run has one.

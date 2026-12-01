@@ -34,7 +34,6 @@ export function AppRoot({
   pushDevice,
   pushMemory,
   cacheFiles,
-  allowPaste = __DEV__,
 }: {
   store: ConnectionStore;
   fetcher: FetchLike;
@@ -43,7 +42,6 @@ export function AppRoot({
   pushDevice: PushDevicePort;
   pushMemory: PushMemory;
   cacheFiles: CacheFiles;
-  allowPaste?: boolean;
 }) {
   const [route, setRoute] = useState<Route>({ kind: "loading" });
   useFirstPaint(route.kind === "connect" || route.kind === "demo");
@@ -118,7 +116,6 @@ export function AppRoot({
           fetcher={fetcher}
           deviceName={deviceName}
           notice={route.notice}
-          allowPaste={allowPaste}
           onConnected={(connection) => void connected(connection)}
           onDemo={() => setRoute({ kind: "demo" })}
         />

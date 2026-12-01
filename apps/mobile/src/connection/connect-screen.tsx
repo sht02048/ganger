@@ -35,14 +35,12 @@ export function ConnectScreen({
   fetcher,
   deviceName,
   notice,
-  allowPaste,
   onConnected,
   onDemo,
 }: {
   fetcher: FetchLike;
   deviceName: string;
   notice: MessageKey | null;
-  allowPaste: boolean;
   onConnected: (connection: StoredConnection) => void;
   onDemo: () => void;
 }) {
@@ -104,16 +102,12 @@ export function ConnectScreen({
           onPress={() => setScanning(true)}
         />
       )}
-      {allowPaste ? (
-        <>
-          <TextField label={t("connection.pasteLabel")} value={pasted} onChangeText={setPasted} />
-          <Button
-            label={t("connection.pasteSubmit")}
-            disabled={connecting || pasted.trim() === ""}
-            onPress={() => void connectWith(pasted)}
-          />
-        </>
-      ) : null}
+      <TextField label={t("connection.pasteLabel")} value={pasted} onChangeText={setPasted} />
+      <Button
+        label={t("connection.pasteSubmit")}
+        disabled={connecting || pasted.trim() === ""}
+        onPress={() => void connectWith(pasted)}
+      />
       <Button label={t("connection.demo")} disabled={connecting} onPress={onDemo} />
     </ScrollView>
   );

@@ -1228,6 +1228,10 @@ export function SwitchRow({
   );
 }
 
+type SheetClose =
+  | { closeLabel: string; onClose: () => void; closeButton?: boolean }
+  | { closeLabel?: never; onClose?: never; closeButton?: never };
+
 export function Sheet({
   visible,
   title,
@@ -1242,15 +1246,12 @@ export function Sheet({
 }: {
   visible: boolean;
   title: string;
-  closeLabel: string;
-  onClose: () => void;
   onDismiss?: () => void;
   eyebrow?: ReactNode;
-  closeButton?: boolean;
   fill?: boolean;
   composed?: boolean;
   children: ReactNode;
-}) {
+} & SheetClose) {
   const insets = useSafeAreaInsets();
   const screenShown = useContext(ScreenShown);
   const keyboard = useKeyboardVisible();
@@ -1259,19 +1260,23 @@ export function Sheet({
       visible={visible && screenShown}
       transparent
       animationType="slide"
-      onRequestClose={onClose}
+      {...(onClose === undefined ? {} : { onRequestClose: onClose })}
       {...(onDismiss === undefined ? {} : { onDismiss })}
     >
       <KeyboardAvoidingView
         {...(Platform.OS === "ios" ? { behavior: "padding" as const } : {})}
         style={styles.sheetRoot}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={closeLabel}
-          onPress={onClose}
-          style={styles.sheetBackdrop}
-        />
+        {onClose === undefined ? (
+          <View style={styles.sheetBackdrop} />
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={closeLabel}
+            onPress={onClose}
+            style={styles.sheetBackdrop}
+          />
+        )}
         <View
           testID="sheet"
           accessibilityViewIsModal
@@ -1290,7 +1295,9 @@ export function Sheet({
                   {title}
                 </Text>
               </View>
-              {closeButton ? <TextButton label={closeLabel} onPress={onClose} /> : null}
+              {closeButton && onClose !== undefined ? (
+                <TextButton label={closeLabel} onPress={onClose} />
+              ) : null}
             </View>
           </View>
           {composed ? children : <SheetBody>{children}</SheetBody>}

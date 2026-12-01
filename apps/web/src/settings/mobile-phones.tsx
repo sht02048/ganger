@@ -4,11 +4,21 @@ import type {
   DevicesView,
   StartDeviceConnectionResult,
 } from "@ganger/app/devices/connection";
-import { Button, Dialog, DialogClose, QrCode, SettingsRow, Text, VisuallyHidden } from "@ganger/ui";
+import {
+  Button,
+  Dialog,
+  DialogClose,
+  QrCode,
+  SettingsRow,
+  Text,
+  VisuallyHidden,
+  showToast,
+} from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslations } from "use-intl";
 import { useTime } from "../format/time";
+import { browserClipboard, copyText } from "./clipboard";
 
 export interface DeviceActions {
   start: (replacing?: string) => Promise<StartDeviceConnectionResult>;
@@ -122,7 +132,18 @@ export function PhoneQr({ view, actions }: { view: DevicesView; actions: DeviceA
       <div {...stylex.props(styles.lines)}>
         <QrMessage state={state} now={now} />
         {state.kind === "needs-https" ? null : (
-          <span {...stylex.props(styles.renew)}>
+          <span {...stylex.props(styles.actions)}>
+            {state.kind === "shown" ? (
+              <Button
+                onClick={() =>
+                  void copyText(state.qr, browserClipboard()).then((copied) =>
+                    showToast(copied ? t("copied") : t("copyFailed")),
+                  )
+                }
+              >
+                {t("copy")}
+              </Button>
+            ) : null}
             <Button
               disabled={starting}
               busy={{ active: starting, label: t("starting") }}
@@ -273,5 +294,5 @@ const styles = stylex.create({
     alignItems: "flex-start",
     gap: space.s1,
   },
-  renew: { marginTop: space.s2 },
+  actions: { display: "flex", flexWrap: "wrap", gap: space.s2, marginTop: space.s2 },
 });

@@ -677,6 +677,16 @@ describe("Sheet 머리와 키보드", () => {
     expect(text.indexOf("ACME-1")).toBeLessThan(text.indexOf("질문에 답하기"));
   });
 
+  it("닫기를 주지 않으면 뒤 배경을 버튼으로 두지 않아 시트 안의 행동만 남긴다", () => {
+    mount(
+      <Sheet visible title="알림">
+        내용
+      </Sheet>,
+    );
+    expect(document.body.querySelector('[data-testid="sheet"]')).not.toBeNull();
+    expect(document.body.querySelectorAll('[role="button"]')).toHaveLength(0);
+  });
+
   it("키보드가 오르면 아래 여백을 줄여 보내기 줄을 키보드 바로 위에 둔다", () => {
     const keyboard = fakeKeyboard();
     mount(
