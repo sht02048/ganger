@@ -232,7 +232,7 @@
     "pushLoadFailed": "알림 설정을 불러오지 못했어요.",
     "pushUnsupported": "알림은 iPhone 앱에서 켤 수 있어요.",
     "pushAskTitle": "에이전트가 부르면 알려 줄게요",
-    "pushAskBody": "에이전트가 묻거나 멈추면 알림을 보내요. 알림은 Expo Push를 거쳐 오고 티켓 내용은 싣지 않아요. 계속을 누르면 iPhone이 알림을 허용할지 물어요. 나중에 설정에서 바꿀 수 있어요.",
+    "pushAskBody": "에이전트가 묻거나 멈추면 알림을 보내요. 알림은 Expo Push를 거쳐 오고 티켓 내용은 싣지 않아요. 계속을 누르면 알림을 켜요. iPhone이 허용할지 물으면 거기서 고를 수 있어요. 나중에 설정에서 바꿀 수 있어요.",
     "pushAskContinue": "계속",
     "demo": "데모",
     "emptyPreview": "빈 화면 미리 보기",

@@ -818,7 +818,7 @@
       "renew": "새 QR 만들기",
       "copy": "QR 내용 복사",
       "copied": "QR 내용을 복사했어요. 휴대폰 Ganger 앱의 붙여 넣기 칸에 넣어 주세요.",
-      "copyFailed": "복사하지 못했어요. 휴대폰 카메라로 QR을 읽어 주세요.",
+      "copyFailed": "복사하지 못했어요. 다시 눌러 주세요.",
       "connected": "연결했어요: {name}"
     },
     "phone": {
