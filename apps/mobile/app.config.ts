@@ -36,6 +36,32 @@ export function pushBuildEnv(env: Readonly<Record<string, string | undefined>>):
   };
 }
 
+export const RELEASE_REQUIRED_ENV = [
+  "GANGER_EXPO_PROJECT_ID",
+  "GANGER_IOS_BUNDLE_ID",
+  "GANGER_APPLE_TEAM_ID",
+  "GANGER_PRIVACY_POLICY_URL",
+] as const;
+
+export function missingReleaseEnv(env: Readonly<Record<string, string | undefined>>): string[] {
+  return RELEASE_REQUIRED_ENV.filter((key) => filled(env[key]) === null);
+}
+
+export function privacyPolicyUrlOf(
+  env: Readonly<Record<string, string | undefined>>,
+): string | null {
+  const value = filled(env["GANGER_PRIVACY_POLICY_URL"]);
+  if (value === null) return null;
+  if (!URL.canParse(value) || new URL(value).protocol !== "https:") {
+    throw new Error(`GANGER_PRIVACY_POLICY_URL must be an https:// address, got ${value}`);
+  }
+  return value;
+}
+
+export function withPrivacyPolicy(config: AppConfigShape, url: string | null): AppConfigShape {
+  return url === null ? config : { ...config, extra: { ...config.extra, privacyPolicyUrl: url } };
+}
+
 export function withPush(
   config: AppConfigShape,
   variant: BuildVariant,
@@ -154,6 +180,15 @@ export default function appConfig({
   projectRoot: string;
 }) {
   const variant = buildVariantOf(process.env.GANGER_MOBILE_BUILD);
+  const missing = variant === "release" ? missingReleaseEnv(process.env) : [];
+  if (missing.length > 0) {
+    throw new Error(
+      `A release build needs ${missing.join(", ")}. Set them in apps/mobile/.env and the EAS environment (docs/guide/mobile.md), or set GANGER_MOBILE_BUILD=development for a development build.`,
+    );
+  }
   const versioned = { ...config, version: appVersionOf(rootPackageVersion(projectRoot)) };
-  return withPush(withBuildVariant(versioned, variant), variant, pushBuildEnv(process.env));
+  return withPrivacyPolicy(
+    withPush(withBuildVariant(versioned, variant), variant, pushBuildEnv(process.env)),
+    privacyPolicyUrlOf(process.env),
+  );
 }

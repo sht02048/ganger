@@ -9,25 +9,45 @@ import appConfig, {
   iosInfoPlist,
   pushBuildEnv,
   rootPackageVersion,
+  missingReleaseEnv,
+  privacyPolicyUrlOf,
+  RELEASE_REQUIRED_ENV,
   withPush,
 } from "./app.config";
+import type { AppConfigShape } from "./app.config";
 
 const projectRoot = import.meta.dirname;
 
-const configFor = (value: string | undefined) => {
-  const before = process.env.GANGER_MOBILE_BUILD;
-  if (value === undefined) delete process.env.GANGER_MOBILE_BUILD;
-  else process.env.GANGER_MOBILE_BUILD = value;
+const RELEASE_VALUES = {
+  GANGER_EXPO_PROJECT_ID: "00000000-0000-0000-0000-000000000000",
+  GANGER_IOS_BUNDLE_ID: "com.example.ganger",
+  GANGER_APPLE_TEAM_ID: "ABCDE12345",
+  GANGER_PRIVACY_POLICY_URL: "https://example.com/ganger/privacy",
+};
+
+const configWith = (
+  env: Record<string, string>,
+  config: AppConfigShape = { name: "Ganger", slug: "ganger", ios: { supportsTablet: false } },
+) => {
+  const keys = ["GANGER_MOBILE_BUILD", ...RELEASE_REQUIRED_ENV];
+  const before = new Map(keys.map((key) => [key, process.env[key]]));
+  for (const key of keys) delete process.env[key];
+  Object.assign(process.env, env);
   try {
-    return appConfig({
-      config: { name: "Ganger", slug: "ganger", ios: { supportsTablet: false } },
-      projectRoot,
-    });
+    return appConfig({ config, projectRoot });
   } finally {
-    if (before === undefined) delete process.env.GANGER_MOBILE_BUILD;
-    else process.env.GANGER_MOBILE_BUILD = before;
+    for (const key of keys) delete process.env[key];
+    Object.assign(
+      process.env,
+      Object.fromEntries(
+        [...before].filter((entry): entry is [string, string] => entry[1] !== undefined),
+      ),
+    );
   }
 };
+
+const configFor = (value: string | undefined) =>
+  configWith({ ...RELEASE_VALUES, ...(value === undefined ? {} : { GANGER_MOBILE_BUILD: value }) });
 
 describe("ATS 예외(M46)", () => {
   it("개발 빌드에만 NSAllowsLocalNetworking을 둔다", () => {
@@ -70,9 +90,8 @@ describe("ATS 예외(M46)", () => {
   });
 
   it("정적 설정의 수출 암호화 면제는 빌드 설정을 거쳐도 남는다", () => {
-    const config = appConfig({
-      config: { ios: { infoPlist: { ITSAppUsesNonExemptEncryption: false } } },
-      projectRoot,
+    const config = configWith(RELEASE_VALUES, {
+      ios: { infoPlist: { ITSAppUsesNonExemptEncryption: false } },
     });
     expect(config.ios?.infoPlist).toMatchObject({ ITSAppUsesNonExemptEncryption: false });
   });
@@ -149,27 +168,6 @@ describe("EAS 빌드 프로필(0227, 0233, GAN-9)", () => {
     .strict()
     .parse(JSON.parse(readFileSync(join(import.meta.dirname, "eas.json"), "utf8")));
   const development = easJson.build["development"];
-
-  const configWith = (env: Record<string, string>) => {
-    const keys = ["GANGER_MOBILE_BUILD", ...pushKeys];
-    const before = new Map(keys.map((key) => [key, process.env[key]]));
-    for (const key of keys) delete process.env[key];
-    Object.assign(process.env, env);
-    try {
-      return appConfig({
-        config: { name: "Ganger", slug: "ganger", ios: { supportsTablet: false } },
-        projectRoot,
-      });
-    } finally {
-      for (const key of keys) delete process.env[key];
-      Object.assign(
-        process.env,
-        Object.fromEntries(
-          [...before].filter((entry): entry is [string, string] => entry[1] !== undefined),
-        ),
-      );
-    }
-  };
 
   it("development 프로필은 내부 배포용 개발 클라이언트를 development 환경 변수로 만든다", () => {
     expect(Object.keys(easJson.build)).toEqual(["development", "preview", "production"]);
@@ -275,13 +273,8 @@ describe("EAS 빌드 프로필(0227, 0233, GAN-9)", () => {
     expect(JSON.stringify(preview)).not.toContain("EXPO_PUBLIC_GANGER_DEV");
   });
 
-  it("세 값이 있으면 preview 빌드는 APNs 운영 환경·ATS 예외 없음·NSE 로컬 네트워크 꺼짐으로 만든다", () => {
-    const config = configWith({
-      ...preview?.env,
-      GANGER_EXPO_PROJECT_ID: "00000000-0000-0000-0000-000000000000",
-      GANGER_IOS_BUNDLE_ID: "com.example.ganger",
-      GANGER_APPLE_TEAM_ID: "ABCDE12345",
-    });
+  it("출시 값이 있으면 preview 빌드는 APNs 운영 환경·ATS 예외 없음·NSE 로컬 네트워크 꺼짐으로 만든다", () => {
+    const config = configWith({ ...preview?.env, ...RELEASE_VALUES });
     expect(config.ios?.infoPlist).toEqual({
       NSAppTransportSecurity: { NSAllowsArbitraryLoads: false },
     });
@@ -325,11 +318,7 @@ describe("EAS 빌드 프로필(0227, 0233, GAN-9)", () => {
   });
 
   it("preview 빌드와 개발 빌드는 같은 번들 ID 를 써 한 기기에서 서로 덮어쓴다", () => {
-    const pushValues = {
-      GANGER_EXPO_PROJECT_ID: "00000000-0000-0000-0000-000000000000",
-      GANGER_IOS_BUNDLE_ID: "com.example.ganger",
-      GANGER_APPLE_TEAM_ID: "ABCDE12345",
-    };
+    const pushValues = RELEASE_VALUES;
     const previewConfig = configWith({ ...preview?.env, ...pushValues });
     const developmentConfig = configWith({ ...development?.env, ...pushValues });
     expect(previewConfig.ios?.["bundleIdentifier"]).toBe(
@@ -355,11 +344,7 @@ describe("EAS 빌드 프로필(0227, 0233, GAN-9)", () => {
   });
 
   it("production 빌드는 preview 빌드와 같은 출시 설정을 낸다", () => {
-    const pushValues = {
-      GANGER_EXPO_PROJECT_ID: "00000000-0000-0000-0000-000000000000",
-      GANGER_IOS_BUNDLE_ID: "com.example.ganger",
-      GANGER_APPLE_TEAM_ID: "ABCDE12345",
-    };
+    const pushValues = RELEASE_VALUES;
     const productionConfig = configWith({ ...production?.env, ...pushValues });
     expect(productionConfig).toEqual(configWith({ ...preview?.env, ...pushValues }));
     expect(productionConfig.ios?.infoPlist).toEqual({
@@ -414,4 +399,51 @@ describe("앱 버전(GAN-9)", () => {
       expect(() => appVersionOf(root)).toThrow(/root package\.json version/);
     },
   );
+});
+
+describe("출시 빌드 값 검사(GAN-11)", () => {
+  it.each([undefined, "release"])(
+    "빌드 값이 %j이면 빠진 출시 값 이름을 모두 담아 멈춘다",
+    (value) => {
+      const build = value === undefined ? {} : { GANGER_MOBILE_BUILD: value };
+      expect(() => configWith(build)).toThrow(
+        "GANGER_EXPO_PROJECT_ID, GANGER_IOS_BUNDLE_ID, GANGER_APPLE_TEAM_ID, GANGER_PRIVACY_POLICY_URL",
+      );
+    },
+  );
+
+  it.each(RELEASE_REQUIRED_ENV)("출시 빌드에 %s 하나만 빠져도 그 이름으로 멈춘다", (key) => {
+    const env: Record<string, string> = { ...RELEASE_VALUES, GANGER_MOBILE_BUILD: "release" };
+    env[key] = " ";
+    expect(() => configWith(env)).toThrow(new RegExp(`needs ${key}\\.`));
+    expect(missingReleaseEnv(env)).toEqual([key]);
+  });
+
+  it("개발 빌드는 출시 값 없이도 만든다", () => {
+    expect(() => configWith({ GANGER_MOBILE_BUILD: "development" })).not.toThrow();
+  });
+
+  it("처리방침 주소는 extra 로 앱에 넘기고 없으면 넣지 않는다", () => {
+    expect(configFor("release").extra).toMatchObject({
+      privacyPolicyUrl: "https://example.com/ganger/privacy",
+    });
+    expect(configWith({ GANGER_MOBILE_BUILD: "development" }).extra).not.toHaveProperty(
+      "privacyPolicyUrl",
+    );
+  });
+
+  it.each(["http://example.com/privacy", "example.com/privacy", "javascript:alert(1)"])(
+    "처리방침 주소 %j 는 https 가 아니라 설정을 만들지 않는다",
+    (url) => {
+      expect(() => privacyPolicyUrlOf({ GANGER_PRIVACY_POLICY_URL: url })).toThrow(
+        /GANGER_PRIVACY_POLICY_URL must be an https/,
+      );
+    },
+  );
+
+  it("저장소의 정적 설정에 처리방침 주소를 두지 않는다", () => {
+    for (const file of ["app.json", "eas.json"]) {
+      expect(readFileSync(join(projectRoot, file), "utf8")).not.toMatch(/privacy/i);
+    }
+  });
 });
