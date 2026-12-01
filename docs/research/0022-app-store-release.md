@@ -5,7 +5,7 @@ Linear `GAN-10` 의 조사다. TestFlight 외부 테스트를 거치지 않고 i
 ## 요약
 
 - TestFlight 를 건너뛰고 바로 심사에 낼 수 있다. 빌드·업로드(`eas build --profile production`, `eas submit`)는 같고, App Store 탭의 버전 페이지를 채워 제출한다.
-- 코드에서 업로드를 막는 문제는 찾지 못했다. 심사에서 걸릴 수 있는 것은 앱 안 개인정보 처리방침 링크가 없는 것(5.1.1(i))과 데모 모드의 외부 링크·표시다.
+- 코드에서 업로드를 막는 문제는 찾지 못했다. 심사에서 걸릴 수 있는 것(아래 표의 「심사」)은 앱 안 개인정보 처리방침 링크가 없는 것(5.1.1(i))과 데모 모드의 외부 링크·표시다.
 - App Store Connect 쪽에서 운영자가 정할 것이 셋 있다: App Privacy 답(푸시 토큰), EU DSA 트레이더 여부, 한국 컴플라이언스 정보.
 - 가장 큰 반려 위험은 2.1(심사자가 서버 없이 기능을 확인할 수 없음)이다. 데모 모드, 심사 메모, 데모 화면 녹화로 대비한다.
 
@@ -81,7 +81,7 @@ Linear `GAN-10` 의 조사다. TestFlight 외부 테스트를 거치지 않고 i
 | 5.1.1(v)        | 계정을 만드는 앱만 계정 삭제를 둔다                                                      | 계정이 없어 해당하지 않는다                                                                                      |
 | 4.5.4, 5.1.2(i) | 푸시가 동작 필수가 아니고 마케팅 없음                                                    | 알림은 선택이고 기능 알림이다                                                                                    |
 
-- iPhone 전용 앱도 iPad 에서 호환 모드로 돈다. 화면이 깨지면 반려될 수 있어 iPad 시뮬레이터로 한 번 본다.
+- iPhone 전용 앱도 iPad 에서 호환 모드로 돌고, 화면이 깨지면 반려될 수 있다고 Expo 가 적었다([Expo: app stores](https://docs.expo.dev/distribution/app-stores/)). iPad 스크린샷은 필요 없지만 iPad 시뮬레이터로 한 번 본다.
 - 출처: [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/), [App Review](https://developer.apple.com/distribute/app-review/), [Account deletion](https://developer.apple.com/support/offering-account-deletion-in-your-app/).
 
 ## 6. 출시 과정
@@ -99,7 +99,7 @@ Linear `GAN-10` 의 조사다. TestFlight 외부 테스트를 거치지 않고 i
 
 | 우선 | 항목                                                                                                                                       | 위치                                                                                            |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| 막음 | 앱 안 개인정보 처리방침 링크가 없다(5.1.1(i))                                                                                              | `apps/mobile/src/settings/settings-screen.tsx`                                                  |
+| 심사 | 앱 안 개인정보 처리방침 링크가 없다(5.1.1(i))                                                                                              | `apps/mobile/src/settings/settings-screen.tsx`                                                  |
 | 고침 | 데모 PR 링크가 `example.com` 을 Safari 로 연다. 심사자에게 깨진 링크로 보인다(2.1)                                                         | `apps/mobile/src/demo/data.ts`, `src/runs/run-sheets.tsx`, `src/dashboard/dashboard-screen.tsx` |
 | 고침 | 대시보드에 데모라는 표시가 없다. 설정 행과 토스트에만 있다                                                                                 | `apps/mobile/src/app-screens.tsx`                                                               |
 | 고침 | release 빌드에서 `GANGER_*` 값이 없으면 NSE·공유 키체인 없이 조용히 빌드된다                                                               | `apps/mobile/app.config.ts`                                                                     |
