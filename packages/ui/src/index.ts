@@ -52,7 +52,14 @@ export {
 } from "./components/card";
 export { Checkbox, type CheckboxProps } from "./components/checkbox";
 export { CheckboxDisclosure, type CheckboxDisclosureProps } from "./components/checkbox-disclosure";
-export { Chip, RemovableChip, type ChipProps, type RemovableChipProps } from "./components/chip";
+export {
+  Chip,
+  LinkChip,
+  RemovableChip,
+  type ChipProps,
+  type LinkChipProps,
+  type RemovableChipProps,
+} from "./components/chip";
 export { CodeBlock, type CodeBlockProps } from "./components/code-block";
 export {
   CommitHistory,

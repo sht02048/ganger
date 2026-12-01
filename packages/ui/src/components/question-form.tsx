@@ -1,21 +1,11 @@
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import type { AnswerDraft, DecisionDraft } from "./answer-draft";
-import {
-  answerToSend,
-  decisionAnswer,
-  decisionDraft,
-  emptyDraft,
-  pickChoice,
-  pickOther,
-  writeOther,
-} from "./answer-draft";
+import type { AnswerDraft } from "./answer-draft";
+import { answerToSend, emptyDraft, pickChoice, pickOther, writeOther } from "./answer-draft";
 import { Button } from "./button";
-import { Disclosure } from "./disclosure";
 import { Field, Textarea } from "./field";
-import { Chip } from "./chip";
-import { TextLink } from "./link";
+import { Chip, LinkChip } from "./chip";
 import { RadioGroup, RadioOption } from "./radio";
 import { Spinner } from "./spinner";
 import { CheckIcon } from "./icons";
@@ -42,17 +32,12 @@ export interface QuestionStructureLabels {
   reasons: string;
   effects: string;
   refs: string;
-  source: string;
   recommended: string;
-  noteLabel: string;
-  notePlaceholder: string;
-  preselected: string;
 }
 
 export interface QuestionStructureItem {
   reasons: ReadonlyArray<string>;
   refs: ReadonlyArray<QuestionRefItem>;
-  source: string;
   labels: QuestionStructureLabels;
 }
 
@@ -63,8 +48,6 @@ export interface QuestionFormLabels {
   answerLabel: string;
   pick: string;
   empty: string;
-  note: string;
-  shortcut: string;
   send: string;
   sending: string;
   failed: string;
@@ -121,7 +104,6 @@ function ProseQuestionForm({
   const otherRef = useRef<HTMLTextAreaElement>(null);
   const name = useId();
   const leadId = useId();
-  const hintId = useId();
   const problemId = useId();
   const free = choices.length === 0;
   const answers = choices.map((choice) => choice.answer);
@@ -177,10 +159,9 @@ function ProseQuestionForm({
   };
   const onTextKeyDown = sendOnCommandEnter(send);
   const writing = free || otherPicked;
-  const hint = writing ? labels.shortcut : draft.pick === null ? labels.pick : labels.note;
   const problem =
     state === "failed" ? labels.failed : missing ? (writing ? labels.empty : labels.pick) : null;
-  const describedBy = `${problemId} ${hintId}`;
+  const describedBy = problemId;
 
   return (
     <form ref={formRef} onSubmit={onSubmit} data-question="" {...stylex.props(styles.form)}>
@@ -276,10 +257,7 @@ function ProseQuestionForm({
       >
         {problem}
       </p>
-      <div {...stylex.props(styles.foot)}>
-        <span id={hintId} {...stylex.props(textStyles("label"))}>
-          {problem === null ? hint : null}
-        </span>
+      <div {...stylex.props(styles.foot, styles.footEnd)}>
         <Button variant="primary" type="submit" disabled={sending}>
           {sending ? labels.sending : labels.send}
         </Button>
@@ -298,25 +276,25 @@ function DecisionQuestionForm({
 }: Omit<QuestionFormProps, "structure"> & { structure: QuestionStructureItem }) {
   const free = choices.length === 0;
   const recommended = choices.findIndex((choice) => choice.recommended === true);
-  const [draft, setDraft] = useState<DecisionDraft>(() =>
+  const [draft, setDraft] = useState<AnswerDraft>(() =>
     free
-      ? { pick: { kind: "other" }, note: "" }
-      : decisionDraft(recommended === -1 ? null : recommended),
+      ? pickOther(emptyDraft)
+      : recommended === -1
+        ? emptyDraft
+        : pickChoice(emptyDraft, recommended),
   );
   const [state, setState] = useState<SendState>("idle");
   const [missing, setMissing] = useState(false);
-  const [repicked, setRepicked] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
-  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const otherRef = useRef<HTMLTextAreaElement>(null);
   const writeAfterPick = useRef(false);
   const name = useId();
   const headId = useId();
-  const hintId = useId();
   const problemId = useId();
   const [headline = "", ...rest] = lead;
-  const { reasons, refs, source } = structure;
+  const { reasons, refs } = structure;
   const words = structure.labels;
-  const answer = decisionAnswer(
+  const answer = answerToSend(
     choices.map((choice) => choice.answer),
     draft,
   );
@@ -330,31 +308,28 @@ function DecisionQuestionForm({
     }
     if (!writeAfterPick.current) return;
     writeAfterPick.current = false;
-    noteRef.current?.focus();
+    otherRef.current?.focus();
   }, [otherPicked]);
 
-  const change = (next: (draft: DecisionDraft) => DecisionDraft) => {
+  const change = (next: (draft: AnswerDraft) => AnswerDraft) => {
     setMissing(false);
     setDraft(next);
   };
-  const pick = (index: number) => {
-    setRepicked(true);
-    change((d) => ({ ...d, pick: { kind: "choice", index } }));
-  };
+  const pick = (index: number) => change((d) => pickChoice(d, index));
   const pickOtherToWrite = () => {
     if (otherPicked) {
-      noteRef.current?.focus();
+      otherRef.current?.focus();
       return;
     }
     writeAfterPick.current = true;
-    change((d) => ({ ...d, pick: { kind: "other" } }));
+    change(pickOther);
   };
 
   const send = () => {
     if (sending) return;
     if (answer === null) {
       setMissing(true);
-      if (otherPicked) noteRef.current?.focus();
+      if (otherPicked) otherRef.current?.focus();
       else formRef.current?.querySelector<HTMLElement>("input[type=radio]")?.focus();
       return;
     }
@@ -368,14 +343,6 @@ function DecisionQuestionForm({
     event.preventDefault();
     send();
   };
-  const recommendedPicked =
-    !repicked &&
-    recommended !== -1 &&
-    draft.pick?.kind === "choice" &&
-    draft.pick.index === recommended;
-  const hint =
-    draft.pick === null ? labels.pick : recommendedPicked ? words.preselected : labels.shortcut;
-  const noteLabel = free ? labels.answerLabel : otherPicked ? labels.otherLabel : words.noteLabel;
   const problem =
     state === "failed"
       ? labels.failed
@@ -418,8 +385,8 @@ function DecisionQuestionForm({
           </ul>
         )}
       </div>
-      {free ? null : (
-        <fieldset disabled={sending} {...stylex.props(styles.fieldset)}>
+      <fieldset disabled={sending} {...stylex.props(styles.fieldset)}>
+        {free ? null : (
           <RadioGroup {...(headline === "" ? {} : { labelledBy: headId })}>
             {choices.map((choice, index) => (
               <RadioOption
@@ -453,15 +420,27 @@ function DecisionQuestionForm({
                 name={name}
                 value="other"
                 checked={otherPicked}
-                onCheck={() => change((d) => ({ ...d, pick: { kind: "other" } }))}
+                onCheck={() => change(pickOther)}
                 onKeyDown={pickOnEnter(pickOtherToWrite)}
               >
                 <span {...stylex.props(styles.choiceName)}>{labels.other}</span>
               </RadioOption>
             </span>
           </RadioGroup>
-        </fieldset>
-      )}
+        )}
+        {otherPicked ? (
+          <Textarea
+            ref={otherRef}
+            name="answer"
+            rows={2}
+            value={draft.otherText}
+            placeholder={labels.otherPlaceholder}
+            aria-label={free ? labels.answerLabel : labels.otherLabel}
+            aria-describedby={problemId}
+            onValueChange={(text) => change((d) => writeOther(d, text))}
+          />
+        ) : null}
+      </fieldset>
       {after.length === 0 ? null : (
         <div {...stylex.props(styles.paragraphs)}>
           {after.map((paragraph, index) => (
@@ -471,40 +450,6 @@ function DecisionQuestionForm({
           ))}
         </div>
       )}
-      {refs.length === 0 ? null : (
-        <ul aria-label={words.refs} {...stylex.props(styles.refs)}>
-          {refs.map((ref, index) => (
-            <li key={index} {...stylex.props(styles.refItem)}>
-              <Chip wrapText>
-                {ref.href === null ? (
-                  ref.text
-                ) : (
-                  <TextLink href={ref.href} tone="quiet" external>
-                    {ref.text}
-                  </TextLink>
-                )}
-              </Chip>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div data-question-source="">
-        <Disclosure flat summary={words.source}>
-          <p {...stylex.props(textStyles("ui"), styles.paragraph, styles.source)}>{source}</p>
-        </Disclosure>
-      </div>
-      <fieldset disabled={sending} {...stylex.props(styles.fieldset)}>
-        <Textarea
-          ref={noteRef}
-          name="note"
-          rows={2}
-          value={draft.note}
-          placeholder={free || otherPicked ? labels.otherPlaceholder : words.notePlaceholder}
-          aria-label={noteLabel}
-          aria-describedby={`${problemId} ${hintId}`}
-          onValueChange={(note) => change((d) => ({ ...d, note }))}
-        />
-      </fieldset>
       <p
         id={problemId}
         role="alert"
@@ -512,10 +457,22 @@ function DecisionQuestionForm({
       >
         {problem}
       </p>
-      <div {...stylex.props(styles.foot)}>
-        <span id={hintId} {...stylex.props(textStyles("label"))}>
-          {problem === null ? hint : null}
-        </span>
+      <div data-question-foot="" {...stylex.props(styles.foot, styles.footEnd)}>
+        {refs.length === 0 ? null : (
+          <ul aria-label={words.refs} {...stylex.props(styles.refs)}>
+            {refs.map((ref, index) => (
+              <li key={index} {...stylex.props(styles.refItem)}>
+                {ref.href === null ? (
+                  <Chip wrapText>{ref.text}</Chip>
+                ) : (
+                  <LinkChip href={ref.href} title={ref.href}>
+                    {ref.text}
+                  </LinkChip>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
         <Button variant="primary" type="submit" disabled={sending}>
           {sending ? labels.sending : labels.send}
         </Button>
@@ -640,13 +597,14 @@ const styles = stylex.create({
   refs: {
     display: "flex",
     flexWrap: "wrap",
+    flex: "1 1 auto",
+    minWidth: 0,
     gap: space.px6,
     margin: 0,
     padding: 0,
     listStyle: "none",
   },
   refItem: { display: "flex", minWidth: 0 },
-  source: { color: colors.textSecondary },
   sent: {
     display: "flex",
     flexDirection: "column",
@@ -670,4 +628,5 @@ const styles = stylex.create({
     justifyContent: "space-between",
     gap: space.s3,
   },
+  footEnd: { justifyContent: "flex-end" },
 });

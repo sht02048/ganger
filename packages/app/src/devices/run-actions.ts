@@ -199,7 +199,7 @@ function toRunInput(input: PendingInput): V1RunInput | null {
                   minus: choice.minus ?? null,
                 })),
                 after,
-                refs: structure.refs,
+                refs: structure.refs.map(({ text, href }) => ({ text, href })),
                 source: structure.source,
               },
             }),

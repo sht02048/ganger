@@ -185,9 +185,10 @@ describe("readQuestion with Why, Effects and Refs labels", () => {
         {
           text: "https://github.com/acme/app/pull/918",
           href: "https://github.com/acme/app/pull/918",
+          name: { kind: "pull-request", number: "918" },
         },
-        { text: "AGENTS.md", href: null },
-        { text: "티켓 A5", href: null },
+        { text: "AGENTS.md", href: null, name: { kind: "text", text: "AGENTS.md" } },
+        { text: "티켓 A5", href: null, name: { kind: "text", text: "티켓 A5" } },
       ],
       source: STRUCTURED,
     });
@@ -256,10 +257,54 @@ describe("readQuestion with Why, Effects and Refs labels", () => {
       ["예", "아니요"],
     );
     expect(read.structure?.refs).toEqual([
-      { text: "http://example.com/a", href: "http://example.com/a" },
-      { text: "https://example.com/b", href: "https://example.com/b" },
-      { text: "docs/adr/0010-ui.md", href: null },
-      { text: "ADR 0010", href: null },
+      {
+        text: "http://example.com/a",
+        href: "http://example.com/a",
+        name: { kind: "link", text: "example.com/a" },
+      },
+      {
+        text: "https://example.com/b",
+        href: "https://example.com/b",
+        name: { kind: "link", text: "example.com/b" },
+      },
+      {
+        text: "docs/adr/0010-ui.md",
+        href: null,
+        name: { kind: "text", text: "docs/adr/0010-ui.md" },
+      },
+      { text: "ADR 0010", href: null, name: { kind: "text", text: "ADR 0010" } },
+    ]);
+  });
+
+  test("names GitHub links by what they point at and other links by host and last segment", () => {
+    const refs = [
+      "https://github.com/acme/app/pull/952",
+      "https://github.com/acme/app/pull/952/files#diff-1",
+      "https://github.com/acme/app/issues/12",
+      "https://github.com/acme/app/actions/runs/46588678160",
+      "https://github.com/acme/app/actions/runs/46588678160/job/9",
+      "https://github.com/acme/app/commit/0b3424a0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6",
+      "https://github.com/acme/app/blob/main/AGENTS.md",
+      "https://docs.example.com/guide/setup/runner",
+      "https://example.com/acme",
+      "https://example.com/",
+    ];
+    const read = readQuestion(`할까요?\n\nRefs: ${refs.join(", ")}, packages/db/src/cache.ts`, [
+      "예",
+      "아니요",
+    ]);
+    expect(read.structure?.refs.map(({ href, name }) => ({ href, name }))).toEqual([
+      { href: refs[0], name: { kind: "pull-request", number: "952" } },
+      { href: refs[1], name: { kind: "pull-request", number: "952" } },
+      { href: refs[2], name: { kind: "issue", number: "12" } },
+      { href: refs[3], name: { kind: "ci-run" } },
+      { href: refs[4], name: { kind: "ci-run" } },
+      { href: refs[5], name: { kind: "commit", sha: "0b3424a" } },
+      { href: refs[6], name: { kind: "link", text: "github.com/…/AGENTS.md" } },
+      { href: refs[7], name: { kind: "link", text: "docs.example.com/…/runner" } },
+      { href: refs[8], name: { kind: "link", text: "example.com/acme" } },
+      { href: refs[9], name: { kind: "link", text: "example.com" } },
+      { href: null, name: { kind: "text", text: "packages/db/src/cache.ts" } },
     ]);
   });
 

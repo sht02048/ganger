@@ -361,6 +361,16 @@ describe("Dashboard 패널 보내기(티켓 0193)", () => {
     expect(document.activeElement).toBe(cardButton(runId));
   });
 
+  it("Human Check 폼에는 비워 둬도 된다는 줄과 다시 Running이 된다는 줄이 없다", async () => {
+    const page = withInput(loadSeededPage(), checkInput);
+    draw(page);
+    await openSheet(targetRun(page).id);
+    const form = dialog()?.querySelector("[data-human-check]");
+    expect(form?.textContent).toContain(questionJson.humanCheck.noteLabel);
+    expect(form?.textContent).not.toContain("비워 둬도 돼요");
+    expect(form?.textContent).not.toContain("다시 Running이 돼요");
+  });
+
   it("Permission 거절을 보내면 패널을 닫고 결과를 알린다", async () => {
     const page = withInput(loadSeededPage(), permissionInput);
     draw(page);
@@ -793,7 +803,7 @@ describe("Dashboard 답하기 창의 구조 질문(결정 먼저)", () => {
     "- 티켓대로 머지: 바로 머지 / 잠그지 않은 빌드에 선택기가 보여요",
     "- 스위치를 더해 고치기: 리뷰 지적이 풀려요 / 스위치 작업과 다시 리뷰",
     "",
-    "Refs: https://github.com/acme/app/pull/918, AGENTS.md, ADR 0010",
+    "Refs: https://github.com/acme/app/pull/952, https://github.com/acme/app/actions/runs/46588678160, AGENTS.md, ADR 0010",
   ].join("\n");
   const structuredInput: InputWait = {
     kind: "question",
@@ -825,9 +835,9 @@ describe("Dashboard 답하기 창의 구조 질문(결정 먼저)", () => {
     return [...form.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
   }
 
-  function note(form: HTMLElement): HTMLTextAreaElement {
+  function answerBox(form: HTMLElement): HTMLTextAreaElement {
     const textarea = form.querySelector<HTMLTextAreaElement>("textarea");
-    if (textarea === null) throw new Error("no note");
+    if (textarea === null) throw new Error("no answer box");
     return textarea;
   }
 
@@ -871,62 +881,69 @@ describe("Dashboard 답하기 창의 구조 질문(결정 먼저)", () => {
     expect(answers).toEqual(["티켓대로 머지 (추천)"]);
   });
 
-  it("덧붙일 말 칸은 처음부터 보이고, 선택지와 덧붙인 말을 함께 보낸다", async () => {
+  it("덧붙일 말 칸 없이, 다른 선택지를 고르면 그 options 원문만 보낸다", async () => {
     const { answers, onAnswer } = recorder();
     const form = await openStructured(onAnswer);
-    expect(note(form).getAttribute("aria-label")).toBe(questionJson.structure.noteLabel);
+    expect(form.querySelector("textarea")).toBeNull();
     const second = radios(form)[1];
     if (second === undefined) throw new Error("no second");
     await press(second);
-    await write(note(form), "  다시 리뷰도 부탁해요 ");
+    expect(form.querySelector("textarea")).toBeNull();
     await press(dialogButton(questionJson.send));
-    expect(answers).toEqual(["스위치를 더해 고치기\n\n다시 리뷰도 부탁해요"]);
+    expect(answers).toEqual(["스위치를 더해 고치기"]);
   });
 
-  it("직접 쓰기는 마지막 카드이고, 쓴 글을 그대로 보내며 빈 글로는 보내지 않는다", async () => {
+  it("직접 쓰기는 마지막 카드이고, 고르면 입력칸이 열려 쓴 글을 그대로 보내며 빈 글로는 보내지 않는다", async () => {
     const { answers, onAnswer } = recorder();
     const form = await openStructured(onAnswer);
     const other = radios(form).at(-1);
     if (other === undefined) throw new Error("no other");
     await press(other);
+    expect(answerBox(form).getAttribute("aria-label")).toBe(questionJson.otherLabel);
     await press(dialogButton(questionJson.send));
     expect(answers).toEqual([]);
     expect(form.querySelector('[role="alert"]')?.textContent).toBe(questionJson.empty);
-    await write(note(form), "제 생각은 달라요");
+    await write(answerBox(form), "제 생각은 달라요");
     await press(dialogButton(questionJson.send));
     expect(answers).toEqual(["제 생각은 달라요"]);
   });
 
-  it("근거의 http 링크만 새 탭 링크이고 경로와 ADR 번호는 글자다", async () => {
+  it("근거 링크는 짧은 이름의 새 탭 칩으로 보내기 단추와 같은 줄에 두고, 경로와 ADR 번호는 글자다", async () => {
     const form = await openStructured();
     const refs = form.querySelector(`ul[aria-label="${questionJson.structure.refs}"]`);
     const items = [...(refs?.querySelectorAll("li") ?? [])];
     expect(items.map((item) => item.textContent)).toEqual([
-      "https://github.com/acme/app/pull/918",
+      "PR #952",
+      questionJson.structure.refName.ciRun,
       "AGENTS.md",
       "ADR 0010",
     ]);
-    const link = items[0]?.querySelector("a");
-    expect(link?.getAttribute("href")).toBe("https://github.com/acme/app/pull/918");
-    expect(link?.target).toBe("_blank");
-    expect(link?.rel).toContain("noreferrer");
-    expect(items[1]?.querySelector("a")).toBeNull();
+    const pull = items[0]?.querySelector("a");
+    expect(pull?.getAttribute("href")).toBe("https://github.com/acme/app/pull/952");
+    expect(pull?.title).toBe("https://github.com/acme/app/pull/952");
+    expect(pull?.target).toBe("_blank");
+    expect(pull?.rel).toContain("noreferrer");
+    const run = items[1]?.querySelector("a");
+    expect(run?.getAttribute("href")).toBe("https://github.com/acme/app/actions/runs/46588678160");
+    expect(run?.target).toBe("_blank");
     expect(items[2]?.querySelector("a")).toBeNull();
+    expect(items[3]?.querySelector("a")).toBeNull();
+    expect(refs?.parentElement).toBe(dialogButton(questionJson.send).parentElement);
   });
 
-  it("에이전트가 쓴 원문은 접혀 있고 펼치면 원문 전체가 보인다", async () => {
+  it("에이전트가 쓴 원문 접기와 바닥 안내 글이 없다", async () => {
     const form = await openStructured();
-    const details = form.querySelector<HTMLDetailsElement>("[data-question-source] details");
-    expect(details?.open).toBe(false);
-    expect(details?.querySelector("summary")?.textContent).toBe(questionJson.structure.source);
-    expect(details?.querySelector("p")?.textContent).toBe(body);
+    expect(form.querySelector("details")).toBeNull();
+    expect(form.textContent).not.toContain("Why:");
+    expect(form.textContent).not.toContain("⌘ Enter");
+    expect(form.textContent).not.toContain(questionJson.pick);
   });
 
   it("⌘ Enter 로 보낼 수 있다", async () => {
     const { answers, onAnswer } = recorder();
     const form = await openStructured(onAnswer);
     await act(async () => {
-      note(form).dispatchEvent(
+      radios(form)[0]?.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
       );
       await Promise.resolve();
@@ -943,8 +960,8 @@ describe("Dashboard 답하기 창의 구조 질문(결정 먼저)", () => {
     const form = dialog()?.querySelector<HTMLFormElement>("form[data-question]");
     if (form === null || form === undefined) throw new Error("no form");
     expect(radios(form)).toHaveLength(0);
-    expect(note(form).getAttribute("aria-label")).toBe(questionJson.answerLabel);
-    await write(note(form), "다음 주에 할게요");
+    expect(answerBox(form).getAttribute("aria-label")).toBe(questionJson.answerLabel);
+    await write(answerBox(form), "다음 주에 할게요");
     await press(dialogButton(questionJson.send));
     expect(answers).toEqual(["다음 주에 할게요"]);
   });
@@ -974,7 +991,7 @@ describe("Dashboard 답하기 창의 구조 질문(결정 먼저)", () => {
     draw(page);
     await openSheet(targetRun(page).id);
     const form = dialog()?.querySelector<HTMLFormElement>("form[data-question]");
-    expect(form?.querySelector("[data-question-source]")).toBeNull();
+    expect(form?.querySelector("details")).toBeNull();
     expect(form?.textContent).toContain("지수 백오프 (추천)");
     expect(
       [...(form?.querySelectorAll<HTMLInputElement>('input[type="radio"]') ?? [])].some(

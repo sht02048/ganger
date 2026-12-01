@@ -774,7 +774,7 @@ describe("모든 Workspace 보기(0066)", () => {
 });
 
 describe("질문 레이어", () => {
-  it("질문, 선택지 라디오, 마지막 직접 쓰기를 보이고 고르기 전에는 고르라고 안내한다", () => {
+  it("질문, 선택지 라디오, 마지막 직접 쓰기를 보이고 바닥 안내 글은 두지 않는다", () => {
     const html = renderForm(question);
     expect(html).toMatch(/<p[^>]*>재시도 간격을 바꿀까요\?<\/p>/);
     const labelledBy = /role="radiogroup" aria-labelledby="([^"]+)"/.exec(html)?.[1];
@@ -783,7 +783,7 @@ describe("질문 레이어", () => {
     expect(radios.map((m) => m[1])).toEqual([...question.choices, questionJson.other]);
     expect(html).not.toContain("checked");
     expect(html).toMatch(/<button[^>]*data-variant="primary"[^>]*>보내기<\/button>/);
-    expect(text(html)).toContain(questionJson.pick);
+    expect(text(html)).not.toContain(questionJson.pick);
     expect(html).not.toContain("<textarea");
   });
 
@@ -828,7 +828,7 @@ describe("질문 레이어: 선택지 없이 온 질문(0116)", () => {
     expect(html).toMatch(/<p[^>]*>테스트를 건너뛸까요\?<\/p>/);
     expect(html).toContain("<textarea");
     expect(text(html)).toContain(questionJson.answerLabel);
-    expect(text(html)).toContain(questionJson.shortcut);
+    expect(text(html)).not.toContain("⌘ Enter");
   });
 
   it("답한 카드는 선택지를 뺀 질문만 두 줄 요약으로 보인다", () => {

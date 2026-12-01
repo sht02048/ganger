@@ -57,6 +57,7 @@ import {
   NoticeLayout,
   NumberedList,
   BulletList,
+  LinkChip,
   OUTCOME_TONES,
   OutcomeBar,
   OutcomeSwatch,
@@ -295,6 +296,9 @@ export function BlockSections() {
                 <VisuallyHidden>{t("chips.youLabel")}</VisuallyHidden>
                 <span aria-hidden>{t("chips.remoteLogin")}</span>
               </Chip>
+              <LinkChip href={t("question.refLink")} title={t("question.refLink")}>
+                {t("question.refLinkName")}
+              </LinkChip>
             </span>
             <span {...stylex.props(styles.row)}>
               {chips.map((chip) => (
@@ -358,8 +362,6 @@ export function BlockSections() {
                   answerLabel: t("question.answerLabel"),
                   pick: t("question.pick"),
                   empty: t("question.empty"),
-                  note: t("question.sendNote"),
-                  shortcut: t("question.shortcut"),
                   send: t("question.send"),
                   sending: t("question.sending"),
                   failed: t("question.failed"),
@@ -393,19 +395,14 @@ export function BlockSections() {
                 structure={{
                   reasons: [t("question.reason")],
                   refs: [
-                    { text: t("question.refLink"), href: t("question.refLink") },
+                    { text: t("question.refLinkName"), href: t("question.refLink") },
                     { text: t("question.refPath"), href: null },
                   ],
-                  source: t("question.sourceBody"),
                   labels: {
                     reasons: t("question.reasons"),
                     effects: t("question.effects"),
                     refs: t("question.refs"),
-                    source: t("question.source"),
                     recommended: t("question.recommended"),
-                    noteLabel: t("question.noteLabel"),
-                    notePlaceholder: t("question.notePlaceholder"),
-                    preselected: t("question.preselected"),
                   },
                 }}
                 labels={{
@@ -415,8 +412,6 @@ export function BlockSections() {
                   answerLabel: t("question.answerLabel"),
                   pick: t("question.pick"),
                   empty: t("question.empty"),
-                  note: t("question.sendNote"),
-                  shortcut: t("question.shortcut"),
                   send: t("question.send"),
                   sending: t("question.sending"),
                   failed: t("question.failed"),
