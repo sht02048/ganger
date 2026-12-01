@@ -196,12 +196,12 @@ export function lastAnswersOf(db: Database, runIds: ReadonlyArray<RunId>): Map<R
 
 export function runIdsWithQuestions(db: Database, runIds: ReadonlyArray<RunId>): Set<RunId> {
   if (runIds.length === 0) return new Set();
+  const wanted = new Set(runIds);
   return new Set(
     db
       .selectDistinct({ runId: runQuestions.runId })
       .from(runQuestions)
-      .where(inArray(runQuestions.runId, [...runIds]))
       .all()
-      .map((row) => row.runId),
+      .flatMap((row) => (wanted.has(row.runId) ? [row.runId] : [])),
   );
 }

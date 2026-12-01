@@ -306,7 +306,7 @@ const styles = stylex.create({
     cursor: "pointer",
     borderRadius: 0,
   },
-  dim: { opacity: 0.4 },
+  dim: { color: { default: colors.textDisabled, ":hover": colors.textTertiary } },
   iconDot: {
     position: "absolute",
     top: space.s2,

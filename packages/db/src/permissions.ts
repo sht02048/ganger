@@ -191,12 +191,12 @@ export function listRunPermissionWaits(db: Database, runId: RunId): StoredPermis
 
 export function runIdsWithPermissionWaits(db: Database, runIds: ReadonlyArray<RunId>): Set<RunId> {
   if (runIds.length === 0) return new Set();
+  const wanted = new Set(runIds);
   return new Set(
     db
       .selectDistinct({ runId: runPermissionWaits.runId })
       .from(runPermissionWaits)
-      .where(inArray(runPermissionWaits.runId, [...runIds]))
       .all()
-      .map((row) => row.runId),
+      .flatMap((row) => (wanted.has(row.runId) ? [row.runId] : [])),
   );
 }
