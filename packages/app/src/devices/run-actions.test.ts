@@ -187,6 +187,37 @@ describe("toV1RunDetail", () => {
     expect(input).not.toHaveProperty("structure");
   });
 
+  it.each([
+    [
+      "라벨 있는 Human Check는 structure를 싣는다",
+      "확인해 주세요\n\nCheck: 화면, 문구\n\nRisk: 되돌리기 쉬워요\n\nRefs: AGENTS.md",
+      {
+        headline: "확인해 주세요",
+        rest: [],
+        checks: ["화면", "문구"],
+        risk: ["되돌리기 쉬워요"],
+        refs: [{ text: "AGENTS.md", href: null }],
+      },
+    ],
+    ["라벨 없는 Human Check는 structure를 싣지 않는다", "PR 화면을 확인해 주세요", undefined],
+  ])("%s", (_name, body, structure) => {
+    const { input } = toV1RunDetail({
+      ...detail,
+      status: {
+        state: "waiting-for-input",
+        inputSince: null,
+        input: { kind: "human-check", questionId: "q", body, answered: false },
+      },
+    });
+    expect(input).toEqual({
+      kind: "human-check",
+      questionId: "q",
+      body,
+      answered: false,
+      ...(structure === undefined ? {} : { structure }),
+    });
+  });
+
   it("마지막 답과 전달 시각을 싣는다", () => {
     const sent = toV1RunDetail(detail, "not-offered", null, {
       questionId: toQuestionId("q-1"),

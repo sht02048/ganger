@@ -59,6 +59,32 @@ describe("ASK_GUIDE", () => {
     expect(ASK_GUIDE).toContain("`thread_id`가 기억한 `messageId`인 메일만 이 요청의 답이다");
   });
 
+  test("tells the agent to write a Human Check as headline, then Check, Risk and Refs", () => {
+    const section = ASK_GUIDE.slice(ASK_GUIDE.indexOf("## 사람의 확인을 요청할 때"));
+    const order = [
+      "첫 줄에 무엇을 확인하고 무엇을 할지 한 줄 제목",
+      "`Check:` 뒤에 확인할 것",
+      "`Risk:` 뒤에 위험과 되돌리는 법",
+      "`Refs:` 뒤에 링크·파일 경로",
+    ].map((part) => section.indexOf(part));
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    expect(section).toContain("라벨 `Check:` `Risk:` `Refs:`는 영어 그대로 줄 맨 앞에 쓰고");
+  });
+
+  test("shows one Human Check body example that the screen splits into sections", () => {
+    const section = ASK_GUIDE.slice(ASK_GUIDE.indexOf("## 사람의 확인을 요청할 때"));
+    const example = /- 확인 본문 예:\n\n {2}```\n([\s\S]*?)\n {2}```/.exec(section)?.[1];
+    const lines = (example ?? "").split("\n").map((line) => line.replace(/^ {2}/, ""));
+    expect(lines[0]).toBe("PR #12 설정 화면을 확인해 주세요");
+    expect(lines.filter((line) => /^(Check|Risk|Refs): \S/.test(line))).toHaveLength(3);
+  });
+
+  test("does not ask the agent to spell out what each answer does", () => {
+    expect(ASK_GUIDE).toContain("답을 고르면 무엇을 할지는 본문에 따로 쓰지 않는다");
+    expect(ASK_GUIDE).not.toMatch(/확인했어요(면| →)/);
+  });
+
   test("says how to send a Human Check but not what needs one", () => {
     expect(ASK_GUIDE).not.toMatch(/머지|one-way/);
   });

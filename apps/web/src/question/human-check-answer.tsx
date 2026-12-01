@@ -1,10 +1,15 @@
 import * as stylex from "@stylexjs/stylex";
-import { Actions, Button, Field, Text, Textarea, TextLink } from "@ganger/ui";
+import { Actions, Button, Field, HumanCheckBrief, Text, Textarea, TextLink } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import type { HumanCheckDecision } from "@ganger/app/home/actions";
-import { HUMAN_CHECK_NOTE_MAX, isHumanCheckNoteTooLong } from "@ganger/app/question";
+import {
+  HUMAN_CHECK_NOTE_MAX,
+  isHumanCheckNoteTooLong,
+  readHumanCheck,
+} from "@ganger/app/question";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
+import { refNameText } from "./question-answer";
 
 const URL_PATTERN = /https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&*+,;=%()]+/g;
 const TRAILING_PUNCTUATION = ".,;:!?*";
@@ -49,6 +54,23 @@ export function bodyParts(body: string): BodyPart[] {
 }
 
 export function HumanCheckRequest({ body }: { body: string }) {
+  const t = useTranslations("question");
+  const structure = readHumanCheck(body);
+  if (structure !== null)
+    return (
+      <HumanCheckBrief
+        headline={structure.headline}
+        rest={structure.rest}
+        checks={structure.checks}
+        risk={structure.risk}
+        refs={structure.refs.map((ref) => ({ text: refNameText(ref.name, t), href: ref.href }))}
+        labels={{
+          checks: t("humanCheck.checks"),
+          risk: t("humanCheck.risk"),
+          refs: t("structure.refs"),
+        }}
+      />
+    );
   return (
     <Text variant="body" as="p" wrap="pre">
       {bodyParts(body).map((part, index) =>

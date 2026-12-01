@@ -61,6 +61,7 @@ import {
   NumberedList,
   BulletList,
   LinkChip,
+  HumanCheckBrief,
   OUTCOME_TONES,
   OutcomeBar,
   OutcomeSwatch,
@@ -439,6 +440,18 @@ export function BlockSections() {
                 labels={{
                   sending: t("question.sentSending"),
                   delivered: t("question.sentDelivered"),
+                }}
+              />
+              <HumanCheckBrief
+                headline={t("question.checkHeadline")}
+                rest={[t("question.checkRest")]}
+                checks={[t("question.checkSearch"), t("question.checkLoading")]}
+                risk={[t("question.checkRisk")]}
+                refs={[{ text: t("question.refLinkName"), href: t("question.refLink") }]}
+                labels={{
+                  checks: t("question.checkChecks"),
+                  risk: t("question.checkRiskLabel"),
+                  refs: t("question.refs"),
                 }}
               />
               <InputHistory

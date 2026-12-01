@@ -130,6 +130,15 @@ export const questionStructureSchema = z.object({
 });
 export type V1QuestionStructure = z.infer<typeof questionStructureSchema>;
 
+export const humanCheckStructureSchema = z.object({
+  headline: z.string(),
+  rest: z.array(z.string()),
+  checks: z.array(z.string()),
+  risk: z.array(z.string()),
+  refs: z.array(z.object({ text: z.string(), href: z.string().nullable() })),
+});
+export type V1HumanCheckStructure = z.infer<typeof humanCheckStructureSchema>;
+
 export const runInputSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("question"),
@@ -145,6 +154,7 @@ export const runInputSchema = z.discriminatedUnion("kind", [
     questionId: z.string(),
     body: z.string(),
     answered: z.boolean(),
+    structure: humanCheckStructureSchema.optional(),
   }),
   z.object({
     kind: z.literal("permission"),

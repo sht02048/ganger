@@ -1,4 +1,4 @@
-export const CONTRACT_VERSION = 5;
+export const CONTRACT_VERSION = 6;
 export const MIN_CLIENT_CONTRACT_VERSION = 1;
 
 export const APP_CONTRACT_VERSION = CONTRACT_VERSION;

@@ -59,21 +59,30 @@ const ASKS = /[?？]/;
 const ENDS_ASKING = /[?？]\s*$/;
 const ENDS_INTRODUCING = /[:：]\s*$/;
 
-const LABEL_LINE = /^[ \t]*(Why|Effects|Refs):[ \t]*(.*)$/;
+const LABEL_LINE = /^[ \t]*([A-Za-z]+):[ \t]*(.*)$/;
 const BULLET = /^[ \t]*[-*•][ \t]+/;
 const RECOMMENDED_SUFFIX = /\s*\(추천\)$/;
 const LINK = /^https?:\/\//;
 
-type Label = "Why" | "Effects" | "Refs";
+const QUESTION_LABELS = ["Why", "Effects", "Refs"] as const;
+const HUMAN_CHECK_LABELS = ["Check", "Risk", "Refs"] as const;
 
-interface Sections {
+interface Sections<Label extends string> {
   before: string;
   sections: Map<Label, string[]>;
   trailing: string;
 }
 
+export interface HumanCheckStructure {
+  headline: string;
+  rest: string[];
+  checks: string[];
+  risk: string[];
+  refs: QuestionRef[];
+}
+
 export function readQuestion(body: string, options: ReadonlyArray<string>): ReadQuestion {
-  const labelled = labelledSections(body);
+  const labelled = labelledSections(body, QUESTION_LABELS);
   if (labelled !== null) return structuredQuestion(body, options, labelled);
   if (options.length > 0) {
     return {
@@ -102,7 +111,34 @@ export function questionSummary(body: string, options: ReadonlyArray<string>): s
   return lead.join("\n");
 }
 
-function labelledSections(body: string): Sections | null {
+export function readHumanCheck(body: string): HumanCheckStructure | null {
+  const labelled = labelledSections(body, HUMAN_CHECK_LABELS);
+  if (labelled === null) return null;
+  const { before, sections, trailing } = labelled;
+  const [headline = "", ...afterHeadline] = before.trim().split("\n");
+  return {
+    headline: headline.trim(),
+    rest: [...paragraphsOf(afterHeadline.join("\n")), ...paragraphsOf(trailing)],
+    checks: checksOf(sections.get("Check") ?? []),
+    risk: itemsOf(sections.get("Risk") ?? []),
+    refs: refsOf(sections.get("Refs") ?? []),
+  };
+}
+
+function checksOf(lines: ReadonlyArray<string>): string[] {
+  if (lines.some((line) => BULLET.test(line))) return itemsOf(lines);
+  return lines
+    .flatMap((line) => line.split(/[,，][ \t]*/))
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
+}
+
+function labelledSections<Label extends string>(
+  body: string,
+  labels: ReadonlyArray<Label>,
+): Sections<Label> | null {
+  const isLabel = (word: string | undefined): word is Label =>
+    labels.some((label) => label === word);
   const lines = body.split("\n");
   const before: string[] = [];
   const sections = new Map<Label, string[]>();
@@ -112,7 +148,7 @@ function labelledSections(body: string): Sections | null {
   for (const line of lines) {
     const match = LABEL_LINE.exec(line);
     const label = match?.[1];
-    if (label === "Why" || label === "Effects" || label === "Refs") {
+    if (isLabel(label)) {
       current = sections.get(label) ?? [];
       sections.set(label, current);
       afterBlank = false;
@@ -143,7 +179,7 @@ function labelledSections(body: string): Sections | null {
 function structuredQuestion(
   body: string,
   options: ReadonlyArray<string>,
-  { before, sections, trailing }: Sections,
+  { before, sections, trailing }: Sections<(typeof QUESTION_LABELS)[number]>,
 ): ReadQuestion {
   const lead = paragraphsOf(before);
   const effects = itemsOf(sections.get("Effects") ?? []);

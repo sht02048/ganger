@@ -3,7 +3,7 @@ import { readQuestion } from "@ganger/app/question";
 import type { QuestionRefName } from "@ganger/app/question";
 import { useTranslations } from "use-intl";
 
-function refNameText(
+export function refNameText(
   name: QuestionRefName,
   t: ReturnType<typeof useTranslations<"question">>,
 ): string {

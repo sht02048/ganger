@@ -27,6 +27,8 @@
     "detailWithNote": "“{answer}” — {note}"
   },
   "humanCheck": {
+    "checks": "확인할 것",
+    "risk": "위험",
     "noteLabel": "에이전트에게 함께 보낼 말",
     "noteTooLong": "{max}자까지 보낼 수 있어요. 조금 줄여 주세요.",
     "confirm": "확인했어요",

@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { paragraphsOf, questionSummary, readQuestion, sentAnswerOf } from "./question.js";
+import {
+  paragraphsOf,
+  questionSummary,
+  readHumanCheck,
+  readQuestion,
+  sentAnswerOf,
+} from "./question.js";
 
 const OPERATOR_QUESTION =
   "02 작업 전제인 01(시계 adapter 하나로 합치기, KanbanRunnerTimers·KanbanSchedulerTimers 합침)이 main(48619dac1)과 원격 브랜치 어디에도 없어요. 어떻게 할까요? (A) 01 이 머지될 때까지 기다린다 — 01 브랜치/PR 을 알려 주면 그 위에서 시작 (B) 지금 main 의 KanbanSchedulerTimers 를 그대로 받는 run-pulse 로 02 를 먼저 하고, 01 이 들어오면 맞춘다(충돌 가능). 기본 제안은 B 예요.";
@@ -381,6 +387,102 @@ describe("readQuestion with Why, Effects and Refs labels", () => {
   test("puts the whole effect in the good side when it has no slash", () => {
     const read = readQuestion("할까요?\n\nEffects:\n- 예: 빠르고 싸요", ["예", "아니요"]);
     expect(read.choices[0]).toMatchObject({ plus: "빠르고 싸요", minus: null });
+  });
+});
+
+describe("readHumanCheck", () => {
+  const REVIEW_BEFORE_MERGE = [
+    "PR #984 화면을 확인하고 머지할까요?",
+    "판정 통과 · 필수 CI 통과",
+    "",
+    "Check: SoT 머리줄, 검색 결과, 새 커밋·덮어쓰지 않음 안내·동기화 실패, 문서·탭 이동 로딩",
+    "",
+    "Risk: 되돌리기 쉬워요 · 위키 화면만 · PR revert",
+    "",
+    "Refs: https://github.com/acme/app/pull/984",
+  ].join("\n");
+
+  test("reads a real review request as one headline, four checks, one risk and a PR ref", () => {
+    const check = readHumanCheck(REVIEW_BEFORE_MERGE);
+    expect(check).toEqual({
+      headline: "PR #984 화면을 확인하고 머지할까요?",
+      rest: ["판정 통과 · 필수 CI 통과"],
+      checks: [
+        "SoT 머리줄",
+        "검색 결과",
+        "새 커밋·덮어쓰지 않음 안내·동기화 실패",
+        "문서·탭 이동 로딩",
+      ],
+      risk: ["되돌리기 쉬워요 · 위키 화면만 · PR revert"],
+      refs: [
+        {
+          text: "https://github.com/acme/app/pull/984",
+          href: "https://github.com/acme/app/pull/984",
+          name: { kind: "pull-request", number: "984" },
+        },
+      ],
+    });
+  });
+
+  test("splits labelled sections and keeps text outside them in rest", () => {
+    const body = [
+      "설정 화면을 확인해 주세요",
+      "",
+      "판정 통과예요.",
+      "",
+      "Check:",
+      "- 저장 버튼 위치",
+      "- 실패 토스트, 다시 시도",
+      "",
+      "Risk:",
+      "- 되돌리기 쉬워요",
+      "",
+      "캡처는 PR 본문에 있어요.",
+      "",
+      "Refs: https://github.com/acme/app/issues/12, docs/guide/settings.md",
+    ].join("\n");
+    expect(readHumanCheck(body)).toEqual({
+      headline: "설정 화면을 확인해 주세요",
+      rest: ["판정 통과예요.", "캡처는 PR 본문에 있어요."],
+      checks: ["저장 버튼 위치", "실패 토스트, 다시 시도"],
+      risk: ["되돌리기 쉬워요"],
+      refs: [
+        {
+          text: "https://github.com/acme/app/issues/12",
+          href: "https://github.com/acme/app/issues/12",
+          name: { kind: "issue", number: "12" },
+        },
+        {
+          text: "docs/guide/settings.md",
+          href: null,
+          name: { kind: "text", text: "docs/guide/settings.md" },
+        },
+      ],
+    });
+  });
+
+  test("names refs by the same rules as a question", () => {
+    const refs = [
+      "https://github.com/acme/app/actions/runs/42",
+      "https://github.com/acme/app/commit/0123456789abcdef",
+      "https://example.com/wiki/pages/settings",
+    ].join(", ");
+    const check = readHumanCheck(`확인해 주세요\n\nRefs: ${refs}`);
+    const asked = readQuestion(`할까요?\n\nRefs: ${refs}`, ["예", "아니요"]);
+    expect(check?.refs.map((ref) => ref.name)).toEqual([
+      { kind: "ci-run" },
+      { kind: "commit", sha: "0123456" },
+      { kind: "link", text: "example.com/…/settings" },
+    ]);
+    expect(check?.refs).toEqual(asked.structure?.refs);
+  });
+
+  test("has no structure when no label is written", () => {
+    expect(
+      readHumanCheck(
+        "PR 화면을 확인해 주세요. https://github.com/acme/app/pull/984\n\nWhy: 질문 라벨이에요",
+      ),
+    ).toBeNull();
   });
 });
 
