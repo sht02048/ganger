@@ -17,6 +17,7 @@
     "preview": {
       "distribution": "internal",
       "environment": "preview",
+      "channel": "preview",
       "node": "24.22.3",
       "pnpm": "12.21.0",
       "env": {
@@ -26,6 +27,7 @@
     "production": {
       "distribution": "store",
       "environment": "production",
+      "channel": "production",
       "autoIncrement": true,
       "node": "24.22.3",
       "pnpm": "12.21.0",
