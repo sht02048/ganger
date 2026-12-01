@@ -69,6 +69,9 @@ import {
   PickerPopover,
   QuestionForm,
   QuestionSent,
+  InputHistory,
+  HumanCheckIcon,
+  PermissionIcon,
   RadioGroup,
   RadioOption,
   RailBrand,
@@ -98,6 +101,7 @@ import {
 import { size, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
+import { LabeledTime } from "../format/labeled-time";
 
 export const blockSectionIds = [
   "shell",
@@ -436,6 +440,71 @@ export function BlockSections() {
                   sending: t("question.sentSending"),
                   delivered: t("question.sentDelivered"),
                 }}
+              />
+              <InputHistory
+                divided
+                visible={2}
+                labels={{
+                  title: t("question.historyTitle"),
+                  count: t("question.historyCount"),
+                  answer: t("question.historyAnswer"),
+                  picked: t("question.historyPicked"),
+                  more: (hidden) => t("question.historyMore", { count: hidden }),
+                }}
+                entries={[
+                  {
+                    id: "q-1",
+                    kind: "question",
+                    kindLabel: t("question.historyKindQuestion"),
+                    title: t("question.historyQuestion"),
+                    time: (
+                      <LabeledTime
+                        dateTime="2026-11-24T00:00:00.000Z"
+                        label={t("question.historyTimeLabel")}
+                      >
+                        {t("question.historyTime1")}
+                      </LabeledTime>
+                    ),
+                    answer: t("question.historyQuestionAnswer"),
+                    lines: [
+                      { text: t("question.historyQuestionAnswer"), picked: true },
+                      { text: t("question.historyQuestionOther") },
+                    ],
+                  },
+                  {
+                    id: "p-1",
+                    kind: "permission",
+                    kindLabel: t("question.historyKindPermission"),
+                    title: t("question.historyPermission"),
+                    time: (
+                      <LabeledTime
+                        dateTime="2026-11-24T00:00:00.000Z"
+                        label={t("question.historyTimeLabel")}
+                      >
+                        {t("question.historyTime2")}
+                      </LabeledTime>
+                    ),
+                    answer: t("question.historyPermissionAnswer"),
+                    request: { text: t("question.historyPermission"), code: true },
+                    lines: [{ text: t("question.historyPermissionReason"), picked: true }],
+                  },
+                  {
+                    id: "hc-1",
+                    kind: "human-check",
+                    kindLabel: t("question.historyKindCheck"),
+                    title: t("question.historyCheck"),
+                    time: (
+                      <LabeledTime
+                        dateTime="2026-11-24T00:00:00.000Z"
+                        label={t("question.historyTimeLabel")}
+                      >
+                        {t("question.historyTime3")}
+                      </LabeledTime>
+                    ),
+                    answer: t("question.historyCheckAnswer"),
+                    request: { text: t("question.historyCheck"), code: false },
+                  },
+                ]}
               />
             </div>
           </Demo>
@@ -928,6 +997,8 @@ export function BlockSections() {
               <RunIcon />
               <QuestionIcon />
               <PullRequestIcon />
+              <HumanCheckIcon />
+              <PermissionIcon />
               <VisuallyHidden>{t("icons.hidden")}</VisuallyHidden>
             </span>
           </Demo>
