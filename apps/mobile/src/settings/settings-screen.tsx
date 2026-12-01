@@ -1,7 +1,7 @@
+import Constants from "expo-constants";
 import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
-import appConfig from "../../app.json";
 import { Button, Card, SwitchRow } from "../design/components";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
@@ -213,7 +213,7 @@ export function SettingsScreen({
         {connection === undefined ? null : <ConnectionCard connection={connection} />}
         {notifications === undefined ? null : <NotificationSections {...notifications} />}
         {demo === undefined ? null : <DemoSections demo={demo} />}
-        <InfoRow label={t("settings.version")} value={appConfig.expo.version} />
+        <InfoRow label={t("settings.version")} value={Constants.expoConfig?.version ?? ""} />
       </ScrollView>
     </View>
   );
