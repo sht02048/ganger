@@ -44,6 +44,27 @@ describe("ATS 예외(M46)", () => {
       "NSAppTransportSecurity",
     );
   });
+
+  it("정적 설정은 수출 암호화 면제만 적고 팀 ID·번들 ID 같은 운영자 값은 두지 않는다", () => {
+    const appJson = z
+      .object({
+        expo: z.object({
+          ios: z.object({ infoPlist: z.record(z.string(), z.unknown()) }).loose(),
+        }),
+      })
+      .parse(JSON.parse(readFileSync(join(import.meta.dirname, "app.json"), "utf8")));
+    expect(appJson.expo.ios.infoPlist).toEqual({ ITSAppUsesNonExemptEncryption: false });
+    expect(appJson.expo.ios).not.toHaveProperty("appleTeamId");
+    expect(appJson.expo.ios).not.toHaveProperty("bundleIdentifier");
+    expect(appJson.expo.ios).not.toHaveProperty("entitlements");
+  });
+
+  it("정적 설정의 수출 암호화 면제는 빌드 설정을 거쳐도 남는다", () => {
+    const config = appConfig({
+      config: { ios: { infoPlist: { ITSAppUsesNonExemptEncryption: false } } },
+    });
+    expect(config.ios?.infoPlist).toMatchObject({ ITSAppUsesNonExemptEncryption: false });
+  });
 });
 
 describe("푸시 빌드 설정(0109)", () => {
