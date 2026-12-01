@@ -59,6 +59,8 @@ const LABELLED_BODY = [
   "PR #984 화면을 확인해 주세요",
   "판정 통과 · 필수 CI 통과",
   "",
+  "미리보기: https://preview.example.com/wiki",
+  "",
   "Check: SoT 머리줄, 검색 결과, 새 커밋·덮어쓰지 않음 안내·동기화 실패, 문서·탭 이동 로딩",
   "",
   "Risk: 되돌리기 쉬워요 · 위키 화면만 · PR revert",
@@ -189,6 +191,7 @@ describe("Human Check 답하기(브라우저, 0148)", () => {
     const chip = refs.getByRole("link", { name: "PR #984" });
     expect(await chip.getAttribute("href")).toBe("https://github.com/acme/widgets/pull/984");
     expect(await panel.getByText("Check:").count()).toBe(0);
+    await panel.getByRole("link", { name: "https://preview.example.com/wiki" }).waitFor();
 
     await panel.getByLabel(question.humanCheck.noteLabel).fill("검색 결과가 달라요");
     await panel.getByRole("button", { name: question.humanCheck.requestChanges }).click();

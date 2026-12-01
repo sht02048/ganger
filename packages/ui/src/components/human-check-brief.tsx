@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useId } from "react";
+import type { ReactNode } from "react";
 import { Chip, LinkChip } from "./chip";
 import type { QuestionRefItem } from "./question-form";
 import { textStyles } from "./text";
@@ -13,9 +14,9 @@ export interface HumanCheckBriefLabels {
 
 export interface HumanCheckBriefProps {
   headline: string;
-  rest: ReadonlyArray<string>;
-  checks: ReadonlyArray<string>;
-  risk: ReadonlyArray<string>;
+  rest: ReadonlyArray<ReactNode>;
+  checks: ReadonlyArray<ReactNode>;
+  risk: ReadonlyArray<ReactNode>;
   refs: ReadonlyArray<QuestionRefItem>;
   labels: HumanCheckBriefLabels;
 }

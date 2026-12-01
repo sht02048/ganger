@@ -53,6 +53,22 @@ export function bodyParts(body: string): BodyPart[] {
   return parts;
 }
 
+function Linked({ text }: { text: string }) {
+  return bodyParts(text).map((part, index) =>
+    part.kind === "link" ? (
+      <TextLink key={index} href={part.value} external>
+        {part.value}
+      </TextLink>
+    ) : (
+      part.value
+    ),
+  );
+}
+
+function linked(texts: ReadonlyArray<string>) {
+  return texts.map((text, index) => <Linked key={index} text={text} />);
+}
+
 export function HumanCheckRequest({ body }: { body: string }) {
   const t = useTranslations("question");
   const structure = readHumanCheck(body);
@@ -60,9 +76,9 @@ export function HumanCheckRequest({ body }: { body: string }) {
     return (
       <HumanCheckBrief
         headline={structure.headline}
-        rest={structure.rest}
-        checks={structure.checks}
-        risk={structure.risk}
+        rest={linked(structure.rest)}
+        checks={linked(structure.checks)}
+        risk={linked(structure.risk)}
         refs={structure.refs.map((ref) => ({ text: refNameText(ref.name, t), href: ref.href }))}
         labels={{
           checks: t("humanCheck.checks"),
@@ -73,15 +89,7 @@ export function HumanCheckRequest({ body }: { body: string }) {
     );
   return (
     <Text variant="body" as="p" wrap="pre">
-      {bodyParts(body).map((part, index) =>
-        part.kind === "link" ? (
-          <TextLink key={index} href={part.value} external>
-            {part.value}
-          </TextLink>
-        ) : (
-          part.value
-        ),
-      )}
+      <Linked text={body} />
     </Text>
   );
 }
