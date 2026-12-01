@@ -202,6 +202,30 @@ describe("loadRunInputHistory(GAN-19)", () => {
     ]);
   });
 
+  it("거절을 러너에 전하기 전에 러너에서 풀린 Permission 은 러너에서 허용됨으로 남긴다", () => {
+    const { db, runId } = world();
+    recordPermissionWaits(db, runId, [
+      { id: toPermissionRequestId("p-1"), detail: "pnpm build", requestedAt: at(1) },
+    ]);
+    denyPermissionWait(
+      db,
+      { runId, permissionId: toPermissionRequestId("p-1"), reason: "멈춰 주세요" },
+      at(2),
+    );
+    expect(loadRunInputHistory(db, runId, now)).toEqual([]);
+    resolvePermissionWaits(db, runId, [], at(3));
+
+    expect(loadRunInputHistory(db, runId, now)).toEqual([
+      expect.objectContaining({
+        kind: "permission",
+        id: "p-1",
+        outcome: "allowed-on-runner",
+        denyReason: null,
+        handledAt: at(3).toISOString(),
+      }),
+    ]);
+  });
+
   it("기록이 없으면 빈 목록, 없는 런이면 null 이다", () => {
     const { db, runId } = world();
     expect(loadRunInputHistory(db, runId, now)).toEqual([]);

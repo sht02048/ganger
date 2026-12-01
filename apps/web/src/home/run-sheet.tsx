@@ -31,6 +31,7 @@ import type { ReactNode, RefObject } from "react";
 import { useTranslations } from "use-intl";
 import { LabeledTime } from "../format/labeled-time";
 import { useTime } from "../format/time";
+import type { InputHistoryItem } from "@ganger/app/home/input-history";
 import type { HomeRun, InputWait } from "@ganger/app/home/model";
 import { todoTagOf } from "@ganger/app/home/model";
 import { readQuestion, sentAnswerOf } from "@ganger/app/question";
@@ -341,8 +342,13 @@ function QuestionTabContent({
   const input = run.state === "waiting-for-input" ? run.input : null;
   const asked = hadInput(run);
   const history = useInputHistory(run, active && asked, onLoadInputHistory);
-  const current = sentView?.questionId ?? (input === null ? null : inputIdOf(input));
-  const past = (history.items ?? []).filter((item) => item.id !== current);
+  const current: CurrentInput | null =
+    sentView !== null
+      ? { permission: false, id: sentView.questionId }
+      : input === null
+        ? null
+        : currentInputOf(input);
+  const past = (history.items ?? []).filter((item) => !isCurrentInput(item, current));
   const hasCurrent = sentView !== null || input !== null;
   const pastBlock =
     past.length > 0 ? (
@@ -372,8 +378,20 @@ function QuestionTabContent({
   );
 }
 
-function inputIdOf(input: InputWait): string {
-  return input.kind === "permission" ? input.promptId : input.questionId;
+interface CurrentInput {
+  permission: boolean;
+  id: string;
+}
+
+function currentInputOf(input: InputWait): CurrentInput {
+  return input.kind === "permission"
+    ? { permission: true, id: input.promptId }
+    : { permission: false, id: input.questionId };
+}
+
+function isCurrentInput(item: InputHistoryItem, current: CurrentInput | null): boolean {
+  if (current === null) return false;
+  return (item.kind === "permission") === current.permission && item.id === current.id;
 }
 
 function NoQuestion({ run }: { run: HomeRun }) {

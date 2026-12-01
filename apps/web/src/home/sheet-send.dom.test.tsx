@@ -11,7 +11,7 @@ import homeJson from "../../messages/ko/home.json" with { type: "json" };
 import questionJson from "../../messages/ko/question.json" with { type: "json" };
 import { appMessages, defaultLocale } from "../i18n";
 import { MutationRejectedError } from "../query/mutation-error";
-import { toQuestionId, toRunId, toTicketKey } from "@ganger/core";
+import { toPermissionRequestId, toQuestionId, toRunId, toTicketKey } from "@ganger/core";
 import { HomeScreen } from "./home-screen";
 import type { HomeScreenProps } from "./home-screen";
 import { homeMessages } from "./messages";
@@ -1115,7 +1115,7 @@ function pastQuestion(
 ): InputHistoryItem {
   return {
     kind: "question",
-    id,
+    id: toQuestionId(id),
     ...handled(minutes),
     title: `질문 ${id}`,
     choices: ["4개로 나누기", "2개 그대로"],
@@ -1128,7 +1128,7 @@ function pastQuestion(
 
 const pastCheck: InputHistoryItem = {
   kind: "human-check",
-  id: "hc-1",
+  id: toQuestionId("hc-1"),
   ...handled(41),
   title: "미리보기에서 로그인 화면을 확인해 주세요",
   body: "미리보기에서 로그인 화면을 확인해 주세요",
@@ -1139,7 +1139,7 @@ const pastCheck: InputHistoryItem = {
 
 const pastDenied: InputHistoryItem = {
   kind: "permission",
-  id: "p-1",
+  id: toPermissionRequestId("p-1"),
   ...handled(33),
   detail: "rm -rf .turbo && pnpm build",
   outcome: "denied",
@@ -1148,7 +1148,7 @@ const pastDenied: InputHistoryItem = {
 
 const pastAllowed: InputHistoryItem = {
   kind: "permission",
-  id: "p-2",
+  id: toPermissionRequestId("p-2"),
   ...handled(70),
   detail: "gh run rerun 46588678160",
   outcome: "allowed-on-runner",
@@ -1318,5 +1318,69 @@ describe("「질문」 탭의 지난 질문·확인·권한 목록(GAN-19)", () 
       expect.stringContaining("재시도 간격을 바꿀까요?"),
       expect.stringContaining("질문 q-0"),
     ]);
+  });
+
+  function runningWithInput(): HomePage {
+    const running: HomeRun = {
+      ...baseRun("run-running", "ACME-50"),
+      state: "running",
+      hadInput: true,
+    };
+    return { ...loadSeededPage(), running: [running] };
+  }
+
+  it("Human Check 줄은 고친 결정을 답으로 보이고, 펼치면 요청 글과 함께 보낸 말을 보인다", async () => {
+    const check: InputHistoryItem = {
+      ...pastCheck,
+      decision: "changes-requested",
+      answer: "고쳐 주세요",
+      note: "로그인 버튼이 안 보여요",
+    };
+    draw(runningWithInput(), { onLoadInputHistory: () => Promise.resolve([check]) });
+    await openSummary("run-running");
+    await press(tabNamed(sheet.tabs.question));
+    expect(historyEntries()[0]?.textContent).toContain(
+      `${history.answer} ${history.decision.changesRequested}`,
+    );
+    await press(entryRow(0));
+    expect(historyEntries()[0]?.textContent).toContain("미리보기에서 로그인 화면을 확인해 주세요");
+    expect(historyEntries()[0]?.textContent).toContain(
+      history.noteLine.replace("{text}", "로그인 버튼이 안 보여요"),
+    );
+  });
+
+  it("기다리는 입력도 지난 기록도 없으면 1번 일감의 빈 안내를 보인다", async () => {
+    draw(runningWithInput(), { onLoadInputHistory: () => Promise.resolve([]) });
+    await openSummary("run-running");
+    await press(tabNamed(sheet.tabs.question));
+    const panel = panelOf(tabNamed(sheet.tabs.question));
+    expect(panel.textContent).toBe(sheet.question.noneWaiting);
+    expect(panel.querySelector("[data-input-history]")).toBeNull();
+  });
+
+  it("불러오지 못하면 안내와 다시 시도를 보이고, 다시 시도하면 목록을 그린다", async () => {
+    let fail = true;
+    const load = vi.fn<InputHistoryLoader>(() =>
+      fail ? Promise.reject(new Error("offline")) : Promise.resolve([pastDenied]),
+    );
+    draw(runningWithInput(), { onLoadInputHistory: load });
+    await openSummary("run-running");
+    await press(tabNamed(sheet.tabs.question));
+    const panel = panelOf(tabNamed(sheet.tabs.question));
+    expect(panel.querySelector('[role="status"]')?.textContent).toBe(history.failed);
+    fail = false;
+    await press(dialogButton(history.retry));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(historyEntries()).toHaveLength(1);
+    expect(panel.textContent).not.toContain(history.failed);
+  });
+
+  it("지금 Permission 과 id 가 같은 지난 질문은 목록에서 빼지 않는다", async () => {
+    const page = withInput(loadSeededPage(), { ...permissionInput, promptId: "same-id" });
+    draw(page, { onLoadInputHistory: () => Promise.resolve([pastQuestion("same-id", 5)]) });
+    await openSummary(targetRun(page).id);
+    await press(tabNamed(sheet.tabs.question));
+    expect(panelOf(tabNamed(sheet.tabs.question)).textContent).toContain(homeJson.permission.send);
+    expect(historyEntries()).toHaveLength(1);
   });
 });

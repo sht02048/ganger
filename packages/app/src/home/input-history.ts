@@ -1,5 +1,5 @@
 import { toRunId } from "@ganger/core";
-import type { RunId } from "@ganger/core";
+import type { PermissionRequestId, QuestionId, RunId } from "@ganger/core";
 import { getRun, listRunPermissionWaits, listRunQuestions } from "@ganger/db";
 import type { Database, StoredPermissionWait, StoredRunQuestion } from "@ganger/db";
 import { z } from "zod";
@@ -8,13 +8,13 @@ import { HUMAN_CHECK_ANSWER_WORDS, HUMAN_CHECK_DECISIONS } from "./actions.js";
 import type { HumanCheckDecision } from "./actions.js";
 
 interface InputHistoryBase {
-  id: string;
   handledAt: string;
   handledAgoMs: number;
 }
 
 export interface QuestionHistoryItem extends InputHistoryBase {
   kind: "question";
+  id: QuestionId;
   title: string;
   choices: string[];
   picked: string | null;
@@ -24,6 +24,7 @@ export interface QuestionHistoryItem extends InputHistoryBase {
 
 export interface HumanCheckHistoryItem extends InputHistoryBase {
   kind: "human-check";
+  id: QuestionId;
   title: string;
   body: string;
   decision: HumanCheckDecision | null;
@@ -33,6 +34,7 @@ export interface HumanCheckHistoryItem extends InputHistoryBase {
 
 export interface PermissionHistoryItem extends InputHistoryBase {
   kind: "permission";
+  id: PermissionRequestId;
   detail: string;
   outcome: "denied" | "allowed-on-runner";
   denyReason: string | null;
@@ -122,8 +124,7 @@ function permissionItem(
   wait: StoredPermissionWait,
   now: Date,
 ): { at: Date; item: PermissionHistoryItem } | null {
-  if (wait.denial !== null) {
-    if (wait.denial.sentAt === null) return null;
+  if (wait.denial !== null && wait.denial.sentAt !== null) {
     return {
       at: wait.denial.deniedAt,
       item: {
