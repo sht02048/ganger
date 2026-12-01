@@ -1,3 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { z } from "zod";
+
 export type BuildVariant = "development" | "release";
 
 export interface AppConfigShape {
@@ -126,7 +131,29 @@ export function withBuildVariant(config: AppConfigShape, variant: BuildVariant) 
   };
 }
 
-export default function appConfig({ config }: { config: AppConfigShape }) {
+const rootPackageSchema = z.object({ version: z.string() });
+
+export function appVersionOf(rootVersion: string): string {
+  const [core = ""] = rootVersion.split("-");
+  if (!/^\d+\.\d+\.\d+$/.test(core)) {
+    throw new Error(`root package.json version ${rootVersion} is not like 1.2.3 or 1.2.3-rc.1`);
+  }
+  return core;
+}
+
+export function rootPackageVersion(projectRoot: string): string {
+  const path = join(projectRoot, "..", "..", "package.json");
+  return rootPackageSchema.parse(JSON.parse(readFileSync(path, "utf8"))).version;
+}
+
+export default function appConfig({
+  config,
+  projectRoot,
+}: {
+  config: AppConfigShape;
+  projectRoot: string;
+}) {
   const variant = buildVariantOf(process.env.GANGER_MOBILE_BUILD);
-  return withPush(withBuildVariant(config, variant), variant, pushBuildEnv(process.env));
+  const versioned = { ...config, version: appVersionOf(rootPackageVersion(projectRoot)) };
+  return withPush(withBuildVariant(versioned, variant), variant, pushBuildEnv(process.env));
 }

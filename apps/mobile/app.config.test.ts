@@ -3,7 +3,16 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import appConfig, { buildVariantOf, iosInfoPlist, pushBuildEnv, withPush } from "./app.config";
+import appConfig, {
+  appVersionOf,
+  buildVariantOf,
+  iosInfoPlist,
+  pushBuildEnv,
+  rootPackageVersion,
+  withPush,
+} from "./app.config";
+
+const projectRoot = import.meta.dirname;
 
 const configFor = (value: string | undefined) => {
   const before = process.env.GANGER_MOBILE_BUILD;
@@ -12,6 +21,7 @@ const configFor = (value: string | undefined) => {
   try {
     return appConfig({
       config: { name: "Ganger", slug: "ganger", ios: { supportsTablet: false } },
+      projectRoot,
     });
   } finally {
     if (before === undefined) delete process.env.GANGER_MOBILE_BUILD;
@@ -62,6 +72,7 @@ describe("ATS 예외(M46)", () => {
   it("정적 설정의 수출 암호화 면제는 빌드 설정을 거쳐도 남는다", () => {
     const config = appConfig({
       config: { ios: { infoPlist: { ITSAppUsesNonExemptEncryption: false } } },
+      projectRoot,
     });
     expect(config.ios?.infoPlist).toMatchObject({ ITSAppUsesNonExemptEncryption: false });
   });
@@ -114,7 +125,7 @@ describe("푸시 빌드 설정(0109)", () => {
   });
 });
 
-describe("EAS 빌드 프로필(0227, 0233)", () => {
+describe("EAS 빌드 프로필(0227, 0233, GAN-9)", () => {
   const pushKeys = ["GANGER_EXPO_PROJECT_ID", "GANGER_IOS_BUNDLE_ID", "GANGER_APPLE_TEAM_ID"];
   const easJson = z
     .object({
@@ -126,13 +137,16 @@ describe("EAS 빌드 프로필(0227, 0233)", () => {
             developmentClient: z.boolean().optional(),
             distribution: z.string().optional(),
             environment: z.string().optional(),
+            autoIncrement: z.boolean().optional(),
             node: z.string().optional(),
             pnpm: z.string().optional(),
             env: z.record(z.string(), z.string()).optional(),
           })
           .strict(),
       ),
+      submit: z.record(z.string(), z.object({ ios: z.record(z.string(), z.unknown()) }).strict()),
     })
+    .strict()
     .parse(JSON.parse(readFileSync(join(import.meta.dirname, "eas.json"), "utf8")));
   const development = easJson.build["development"];
 
@@ -144,6 +158,7 @@ describe("EAS 빌드 프로필(0227, 0233)", () => {
     try {
       return appConfig({
         config: { name: "Ganger", slug: "ganger", ios: { supportsTablet: false } },
+        projectRoot,
       });
     } finally {
       for (const key of keys) delete process.env[key];
@@ -157,7 +172,7 @@ describe("EAS 빌드 프로필(0227, 0233)", () => {
   };
 
   it("development 프로필은 내부 배포용 개발 클라이언트를 development 환경 변수로 만든다", () => {
-    expect(Object.keys(easJson.build)).toEqual(["development", "preview"]);
+    expect(Object.keys(easJson.build)).toEqual(["development", "preview", "production"]);
     expect(development).toMatchObject({
       developmentClient: true,
       distribution: "internal",
@@ -324,4 +339,79 @@ describe("EAS 빌드 프로필(0227, 0233)", () => {
       developmentConfig.extra?.["keychainAccessGroup"],
     );
   });
+  const production = easJson.build["production"];
+
+  it("production 프로필은 스토어 배포용 출시 설정을 production 환경 변수로 만들고 빌드 번호를 올린다", () => {
+    expect(production).toEqual({
+      distribution: "store",
+      environment: "production",
+      autoIncrement: true,
+      node: development?.node,
+      pnpm: development?.pnpm,
+      env: { GANGER_MOBILE_BUILD: "release" },
+    });
+    expect(buildVariantOf(production?.env?.["GANGER_MOBILE_BUILD"])).toBe("release");
+    expect(JSON.stringify(production)).not.toContain("EXPO_PUBLIC_GANGER_DEV");
+  });
+
+  it("production 빌드는 preview 빌드와 같은 출시 설정을 낸다", () => {
+    const pushValues = {
+      GANGER_EXPO_PROJECT_ID: "00000000-0000-0000-0000-000000000000",
+      GANGER_IOS_BUNDLE_ID: "com.example.ganger",
+      GANGER_APPLE_TEAM_ID: "ABCDE12345",
+    };
+    const productionConfig = configWith({ ...production?.env, ...pushValues });
+    expect(productionConfig).toEqual(configWith({ ...preview?.env, ...pushValues }));
+    expect(productionConfig.ios?.infoPlist).toEqual({
+      NSAppTransportSecurity: { NSAllowsArbitraryLoads: false },
+    });
+    expect(productionConfig.plugins).toContainEqual([
+      "expo-notifications",
+      { mode: "production", enableBackgroundRemoteNotifications: true },
+    ]);
+  });
+
+  it("submit production 프로필은 App Store Connect 앱 ID·Apple ID·팀 값을 저장소에 두지 않는다", () => {
+    expect(Object.keys(easJson.submit)).toEqual(["production"]);
+    expect(easJson.submit["production"]).toEqual({ ios: {} });
+    const stored = readFileSync(join(import.meta.dirname, "eas.json"), "utf8");
+    for (const key of ["ascAppId", "appleId", "appleTeamId", "ascApiKey", "companyName"]) {
+      expect(stored).not.toContain(key);
+    }
+  });
+});
+
+describe("앱 버전(GAN-9)", () => {
+  const rootVersion = z
+    .object({ version: z.string() })
+    .parse(JSON.parse(readFileSync(join(projectRoot, "..", "..", "package.json"), "utf8"))).version;
+
+  it("앱 버전은 Prepare release 가 올리는 루트 package.json 버전을 따른다", () => {
+    expect(rootPackageVersion(projectRoot)).toBe(rootVersion);
+    expect(configFor("release")["version"]).toBe(appVersionOf(rootVersion));
+    expect(configFor("development")["version"]).toBe(appVersionOf(rootVersion));
+  });
+
+  it("정적 설정에 버전을 따로 적지 않는다", () => {
+    const appJson = z
+      .object({ expo: z.record(z.string(), z.unknown()) })
+      .parse(JSON.parse(readFileSync(join(projectRoot, "app.json"), "utf8")));
+    expect(appJson.expo).not.toHaveProperty("version");
+  });
+
+  it.each([
+    ["0.8.0", "0.8.0"],
+    ["1.2.3", "1.2.3"],
+    ["0.9.0-rc.1", "0.9.0"],
+    ["10.20.30-beta.2", "10.20.30"],
+  ])("루트 버전 %s 는 iOS 버전 %s 가 된다", (root, ios) => {
+    expect(appVersionOf(root)).toBe(ios);
+  });
+
+  it.each(["", "1.2", "v1.2.3", "1.2.3.4", "latest"])(
+    "루트 버전 %j 는 iOS 버전으로 쓸 수 없어 설정을 만들지 않는다",
+    (root) => {
+      expect(() => appVersionOf(root)).toThrow(/root package\.json version/);
+    },
+  );
 });

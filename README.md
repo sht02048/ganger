@@ -84,6 +84,8 @@ A webhook is optional. Without one, Ganger checks the tracker about once a minut
 | [Runners](docs/guide/runners.md)                    | Adding Macs and pull request title rules              |
 | [MCP](docs/guide/mcp.md)                            | Tools, write access, and client configuration         |
 | [iPhone builds](docs/guide/mobile.md)               | Signed iOS development and preview builds             |
+| [TestFlight](docs/guide/mobile-testflight.md)       | iOS store builds, TestFlight, and review notes        |
+| [Privacy policy](docs/privacy.md)                   | What the iOS app sends and where                      |
 | [Troubleshooting](docs/guide/troubleshooting.md)    | Server logs and the diagnostics bundle                |
 | [Releasing](docs/releasing.md)                      | Release flow and repository setup for maintainers     |
 

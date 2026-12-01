@@ -2,7 +2,6 @@
   "expo": {
     "name": "Ganger",
     "slug": "ganger",
-    "version": "0.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#090909",
