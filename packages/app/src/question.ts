@@ -13,9 +13,18 @@ export interface QuestionChoice {
   minus?: string | null;
 }
 
+export type QuestionRefName =
+  | { kind: "pull-request"; number: string }
+  | { kind: "issue"; number: string }
+  | { kind: "ci-run" }
+  | { kind: "commit"; sha: string }
+  | { kind: "link"; text: string }
+  | { kind: "text"; text: string };
+
 export interface QuestionRef {
   text: string;
   href: string | null;
+  name: QuestionRefName;
 }
 
 export interface QuestionStructure {
@@ -215,7 +224,46 @@ function refsOf(lines: ReadonlyArray<string>): QuestionRef[] {
     .flatMap((ref) => (LINK.test(ref.trim()) ? [ref] : ref.split(",")))
     .map((ref) => ref.trim())
     .filter((ref) => ref !== "")
-    .map((ref) => ({ text: ref, href: LINK.test(ref) ? ref : null }));
+    .map((ref) =>
+      LINK.test(ref)
+        ? { text: ref, href: ref, name: linkName(ref) }
+        : { text: ref, href: null, name: { kind: "text", text: ref } },
+    );
+}
+
+const GITHUB_HOSTS = new Set(["github.com", "www.github.com"]);
+const GITHUB_PULL = /^\/[^/]+\/[^/]+\/pull\/(\d+)(?:\/|$)/;
+const GITHUB_ISSUE = /^\/[^/]+\/[^/]+\/issues\/(\d+)(?:\/|$)/;
+const GITHUB_RUN = /^\/[^/]+\/[^/]+\/actions\/runs\/\d+(?:\/|$)/;
+const GITHUB_COMMIT = /^\/[^/]+\/[^/]+\/commit\/([0-9a-f]{7,40})(?:\/|$)/i;
+const SHORT_SHA = 7;
+
+function parsedUrl(href: string): URL | null {
+  try {
+    return new URL(href);
+  } catch {
+    return null;
+  }
+}
+
+function linkName(href: string): QuestionRefName {
+  const url = parsedUrl(href);
+  if (url === null) return { kind: "link", text: href };
+  if (GITHUB_HOSTS.has(url.hostname)) {
+    const path = url.pathname;
+    const pull = GITHUB_PULL.exec(path)?.[1];
+    if (pull !== undefined) return { kind: "pull-request", number: pull };
+    const issue = GITHUB_ISSUE.exec(path)?.[1];
+    if (issue !== undefined) return { kind: "issue", number: issue };
+    if (GITHUB_RUN.test(path)) return { kind: "ci-run" };
+    const sha = GITHUB_COMMIT.exec(path)?.[1];
+    if (sha !== undefined) return { kind: "commit", sha: sha.slice(0, SHORT_SHA) };
+  }
+  const segments = url.pathname.split("/").filter((segment) => segment !== "");
+  const last = segments.at(-1);
+  if (last === undefined) return { kind: "link", text: url.host };
+  if (segments.length === 1) return { kind: "link", text: `${url.host}/${last}` };
+  return { kind: "link", text: `${url.host}/…/${last}` };
 }
 
 export function sentAnswerOf(

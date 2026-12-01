@@ -95,7 +95,6 @@ export function HumanCheckAnswer({
       <HumanCheckRequest body={body} />
       <Field
         label={t("noteLabel")}
-        description={t("noteHelp")}
         error={tooLong ? t("noteTooLong", { max: HUMAN_CHECK_NOTE_MAX }) : undefined}
       >
         <Textarea name="note" value={note} onValueChange={setNote} />
@@ -124,11 +123,7 @@ export function HumanCheckAnswer({
         <Text variant="ui" tone="problem" as="p" role="alert">
           {t("failed")}
         </Text>
-      ) : (
-        <Text variant="meta" as="p">
-          {t("after")}
-        </Text>
-      )}
+      ) : null}
     </div>
   );
 }

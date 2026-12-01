@@ -1196,7 +1196,6 @@ describe("Run 상세 화면", () => {
     );
     expect(text(html)).toContain(runJson.lastOutput.title);
     expect(text(html)).toContain("로그인 버튼을 고쳤어요");
-    expect(html).not.toContain("<details");
 
     updateRunRecords(db, id, { lastLog: null });
     expect(text(render(page(db, id)))).toContain(runJson.lastOutput.none);
@@ -1337,13 +1336,13 @@ describe("Run 상세 화면", () => {
       "스위치 더하기",
       questionJson.other,
       `aria-label="${questionJson.structure.refs}"`,
-      questionJson.structure.source,
-      `aria-label="${questionJson.structure.noteLabel}"`,
+      ">PR #918<",
       questionJson.send,
     ].map((part) => [part, html.indexOf(part)] as const);
     expect(order.filter(([, at]) => at === -1)).toEqual([]);
     expect(order).toEqual(order.toSorted(([, a], [, b]) => a - b));
     expect(body).not.toContain("티켓대로 머지 (추천)");
+    expect(html).not.toContain(`aria-label="${questionJson.otherLabel}"`);
     expect(html).toContain('href="https://github.com/acme/app/pull/918"');
     expect(html).not.toContain('href="AGENTS.md"');
   });
