@@ -15,12 +15,16 @@ import {
 } from "react-native";
 import type { RefreshControlProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Circle, Path } from "react-native-svg";
 
 import { useKeyboardVisible } from "./keyboard";
 import { Text, toneColorOf } from "./text";
 import type { TextTone } from "./text";
 import { brandArt, colors, fontFamily, fontSize, lineHeight, radius, size, space } from "./tokens";
+import { WORDMARK } from "./wordmark";
+
+const MASCOT_BODY = "M20 58a30 30 0 0 1 60 0v8a14 14 0 0 1-14 14H34a14 14 0 0 1-14-14z";
+const MASCOT_BRIM = "M16 46h56a10 10 0 0 1 10 10H26a10 10 0 0 1-10-10z";
 
 export function Card({
   emphasis = "none",
@@ -118,6 +122,8 @@ export function Button({
   label,
   variant = "secondary",
   compact = false,
+  large = false,
+  icon,
   issueCount = 0,
   accessibilityLabel,
   disabled = false,
@@ -126,6 +132,8 @@ export function Button({
   label: string;
   variant?: ButtonVariant;
   compact?: boolean;
+  large?: boolean;
+  icon?: "qr";
   issueCount?: number;
   accessibilityLabel?: string;
   disabled?: boolean;
@@ -142,14 +150,17 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         compact ? styles.buttonCompact : null,
+        large ? styles.buttonLarge : null,
         { backgroundColor: buttonColors[variant].surface },
         pressed && !disabled ? styles.pressed : null,
         disabled ? styles.disabled : null,
       ]}
     >
+      {icon === undefined ? null : <QrFrameIcon color={toneColorOf(buttonColors[variant].tone)} />}
       <Text
         variant={compact ? "meta" : "title"}
         tone={buttonColors[variant].tone}
+        {...(large ? { weight: "semibold" as const } : {})}
         numberOfLines={1}
       >
         {label}
@@ -432,23 +443,131 @@ export function SentStatus({
 export function TextButton({
   label,
   accessibilityLabel,
+  underline = false,
+  disabled = false,
   onPress,
 }: {
   label: string;
   accessibilityLabel?: string;
+  underline?: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   return (
     <Pressable
+      testID={underline ? "text-button-underline" : "text-button"}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
+      aria-disabled={disabled}
+      disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.textButton, pressed ? styles.pressed : null]}
+      style={({ pressed }) => [
+        styles.textButton,
+        pressed && !disabled ? styles.pressed : null,
+        disabled ? styles.disabled : null,
+      ]}
     >
-      <Text variant="meta" tone="secondary">
-        {label}
-      </Text>
+      {underline ? (
+        <Text variant="meta" tone="tertiary" underline>
+          {label}
+        </Text>
+      ) : (
+        <Text variant="meta" tone="secondary">
+          {label}
+        </Text>
+      )}
     </Pressable>
+  );
+}
+
+export function StepList({ label, steps }: { label: string; steps: ReadonlyArray<string> }) {
+  return (
+    <Card>
+      <View testID="step-list" role="list" aria-label={label} style={styles.stepList}>
+        {steps.map((step, index) => (
+          <View
+            key={step}
+            accessible
+            role="listitem"
+            aria-label={`${index + 1}. ${step}`}
+            style={styles.stepRow}
+          >
+            <View style={styles.stepNumber}>
+              <Text variant="small" tone="primary">
+                {index + 1}
+              </Text>
+            </View>
+            <View style={styles.stepText}>
+              <Text variant="body" tone="primary">
+                {step}
+              </Text>
+            </View>
+          </View>
+        ))}
+      </View>
+    </Card>
+  );
+}
+
+export const DEFAULT_MASCOT_ART = {
+  body: MASCOT_BODY,
+  brim: MASCOT_BRIM,
+  wink: "M57 66.5q5-5 10 0",
+  eye: { cx: 38, cy: 66, r: 4.3 },
+} as const;
+
+export function BrandMascot() {
+  return (
+    <View testID="mascot-default" aria-hidden>
+      <Svg width={size.brandMascot} height={size.brandMascot} viewBox="0 0 100 100">
+        <Path d={DEFAULT_MASCOT_ART.body} fill={brandArt.body} />
+        <Path d={DEFAULT_MASCOT_ART.brim} fill={brandArt.brim} />
+        <Circle
+          cx={DEFAULT_MASCOT_ART.eye.cx}
+          cy={DEFAULT_MASCOT_ART.eye.cy}
+          r={DEFAULT_MASCOT_ART.eye.r}
+          fill={brandArt.eye}
+        />
+        <Path
+          d={DEFAULT_MASCOT_ART.wink}
+          fill="none"
+          stroke={brandArt.eye}
+          strokeWidth={3.6}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
+    </View>
+  );
+}
+
+export function Wordmark({ label }: { label: string }) {
+  const width = (size.wordmarkHeight * WORDMARK.width) / WORDMARK.height;
+  return (
+    <View testID="wordmark" accessible role="img" aria-label={label}>
+      <Svg
+        width={width}
+        height={size.wordmarkHeight}
+        viewBox={`0 0 ${WORDMARK.width} ${WORDMARK.height}`}
+      >
+        <Path d={WORDMARK.path} fill={colors.textPrimary} />
+      </Svg>
+    </View>
+  );
+}
+
+function QrFrameIcon({ color }: { color: string }) {
+  return (
+    <Svg width={size.buttonIcon} height={size.buttonIcon} viewBox="0 0 24 24" aria-hidden>
+      <Path
+        d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3M8 12h8"
+        fill="none"
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
   );
 }
 
@@ -1349,8 +1468,8 @@ export function SheetSendRow({ note, children }: { note: string; children: React
 }
 
 export const RESTING_MASCOT_PATHS = {
-  body: "M20 58a30 30 0 0 1 60 0v8a14 14 0 0 1-14 14H34a14 14 0 0 1-14-14z",
-  brim: "M16 46h56a10 10 0 0 1 10 10H26a10 10 0 0 1-10-10z",
+  body: MASCOT_BODY,
+  brim: MASCOT_BRIM,
   eyes: "M33 66q5 4 10 0M57 66q5 4 10 0",
   snoreLarge: "M79 30h7l-7 8h7",
   snoreSmall: "M89 17h5l-5 6h5",
@@ -1457,6 +1576,7 @@ const styles = StyleSheet.create({
   },
   bandText: { flex: 1 },
   buttonCompact: { paddingHorizontal: space.s3 },
+  buttonLarge: { minHeight: size.primaryAction, gap: space.s2 },
   backButton: {
     width: size.touchTarget,
     height: size.touchTarget,
@@ -1645,6 +1765,17 @@ const styles = StyleSheet.create({
   radioContentOnly: { flexGrow: 1 },
   radioContentBare: { paddingHorizontal: 0, flexGrow: 1 },
   textButton: { minHeight: size.touchTarget, justifyContent: "center" },
+  stepList: { gap: space.s3 },
+  stepRow: { flexDirection: "row", alignItems: "center", gap: space.s3 },
+  stepNumber: {
+    width: size.stepNumber,
+    height: size.stepNumber,
+    borderRadius: radius.full,
+    backgroundColor: colors.bgControl,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepText: { flex: 1 },
   folded: {
     padding: space.s3,
     gap: space.s1,

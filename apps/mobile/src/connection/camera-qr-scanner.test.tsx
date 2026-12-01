@@ -47,7 +47,7 @@ describe("카메라 QR 스캐너(GAN-12)", () => {
     const host = mount();
     const alert = host.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain(
-      "서버 맥의 Settings › 모바일에서 QR 내용 복사를 누르고 아래 칸에 붙여 넣으면 연결할 수 있어요.",
+      "서버 맥의 Settings › 모바일에서 QR 내용 복사를 누른 뒤 아래에서 코드를 붙여 넣으면 연결할 수 있어요.",
     );
     expect(camera.requests).toBe(0);
   });

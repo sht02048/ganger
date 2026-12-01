@@ -119,8 +119,8 @@ External testing goes through Beta App Review, and the reviewer cannot reach a G
 Ganger is a client for a self-hosted Ganger server that the user runs on their own Mac. It connects to that server by scanning a QR code shown in the server's Settings, so it has no account and no sign-in.
 
 To review the app without a server, use the built-in demo mode:
-1. Open the app. The first screen is "서버에 연결해요" (Connect to your server).
-2. Tap the last button, "데모로 둘러보기" (Explore with demo).
+1. Open the app. The first screen is "맥의 Ganger와 연결해요" (Connect to Ganger on your Mac).
+2. Tap the small underlined link at the very bottom, "서버 없이 둘러보기" (Explore without a server), below the "QR 읽기" (Scan QR) and "코드 붙여 넣어 연결" (Paste code to connect) buttons.
 3. The app shows every screen with sample data: the Dashboard of runs, run details, Runners, and Settings (gear icon at the top right).
 4. Actions such as answering a question show "데모 모드" (demo mode) and send nothing.
 5. To leave demo mode, open Settings and tap "데모 끝내기" (End demo).
