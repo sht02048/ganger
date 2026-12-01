@@ -76,7 +76,7 @@ import type {
 import { allBlockersOf } from "@ganger/app/runs/model";
 import type { BlockerReason } from "@ganger/app/runs/model";
 import { isBlockerFinished } from "@ganger/core";
-import { blockerChipState } from "../blockers";
+import { blockerChipState } from "@ganger/core/blockers";
 import { useAgentName, useQueuedReasonText } from "../labels";
 import { useRowWindow } from "./row-window";
 import {

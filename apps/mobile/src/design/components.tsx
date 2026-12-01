@@ -16,6 +16,7 @@ import {
 import type { RefreshControlProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
+import type { BlockerChipState } from "@ganger/core/blockers";
 
 import { useKeyboardVisible } from "./keyboard";
 import { Text, toneColorOf } from "./text";
@@ -743,6 +744,55 @@ export function Chip({
       <Text variant="small" tone={look.text ?? "primary"} numberOfLines={1}>
         {label}
       </Text>
+    </View>
+  );
+}
+
+const blockerDot: Record<BlockerChipState, PillStatus> = {
+  waiting: "queued",
+  active: "running",
+  done: "succeeded",
+  canceled: "failed",
+  stuck: "failed",
+};
+
+export function BlockerChip({
+  state,
+  ticketKey,
+  stateName,
+}: {
+  state: BlockerChipState;
+  ticketKey: string;
+  stateName: string;
+}) {
+  const problem = state === "canceled" || state === "stuck";
+  const done = state === "done";
+  return (
+    <View
+      testID={`blocker-chip-${state}`}
+      accessibilityLabel={`${ticketKey} ${stateName}`}
+      style={[styles.chip, problem ? { backgroundColor: colors.problemSoft } : null]}
+    >
+      <View
+        style={[
+          styles.dot,
+          { backgroundColor: pillColors[blockerDot[state]].dot },
+          done ? styles.dotDone : null,
+        ]}
+      />
+      <Text
+        variant="small"
+        tone={problem ? "problem" : done ? "tertiary" : "secondary"}
+        strikethrough={done}
+        numberOfLines={1}
+      >
+        {ticketKey}
+      </Text>
+      {problem ? (
+        <Text variant="small" tone="problem" numberOfLines={1}>
+          {stateName}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -1722,6 +1772,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   dot: { width: size.dot, height: size.dot, borderRadius: radius.full },
+  dotDone: { opacity: 0.5 },
   switchRow: {
     minHeight: size.touchTarget,
     flexDirection: "row",

@@ -50,6 +50,7 @@ export function Text({
   numberOfLines,
   heading = false,
   underline = false,
+  strikethrough = false,
   accessibilityRole,
   children,
 }: {
@@ -59,6 +60,7 @@ export function Text({
   numberOfLines?: number;
   heading?: boolean;
   underline?: boolean;
+  strikethrough?: boolean;
   accessibilityRole?: "alert";
   children: ReactNode;
 }) {
@@ -71,6 +73,7 @@ export function Text({
         styles[variant],
         weight === "semibold" ? styles.semibold : null,
         underline ? styles.link : null,
+        strikethrough ? styles.struck : null,
         { color: toneColor[tone ?? variantTone[variant]] },
       ]}
     >
@@ -93,6 +96,7 @@ export function TextLink({ label, onPress }: { label: string; onPress: () => voi
 
 const styles = StyleSheet.create({
   link: { textDecorationLine: "underline" },
+  struck: { textDecorationLine: "line-through" },
   semibold: { fontFamily: fontFamily.semibold },
   page: { fontFamily: fontFamily.semibold, fontSize: fontSize.page, lineHeight: lineHeight.page },
   panel: {
