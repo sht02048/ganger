@@ -9,14 +9,14 @@
     "loading": "불러오는 중이에요"
   },
   "time": {
-    "underMinute": "<1 min",
-    "minutes": "{minutes} min",
-    "hours": "{hours} hr",
-    "hoursMinutes": "{hours} hr {minutes} min",
-    "day": "1 day",
-    "days": "{days} days",
-    "justNow": "Just now",
-    "ago": "{duration} ago",
+    "underMinute": "1분 미만",
+    "minutes": "{minutes}분",
+    "hours": "{hours}시간",
+    "hoursMinutes": "{hours}시간 {minutes}분",
+    "day": "1일",
+    "days": "{days}일",
+    "justNow": "방금",
+    "ago": "{duration} 전",
     "date": "{month}월 {day}일"
   },
   "status": {

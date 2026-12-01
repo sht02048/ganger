@@ -520,7 +520,7 @@ describe("Tickets 화면", () => {
     expect(panel).toContain("ACME-3 · Web");
     expect(panel).toContain("Todo");
     expect(aside).toContain('aria-label="마지막 런"');
-    expect(panel).toMatch(/Running runner-a \d+ hr \d+ min/);
+    expect(panel).toMatch(/Running runner-a \d+시간 \d+분/);
     expect(aside).toMatch(/data-slot="time"/);
     expect(panel).toContain("Mapping acme/web · Claude Code");
   });
@@ -1007,6 +1007,6 @@ describe("수동 할당 폼", () => {
       />,
       ticketsMessages,
     );
-    expect(text(html)).toContain("runner-a · Claude 한도에 닿았어요. 1 hr 8 min 뒤 풀려요");
+    expect(text(html)).toContain("runner-a · Claude 한도에 닿았어요. 1시간 8분 뒤 풀려요");
   });
 });

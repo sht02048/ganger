@@ -1252,9 +1252,9 @@ describe("러너 확인", () => {
     const html = renderRunnerCheck(later);
     const checkedLabel = settingsJson.runners.check.checkedLabel;
     expect(labeledTimesOf(html)).toContainEqual(
-      expect.objectContaining({ title: checkedLabel, hidden: checkedLabel, visible: "24 min ago" }),
+      expect.objectContaining({ title: checkedLabel, hidden: checkedLabel, visible: "24분 전" }),
     );
-    expect(textOf(html)).not.toContain("24 min ago 확인");
+    expect(textOf(html)).not.toContain("24분 전 확인");
   });
 
   it("GitHub 인증이 깨진 결과는 실패와 해결 방법을 보인다", async () => {

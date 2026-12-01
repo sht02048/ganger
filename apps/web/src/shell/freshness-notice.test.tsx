@@ -62,7 +62,7 @@ describe("끊김 띠(GAN-6)", () => {
     expect(band?.querySelector('[role="alert"]')?.textContent).toBe(shell.freshness.unreachable);
     expect(band?.textContent).toContain(shell.freshness.unreachable);
     const lastRead = band?.querySelector("[data-last-read]");
-    expect(lastRead?.textContent).toBe("3 min ago");
+    expect(lastRead?.textContent).toBe("3분 전");
     const readAgain = [...(band?.querySelectorAll("button") ?? [])].at(-1);
     expect(readAgain?.textContent).toBe(shell.freshness.readAgain);
     expect(readAgain?.dataset["variant"]).toBe("secondary");
@@ -89,7 +89,7 @@ describe("끊김 띠(GAN-6)", () => {
     act(() => {
       vi.advanceTimersByTime(2 * MINUTE);
     });
-    expect(notice()?.querySelector("[data-last-read]")?.textContent).toContain("5 min ago");
+    expect(notice()?.querySelector("[data-last-read]")?.textContent).toContain("5분 전");
     unmount();
   });
 

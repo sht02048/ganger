@@ -183,10 +183,10 @@ describe("칩·링크·코드(티켓 0074)", () => {
 
   it("PanelListRow 의 meta 는 제목 줄 밖 둘째 줄이고, 주지 않으면 줄을 감싸지 않는다(0185)", () => {
     const withMeta = renderToString(
-      <PanelListRow ticketKey="ACME-1" title="제목" meta="이유 · 45 min" onClick={noop} />,
+      <PanelListRow ticketKey="ACME-1" title="제목" meta="이유 · 45분" onClick={noop} />,
     );
     expect(withMeta).toMatch(
-      /title="제목"[^>]*>제목<\/span><\/span><span title="이유 · 45 min"[^>]*>이유 · 45 min<\/span>/,
+      /title="제목"[^>]*>제목<\/span><\/span><span title="이유 · 45분"[^>]*>이유 · 45분<\/span>/,
     );
 
     const withoutMeta = renderToString(<PanelListRow title="제목" onClick={noop} />);
@@ -365,13 +365,13 @@ describe("DataTable·차트·단계(티켓 0074)", () => {
     const html = renderToString(
       <AppFrame
         rail="레일"
-        notice={<FrameNotice message="서버에 닿지 않아요." aside="3 min ago" action="다시 읽기" />}
+        notice={<FrameNotice message="서버에 닿지 않아요." aside="3분 전" action="다시 읽기" />}
       >
         본문
       </AppFrame>,
     );
     expect(html).toMatch(
-      /<main[^>]*><div data-frame-notice="true"[^>]*><span aria-hidden="true"[^>]*><\/span><span role="alert"[^>]*>서버에 닿지 않아요.<\/span><span[^>]*>3 min ago<\/span>다시 읽기<\/div><div[^>]*>본문<\/div><\/main>/,
+      /<main[^>]*><div data-frame-notice="true"[^>]*><span aria-hidden="true"[^>]*><\/span><span role="alert"[^>]*>서버에 닿지 않아요.<\/span><span[^>]*>3분 전<\/span>다시 읽기<\/div><div[^>]*>본문<\/div><\/main>/,
     );
   });
 

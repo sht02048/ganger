@@ -191,7 +191,7 @@ describe("연결 상자(0240)", () => {
     draw(install(ADDRESS), actions);
     const box = document.getElementById("connection-conn-acme");
     expect(box?.textContent).toContain(settings.connections.status.unreachable);
-    expect(box?.textContent).toContain("3 min ago");
+    expect(box?.textContent).toContain("3분 전");
 
     await act(async () => {
       buttonLabelled("Acme 연결 다시 확인").click();

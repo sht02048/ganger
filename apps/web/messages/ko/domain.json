@@ -71,15 +71,15 @@
     }
   },
   "duration": {
-    "underMinute": "<1 min",
-    "minutes": "{minutes} min",
-    "hours": "{hours} hr",
-    "hoursMinutes": "{hours} hr {minutes} min",
-    "days": "{days, plural, =1 {# day} other {# days}}"
+    "underMinute": "1분 미만",
+    "minutes": "{minutes}분",
+    "hours": "{hours}시간",
+    "hoursMinutes": "{hours}시간 {minutes}분",
+    "days": "{days}일"
   },
   "time": {
-    "justNow": "Just now",
-    "ago": "{duration} ago",
+    "justNow": "방금",
+    "ago": "{duration} 전",
     "date": "{month}월 {day}일",
     "dayShort": "{month}/{day}"
   },

@@ -241,7 +241,7 @@ describe("카드 행동 버튼 배치", () => {
     if (!(footer instanceof HTMLElement)) throw new Error("card-footer not found");
     expect(getComputedStyle(footer).flexDirection).toBe("row");
     const [meta, actions] = [...footer.children];
-    expect(meta?.textContent).toBe("acme-runner · Claude · 12 min");
+    expect(meta?.textContent).toBe("acme-runner · Claude · 12분");
     expect(actions?.getAttribute("data-testid")).toBe("card-actions");
     expect(actions?.querySelector('[role="button"]')?.getAttribute("aria-label")).toBe("답하기");
   });
