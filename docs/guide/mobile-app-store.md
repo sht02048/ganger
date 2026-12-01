@@ -1,6 +1,6 @@
 # TestFlight and the App Store
 
-This guide builds the iOS app for the App Store with EAS Build, uploads it to App Store Connect with EAS Submit, and shares it through TestFlight or releases it on the App Store. Steps 1 to 5 are the same for both. Step 6 covers TestFlight. [Release on the App Store](#release-on-the-app-store) covers the first App Store submission, and you can go there straight from step 5 without external TestFlight testing.
+This guide builds the iOS app for the App Store with EAS Build, uploads it to App Store Connect with EAS Submit, and shares it through TestFlight or releases it on the App Store. Steps 1 to 5 are the same for both. Step 6 covers TestFlight. [Release on the App Store](#release-on-the-app-store) covers the first App Store submission, and you can go there straight from step 5 without external TestFlight testing. [Ship a change with EAS Update](#ship-a-change-with-eas-update) covers changes that need no new build.
 
 Ganger does not build or upload the app when you release. A store build is a separate step you run when you choose to.
 
@@ -60,6 +60,8 @@ eas build --profile production --platform ios
 ```
 
 The `production` profile makes a store build (`"distribution": "store"`) with the release settings of a preview build: push notifications through the APNs production environment, HTTPS only, and no dev server. The first production build asks to sign in to your Apple account and creates a distribution certificate and App Store provisioning profiles for the app and its notification extension. It uses the push key from step 4 of iPhone builds, because EAS keeps iOS credentials per bundle ID.
+
+The build also turns on EAS Update: `app.config.ts` points the app at `https://u.expo.dev/<GANGER_EXPO_PROJECT_ID>`, sets the runtime version with the `fingerprint` policy, and the `production` profile puts the build on the `production` channel (`preview` builds use the `preview` channel). See [Ship a change with EAS Update](#ship-a-change-with-eas-update). The first build with EAS Update goes through App Review like any other build.
 
 Export compliance is already answered: `app.json` sets `ITSAppUsesNonExemptEncryption` to `false`, because the app uses only the encryption built into iOS (HTTPS and the keychain). App Store Connect does not ask about it for each build.
 
@@ -206,6 +208,47 @@ Source: [Release options](https://developer.apple.com/help/app-store-connect/man
 The app version follows the root `package.json` version, as in [step 3](#3-version-and-build-number), and EAS gives each upload a new build number. A release candidate and its final release share one app version (`0.9.0-rc.1` and `0.9.0` are both `0.9.0`).
 
 Each App Store release is its own version in App Store Connect. Apple's help pages we checked do not say whether a version number already released on the App Store can take a new build, so do not count on it. Before you build the next store update, release a new Ganger version with **Prepare release** ([Releasing](../releasing.md)), update your checkout to it, and build from that.
+
+## Ship a change with EAS Update
+
+An installed release build (preview, TestFlight, or App Store) checks for an update when it starts. An update replaces only the JavaScript and the assets, so a change to them reaches users without a new build or App Review. A change to native code still needs a new build and a review. Development builds (`GANGER_MOBILE_BUILD=development`) never take updates; they load JavaScript from Metro.
+
+### Choose: update or new build
+
+The runtime version decides. With the `fingerprint` policy it is a hash of the native parts of the app: native libraries, config plugins, and the app configuration. An installed build takes only updates with its own runtime version, so an update can never reach a build whose native code does not match it.
+
+- **Only JavaScript or assets changed** (screens, wording, logic in `apps/mobile/src` or `packages/*`): publish an update.
+- **Native code changed**: build, upload, and submit for review again, as in steps 4 and 5 and [Release on the App Store](#release-on-the-app-store). This includes adding or upgrading a library with native code, a new permission or `infoPlist` entry, a change to the notification extension (`apps/mobile/ios-extension`, `apps/mobile/plugins`), a new config plugin, and an Expo SDK upgrade.
+
+When you are not sure, compare fingerprints. Find the ID of the build your users have (`eas build:list --platform ios --profile production`), then compare it with your checkout and the `production` environment:
+
+```sh
+cd apps/mobile
+set -a; source .env; set +a
+eas fingerprint:compare --build-id <BUILD-ID> --environment production
+```
+
+If the fingerprints match, an update reaches that build. If they differ, the command lists what changed; make a new build. To print the local fingerprint without EAS, run `npx expo-updates fingerprint:generate --platform ios` with the production values in your shell. A release version from **Prepare release** alone does not change the fingerprint: the app version is left out of it.
+
+### Publish
+
+```sh
+cd apps/mobile
+set -a; source .env; set +a
+eas update --channel production --environment production --platform ios --message "<what changed>"
+```
+
+`--environment production` builds the update with the same EAS variables as the production build, so the runtime version matches. Without it, or with different values, the runtime version differs and no build takes the update.
+
+To try an update first, publish it to the `preview` channel with `--environment preview` and open a preview build. A release build downloads an update in the background and runs it on the next launch, so close the app fully and open it again, up to twice, before you expect to see the change.
+
+To take an update back, publish the previous commit again, or run `eas update:rollback` ([Expo: rollbacks](https://docs.expo.dev/eas-update/rollbacks/)).
+
+### What may go out as an update
+
+Apple allows downloaded JavaScript only when it does not change the app's purpose: [App Review Guideline 2.5.2](https://developer.apple.com/app-store/review/guidelines/#software-requirements) and section 3.3.1(B) of the [Apple Developer Program License Agreement](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/). Keep updates to fixes and changes inside what App Review saw: wording, layout, bug fixes, and improvements to the existing screens. Do not ship as an update a change that gives the app a new purpose or a feature outside its App Store description, or that would change your review notes or App Privacy answers. Make a new build and send it to App Review instead.
+
+Sources: [Expo: EAS Update](https://docs.expo.dev/eas-update/getting-started/), [Expo: runtime versions](https://docs.expo.dev/eas-update/runtime-versions/).
 
 ## App Store Connect information
 
