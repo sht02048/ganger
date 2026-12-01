@@ -162,11 +162,11 @@ describe("pnpm dev:web", () => {
       await main.getByText(onboarding.runner.ready.replace("{name}", "runner-a")).waitFor();
       await openStep(onboarding.steps.workspace.title);
       await fill.click();
-      await page.getByRole("checkbox", { name: "Web" }).click();
+      await page.getByRole("checkbox", { name: "Web", exact: true }).click();
       await page.getByRole("button", { name: onboarding.workspace.create }).click();
       await enabled(next);
       await openStep(onboarding.steps.mapping.title);
-      const settled = async (popup: "listbox" | "menu") => {
+      const settled = async (popup: "listbox" | "dialog") => {
         await page.getByRole(popup).waitFor({ state: "detached" });
         await expect
           .poll(() => main.getByText(settings.mapping.status.saving, { exact: true }).count(), {
@@ -180,8 +180,8 @@ describe("pnpm dev:web", () => {
         await settled("listbox");
       };
       await main.getByRole("button", { name: "Web의 기본 저장소 고르기" }).click();
-      await page.getByRole("menuitem", { name: "acme/web", exact: true }).click();
-      await settled("menu");
+      await page.getByRole("option", { name: /^web acme\/web/u }).click();
+      await settled("dialog");
       await choose(0, "Claude Code");
       await choose(1, "In Progress");
       await choose(2, "factory");

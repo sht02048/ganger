@@ -27,9 +27,20 @@ export type ProjectOwner =
   | { kind: "this" }
   | { kind: "other"; workspace: Choice };
 
+export interface TrackerTeamChoice {
+  id: string;
+  name: string;
+  key: string;
+}
+
+export interface TrackerProjectRead extends Choice {
+  teams: TrackerTeamChoice[];
+}
+
 export interface TrackerProjectChoice {
   id: string;
   name: string;
+  teams?: TrackerTeamChoice[];
   owner: ProjectOwner;
   mappings: number;
   queuedRuns: number;
@@ -86,7 +97,7 @@ export interface WorkspaceSettings {
 
 export interface TrackerProjectList {
   connection: string;
-  projects: Remote<Choice>;
+  projects: Remote<TrackerProjectRead>;
 }
 
 export interface BoundProjectReads {
@@ -129,6 +140,19 @@ export type WebhookStateView =
       lastReceivedAgoMs: number | null;
     };
 
+export interface SecretHint {
+  last4: string;
+  savedAt: string | null;
+}
+
+export type ConnectionCheckResult = "ok" | RemoteError;
+
+export interface ConnectionCheckView {
+  result: ConnectionCheckResult;
+  at: string;
+  agoMs: number;
+}
+
 export interface TrackerConnectionView {
   id: string;
   name: string;
@@ -136,6 +160,13 @@ export interface TrackerConnectionView {
   webhookPath: string;
   webhook: WebhookStateView;
   webhookSettingsUrl: string | null;
+  apiKey: SecretHint | null;
+  lastCheck: ConnectionCheckView | null;
+}
+
+export interface TrackerKeyCheck {
+  organizationName: string | null;
+  userName: string | null;
 }
 
 interface FunnelPortUsage {
@@ -240,6 +271,7 @@ export interface RunnerPrReadDiagnosis {
 export interface GitHubAuthView {
   cli: GhCliView;
   tokenSaved: boolean;
+  token?: SecretHint | null;
   source: GitHubAuthSource;
   prReadDiagnoses?: RunnerPrReadDiagnosis[];
 }
@@ -255,17 +287,29 @@ export interface InstallSettings {
   mcp: McpView;
 }
 
+export interface RepoUser {
+  connection: string;
+  projectId: string;
+  name: string;
+}
+
+export interface RunnerProjectChoice extends Choice {
+  github: { owner: string; name: string } | null;
+  runners: string[];
+  usedBy: RepoUser[];
+}
+
 export interface SettingsPage {
   workspace: WorkspaceSettings | null;
   install: InstallSettings;
-  runnerProjects: Choice[];
+  runnerProjects: RunnerProjectChoice[];
   agents: string[];
 }
 
 export interface SettingsDbPage {
   workspace: WorkspaceDbSettings | null;
   install: InstallSettings;
-  runnerProjects: Choice[];
+  runnerProjects: RunnerProjectChoice[];
   agents: string[];
 }
 

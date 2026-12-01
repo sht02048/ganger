@@ -78,18 +78,22 @@ export interface MenuItemProps {
   children: ReactNode;
   onSelect?: () => void;
   disabled?: boolean;
+  tone?: "danger";
 }
 
-export function MenuItem({ value, children, onSelect, disabled }: MenuItemProps) {
+export function MenuItem({ value, children, onSelect, disabled, tone }: MenuItemProps) {
+  const danger = tone === "danger";
   return (
     <SdkMenuItem
       value={value}
       {...(onSelect === undefined ? {} : { onSelect })}
       {...(disabled === undefined ? {} : { disabled })}
+      {...(danger ? { "data-tone": "danger" } : {})}
       className={(s) =>
         cx(
           popupStyles.item,
           s.highlighted && popupStyles.highlighted,
+          danger && styles.dangerItem,
           s.disabled && popupStyles.disabled,
         )
       }
@@ -145,6 +149,7 @@ export function MenuSeparator({ strong = false }: { strong?: boolean }) {
 }
 
 const styles = stylex.create({
+  dangerItem: { color: colors.problem },
   trigger: {
     display: "flex",
     alignItems: "center",

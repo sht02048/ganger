@@ -5,15 +5,9 @@ import type { Mock } from "vitest";
 import { busySnapshot } from "../demo/data";
 import type { ChangeStreamHandlers } from "./change-stream";
 import type { V1Client, V1Failure, V1Result } from "./client";
-import {
-  CHANGE_DEBOUNCE_MS,
-  LiveSession,
-  POLL_INTERVAL_MS,
-  RETRY_MAX_MS,
-  STREAM_READY_WAIT_MS,
-  STREAM_RETRY_MS,
-  STREAM_SILENCE_MS,
-} from "./session";
+import { OUTAGE_REVEAL, RECONNECT_DELAYS_MS } from "@ganger/core/freshness";
+
+import { CHANGE_DEBOUNCE_MS, LiveSession, POLL_INTERVAL_MS, STREAM_SILENCE_MS } from "./session";
 import type { SessionDeps } from "./session";
 
 const NOW = new Date("2026-11-23T03:00:00.000Z");
@@ -77,15 +71,29 @@ function world(workspaceId = "all", { streamsFail = false } = {}) {
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
+async function idle(w: { streams: ChangeStreamHandlers[] }, ms: number) {
+  for (let left = ms; left > 0; left -= STREAM_SILENCE_MS / 2) {
+    w.streams.at(-1)?.onAlive();
+    await vi.advanceTimersByTimeAsync(Math.min(STREAM_SILENCE_MS / 2, left));
+  }
+}
+
+const RETRY_MAX_MS = 60_000;
+const OUTAGE_SHOWN_MS = OUTAGE_REVEAL.delayMs;
+
 async function foregroundWithoutStream(w: ReturnType<typeof world>) {
   w.session.setForeground(true);
-  await vi.advanceTimersByTimeAsync(STREAM_READY_WAIT_MS);
+  await settle();
 }
 
 async function connect(w: ReturnType<typeof world>) {
   w.session.setForeground(true);
+  await settle();
   w.streams.at(-1)?.onReady();
   await settle();
+  clearRequests(w);
+  w.onDashboardRead.mockClear();
+  w.onDashboardConfirmed.mockClear();
 }
 const reads = (w: ReturnType<typeof world>) => w.client.dashboard.mock.calls.length;
 
@@ -147,11 +155,13 @@ describe("캐시 복원(M56)", () => {
     expect(state.workspaces).toEqual([]);
   });
 
-  it("복원 뒤 서버에 닿지 않으면 stale로 바뀌고 저장 시각을 유지한다", async () => {
+  it("복원 뒤 서버에 5초 넘게 닿지 않으면 stale로 바뀌고 저장 시각을 유지한다", async () => {
     const w = world();
     w.session.restore(restored);
     w.fail({ kind: "unreachable" });
     await connect(w);
+    expect(w.session.getState().phase).toBe("loading");
+    await vi.advanceTimersByTimeAsync(OUTAGE_SHOWN_MS);
     const state = w.session.getState();
     expect(state.phase).toBe("stale");
     expect(state.actionsReady).toBe(false);
@@ -215,6 +225,8 @@ describe("행동 버튼을 켜는 때", () => {
     w.session.noteFailure({ kind: "unreachable" });
     finishRead({ ok: true, data: dashboard, serverVersion: "0.4.0" });
     await settle();
+    expect(w.session.getState().actionsReady).toBe(true);
+    await vi.advanceTimersByTimeAsync(OUTAGE_REVEAL.minShownMs);
     expect(w.session.getState()).toMatchObject({ phase: "live", actionsReady: true });
   });
 
@@ -232,6 +244,8 @@ describe("행동 버튼을 켜는 때", () => {
     await connect(w);
     w.session.noteFailure({ kind: "unreachable" });
     await settle();
+    expect(w.session.getState().actionsReady).toBe(true);
+    await vi.advanceTimersByTimeAsync(OUTAGE_REVEAL.minShownMs);
     expect(w.session.getState()).toMatchObject({ phase: "live", actionsReady: true });
   });
 
@@ -282,11 +296,12 @@ describe("화면 갱신(M26)", () => {
     w.streams[0]?.onEnd("failed");
     await settle();
     expect(w.session.getState().transport).toBe("polling");
+    expect(w.streams).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
+    expect(w.streams).toHaveLength(2);
     const before = reads(w);
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
     expect(reads(w)).toBe(before + 1);
-    await vi.advanceTimersByTimeAsync(STREAM_RETRY_MS);
-    expect(w.streams).toHaveLength(2);
   });
 
   it("변경 기록이 말없이 멈춰도 폴링으로 넘어간다", async () => {
@@ -304,7 +319,7 @@ describe("연결 상태", () => {
     await foregroundWithoutStream(w);
     const fetchedAt = w.session.getState().fetchedAt;
     w.fail({ kind: "unreachable" });
-    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS + OUTAGE_SHOWN_MS);
     const state = w.session.getState();
     expect(state.phase).toBe("stale");
     expect(state.fetchedAt).toBe(fetchedAt);
@@ -319,7 +334,7 @@ describe("연결 상태", () => {
     const w = world();
     await foregroundWithoutStream(w);
     const firstAt = w.session.getState().dashboards.get("all")?.fetchedAt;
-    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    await idle(w, 30 * 60_000);
     w.session.setWorkspace("ws-b");
     await settle();
     const state = w.session.getState();
@@ -478,6 +493,7 @@ describe("변경 종류에 맞춰 필요한 만큼만 다시 읽기(티켓 0224)
     w.streams[0]?.onChange(change("run", "ws-a"));
     await vi.advanceTimersByTimeAsync(CHANGE_DEBOUNCE_MS);
     expect(requestCounts(w)).toEqual({ dashboard: 1, workspaces: 1, runners: 1, device: 0 });
+    await vi.advanceTimersByTimeAsync(OUTAGE_REVEAL.minShownMs);
     expect(w.session.getState().phase).toBe("live");
   });
 });
@@ -492,7 +508,7 @@ describe("같은 응답이면 상태를 바꾸지 않기(티켓 0224)", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     w.streams[0]?.onChange(null);
     await vi.advanceTimersByTimeAsync(CHANGE_DEBOUNCE_MS);
-    expect(reads(w)).toBe(2);
+    expect(reads(w)).toBe(1);
     expect(w.session.getState()).toBe(before);
     expect(listener).not.toHaveBeenCalled();
   });
@@ -559,10 +575,9 @@ describe("같은 응답이면 상태를 바꾸지 않기(티켓 0224)", () => {
   it("내용이 같으면 캐시에는 받은 때만 알리고, 바뀌면 저장을 맡긴다", async () => {
     const w = world();
     await connect(w);
-    expect(w.onDashboardRead).toHaveBeenCalledOnce();
     w.streams[0]?.onChange(null);
     await vi.advanceTimersByTimeAsync(CHANGE_DEBOUNCE_MS);
-    expect(w.onDashboardRead).toHaveBeenCalledOnce();
+    expect(w.onDashboardRead).not.toHaveBeenCalled();
     expect(w.onDashboardConfirmed).toHaveBeenCalledOnce();
 
     w.client.dashboard.mockResolvedValue({
@@ -572,13 +587,13 @@ describe("같은 응답이면 상태를 바꾸지 않기(티켓 0224)", () => {
     });
     w.streams[0]?.onChange(null);
     await vi.advanceTimersByTimeAsync(CHANGE_DEBOUNCE_MS);
-    expect(w.onDashboardRead).toHaveBeenCalledTimes(2);
+    expect(w.onDashboardRead).toHaveBeenCalledOnce();
   });
 
   it("같은 내용으로 확인만 한 때도 연결이 끊기면 띠의 받은 때로 쓴다", async () => {
     const w = world();
     await connect(w);
-    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await idle(w, 10 * 60_000);
     w.streams[0]?.onChange(null);
     await vi.advanceTimersByTimeAsync(CHANGE_DEBOUNCE_MS);
     const confirmedAt = Date.now();
@@ -600,57 +615,88 @@ describe("같은 응답이면 상태를 바꾸지 않기(티켓 0224)", () => {
   });
 });
 
-describe("전면 복귀와 연결(티켓 0224)", () => {
-  it("앞으로 오면 스트림이 준비될 때 한 번만 읽는다", async () => {
+describe("전면 복귀와 네트워크 복귀(GAN-7)", () => {
+  it("앞으로 오면 스트림을 기다리지 않고 바로 읽고, 스트림이 준비되면 놓친 변경이 없게 한 번 더 읽는다", async () => {
     const w = world();
     w.session.setForeground(true);
     await settle();
-    expect(requestCounts(w)).toEqual(NO_REQUESTS);
-    w.streams[0]?.onReady();
-    await vi.advanceTimersByTimeAsync(STREAM_READY_WAIT_MS * 2);
+    expect(w.streams).toHaveLength(1);
     expect(requestCounts(w)).toEqual({ dashboard: 1, workspaces: 1, runners: 1, device: 1 });
-
-    w.session.setForeground(false);
-    w.session.setForeground(true);
-    w.streams[1]?.onReady();
-    await vi.advanceTimersByTimeAsync(STREAM_READY_WAIT_MS * 2);
-    expect(requestCounts(w)).toEqual({ dashboard: 2, workspaces: 2, runners: 2, device: 2 });
-  });
-
-  it("스트림 준비가 늦으면 기다리지 않고 한 번 읽고, 늦게 준비되면 놓친 변경이 없게 한 번 더 읽는다", async () => {
-    const w = world();
-    w.session.setForeground(true);
-    await vi.advanceTimersByTimeAsync(STREAM_READY_WAIT_MS);
-    expect(reads(w)).toBe(1);
     expect(w.session.getState().phase).toBe("live");
     w.streams[0]?.onReady();
     await settle();
     expect(reads(w)).toBe(2);
   });
 
-  it("스트림이 바로 끊기면 기다리지 않고 기기 정보까지 한 번 읽는다", async () => {
+  it("스트림이 바로 끊기면 같은 읽기로 기기 정보까지 읽고 더 읽지 않는다", async () => {
     const w = world();
     w.session.setForeground(true);
     w.streams[0]?.onEnd("failed");
     await settle();
     expect(requestCounts(w)).toEqual({ dashboard: 1, workspaces: 1, runners: 1, device: 1 });
-    await vi.advanceTimersByTimeAsync(STREAM_READY_WAIT_MS);
+  });
+
+  it("네트워크가 다시 붙으면 늘어난 대기를 지우고 바로 읽고 스트림을 다시 연다", async () => {
+    const w = world("all", { streamsFail: true });
+    w.fail({ kind: "unreachable" });
+    w.session.setForeground(true);
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0] + RECONNECT_DELAYS_MS[1] + 100);
+    const opened = w.streams.length;
+    const before = reads(w);
+    w.fail(null);
+    w.session.networkConnected();
+    await settle();
+    expect(reads(w)).toBe(before + 1);
+    expect(w.streams).toHaveLength(opened + 1);
+    expect(w.session.getState()).toMatchObject({ phase: "live", actionsReady: true });
+    w.client.dashboard.mockClear();
+    w.fail({ kind: "unreachable" });
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
     expect(reads(w)).toBe(1);
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
+    expect(reads(w)).toBe(2);
+  });
+
+  it("앞으로 와도 늘어난 대기를 지우고 1초부터 다시 시도한다", async () => {
+    const w = world("all", { streamsFail: true });
+    w.fail({ kind: "unreachable" });
+    w.session.setForeground(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    w.session.setForeground(false);
+    w.openedAt.length = 0;
+    w.session.setForeground(true);
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0] + RECONNECT_DELAYS_MS[1]);
+    const since = 60_000;
+    expect(w.openedAt).toEqual([since, since + 1_000, since + 3_000]);
+  });
+
+  it("뒤에 있거나 멈춘 세션은 네트워크 신호에 읽지 않는다", async () => {
+    const w = world();
+    w.session.networkConnected();
+    await settle();
+    expect(reads(w)).toBe(0);
+    await connect(w);
+    w.session.setForeground(false);
+    const before = reads(w);
+    w.session.networkConnected();
+    await settle();
+    expect(reads(w)).toBe(before);
   });
 
   it("뒤로 가면 기다리던 읽기와 타이머를 모두 거둔다", async () => {
     const w = world();
     await connect(w);
     w.streams[0]?.onChange(null);
+    const before = reads(w);
     w.session.setForeground(false);
     expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(RETRY_MAX_MS * 3);
-    expect(reads(w)).toBe(1);
+    expect(reads(w)).toBe(before);
   });
 });
 
-describe("서버에 닿지 않을 때 다시 시도 간격(티켓 0224)", () => {
-  it("폴링은 15→30→60→60초로 늘고, 성공하면 15초로 돌아간다", async () => {
+describe("다시 시도 간격은 core 규칙을 따른다(GAN-7)", () => {
+  it("읽기 실패 뒤 폴링은 1→2→5→15→30→60→60초로 늘고, 성공하면 15초 폴링으로 돌아간다", async () => {
     const w = world("all", { streamsFail: true });
     const at: number[] = [];
     w.client.dashboard.mockImplementation(() => {
@@ -658,28 +704,28 @@ describe("서버에 닿지 않을 때 다시 시도 간격(티켓 0224)", () => 
       return Promise.resolve({ ok: false, failure: { kind: "unreachable" } });
     });
     w.session.setForeground(true);
-    await vi.advanceTimersByTimeAsync(165_000);
-    expect(at).toEqual([0, 15_000, 45_000, 105_000, 165_000]);
+    await vi.advanceTimersByTimeAsync(173_000);
+    expect(at).toEqual([0, 1_000, 3_000, 8_000, 23_000, 53_000, 113_000, 173_000]);
 
     w.client.dashboard.mockImplementation(() => {
       at.push(Date.now() - NOW.getTime());
       return Promise.resolve({ ok: true, data: dashboard, serverVersion: "0.4.0" });
     });
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(at.at(-1)).toBe(225_000);
+    expect(at.at(-1)).toBe(233_000);
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
-    expect(at.at(-1)).toBe(240_000);
+    expect(at.at(-1)).toBe(248_000);
   });
 
-  it("스트림 다시 붙기도 15→30→60초로 늘고, 준비되면 처음 간격으로 돌아간다", async () => {
+  it("스트림 다시 붙기도 1→2→5→15→30→60초로 는다", async () => {
     const w = world("all", { streamsFail: true });
     w.fail({ kind: "unreachable" });
     w.session.setForeground(true);
-    await vi.advanceTimersByTimeAsync(225_000);
-    expect(w.openedAt).toEqual([0, 15_000, 45_000, 105_000, 165_000, 225_000]);
+    await vi.advanceTimersByTimeAsync(173_000);
+    expect(w.openedAt).toEqual([0, 1_000, 3_000, 8_000, 23_000, 53_000, 113_000, 173_000]);
   });
 
-  it("스트림이 한 번 준비되면 다음 끊김은 다시 15초 뒤에 붙는다", async () => {
+  it("스트림이 한 번 준비되면 다음 끊김은 다시 1초 뒤에 붙는다", async () => {
     const w = world();
     w.session.setForeground(true);
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -691,7 +737,161 @@ describe("서버에 닿지 않을 때 다시 시도 간격(티켓 0224)", () => 
     const opened = w.openedAt.length;
     const readyAt = Date.now() - NOW.getTime();
     w.streams.at(-1)?.onEnd("failed");
-    await vi.advanceTimersByTimeAsync(STREAM_RETRY_MS);
-    expect(w.openedAt.slice(opened)).toEqual([readyAt + STREAM_RETRY_MS]);
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
+    expect(w.openedAt.slice(opened)).toEqual([readyAt + RECONNECT_DELAYS_MS[0]]);
+  });
+});
+
+describe("끊김을 알리는 때(GAN-7)", () => {
+  it("스트림이 끊겨 폴링으로 넘어가도 5초 안에 다시 붙으면 띠를 띄우지 않는다", async () => {
+    const w = world();
+    await connect(w);
+    w.streams[0]?.onEnd("failed");
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0]);
+    w.streams[1]?.onReady();
+    await vi.advanceTimersByTimeAsync(OUTAGE_SHOWN_MS * 2);
+    expect(w.session.getState().phase).toBe("live");
+  });
+
+  it("스트림이 끊겨 폴링으로 넘어간 지 5초가 지나면 읽기가 되어도 닿지 않음으로 알린다", async () => {
+    const w = world();
+    await connect(w);
+    w.streams[0]?.onEnd("failed");
+    await settle();
+    for (const stream of w.streams.slice(1)) stream.onEnd("failed");
+    await vi.advanceTimersByTimeAsync(OUTAGE_SHOWN_MS - 1);
+    expect(w.session.getState().phase).toBe("live");
+    for (const stream of w.streams.slice(1)) stream.onEnd("failed");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(w.session.getState()).toMatchObject({ phase: "stale", staleReason: "unreachable" });
+  });
+
+  it("스트림만 끊겨 띠가 떠 있는 동안 폴링은 화면 값을 바꾸지 않고, 당기면 새로 쓴다", async () => {
+    const w = world("all", { streamsFail: true });
+    await connect(w);
+    w.streams[0]?.onEnd("failed");
+    await vi.advanceTimersByTimeAsync(OUTAGE_SHOWN_MS);
+    const frozen = w.session.getState();
+    expect(frozen.phase).toBe("stale");
+    w.client.dashboard.mockResolvedValue({
+      ok: true,
+      data: { ...dashboard, summary: { ...dashboard.summary, inProgress: 99 } },
+      serverVersion: "0.4.0",
+    });
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 2);
+    expect(reads(w)).toBeGreaterThan(0);
+    expect(w.session.getState().dashboards).toBe(frozen.dashboards);
+    await w.session.refresh();
+    expect(w.session.getState().dashboards.get("all")?.data.summary.inProgress).toBe(99);
+    expect(w.session.getState().dashboards.get("all")?.fetchedAt).toBe(Date.now());
+  });
+
+  it("스트림만 끊긴 띠가 떠 있어도 처음 고른 Workspace는 읽어 보인다", async () => {
+    const w = world("all", { streamsFail: true });
+    await connect(w);
+    w.streams[0]?.onEnd("failed");
+    await vi.advanceTimersByTimeAsync(OUTAGE_SHOWN_MS);
+    expect(w.session.getState().phase).toBe("stale");
+    w.session.setWorkspace("ws-new");
+    await settle();
+    expect(w.session.getState().dashboards.get("ws-new")?.data).toEqual(dashboard);
+  });
+
+  it("읽기가 닿지 않아도 5초 안에 회복하면 띠를 띄우지 않는다", async () => {
+    const w = world();
+    await connect(w);
+    w.fail({ kind: "unreachable" });
+    w.streams[0]?.onEnd("failed");
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAYS_MS[0] + RECONNECT_DELAYS_MS[1]);
+    expect(w.session.getState()).toMatchObject({ phase: "live", actionsReady: false });
+    w.fail(null);
+    w.streams.at(-1)?.onReady();
+    await vi.advanceTimersByTimeAsync(OUTAGE_SHOWN_MS);
+    expect(w.session.getState()).toMatchObject({ phase: "live", actionsReady: true });
+  });
+
+  it("띠는 한 번 뜨면 회복해도 2초는 보이고, 그 뒤 사라진다", async () => {
+    const w = world();
+    await connect(w);
+    w.fail({ kind: "unreachable" });
+    w.streams[0]?.onEnd("failed");
+    await vi.advanceTimersByTimeAsync(OUTAGE_SHOWN_MS);
+    expect(w.session.getState().phase).toBe("stale");
+    w.fail(null);
+    w.session.networkConnected();
+    w.streams.at(-1)?.onReady();
+    await settle();
+    expect(w.session.getState()).toMatchObject({ phase: "stale", actionsReady: true });
+    await vi.advanceTimersByTimeAsync(OUTAGE_REVEAL.minShownMs);
+    expect(w.session.getState().phase).toBe("live");
+  });
+
+  it("서버 오류는 기다리지 않고 바로 알린다", async () => {
+    const w = world();
+    await connect(w);
+    w.fail({ kind: "server-error" });
+    await w.session.refresh();
+    expect(w.session.getState()).toMatchObject({ phase: "stale", staleReason: "server-error" });
+  });
+
+  it("뒤로 가면 띠를 거두고, 앞으로 와서 다시 5초를 기다린다", async () => {
+    const w = world();
+    await connect(w);
+    w.fail({ kind: "unreachable" });
+    w.streams[0]?.onEnd("failed");
+    await vi.advanceTimersByTimeAsync(OUTAGE_SHOWN_MS);
+    expect(w.session.getState().phase).toBe("stale");
+    w.session.setForeground(false);
+    expect(w.session.getState().phase).toBe("live");
+    w.session.setForeground(true);
+    await settle();
+    expect(w.session.getState().phase).toBe("live");
+    await vi.advanceTimersByTimeAsync(OUTAGE_SHOWN_MS);
+    expect(w.session.getState().phase).toBe("stale");
+  });
+});
+
+describe("당겨서 새로고침(GAN-7)", () => {
+  it("refresh()는 스트림도 다시 열고, 읽기가 끝나야 끝난다", async () => {
+    const w = world();
+    await connect(w);
+    let finishRead: (reply: V1Result<V1Dashboard>) => void = () => undefined;
+    w.client.dashboard.mockImplementationOnce(
+      () => new Promise((resolve) => (finishRead = resolve)),
+    );
+    let done = false;
+    void w.session.refresh().then(() => (done = true));
+    expect(w.closes[0]).toHaveBeenCalledOnce();
+    expect(w.streams).toHaveLength(2);
+    await settle();
+    expect(done).toBe(false);
+    finishRead({ ok: true, data: dashboard, serverVersion: "0.4.0" });
+    await settle();
+    expect(done).toBe(true);
+  });
+
+  it("읽는 중에 당겨도 겹치지 않고, 이어지는 읽기까지 끝나야 끝난다", async () => {
+    const w = world();
+    await connect(w);
+    let finishRead: (reply: V1Result<V1Dashboard>) => void = () => undefined;
+    w.client.dashboard.mockImplementationOnce(
+      () => new Promise((resolve) => (finishRead = resolve)),
+    );
+    w.streams.at(-1)?.onChange(null);
+    await vi.advanceTimersByTimeAsync(CHANGE_DEBOUNCE_MS);
+    const before = reads(w);
+    let done = false;
+    void w.session.refresh().then(() => (done = true));
+    finishRead({ ok: true, data: dashboard, serverVersion: "0.4.0" });
+    await settle();
+    expect(reads(w)).toBe(before + 1);
+    expect(done).toBe(true);
+  });
+
+  it("뒤에 있으면 스트림을 열지 않는다", async () => {
+    const w = world();
+    await w.session.refresh();
+    expect(w.streams).toHaveLength(0);
+    expect(reads(w)).toBe(0);
   });
 });

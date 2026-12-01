@@ -43,11 +43,16 @@
     "runners": "Runners",
     "runnersWithIssues": "Runners, 문제 러너 {count}대",
     "settings": "설정",
-    "todoOnly": "처리할 일만",
+    "tabBar": "런 상태",
+    "count": "{count}개",
+    "countWithTodo": "{count}개 · 처리할 일 {todo}개",
+    "filter": {
+      "label": "보일 카드",
+      "all": "전체",
+      "todo": "처리할 일만 {count}",
+      "todoLabel": "처리할 일만, {count}개"
+    },
     "todoCount": "처리할 일 {count}개",
-    "countTodo": "처리할 일 {count}",
-    "countRest": "{column} {count}",
-    "countSeparator": " · ",
     "humanCheckGroup": "확인해 주세요",
     "settledGroup": "처리할 일 없이 끝났어요",
     "summary": {
@@ -141,8 +146,17 @@
     },
     "detail": "런 상세",
     "retry": "다시 맡기기",
-    "menu": "{key} 메뉴",
-    "menuClose": "메뉴 닫기"
+    "labelSeparator": ", ",
+    "metaSeparator": " · ",
+    "ticketName": "{key} {title}"
+  },
+  "cardSheet": {
+    "ticketTile": "Linear 티켓",
+    "ticketTileLabel": "Linear에서 {key} 열기",
+    "prCaption": "GitHub",
+    "detail": "런 상세 보기",
+    "clearTodoHint": "To do에서 빼요",
+    "time": "· {time}"
   },
   "runners": {
     "title": "Runners",
@@ -272,7 +286,7 @@
       "expired-code": "연결 코드가 만료됐어요. Ganger에서 QR을 새로 띄워 주세요.",
       "used-code": "이미 쓴 연결 코드예요. Ganger에서 QR을 새로 띄워 주세요.",
       "invalid-request": "연결 요청을 서버가 읽지 못했어요. 다시 시도해 주세요.",
-      "unreachable": "서버에 닿지 않아요. 네트워크와 서버 주소를 확인해 주세요.",
+      "unreachable": "서버에 닿지 않아요. 네트워크와 서버 주소를 확인해 주세요. Tailscale을 쓰면 iCloud 비공개 릴레이와 Tailscale DNS도 확인해 주세요.",
       "server-error": "서버가 요청을 처리하지 못했어요. 잠시 뒤 다시 해 주세요.",
       "host-blocked": "서버가 이 주소를 허용하지 않아요. 서버 맥의 Settings › 모바일에서 휴대폰에서 열기를 켜고 새 QR로 연결해 주세요."
     },
@@ -281,10 +295,8 @@
       "server": "서버 맥의 Ganger를 업데이트해 주세요."
     },
     "band": {
-      "staleJustNow": "{reason} · 방금 전 기준",
-      "stale": "{reason} · {minutes}분 전 기준",
-      "staleHours": "{reason} · {hours}시간 전 기준",
-      "staleDays": "{reason} · {days}일 전 기준",
+      "staleLastRead": "마지막으로 읽음 · {ago}",
+      "staleRetry": "다시 읽기",
       "hostBlocked": "서버가 이 주소를 허용하지 않아요. 서버 맥의 Settings › 모바일에서 휴대폰에서 열기를 켜 주세요. 연결은 그대로 뒀어요.",
       "reasonUnreachable": "서버에 닿지 않아요",
       "reasonServerError": "서버가 요청을 처리하지 못했어요"
@@ -353,12 +365,31 @@
     "answer": {
       "title": "질문에 답하기",
       "choices": "답 고르기",
-      "other": "직접 쓰기",
+      "other": "다르게 답하기",
       "otherLabel": "직접 쓴 답",
       "otherPlaceholder": "에이전트에게 보낼 답을 써 주세요",
       "irreversible": "보내면 되돌릴 수 없어요",
       "send": "보내기",
-      "handled": "이미 답한 질문이에요. 다시 보내지 않아도 돼요."
+      "handled": "이미 답한 질문이에요. 다시 보내지 않아도 돼요.",
+      "foldedChoices": "선택지 {count}개 대신 다르게 답해요 · 선택지 보기",
+      "structure": {
+        "reasons": "이유",
+        "effects": "선택지별 영향",
+        "refs": "근거",
+        "source": "에이전트가 쓴 원문",
+        "recommended": "추천",
+        "other": "직접 쓰기",
+        "noteLabel": "덧붙일 말",
+        "notePlaceholder": "덧붙일 말 (선택)",
+        "preselected": "추천을 미리 골라 뒀어요",
+        "pick": "답을 하나 골라 주세요"
+      },
+      "sent": {
+        "sending": "보냈어요 · 러너에 전하는 중",
+        "delivered": "전달됐어요 · 에이전트가 이어서 일해요",
+        "detail": "“{answer}”",
+        "detailWithNote": "“{answer}” — {note}"
+      }
     },
     "humanCheck": {
       "title": "확인해 주세요",
@@ -382,7 +413,6 @@
     },
     "menu": {
       "openTicket": "Linear에서 열기",
-      "openPr": "PR {pr} 열기",
       "cancel": "런 취소",
       "clearTodo": "확인했어요",
       "ticketFailedTitle": "Linear를 열지 못했어요",
@@ -412,6 +442,12 @@
     "clearTodo": {
       "done": "To do에서 뺐어요",
       "failedTitle": "To do에서 빼지 못했어요"
+    },
+    "folded": {
+      "label": "{key} · {kind}",
+      "expand": "전체 보기",
+      "fold": "접기",
+      "accessibilityLabel": "{label}, {text}"
     }
   },
   "runDetail": {

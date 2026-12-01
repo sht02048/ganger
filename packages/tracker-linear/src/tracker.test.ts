@@ -62,7 +62,12 @@ function fakeFetch(...responses: Array<Fixture | Error>): { fetch: Fetch; sent: 
 function tracker(...responses: Array<Fixture | Error>) {
   const { fetch, sent } = fakeFetch(...responses);
   return {
-    tracker: new LinearTracker({ apiKey: "lin_api_test", webhookSecret: null, fetch }),
+    tracker: new LinearTracker({
+      apiKey: "lin_api_test",
+      webhookSecret: null,
+      fetch,
+      retryDelaysMs: [],
+    }),
     sent,
   };
 }
@@ -111,6 +116,25 @@ describe("checkConnection", () => {
     });
     expect(sent[0]?.authorization).toBe("lin_api_test");
     expect(sent[0]?.url).toBe("https://api.linear.app/graphql");
+  });
+
+  it("viewer 이름을 계정 이름으로 돌려주고 공백뿐인 이름은 뺀다", async () => {
+    const named = (name: string) =>
+      withBody(fixture("connection-ok"), () => ({
+        data: { viewer: { id: "00000000-0000-4000-8000-000000000120", name } },
+      }));
+    const { tracker: t, sent } = tracker(named(" Kim "), fixture("organization-ok"));
+    await expect(t.checkConnection()).resolves.toEqual({
+      ok: true,
+      organizationName: "Example organization",
+      userName: "Kim",
+    });
+    expect(sent[0]?.query).toContain("viewer { id name }");
+    const { tracker: blank } = tracker(named("  "), fixture("organization-ok"));
+    await expect(blank.checkConnection()).resolves.toEqual({
+      ok: true,
+      organizationName: "Example organization",
+    });
   });
 
   it("viewer는 읽히는데 조직을 읽지 못하면 연결은 된 것이고 조직 이름은 비운다", async () => {
@@ -403,9 +427,14 @@ describe("조회", () => {
         id: PROJECT,
         name: "Example project",
         url: "https://linear.app/acme/project/example-project-000000000102",
+        teams: [
+          { id: "00000000-0000-4000-8000-000000000201", name: "Engineering", key: "ENG" },
+          { id: "00000000-0000-4000-8000-000000000202", name: "Design", key: "DES" },
+        ],
       },
     ]);
     expect(sent[0]?.variables).toEqual({ first: 250, after: null });
+    expect(sent[0]?.query).toContain("teams(first: 10) { nodes { id name key } }");
   });
 
   it("listStates가 트래커 프로젝트의 팀 상태를 워크플로 순서로 돌려준다", async () => {

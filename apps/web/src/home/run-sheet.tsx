@@ -10,6 +10,7 @@ import {
   Field,
   Input,
   PanelSection,
+  QuestionSent,
   Sheet,
   StatusPill,
   Tab,
@@ -29,6 +30,7 @@ import { LabeledTime } from "../format/labeled-time";
 import { useTime } from "../format/time";
 import type { HomeRun, InputWait } from "@ganger/app/home/model";
 import { todoTagOf } from "@ganger/app/home/model";
+import { readQuestion, sentAnswerOf } from "@ganger/app/question";
 import { availableRunControl } from "@ganger/app/run-control-view";
 import type { RunControl } from "@ganger/core";
 import { HumanCheckAnswer } from "../question/human-check-answer";
@@ -45,6 +47,42 @@ import type { SheetTab } from "./sheet-tabs";
 import type { AnswerRejectReason, DenyRejectReason } from "./rejection";
 
 type Permission = Extract<InputWait, { kind: "permission" }>;
+
+type Question = Extract<InputWait, { kind: "question" }>;
+
+interface SentQuestion {
+  questionId: string;
+  answer: string;
+  body: string;
+  options: ReadonlyArray<string>;
+}
+
+type AnsweredHandler = (sent: SentQuestion) => void;
+
+interface SentView extends SentQuestion {
+  delivered: boolean;
+}
+
+function sentViewOf(run: HomeRun, sent: SentQuestion | null): SentView | null {
+  const input = run.state === "waiting-for-input" ? run.input : null;
+  const last = run.lastAnswer ?? null;
+  if (sent !== null) {
+    const pending = input?.kind === "question" && input.questionId === sent.questionId;
+    if (input !== null && !pending) return null;
+    const delivered = last !== null && last.questionId === sent.questionId && last.sentAt !== null;
+    if (run.state === "ended" && !delivered) return null;
+    return { ...sent, delivered };
+  }
+  if (input?.kind !== "question" || !input.answered) return null;
+  if (last === null || last.questionId !== input.questionId) return null;
+  return {
+    questionId: input.questionId,
+    answer: last.text,
+    body: input.body,
+    options: input.choices,
+    delivered: last.sentAt !== null,
+  };
+}
 
 type SendState = "idle" | "sending" | "failed";
 
@@ -234,16 +272,23 @@ function RunTabContent({
   onControl: SheetControl;
   onClearTodo: ClearTodoHandler;
 }) {
+  const [sent, setSent] = useState<SentQuestion | null>(null);
+  const sentView = sentViewOf(run, sent);
   return (
     <div {...stylex.props(styles.tab)}>
-      <InputForm
-        run={run}
-        mode={mode}
-        onAnswer={onAnswer}
-        onHumanCheck={onHumanCheck}
-        onDeny={onDeny}
-        onSent={onSent}
-      />
+      {sentView === null ? (
+        <InputForm
+          run={run}
+          mode={mode}
+          onAnswer={onAnswer}
+          onAnswered={setSent}
+          onHumanCheck={onHumanCheck}
+          onDeny={onDeny}
+          onSent={onSent}
+        />
+      ) : (
+        <SentBlock view={sentView} justSent={sent !== null} />
+      )}
       <RunSummary run={run} />
       <RunRows run={run} mode={mode} tagged={tagged} all={all} />
       <RunAction
@@ -261,6 +306,7 @@ function InputForm({
   run,
   mode,
   onAnswer,
+  onAnswered,
   onHumanCheck,
   onDeny,
   onSent,
@@ -268,6 +314,7 @@ function InputForm({
   run: HomeRun;
   mode: SheetMode;
   onAnswer: (input: AnswerInput) => Promise<void>;
+  onAnswered: AnsweredHandler;
   onHumanCheck: (input: HumanCheckInput) => Promise<void>;
   onDeny: (input: DenyInput) => Promise<void>;
   onSent: SheetSentHandler;
@@ -279,7 +326,14 @@ function InputForm({
       return <DenyBlock run={run} permission={input} onDeny={onDeny} onSent={onSent} />;
     case "question":
       return mode === "answer" ? (
-        <AnswerBlock run={run} question={input} onAnswer={onAnswer} onSent={onSent} />
+        <AnswerBlock
+          key={input.questionId}
+          run={run}
+          question={input}
+          onAnswer={onAnswer}
+          onAnswered={onAnswered}
+          onSent={onSent}
+        />
       ) : null;
     case "human-check":
       return mode === "answer" ? (
@@ -545,15 +599,36 @@ function ResultText({
   );
 }
 
+function SentBlock({ view, justSent }: { view: SentView; justSent: boolean }) {
+  const t = useTranslations("home.question");
+  const q = useTranslations("question");
+  const { choices } = readQuestion(view.body, view.options);
+  const { answer, note } = sentAnswerOf(view.answer, choices);
+  const detail =
+    note === null ? q("sent.detail", { answer }) : q("sent.detailWithNote", { answer, note });
+  return (
+    <PanelSection title={t("title")}>
+      <QuestionSent
+        delivered={view.delivered}
+        detail={detail}
+        focusOnMount={justSent}
+        labels={{ sending: q("sent.sending"), delivered: q("sent.delivered") }}
+      />
+    </PanelSection>
+  );
+}
+
 function AnswerBlock({
   run,
   question,
   onAnswer,
+  onAnswered,
   onSent,
 }: {
   run: HomeRun;
-  question: Extract<InputWait, { kind: "question" }>;
+  question: Question;
   onAnswer: (input: AnswerInput) => Promise<void>;
+  onAnswered: AnsweredHandler;
   onSent: SheetSentHandler;
 }) {
   const t = useTranslations("home.question");
@@ -578,6 +653,12 @@ function AnswerBlock({
               setRejected(reason);
               return;
             }
+            onAnswered({
+              questionId: question.questionId,
+              answer,
+              body: question.body,
+              options: question.choices,
+            });
             onSent(run, "answered");
           }}
         />

@@ -1,5 +1,5 @@
 import type { AgentQuestion, QuestionId, QuestionKind, RunId } from "@ganger/core";
-import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { recordRunChange } from "./change-events.js";
 import { inTransaction } from "./database.js";
 import type { Database } from "./database.js";
@@ -152,4 +152,44 @@ export function listRunQuestions(db: Database, runId: RunId): StoredRunQuestion[
           ? null
           : { text: row.answer, answeredAt: row.answeredAt, sentAt: row.answerSentAt },
     }));
+}
+
+export interface LastAnswer {
+  questionId: QuestionId;
+  text: string;
+  answeredAt: Date;
+  sentAt: Date | null;
+}
+
+export function lastAnswersOf(db: Database, runIds: ReadonlyArray<RunId>): Map<RunId, LastAnswer> {
+  const last = new Map<RunId, LastAnswer>();
+  if (runIds.length === 0) return last;
+  const rows = db
+    .select({
+      runId: runQuestions.runId,
+      questionId: runQuestions.questionId,
+      answer: runQuestions.answer,
+      answeredAt: runQuestions.answeredAt,
+      sentAt: runQuestions.answerSentAt,
+    })
+    .from(runQuestions)
+    .where(
+      and(
+        inArray(runQuestions.runId, [...runIds]),
+        eq(runQuestions.kind, "question"),
+        isNotNull(runQuestions.answer),
+      ),
+    )
+    .orderBy(asc(runQuestions.answeredAt), asc(runQuestions.questionId))
+    .all();
+  for (const row of rows) {
+    if (row.answer === null || row.answeredAt === null) continue;
+    last.set(row.runId, {
+      questionId: row.questionId,
+      text: row.answer,
+      answeredAt: row.answeredAt,
+      sentAt: row.sentAt,
+    });
+  }
+  return last;
 }

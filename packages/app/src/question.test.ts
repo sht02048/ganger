@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { paragraphsOf, questionSummary, readQuestion } from "./question.js";
+import { paragraphsOf, questionSummary, readQuestion, sentAnswerOf } from "./question.js";
 
 const OPERATOR_QUESTION =
   "02 작업 전제인 01(시계 adapter 하나로 합치기, KanbanRunnerTimers·KanbanSchedulerTimers 합침)이 main(48619dac1)과 원격 브랜치 어디에도 없어요. 어떻게 할까요? (A) 01 이 머지될 때까지 기다린다 — 01 브랜치/PR 을 알려 주면 그 위에서 시작 (B) 지금 main 의 KanbanSchedulerTimers 를 그대로 받는 run-pulse 로 02 를 먼저 하고, 01 이 들어오면 맞춘다(충돌 가능). 기본 제안은 B 예요.";
@@ -150,5 +150,210 @@ describe("questionSummary", () => {
 describe("paragraphsOf", () => {
   test("drops empty paragraphs", () => {
     expect(paragraphsOf("  \n\n")).toEqual([]);
+  });
+});
+
+const STRUCTURED = [
+  "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
+  "",
+  "Why:",
+  "- 독립 리뷰: 브라우저 선택기가 잠그지 않은 빌드 4개에도 보여요",
+  "- 지금 구현은 티켓(A5)대로예요. 기본값이 chrome이라 안 고르면 동작은 같아요",
+  "",
+  "Effects:",
+  "- 티켓대로 두고 근거를 PR에 남겨 머지: 바로 머지 / 잠그지 않은 빌드에 선택기가 보여요",
+  "- ui 스위치를 더해 퍼블릭에서만 보이기: 리뷰 지적이 풀려요 / 스위치 작업 + 다시 리뷰",
+  "",
+  "Refs: https://github.com/acme/app/pull/918, AGENTS.md, 티켓 A5",
+].join("\n");
+
+const STRUCTURED_OPTIONS = [
+  "ui 스위치를 더해 퍼블릭에서만 보이기 (추천)",
+  "티켓대로 두고 근거를 PR에 남겨 머지",
+];
+
+describe("readQuestion with Why, Effects and Refs labels", () => {
+  test("reads the headline, reasons, per-choice effects and refs", () => {
+    const read = readQuestion(STRUCTURED, STRUCTURED_OPTIONS);
+    expect(read.structure).toEqual({
+      headline: "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
+      reasons: [
+        "독립 리뷰: 브라우저 선택기가 잠그지 않은 빌드 4개에도 보여요",
+        "지금 구현은 티켓(A5)대로예요. 기본값이 chrome이라 안 고르면 동작은 같아요",
+      ],
+      refs: [
+        {
+          text: "https://github.com/acme/app/pull/918",
+          href: "https://github.com/acme/app/pull/918",
+        },
+        { text: "AGENTS.md", href: null },
+        { text: "티켓 A5", href: null },
+      ],
+      source: STRUCTURED,
+    });
+    expect(read.choices).toEqual([
+      {
+        marker: null,
+        text: "ui 스위치를 더해 퍼블릭에서만 보이기",
+        answer: "ui 스위치를 더해 퍼블릭에서만 보이기 (추천)",
+        recommended: true,
+        plus: "리뷰 지적이 풀려요",
+        minus: "스위치 작업 + 다시 리뷰",
+      },
+      {
+        marker: null,
+        text: "티켓대로 두고 근거를 PR에 남겨 머지",
+        answer: "티켓대로 두고 근거를 PR에 남겨 머지",
+        recommended: false,
+        plus: "바로 머지",
+        minus: "잠그지 않은 빌드에 선택기가 보여요",
+      },
+    ]);
+  });
+
+  test("keeps every Why line even past two", () => {
+    const read = readQuestion("할까요?\n\nWhy:\n- 하나\n- 둘\n- 셋\n- 넷", ["예", "아니요"]);
+    expect(read.structure?.reasons).toEqual(["하나", "둘", "셋", "넷"]);
+  });
+
+  test("drops an effect whose name is not an option and leaves a choice without effects bare", () => {
+    const read = readQuestion(
+      "할까요?\n\nEffects:\n- 모르는 선택지: 좋아요 / 비싸요\n- 예: 빨라요",
+      ["예", "아니요"],
+    );
+    expect(read.choices.map(({ text, plus, minus }) => ({ text, plus, minus }))).toEqual([
+      { text: "예", plus: "빨라요", minus: null },
+      { text: "아니요", plus: null, minus: null },
+    ]);
+  });
+
+  test("matches an effect written with the (추천) marker too", () => {
+    const read = readQuestion("할까요?\n\nEffects:\n- 예 (추천): 빨라요 / 비싸요", [
+      "예 (추천)",
+      "아니요",
+    ]);
+    expect(read.choices[0]).toMatchObject({ text: "예", plus: "빨라요", minus: "비싸요" });
+  });
+
+  test("recognises the recommendation marker without a space", () => {
+    const read = readQuestion("할까요?\n\nWhy:\n- 이유", ["예(추천)", "아니요"]);
+    expect(read.choices[0]).toMatchObject({ text: "예", answer: "예(추천)", recommended: true });
+  });
+
+  test("sends the recommended option as written while showing it without the marker", () => {
+    const read = readQuestion("할까요?\n\nWhy:\n- 이유", ["예 (추천)", "아니요"]);
+    expect(
+      read.choices.map(({ text, answer, recommended }) => [text, answer, recommended]),
+    ).toEqual([
+      ["예", "예 (추천)", true],
+      ["아니요", "아니요", false],
+    ]);
+  });
+
+  test("links only http and https refs", () => {
+    const read = readQuestion(
+      "할까요?\n\nRefs: http://example.com/a, https://example.com/b, docs/adr/0010-ui.md, ADR 0010",
+      ["예", "아니요"],
+    );
+    expect(read.structure?.refs).toEqual([
+      { text: "http://example.com/a", href: "http://example.com/a" },
+      { text: "https://example.com/b", href: "https://example.com/b" },
+      { text: "docs/adr/0010-ui.md", href: null },
+      { text: "ADR 0010", href: null },
+    ]);
+  });
+
+  test("keeps a comma inside a link while splitting refs by comma", () => {
+    const read = readQuestion("할까요?\n\nRefs: https://example.com/?a=1,2, AGENTS.md,ADR 0010", [
+      "예",
+      "아니요",
+    ]);
+    expect(read.structure?.refs.map((ref) => ref.text)).toEqual([
+      "https://example.com/?a=1,2",
+      "AGENTS.md",
+      "ADR 0010",
+    ]);
+  });
+
+  test("reads labels only at the start of a line", () => {
+    const body = "이 문장 가운데의 Why: 와 Effects: 와 Refs: 는 라벨이 아니에요. 그대로 둘까요?";
+    const read = readQuestion(body, ["예", "아니요"]);
+    expect(read.structure).toBeUndefined();
+    expect(read.lead).toEqual([body]);
+  });
+
+  test("summarises a structured question by its headline", () => {
+    expect(questionSummary(STRUCTURED, STRUCTURED_OPTIONS)).toBe(
+      "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
+    );
+  });
+
+  test("keeps the whole original body for the folded source", () => {
+    expect(readQuestion(STRUCTURED, STRUCTURED_OPTIONS).structure?.source).toBe(STRUCTURED);
+  });
+
+  test("matches an option whose name has a colon", () => {
+    const read = readQuestion("할까요?\n\nEffects:\n- 안 A: 다시 하기: 빨라요 / 비싸요", [
+      "안 A: 다시 하기",
+      "아니요",
+    ]);
+    expect(read.choices[0]).toMatchObject({ plus: "빨라요", minus: "비싸요" });
+  });
+
+  test("accepts a space or a full-width colon after the option name", () => {
+    const read = readQuestion("할까요?\n\nEffects:\n- 예 : 빨라요\n- 아니요：싸요", [
+      "예",
+      "아니요",
+    ]);
+    expect(read.choices.map((choice) => choice.plus)).toEqual(["빨라요", "싸요"]);
+  });
+
+  test("keeps prose after a section out of the last effect and refs", () => {
+    const read = readQuestion(
+      "할까요?\n\nEffects:\n- 예: 빨라요 / 비어요\n- 아니요: 남아요 / 느려요\n\n저는 예가 낫다고 봐요.\n\nRefs: a.ts\n\n확인해 주세요, 고마워요",
+      ["예", "아니요"],
+    );
+    expect(read.choices[1]).toMatchObject({ plus: "남아요", minus: "느려요" });
+    expect(read.structure?.refs.map((ref) => ref.text)).toEqual(["a.ts"]);
+    expect(read.after).toEqual(["저는 예가 낫다고 봐요.", "확인해 주세요, 고마워요"]);
+  });
+
+  test("keeps bullets after a blank line in the same section", () => {
+    const read = readQuestion("할까요?\n\nWhy:\n- 하나\n\n- 둘", ["예", "아니요"]);
+    expect(read.structure?.reasons).toEqual(["하나", "둘"]);
+  });
+
+  test("matches an effect written with a glued (추천) marker", () => {
+    const read = readQuestion("할까요?\n\nEffects:\n- 예(추천): 빨라요", ["예 (추천)", "아니요"]);
+    expect(read.choices[0]).toMatchObject({ plus: "빨라요" });
+  });
+
+  test("splits an effect only at a spaced slash", () => {
+    const read = readQuestion("할까요?\n\nEffects:\n- 예: I/O 가 줄어요", ["예", "아니요"]);
+    expect(read.choices[0]).toMatchObject({ plus: "I/O 가 줄어요", minus: null });
+  });
+
+  test("puts the whole effect in the good side when it has no slash", () => {
+    const read = readQuestion("할까요?\n\nEffects:\n- 예: 빠르고 싸요", ["예", "아니요"]);
+    expect(read.choices[0]).toMatchObject({ plus: "빠르고 싸요", minus: null });
+  });
+});
+
+describe("sentAnswerOf", () => {
+  const { choices } = readQuestion("할까요?\n\nWhy:\n- 이유", ["예 (추천)", "아니요"]);
+
+  test("shows a sent choice by its visible name", () => {
+    expect(sentAnswerOf("예 (추천)", choices)).toEqual({ answer: "예", note: null });
+  });
+
+  test("splits the note written after a choice", () => {
+    expect(sentAnswerOf("아니요\n\n내일 봐요", choices)).toEqual({
+      answer: "아니요",
+      note: "내일 봐요",
+    });
+  });
+
+  test("keeps a written answer as it is", () => {
+    expect(sentAnswerOf("따로 할게요", choices)).toEqual({ answer: "따로 할게요", note: null });
   });
 });

@@ -18,6 +18,30 @@ describe("ASK_GUIDE", () => {
     expect(ASK_GUIDE).toContain("첫 선택지로 두고 끝에 ` (추천)`을 붙인다");
   });
 
+  test("tells the agent to write the question as headline, Why, Effects and Refs in that order", () => {
+    const order = [
+      "질문 한 문장(60자 안팎)",
+      "`Why:` 아래에 왜 묻는지를 `- ` 줄로 최대 2줄",
+      "`Effects:` 아래에 선택지마다 `- <선택지>: <좋은 점> / <치르는 값>`",
+      "`Refs:` 뒤에 근거를 쉼표로 나눠 쓴다",
+    ].map((part) => ASK_GUIDE.indexOf(part));
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+  });
+
+  test("keeps the labels in English and the body in Korean", () => {
+    expect(ASK_GUIDE).toContain(
+      "라벨 `Why:` `Effects:` `Refs:`는 영어 그대로 줄 맨 앞에 쓰고, 본문은 한국어로 쓴다",
+    );
+  });
+
+  test("asks for two to four choices and points long logs to Refs", () => {
+    expect(ASK_GUIDE).toContain("선택지는 2~4개로 둔다");
+    expect(ASK_GUIDE).toContain(
+      "긴 로그·diff 설명은 본문에 옮기지 않고 파일 경로나 링크로 `Refs:`에 남긴다",
+    );
+  });
+
   test("tells the agent to ask with options instead of escalating when blocked", () => {
     expect(ASK_GUIDE).toContain("`escalation`을 보내지 않고 `ask`로 묻는다");
     expect(ASK_GUIDE).toContain("다음 행동을 `--options`로 단다");

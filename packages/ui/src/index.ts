@@ -17,10 +17,12 @@ export {
   RailNavList,
   RailStatic,
   WorkspaceBadge,
+  FrameNotice,
   documentStyles,
   railLinkStyles,
   type AppFramePending,
   type AppFrameProps,
+  type FrameNoticeProps,
   type RailBadgeKind,
   type RailLinkContentProps,
 } from "./components/app-frame";
@@ -204,13 +206,25 @@ export {
   type StackedBarChartProps,
 } from "./components/outcome-chart";
 export { Popover, type PopoverProps } from "./components/popover";
+export {
+  PickerPopover,
+  type PickerGroup,
+  type PickerOption,
+  type PickerPopoverProps,
+} from "./components/picker-popover";
 export { ProblemCallout, type ProblemCalloutProps } from "./components/problem-callout";
 export { RadioGroup, RadioOption, type RadioOptionProps } from "./components/radio";
 export {
   QuestionForm,
+  QuestionSent,
   type QuestionChoiceItem,
   type QuestionFormLabels,
   type QuestionFormProps,
+  type QuestionRefItem,
+  type QuestionSentLabels,
+  type QuestionSentProps,
+  type QuestionStructureItem,
+  type QuestionStructureLabels,
 } from "./components/question-form";
 export {
   SegmentedTabs,
@@ -272,6 +286,7 @@ export {
   type PillStatus,
   type RunStateStatus,
   type RunnerStatus,
+  type ConnectionStatus,
   type StatusPillProps,
   type StatusTone,
   type SummaryStatus,
@@ -370,6 +385,7 @@ export {
 export { Switch, type SwitchProps } from "./components/switch";
 export {
   SectionNav,
+  SettingsFieldRow,
   SettingsGroup,
   SettingsLayout,
   SettingsLinkRow,
@@ -381,6 +397,7 @@ export {
   type SectionNavItem,
   type SectionNavProps,
   type SettingsDetailTone,
+  type SettingsFieldRowProps,
   type SettingsLayoutProps,
   type SettingsLinkRowProps,
   type SettingsLinkRowRenderProps,

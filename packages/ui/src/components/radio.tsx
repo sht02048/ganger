@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import type { KeyboardEventHandler, ReactNode } from "react";
-import { colors, lineHeight, radius, space } from "../tokens.stylex";
+import { colors, lineHeight, motion, radius, space } from "../tokens.stylex";
 
 export function RadioGroup({
   labelledBy,
@@ -29,6 +29,7 @@ export interface RadioOptionProps {
   onCheck: () => void;
   onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
   disabled?: boolean;
+  card?: boolean;
   children: ReactNode;
 }
 
@@ -39,10 +40,11 @@ export function RadioOption({
   onCheck,
   onKeyDown,
   disabled = false,
+  card = false,
   children,
 }: RadioOptionProps) {
   return (
-    <label {...stylex.props(styles.option, disabled && styles.disabled)}>
+    <label {...stylex.props(styles.option, card && styles.card, disabled && styles.disabled)}>
       <input
         type="radio"
         name={name}
@@ -75,6 +77,25 @@ const styles = stylex.create({
     },
     color: colors.textPrimary,
     cursor: "pointer",
+  },
+  card: {
+    gap: space.s3,
+    paddingBlock: space.s3,
+    paddingInline: space.s3,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: {
+      default: colors.borderDefault,
+      ":has(input:checked)": colors.borderSelected,
+    },
+    backgroundColor: {
+      default: colors.bgCard,
+      ":hover": { default: null, "@media (hover: hover)": colors.bgCardHover },
+      ":has(input:checked)": colors.bgSelected,
+    },
+    transitionProperty: "background-color, border-color",
+    transitionDuration: motion.durationFast,
+    transitionTimingFunction: motion.easeOut,
   },
   disabled: {
     backgroundColor: "transparent",

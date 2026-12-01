@@ -1,8 +1,9 @@
 import type { QueryKey } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OUTAGE_REVEAL, REFRESH_REVEAL, RECONNECT_DELAYS_MS } from "@ganger/core";
 import {
   CHANGE_BATCH_MS,
-  CHANGE_REOPEN_MS,
+  CHANGE_OPEN_TIMEOUT_MS,
   CHANGE_SILENCE_MS,
   ChangeChannel,
   DISCONNECTED_POLL_MS,
@@ -10,7 +11,7 @@ import {
   EVENT_SOURCE_OPEN,
   SHOWN_REFRESH_AFTER_MS,
 } from "./channel";
-import type { ChangeEventSource } from "./channel";
+import type { ChangeEventSource, ChannelStatus } from "./channel";
 
 const CONNECTING = 0;
 
@@ -51,11 +52,19 @@ class FakeEventSource implements ChangeEventSource {
   }
 }
 
+interface PendingRead {
+  succeed(): void;
+  fail(): void;
+}
+
 interface Harness {
   sources: FakeEventSource[];
   invalidated: QueryKey[][];
   resets: number;
   refetches: number;
+  reads: PendingRead[];
+  readsSettleBy: "success" | "failure" | "manual" | "paused";
+  statuses: ChannelStatus[];
   channel: ChangeChannel;
   latest(): FakeEventSource;
 }
@@ -67,6 +76,9 @@ function start(after: number | null): Harness {
     invalidated: [],
     resets: 0,
     refetches: 0,
+    reads: [],
+    readsSettleBy: "success",
+    statuses: [],
     channel: new ChangeChannel({
       after,
       open: (url) => {
@@ -81,6 +93,21 @@ function start(after: number | null): Harness {
         },
         refetchVisible: () => {
           harness.refetches += 1;
+          if (harness.readsSettleBy === "success") {
+            harness.channel.readSucceeded();
+            return Promise.resolve();
+          }
+          if (harness.readsSettleBy === "paused") return Promise.resolve();
+          if (harness.readsSettleBy === "failure") return Promise.reject(new Error("read failed"));
+          return new Promise<void>((resolve, reject) => {
+            harness.reads.push({
+              succeed: () => {
+                harness.channel.readSucceeded();
+                resolve();
+              },
+              fail: () => reject(new Error("read failed")),
+            });
+          });
         },
       },
     }),
@@ -90,8 +117,15 @@ function start(after: number | null): Harness {
       return source;
     },
   };
+  harness.channel.subscribe((status) => harness.statuses.push(status));
   harness.channel.start();
   return harness;
+}
+
+function nextSource(h: Harness): FakeEventSource {
+  const before = h.sources.length;
+  while (h.sources.length === before) vi.advanceTimersByTime(100);
+  return h.latest();
 }
 
 const runChange = (targetId: string) => ({
@@ -158,7 +192,7 @@ describe("변경 기록 구독(스펙 0003 5.3·5.4·5.5)", () => {
     h.channel.close();
   });
 
-  it("오류 뒤 연결이 열려 있지 않으면 30초마다 보이는 query를 다시 읽고, 다시 붙으면 멈춘다", () => {
+  it("오류 뒤 연결이 끊기면 30초마다 보이는 query를 다시 읽고, 다시 붙으면 멈춘다", () => {
     const h = start(0);
     h.latest().open();
     h.latest().fail(CONNECTING);
@@ -167,10 +201,11 @@ describe("변경 기록 구독(스펙 0003 5.3·5.4·5.5)", () => {
     vi.advanceTimersByTime(DISCONNECTED_POLL_MS * 2);
     expect(h.refetches).toBe(2);
 
-    h.latest().open();
+    nextSource(h).open();
     expect(h.channel.disconnected).toBe(false);
+    expect(h.refetches).toBe(3);
     vi.advanceTimersByTime(DISCONNECTED_POLL_MS * 2);
-    expect(h.refetches).toBe(2);
+    expect(h.refetches).toBe(3);
     h.channel.close();
   });
 
@@ -182,7 +217,7 @@ describe("변경 기록 구독(스펙 0003 5.3·5.4·5.5)", () => {
     h.channel.close();
   });
 
-  it("브라우저가 다시 붙지 않는 닫힘이면 마지막 번호로 직접 다시 연결한다", () => {
+  it("끊긴 연결은 닫고 마지막 번호로 직접 다시 연결한다", () => {
     const h = start(3);
     h.latest().open();
     h.latest().emit("change", runChange("run-1"), 7);
@@ -190,7 +225,7 @@ describe("변경 기록 구독(스펙 0003 5.3·5.4·5.5)", () => {
     expect(h.channel.disconnected).toBe(true);
     expect(h.sources).toHaveLength(1);
 
-    vi.advanceTimersByTime(CHANGE_REOPEN_MS);
+    vi.advanceTimersByTime(RECONNECT_DELAYS_MS[0]);
     expect(h.sources).toHaveLength(2);
     expect(h.latest().url).toBe("/api/change-events/stream?after=7");
 
@@ -299,6 +334,273 @@ describe("변경 기록 구독(스펙 0003 5.3·5.4·5.5)", () => {
       h.channel.show();
       expect(h.sources).toHaveLength(2);
       expect(h.refetches).toBe(1);
+      h.channel.close();
+    });
+  });
+
+  describe("깨어나면 바로 다시 읽고 끊기면 알리기(GAN-6)", () => {
+    it("A1. 끊기면 1s, 2s, 5s, 15s, 30s, 60s 간격으로 다시 붙고, 붙으면 간격을 처음으로 되돌린다", () => {
+      const h = start(0);
+      h.latest().open();
+      h.latest().fail(CONNECTING);
+
+      const waits: number[] = [];
+      for (let attempt = 0; attempt < RECONNECT_DELAYS_MS.length + 1; attempt += 1) {
+        const before = h.sources.length;
+        let waited = 0;
+        while (h.sources.length === before) {
+          vi.advanceTimersByTime(1_000);
+          waited += 1_000;
+        }
+        waits.push(waited);
+        h.latest().fail(CONNECTING);
+      }
+      expect(waits).toEqual([...RECONNECT_DELAYS_MS, 60_000]);
+
+      vi.advanceTimersByTime(60_000);
+      h.latest().open();
+      h.latest().fail(CONNECTING);
+      const before = h.sources.length;
+      vi.advanceTimersByTime(RECONNECT_DELAYS_MS[0]);
+      expect(h.sources).toHaveLength(before + 1);
+      h.channel.close();
+    });
+
+    it("A2. 끊겼다가 다시 붙는 순간 보이는 query를 모두 다시 읽는다", () => {
+      const h = start(3);
+      h.latest().open();
+      expect(h.refetches).toBe(0);
+
+      h.latest().fail(CONNECTING);
+      vi.advanceTimersByTime(RECONNECT_DELAYS_MS[0]);
+      h.latest().open();
+      h.latest().emit("change", runChange("run-1"), 4);
+
+      expect(h.refetches).toBe(1);
+      h.channel.close();
+    });
+
+    it("A3. wake()는 기다리던 재시도를 바로 하고 보이는 query를 다시 읽는다", () => {
+      const h = start(3);
+      h.latest().open();
+      h.latest().fail(CONNECTING);
+      vi.advanceTimersByTime(RECONNECT_DELAYS_MS[0]);
+      h.latest().fail(CONNECTING);
+      const before = h.sources.length;
+
+      h.channel.wake();
+
+      expect(h.sources).toHaveLength(before + 1);
+      expect(h.refetches).toBe(1);
+      h.latest().open();
+      expect(h.channel.disconnected).toBe(false);
+      vi.advanceTimersByTime(RECONNECT_DELAYS_MS[1]);
+      expect(h.sources).toHaveLength(before + 1);
+      h.channel.close();
+    });
+
+    it("A3. 붙어 있다고 믿는 중에도 wake()는 연결을 새로 열고 다시 읽는다", () => {
+      const h = start(3);
+      h.latest().open();
+      h.latest().emit("change", runChange("run-1"), 9);
+
+      h.channel.wake();
+
+      expect(h.sources[0]?.closed).toBe(true);
+      expect(h.sources).toHaveLength(2);
+      expect(h.latest().url).toBe("/api/change-events/stream?after=9");
+      expect(h.invalidated).toHaveLength(1);
+      expect(h.refetches).toBe(1);
+      h.channel.close();
+    });
+
+    it("A3. 숨은 탭도 wake()를 받으면 다시 연결한다", () => {
+      const h = start(3);
+      h.latest().open();
+      h.channel.hide();
+
+      h.channel.wake();
+
+      expect(h.sources).toHaveLength(2);
+      expect(h.refetches).toBe(1);
+      h.channel.close();
+    });
+
+    it("A4. 끊긴 지 5초 안에는 reconnecting, 5초가 지나야 down이다", () => {
+      const h = start(0);
+      h.latest().open();
+      expect(h.channel.status.connection).toBe("live");
+
+      h.latest().fail(CONNECTING);
+      expect(h.channel.status.connection).toBe("reconnecting");
+      vi.advanceTimersByTime(OUTAGE_REVEAL.delayMs - 1);
+      expect(h.channel.status.connection).toBe("reconnecting");
+      vi.advanceTimersByTime(1);
+      expect(h.channel.status).toMatchObject({ connection: "down", reason: "unreachable" });
+      expect(h.statuses.at(-1)?.connection).toBe("down");
+      h.channel.close();
+    });
+
+    it("A4. 5초 안에 다시 붙으면 down을 거치지 않는다", () => {
+      const h = start(0);
+      h.latest().open();
+      h.latest().fail(CONNECTING);
+      vi.advanceTimersByTime(RECONNECT_DELAYS_MS[0]);
+      h.latest().open();
+      vi.advanceTimersByTime(OUTAGE_REVEAL.delayMs * 2);
+
+      expect(h.statuses.map((status) => status.connection)).not.toContain("down");
+      expect(h.channel.status.connection).toBe("live");
+      h.channel.close();
+    });
+
+    it("A4. down은 최소 2초 보이고, 회복 뒤 1초 더 down이다", () => {
+      const h = start(0);
+      h.latest().open();
+      h.latest().fail(CONNECTING);
+      vi.advanceTimersByTime(OUTAGE_REVEAL.delayMs);
+      expect(h.channel.status.connection).toBe("down");
+
+      h.channel.wake();
+      h.latest().open();
+      vi.advanceTimersByTime(OUTAGE_REVEAL.minShownMs - 1);
+      expect(h.channel.status.connection).toBe("down");
+      vi.advanceTimersByTime(1);
+      expect(h.channel.status.connection).toBe("live");
+
+      h.latest().fail(CONNECTING);
+      vi.advanceTimersByTime(OUTAGE_REVEAL.delayMs + 20_000);
+      expect(h.channel.status.connection).toBe("down");
+      h.channel.wake();
+      h.latest().open();
+      vi.advanceTimersByTime(OUTAGE_REVEAL.lingerMs - 1);
+      expect(h.channel.status.connection).toBe("down");
+      vi.advanceTimersByTime(1);
+      expect(h.channel.status.connection).toBe("live");
+      h.channel.close();
+    });
+
+    it("A4. 연결이 실패도 열림도 없이 멈춰 있으면 연결을 시작한 때부터 5초 뒤 down이다", () => {
+      const h = start(0);
+      h.latest().open();
+
+      h.channel.wake();
+      vi.advanceTimersByTime(CHANGE_OPEN_TIMEOUT_MS - 1);
+      expect(h.channel.status.connection).toBe("live");
+      vi.advanceTimersByTime(1);
+      expect(h.channel.status).toMatchObject({ connection: "down", reason: "unreachable" });
+      expect(h.sources[1]?.closed).toBe(true);
+      h.channel.close();
+    });
+
+    it("A5. 보이는 query 읽기가 실패하면 바로 down(server-error)이고, 다음 성공 읽기에서 풀린다", async () => {
+      const h = start(0);
+      h.latest().open();
+      h.readsSettleBy = "failure";
+
+      h.channel.wake();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.channel.status).toMatchObject({ connection: "down", reason: "server-error" });
+
+      h.readsSettleBy = "success";
+      h.channel.wake();
+      await vi.advanceTimersByTimeAsync(OUTAGE_REVEAL.minShownMs);
+      expect(h.channel.status.connection).toBe("live");
+      h.channel.close();
+    });
+
+    it("A5. 끊긴 동안의 읽기 실패는 server-error로 치지 않는다", async () => {
+      const h = start(0);
+      h.latest().open();
+      h.readsSettleBy = "failure";
+      h.latest().fail(CONNECTING);
+
+      await vi.advanceTimersByTimeAsync(OUTAGE_REVEAL.delayMs);
+      h.channel.wake();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(h.channel.status).toMatchObject({ connection: "down", reason: "unreachable" });
+      h.channel.close();
+    });
+
+    it("A6. 마지막으로 성공한 읽기 시각을 구독할 수 있다", async () => {
+      const h = start(0);
+      h.latest().open();
+      const first = h.channel.status.lastReadAt;
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      h.readsSettleBy = "failure";
+      h.channel.wake();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.channel.status.lastReadAt).toBe(first);
+
+      h.readsSettleBy = "success";
+      h.channel.wake();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.channel.status.lastReadAt).toBe(first + 10_000);
+      expect(h.statuses.at(-1)?.lastReadAt).toBe(first + 10_000);
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      h.channel.readSucceeded();
+      expect(h.channel.status.lastReadAt).toBe(first + 15_000);
+      h.channel.close();
+    });
+
+    it("A6. 다시 읽기가 실제 성공 없이 끝나면(오프라인으로 멈춘 읽기) 마지막 읽은 때와 server-error를 건드리지 않는다", async () => {
+      const h = start(0);
+      h.latest().open();
+      h.readsSettleBy = "failure";
+      h.channel.wake();
+      h.latest().open();
+      await vi.advanceTimersByTimeAsync(10_000);
+      const before = h.channel.status;
+      expect(before).toMatchObject({ connection: "down", reason: "server-error" });
+
+      h.readsSettleBy = "paused";
+      h.channel.wake();
+      await vi.advanceTimersByTimeAsync(OUTAGE_REVEAL.minShownMs);
+
+      expect(h.channel.status).toMatchObject({
+        connection: "down",
+        reason: "server-error",
+        lastReadAt: before.lastReadAt,
+      });
+      h.channel.close();
+    });
+
+    it("끊긴 동안의 다시 읽기는 진행 줄을 켜지 않는다(띠가 대신 알린다)", async () => {
+      const h = start(0);
+      h.latest().open();
+      h.readsSettleBy = "manual";
+      h.latest().fail(CONNECTING);
+
+      h.channel.wake();
+      await vi.advanceTimersByTimeAsync(REFRESH_REVEAL.delayMs * 3);
+
+      expect(h.statuses.map((status) => status.refreshing)).not.toContain(true);
+      h.channel.close();
+    });
+
+    it("다시 읽기가 0.4초를 넘을 때만 refreshing이 되고, 되면 최소 0.4초 유지한다", async () => {
+      const h = start(0);
+      h.latest().open();
+      h.readsSettleBy = "manual";
+
+      h.channel.wake();
+      await vi.advanceTimersByTimeAsync(REFRESH_REVEAL.delayMs - 1);
+      h.reads.shift()?.succeed();
+      await vi.advanceTimersByTimeAsync(REFRESH_REVEAL.delayMs);
+      expect(h.statuses.map((status) => status.refreshing)).not.toContain(true);
+
+      h.channel.wake();
+      await vi.advanceTimersByTimeAsync(REFRESH_REVEAL.delayMs);
+      expect(h.channel.status.refreshing).toBe(true);
+      await vi.advanceTimersByTimeAsync(100);
+      h.reads.shift()?.succeed();
+      await vi.advanceTimersByTimeAsync(REFRESH_REVEAL.minShownMs - 101);
+      expect(h.channel.status.refreshing).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(h.channel.status.refreshing).toBe(false);
       h.channel.close();
     });
   });

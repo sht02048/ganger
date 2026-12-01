@@ -94,10 +94,17 @@ export interface TrackerComment {
   author: string | null;
 }
 
+export interface TrackerTeam {
+  id: string;
+  name: string;
+  key: string;
+}
+
 export interface TrackerProject {
   id: TrackerProjectId;
   name: string;
   url: string;
+  teams?: ReadonlyArray<TrackerTeam>;
 }
 
 export interface TrackerEvent {
@@ -135,7 +142,7 @@ export type TrackerErrorDetail =
   | { kind: "network"; cause: unknown };
 
 export type TrackerConnectionCheck =
-  | { ok: true; organizationName: string | null; webhookSettingsUrl?: string }
+  | { ok: true; organizationName: string | null; userName?: string; webhookSettingsUrl?: string }
   | { ok: false; error: TrackerErrorDetail };
 
 export interface Tracker {

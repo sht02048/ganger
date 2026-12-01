@@ -6,7 +6,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { z } from "zod";
-import { ChangeEventsSubscription } from "../change-events/subscription";
+import { ChangeEventsProvider } from "../change-events/subscription";
 import { InAppLinks } from "../navigation/in-app-links";
 import { AppShell } from "../shell/app-shell";
 import { CreateWorkspaceProvider } from "../shell/create-workspace";
@@ -26,19 +26,20 @@ function AppLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const navigate = useNavigate();
   return (
-    <CreateWorkspaceProvider>
-      <AppShell
-        shell={shell}
-        workspace={resolveWorkspace(shell.workspaces, ws)}
-        pathname={pathname}
-        onWorkspaceChange={(next) => {
-          void navigate({ to: ".", search: { ws: next } });
-        }}
-      >
-        <ChangeEventsSubscription />
-        <InAppLinks />
-        <Outlet />
-      </AppShell>
-    </CreateWorkspaceProvider>
+    <ChangeEventsProvider>
+      <CreateWorkspaceProvider>
+        <AppShell
+          shell={shell}
+          workspace={resolveWorkspace(shell.workspaces, ws)}
+          pathname={pathname}
+          onWorkspaceChange={(next) => {
+            void navigate({ to: ".", search: { ws: next } });
+          }}
+        >
+          <InAppLinks />
+          <Outlet />
+        </AppShell>
+      </CreateWorkspaceProvider>
+    </ChangeEventsProvider>
   );
 }

@@ -1,10 +1,33 @@
 import { usageLimitsAt } from "@ganger/core";
-import { listRunners, toWorkspaceId } from "@ganger/db";
+import type { RunId } from "@ganger/core";
+import { getRunWithRecords, listRunners, toWorkspaceId } from "@ganger/db";
 import type { Database, NotificationCause, NotificationTarget, StoredRunner } from "@ganger/db";
 import { loadHomePage } from "../home/load.js";
 import type { HomePage, HomeRun } from "../home/model.js";
 import { ALL_WORKSPACES, runnerIssueCause } from "../shell/model.js";
 import { localTimeZone } from "../time-zone.js";
+import {
+  disconnectedContent,
+  failedContent,
+  humanCheckContent,
+  permissionContent,
+  questionContent,
+  runnerAuthContent,
+  runnerOfflineContent,
+  runnerUsageLimitContent,
+} from "./content.js";
+import type { NotificationContent } from "./content.js";
+
+export interface NotificationCauseWithContent extends NotificationCause {
+  content: NotificationContent;
+}
+
+export interface NotificationCauseContext {
+  timeZone: string;
+  reportOf: (runId: RunId) => string | null;
+}
+
+const NO_REPORTS: NotificationCauseContext["reportOf"] = () => null;
 
 function runTarget(run: HomeRun): NotificationTarget {
   return {
@@ -15,26 +38,59 @@ function runTarget(run: HomeRun): NotificationTarget {
   };
 }
 
-function runCause(run: HomeRun): NotificationCause | null {
+function runCause(
+  run: HomeRun,
+  context: NotificationCauseContext,
+): NotificationCauseWithContent | null {
   const base = { target: runTarget(run), subject: run.ticketKey, detail: null };
   switch (run.state) {
     case "waiting-for-input": {
       const input = run.input;
       if (input?.kind === "question" && !input.answered) {
-        return { ...base, kind: "question", cause: `question:${run.id}:${input.questionId}` };
+        return {
+          ...base,
+          kind: "question",
+          cause: `question:${run.id}:${input.questionId}`,
+          content: questionContent(run, input),
+        };
       }
       if (input?.kind === "human-check" && !input.answered) {
-        return { ...base, kind: "human-check", cause: `human-check:${run.id}:${input.questionId}` };
+        return {
+          ...base,
+          kind: "human-check",
+          cause: `human-check:${run.id}:${input.questionId}`,
+          content: humanCheckContent(run, input),
+        };
       }
       if (input?.kind === "permission" && !input.denied) {
-        return { ...base, kind: "permission", cause: `permission:${run.id}:${input.promptId}` };
+        return {
+          ...base,
+          kind: "permission",
+          cause: `permission:${run.id}:${input.promptId}`,
+          content: permissionContent(run, input),
+        };
       }
       return null;
     }
     case "disconnected":
-      return { ...base, kind: "disconnected", cause: `disconnected:${run.id}` };
+      return {
+        ...base,
+        kind: "disconnected",
+        cause: `disconnected:${run.id}`,
+        content: disconnectedContent(run),
+      };
     case "ended":
-      if (run.summary === "failed") return { ...base, kind: "failed", cause: `failed:${run.id}` };
+      if (run.summary === "failed") {
+        return {
+          ...base,
+          kind: "failed",
+          cause: `failed:${run.id}`,
+          content: failedContent(
+            run,
+            run.agentResult === "reported-failure" ? context.reportOf(run.id) : null,
+          ),
+        };
+      }
       return null;
     case "queued":
     case "running":
@@ -43,7 +99,11 @@ function runCause(run: HomeRun): NotificationCause | null {
   }
 }
 
-function runnerCauses(runner: StoredRunner, now: Date): NotificationCause[] {
+function runnerCauses(
+  runner: StoredRunner,
+  now: Date,
+  context: NotificationCauseContext,
+): NotificationCauseWithContent[] {
   const base = {
     target: { kind: "runner", runnerId: runner.id } satisfies NotificationTarget,
     subject: runner.name,
@@ -52,11 +112,25 @@ function runnerCauses(runner: StoredRunner, now: Date): NotificationCause[] {
   if (issue === "offline") {
     return runner.checkedAt === null
       ? []
-      : [{ ...base, kind: "runner-offline", cause: `runner-offline:${runner.id}`, detail: null }];
+      : [
+          {
+            ...base,
+            kind: "runner-offline",
+            cause: `runner-offline:${runner.id}`,
+            detail: null,
+            content: runnerOfflineContent(runner.offlineSince, now, context.timeZone),
+          },
+        ];
   }
-  const causes: NotificationCause[] = [];
+  const causes: NotificationCauseWithContent[] = [];
   if (issue === "auth") {
-    causes.push({ ...base, kind: "runner-auth", cause: `runner-auth:${runner.id}`, detail: null });
+    causes.push({
+      ...base,
+      kind: "runner-auth",
+      cause: `runner-auth:${runner.id}`,
+      detail: null,
+      content: runnerAuthContent(),
+    });
   }
   for (const limit of usageLimitsAt(runner.providerUsage, now)) {
     causes.push({
@@ -64,6 +138,7 @@ function runnerCauses(runner: StoredRunner, now: Date): NotificationCause[] {
       kind: "runner-usage-limit",
       cause: `runner-usage-limit:${runner.id}:${limit.provider}`,
       detail: limit.provider,
+      content: runnerUsageLimitContent(limit.provider, limit.until, now, context.timeZone),
     });
   }
   return causes;
@@ -73,20 +148,35 @@ export function notificationCauses(
   page: HomePage,
   runners: ReadonlyArray<StoredRunner>,
   now: Date,
-): NotificationCause[] {
+  context: NotificationCauseContext = { timeZone: localTimeZone(), reportOf: NO_REPORTS },
+): NotificationCauseWithContent[] {
   return [
     ...page.attention.flatMap(({ run }) => {
-      const cause = runCause(run);
+      const cause = runCause(run, context);
       return cause === null ? [] : [cause];
     }),
-    ...runners.flatMap((runner) => runnerCauses(runner, now)),
+    ...runners.flatMap((runner) => runnerCauses(runner, now, context)),
   ];
 }
 
-export function loadNotificationCauses(db: Database, now: Date): NotificationCause[] {
-  return notificationCauses(
-    loadHomePage(db, ALL_WORKSPACES, now, localTimeZone()),
-    listRunners(db),
-    now,
+export function loadNotificationCauses(
+  db: Database,
+  now: Date,
+  reportOf: NotificationCauseContext["reportOf"] = NO_REPORTS,
+): NotificationCauseWithContent[] {
+  const timeZone = localTimeZone();
+  return notificationCauses(loadHomePage(db, ALL_WORKSPACES, now, timeZone), listRunners(db), now, {
+    timeZone,
+    reportOf,
+  });
+}
+
+export function loadNotificationContents(
+  db: Database,
+  now: Date,
+): ReadonlyMap<string, NotificationContent> {
+  const reportOf = (runId: RunId) => getRunWithRecords(db, runId)?.records.reportBody ?? null;
+  return new Map(
+    loadNotificationCauses(db, now, reportOf).map((cause) => [cause.cause, cause.content]),
   );
 }

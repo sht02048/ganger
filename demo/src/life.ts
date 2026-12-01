@@ -27,13 +27,28 @@ const MERGE_AFTER_MS = 90_000;
 const NEW_WORK_EVERY_MS = 60_000;
 const BUSY_RUNS = 4;
 
-const QUESTIONS = [
+export const DEMO_AGENT_QUESTIONS = [
   {
     body: "Should the new endpoint require authentication?",
     options: ["Yes, require a session", "No, keep it public"],
   },
   { body: "The test suite has one flaky test. Fix it in this PR or skip it?", options: [] },
   { body: "Which date format should the export use?", options: ["ISO 8601", "Locale format"] },
+  {
+    body: [
+      "내보내기 파일 이름에 Workspace 이름을 넣을까요?",
+      "",
+      "Why:",
+      "- 여러 Workspace를 내보내면 이름이 같은 파일이 생겨요",
+      "",
+      "Effects:",
+      "- 이름 넣기: 파일을 바로 구분해요 / 이름이 길어져요",
+      "- 지금처럼 두기: 바꿀 게 없어요 / 같은 이름 파일이 덮어써져요",
+      "",
+      "Refs: docs/guide/export.md",
+    ].join("\n"),
+    options: ["이름 넣기 (추천)", "지금처럼 두기"],
+  },
 ];
 
 interface Plan {
@@ -116,7 +131,9 @@ export class DemoLife {
     const { plan } = tracked;
     if (plan.ask && !tracked.asked && tracked.worked >= plan.workMs / 2) {
       tracked.asked = true;
-      const question = QUESTIONS[hash(run.input.worktreeName) % QUESTIONS.length] ?? QUESTIONS[0];
+      const question =
+        DEMO_AGENT_QUESTIONS[hash(run.input.worktreeName) % DEMO_AGENT_QUESTIONS.length] ??
+        DEMO_AGENT_QUESTIONS[0];
       if (question !== undefined) runner.ask(worktree, question);
       runner.appendLog(worktree, "Waiting for an answer…");
       return;
@@ -265,7 +282,7 @@ export class DemoLife {
         if (run.report !== null || run.endedWithoutReport !== null || run.agentStopped) continue;
         const open = run.questions.some((q) => !run.answers.some((a) => a.questionId === q.id));
         if (open || run.permissionWaits.length > 0) continue;
-        const question = QUESTIONS[run.questions.length % QUESTIONS.length];
+        const question = DEMO_AGENT_QUESTIONS[run.questions.length % DEMO_AGENT_QUESTIONS.length];
         if (question === undefined) return null;
         runner.ask(run.started.worktree, question);
         return run.input.worktreeName;

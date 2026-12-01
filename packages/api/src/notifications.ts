@@ -37,6 +37,8 @@ export const notificationRecordSchema = z.object({
   ]),
   subject: z.string(),
   detail: z.string().nullable(),
+  ticketTitle: z.string().nullable().optional(),
+  body: z.string().nullable().optional(),
   createdAt: z.iso.datetime(),
   resolvedAt: z.iso.datetime().nullable(),
 });

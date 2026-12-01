@@ -8,6 +8,7 @@ import {
 } from "@ganger/core";
 import type { RunId } from "@ganger/core";
 import {
+  lastAnswersOf,
   listPendingCancelRequests,
   listRunPermissionWaits,
   listRunQuestions,
@@ -20,7 +21,7 @@ import {
   listWorkspaces,
   toWorkspaceId,
 } from "@ganger/db";
-import type { Database, RunRecords, StoredRun, StoredRunner } from "@ganger/db";
+import type { Database, LastAnswer, RunRecords, StoredRun, StoredRunner } from "@ganger/db";
 import { z } from "zod";
 import {
   isStillReread,
@@ -45,6 +46,7 @@ import type { QueuedReason } from "../runs/model.js";
 import type {
   DashboardRunner,
   DoneRun,
+  HomeLastAnswer,
   HomePage,
   HomePullRequest,
   HomeRun,
@@ -110,6 +112,10 @@ export function loadHomePage(
     workspace.kind === "one" ? { workspaceId: toWorkspaceId(workspace.workspace.id) } : {},
   );
   const runs = runsWithRecords.map(({ run }) => run);
+  const lastAnswers = lastAnswersOf(
+    db,
+    runs.flatMap((run) => (run.state === "queued" || run.state === "ended" ? [] : [run.id])),
+  );
 
   const placements = listRunPlacements(db);
   const queueReasons = loadQueueReasons(db, now);
@@ -174,6 +180,7 @@ export function loadHomePage(
               merge: takenOver.has(run.id) ? null : mergeViewOf(run, records),
             },
       cancelling: cancelling.has(run.id),
+      lastAnswer: lastAnswerView(lastAnswers.get(run.id)),
       control:
         run.state === "running" || run.state === "paused" ? runControlOf(db, run, now) : null,
     };
@@ -290,6 +297,15 @@ export function loadHomePage(
         : [],
     ),
   });
+}
+
+function lastAnswerView(last: LastAnswer | undefined): HomeLastAnswer | null {
+  if (last === undefined) return null;
+  return {
+    questionId: last.questionId,
+    text: last.text,
+    sentAt: last.sentAt?.toISOString() ?? null,
+  };
 }
 
 export function pendingInput(db: Database, runId: RunId): InputWait | null {

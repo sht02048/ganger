@@ -318,6 +318,8 @@ describe("앱의 응답 검사", () => {
       resolvedAt: null,
     });
     expect(record.target.kind).toBe("unknown");
+    expect(record.ticketTitle).toBeUndefined();
+    expect(record.body).toBeUndefined();
     const refusal = appErrorSchema.parse({
       meta: { serverVersion: "0.5.0", contractVersion: 2 },
       error: { reason: "future-reason" },

@@ -4,6 +4,7 @@ import { useCallback } from "react";
 import { createTranslator } from "use-intl";
 import { toRunId } from "@ganger/core";
 import { z } from "zod";
+import { useFreshnessValue } from "../../change-events/subscription";
 import { useAgedHomePage } from "../../home/aged-page";
 import { HomeScreen } from "../../home/home-screen";
 import { homeMessages } from "../../home/messages";
@@ -40,7 +41,8 @@ function HomeRoute() {
   const readAgainWhenLimitLifts = useCallback(() => {
     void refetch();
   }, [refetch]);
-  const page = useAgedHomePage(loaded, readAgainWhenLimitLifts);
+  const stale = useFreshnessValue((status) => status.connection === "down");
+  const page = useAgedHomePage(loaded, readAgainWhenLimitLifts, stale);
   const { view, run } = Route.useSearch();
   const navigate = Route.useNavigate();
   const actions = useDashboardActions();
@@ -73,6 +75,7 @@ function HomeRoute() {
         onClearTodo={actions.onClearTodo}
         openRunId={run === undefined ? undefined : toRunId(run)}
         onOpenRunShown={clearOpenRun}
+        stale={stale}
       />
     </ScreenMessages>
   );

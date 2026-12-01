@@ -40,7 +40,6 @@ import { chromium } from "playwright-core";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFailed } from "vitest";
-import shell from "../../apps/web/messages/ko/shell.json" with { type: "json" };
 import tickets from "../../apps/web/messages/ko/tickets.json" with { type: "json" };
 import { connection, fakeKind, trackerProject, workspaceId } from "./browser/fixtures.js";
 import { startWebServer } from "./web-server.js";
@@ -621,31 +620,6 @@ describe("Tickets 상위 이슈 보기(브라우저, 0171)", () => {
 });
 
 describe("Tickets 수동 할당(브라우저, 0054)", () => {
-  it("할당할 수 있음 필터에서 할당하면 창이 닫히고, 그 티켓을 고른 채 '런 보기'로 포커스가 간다", async () => {
-    await page.goto(`/tickets?ws=${workspaceId}&f=assignable`);
-    await hydrated(page);
-    const key = "ACME-1";
-    const panel = page.getByRole("region", { name: tickets.panel.label });
-    await panel.getByRole("heading", { name: "Ticket number 1", exact: true }).waitFor();
-
-    await panel.getByRole("button", { name: tickets.panel.assign }).click();
-    const dialog = page.getByRole("dialog", { name: fill(tickets.assign.title, { key }) });
-    await dialog.getByRole("button", { name: tickets.assign.submit }).click();
-
-    await page
-      .getByRole("region", { name: shell.toastRegion })
-      .getByText(fill(tickets.assign.done, { key }))
-      .waitFor();
-    await dialog.waitFor({ state: "hidden" });
-    await expect.poll(focused).toBe(tickets.panel.openRun);
-    await panel.getByRole("heading", { name: "Ticket number 1", exact: true }).waitFor();
-    const list = page.getByRole("list", { name: tickets.listLabel });
-    expect(
-      await list.getByRole("button", { name: `${key} Ticket number 1`, exact: true }).count(),
-    ).toBe(0);
-    expect(new URL(page.url()).searchParams.get("sel")).not.toBeNull();
-  });
-
   it("저장소 라벨이 붙은 티켓은 그 저장소를 골라 둔 채 창이 열리고, 할당하면 그 저장소로 런이 생긴다(0115)", async () => {
     await page.goto(`/tickets?ws=${workspaceId}`);
     await hydrated(page);

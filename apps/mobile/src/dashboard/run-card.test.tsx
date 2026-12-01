@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardRun, EndedRun } from "./model";
 import { RunCard, SettledRow, prProblemTone, runMenuGroups } from "./run-card";
-import type { RunMenuAction } from "./run-card";
+import type { RunCardAction } from "./run-card";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -220,20 +220,33 @@ describe("RunCard", () => {
 });
 
 describe("카드 행동 버튼 배치", () => {
-  const space = { s1: "4px", s2: "8px" };
+  const question: DashboardRun = {
+    ...base,
+    state: "waiting-for-input",
+    waitingMs: 12 * 60_000,
+    todoTag: "question",
+    input: {
+      kind: "question",
+      questionId: "q-1",
+      body: "어느 쪽으로 할까요?",
+      summary: "어느 쪽으로 할까요?",
+      choices: [],
+      answered: false,
+    },
+  };
 
-  it("아랫줄과 버튼 묶음 사이를 카드 간격보다 4 더 띄우고, 버튼끼리는 8 띄운다", () => {
-    const run: DashboardRun = { ...base, state: "paused", pausedMs: null, pauseSource: "operator" };
-    const host = mount(<RunCard run={run} onAction={noAction} onMenu={noAction} />);
-    const actions = host.querySelector('[data-testid="card-actions"]');
-    if (actions === null) throw new Error("card-actions not found");
-    expect(getComputedStyle(actions).marginTop).toBe(space.s1);
-    expect(getComputedStyle(actions).gap).toBe(space.s2);
-    expect(actions.querySelectorAll('[role="button"]')).toHaveLength(1);
-    expect(host.textContent).not.toContain("더 보기");
+  it("주 버튼은 카드 맨 아래 줄 오른쪽에, 같은 줄 왼쪽에 러너와 기다린 시간을 둔다", () => {
+    const host = mount(<RunCard run={question} onAction={noAction} onOpen={noAction} />);
+    const footer = host.querySelector('[data-testid="card-footer"]');
+    if (!(footer instanceof HTMLElement)) throw new Error("card-footer not found");
+    expect(getComputedStyle(footer).flexDirection).toBe("row");
+    const [meta, actions] = [...footer.children];
+    expect(meta?.textContent).toBe("acme-runner · Claude · 12 min");
+    expect(actions?.getAttribute("data-testid")).toBe("card-actions");
+    expect(actions?.querySelector('[role="button"]')?.getAttribute("aria-label")).toBe("답하기");
   });
 
-  it("Failed 카드는 런 상세와 다시 맡기기를 한 줄에 같은 폭으로 둔다", () => {
+  it("Failed 카드는 런 상세와 다시 맡기기를 오른쪽에 나란히 둔다", () => {
     const failed: EndedRun = {
       ...settled,
       todoTag: "failed",
@@ -241,15 +254,15 @@ describe("카드 행동 버튼 배치", () => {
       agentResult: "reported-failure",
     };
     const host = mount(<RunCard run={failed} onAction={noAction} />);
-    const row = host.querySelector('[data-testid="card-action-row"]');
-    if (row === null) throw new Error("card-action-row not found");
-    expect(getComputedStyle(row).flexDirection).toBe("row");
-    expect(getComputedStyle(row).gap).toBe(space.s2);
-    const cells = [...row.children];
+    const actions = host.querySelector('[data-testid="card-actions"]');
+    if (actions === null) throw new Error("card-actions not found");
+    expect(getComputedStyle(actions).flexDirection).toBe("row");
+    expect(getComputedStyle(actions).gap).toBe("8px");
     expect(
-      cells.map((cell) => cell.querySelector('[role="button"]')?.getAttribute("aria-label")),
+      [...actions.querySelectorAll('[role="button"]')].map((button) =>
+        button.getAttribute("aria-label"),
+      ),
     ).toEqual(["런 상세", "다시 맡기기"]);
-    for (const cell of cells) expect(getComputedStyle(cell).flexGrow).toBe("1");
   });
 
   it("행동이 없으면 버튼 묶음을 두지 않는다", () => {
@@ -416,40 +429,15 @@ describe("모르는 값", () => {
   });
 });
 
-describe("카드 … 메뉴", () => {
+describe("카드 누르기", () => {
   const running: DashboardRun = { ...base, state: "running" };
   const withPr = (run: EndedRun, url: string): EndedRun => ({
     ...run,
     prState: "open",
     pullRequest: { displayId: "#7", url, problems: [] },
   });
-  const menuButton = (host: HTMLElement, key = "ACME-1") =>
-    host.querySelector(`[aria-label="${key} 메뉴"]`);
-  const popover = () => document.body.querySelector('[data-testid="popover"]');
-  const itemLabels = () =>
-    Array.from(document.body.querySelectorAll('[role="menuitem"]')).map((item) =>
-      item.getAttribute("aria-label"),
-    );
 
-  async function openMenu(host: HTMLElement) {
-    const button = menuButton(host);
-    if (button === null) throw new Error("menu button not found");
-    await act(async () => {
-      button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  }
-
-  async function choose(label: string) {
-    const item = document.body.querySelector(`[role="menuitem"][aria-label="${label}"]`);
-    if (item === null) throw new Error(`no item: ${label}`);
-    await act(async () => {
-      item.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      await Promise.resolve();
-    });
-  }
-
-  it("진행 중인 런은 링크 묶음과 런 취소를 구분선으로 나눠 보인다", () => {
+  it("진행 중인 런은 링크 묶음과 런 취소를 나눠 둔다", () => {
     expect(runMenuGroups(running)).toEqual([["open-ticket"], ["cancel"]]);
     expect(runMenuGroups({ ...running, cancelling: true })).toEqual([["open-ticket"]]);
   });
@@ -479,77 +467,93 @@ describe("카드 … 메뉴", () => {
     ]);
   });
 
-  it("카드 아래에 더 보기 버튼을 두지 않고, 오른쪽 위 … 버튼으로 메뉴를 연다", async () => {
-    const chosen: RunMenuAction[] = [];
-    const host = mount(
-      <RunCard run={running} onAction={noAction} onMenu={(action) => chosen.push(action)} />,
-    );
-    expect(host.textContent).not.toContain("더 보기");
-    expect(host.querySelector('[data-testid="card-actions"]')).toBeNull();
-    expect(menuButton(host)?.getAttribute("aria-expanded")).toBe("false");
-    expect(popover()).toBeNull();
-    await openMenu(host);
-    expect(menuButton(host)?.getAttribute("aria-expanded")).toBe("true");
-    expect(popover()?.getAttribute("role")).toBe("menu");
-    expect(itemLabels()).toEqual(["Linear에서 열기", "런 취소"]);
-    expect(document.body.querySelectorAll('[data-testid="popover-divider"]')).toHaveLength(1);
-    await choose("런 취소");
-    expect(chosen).toEqual(["cancel"]);
-    expect(popover()).toBeNull();
-  });
-
-  it("바깥을 누르면 아무 항목도 고르지 않고 닫는다", async () => {
-    const chosen: RunMenuAction[] = [];
-    const host = mount(
-      <RunCard run={running} onAction={noAction} onMenu={(action) => chosen.push(action)} />,
-    );
-    await openMenu(host);
-    const backdrop = document.body.querySelector('[aria-label="메뉴 닫기"]');
-    expect(backdrop?.getAttribute("role")).toBe("button");
-    await act(async () => {
-      backdrop?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      await Promise.resolve();
+  it("… 버튼 없이 카드 전체가 키·제목·상태를 접근 이름으로 가진 버튼이다", () => {
+    const opened = vi.fn<() => void>();
+    const host = mount(<RunCard run={running} onAction={noAction} onOpen={opened} />);
+    expect(host.querySelector('[aria-label$="메뉴"]')).toBeNull();
+    const card = host.querySelector('[data-testid="card-press"]');
+    expect(card?.getAttribute("role")).toBe("button");
+    expect(card?.getAttribute("aria-label")).toBe("ACME-1 제목, Running, acme-runner · Claude");
+    act(() => {
+      card?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    expect(popover()).toBeNull();
-    expect(chosen).toEqual([]);
+    expect(opened).toHaveBeenCalledOnce();
   });
 
-  it("끝난 Failed 카드와 끝난 런 줄에도 … 메뉴가 있다", async () => {
-    const failed: EndedRun = {
-      ...settled,
-      todoTag: "failed",
-      summary: "failed",
-      agentResult: "reported-failure",
+  it("접근 이름에 꼬리표와 이유 한 줄을 담는다", () => {
+    const paused: DashboardRun = {
+      ...base,
+      state: "paused",
+      pausedMs: null,
+      pauseSource: "operator",
     };
-    const chosen: RunMenuAction[] = [];
-    const card = mount(
-      <RunCard run={failed} onAction={noAction} onMenu={(action) => chosen.push(action)} />,
+    const host = mount(<RunCard run={paused} onAction={noAction} onOpen={noAction} />);
+    expect(host.querySelector('[data-testid="card-press"]')?.getAttribute("aria-label")).toBe(
+      "ACME-1 제목, Paused, Ganger에서 멈춤, acme-runner · Claude",
     );
-    await openMenu(card);
-    expect(itemLabels()).toEqual(["Linear에서 열기"]);
-    await choose("Linear에서 열기");
-    expect(chosen).toEqual(["open-ticket"]);
-    const row = mount(
-      <SettledRow
-        run={withPr(settled, "https://github.com/acme/app/pull/7")}
-        onMenu={(action) => chosen.push(action)}
-      />,
-    );
-    await openMenu(row);
-    expect(itemLabels()).toEqual(["Linear에서 열기", "PR #7 GitHub에서 열기"]);
-    await choose("PR #7 GitHub에서 열기");
-    expect(chosen).toEqual(["open-ticket", "open-pr"]);
   });
 
-  it("onMenu가 없으면 … 버튼을 두지 않는다", () => {
-    const host = mount(<RunCard run={running} onAction={noAction} />);
-    expect(menuButton(host)).toBeNull();
+  it("접근 이름에 선행 티켓, 취소 중, Workspace, PR 같은 화면의 정보도 담는다", () => {
+    const queued: DashboardRun = {
+      ...base,
+      state: "queued",
+      cancelling: true,
+      queuedReason: {
+        kind: "blockers-waiting",
+        blockers: [
+          { key: "ACME-9", title: "선행", stateName: "In Progress", stateCategory: "started" },
+        ],
+        finished: [],
+      },
+      pullRequest: { displayId: "#7", url: "https://example.com/pull/7", problems: [] },
+    };
+    const host = mount(
+      <RunCard run={queued} showWorkspace onAction={noAction} onOpen={noAction} />,
+    );
+    const label = host.querySelector('[data-testid="card-press"]')?.getAttribute("aria-label");
+    for (const part of ["ACME-9", "Payments", "취소 중", "PR #7"]) {
+      expect(label).toContain(part);
+    }
+  });
+
+  it("카드의 주 버튼을 눌러도 카드는 열리지 않는다", () => {
+    const opened = vi.fn<() => void>();
+    const chosen: RunCardAction[] = [];
+    const paused: DashboardRun = {
+      ...base,
+      state: "paused",
+      pausedMs: null,
+      pauseSource: "operator",
+    };
+    const host = mount(
+      <RunCard run={paused} onAction={(action) => chosen.push(action)} onOpen={opened} />,
+    );
+    const resume = host.querySelector('[role="button"][aria-label="재개하기"]');
+    act(() => {
+      resume?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(chosen).toEqual(["resume"]);
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("끝난 런 줄도 누르면 열리고, onOpen이 없으면 버튼이 아니다", () => {
+    const opened = vi.fn<() => void>();
+    const row = mount(<SettledRow run={settled} onOpen={opened} />);
+    const button = row.querySelector('[role="button"]');
+    expect(button?.getAttribute("aria-label")).toMatch(/^ACME-1 제목, Succeeded, /);
+    act(() => {
+      button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(opened).toHaveBeenCalledOnce();
     expect(mount(<SettledRow run={settled} />).querySelector('[role="button"]')).toBeNull();
+    expect(
+      mount(<RunCard run={running} onAction={noAction} />).querySelector('[role="button"]'),
+    ).toBeNull();
   });
 
   it("Linking을 직접 부르지 않는다", () => {
     const openURL = vi.spyOn(Linking, "openURL");
-    mount(<RunCard run={running} onAction={noAction} onMenu={noAction} />);
+    mount(<RunCard run={running} onAction={noAction} onOpen={noAction} />);
     expect(openURL).not.toHaveBeenCalled();
     openURL.mockRestore();
   });

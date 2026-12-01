@@ -6,6 +6,7 @@ import { motionTokenMs, motionTokenEasing } from "./motion-token";
 export type RunStateStatus = "queued" | "running" | "waiting-for-input" | "paused" | "disconnected";
 export type SummaryStatus = "succeeded" | "failed" | "canceled";
 export type RunnerStatus = "online" | "offline";
+export type ConnectionStatus = "connected" | "connection-problem";
 export type AttentionStatus =
   | "question"
   | "permission"
@@ -14,7 +15,12 @@ export type AttentionStatus =
   | "disconnected"
   | "runner-issue";
 
-export type PillStatus = RunStateStatus | SummaryStatus | RunnerStatus | AttentionStatus;
+export type PillStatus =
+  | RunStateStatus
+  | SummaryStatus
+  | RunnerStatus
+  | ConnectionStatus
+  | AttentionStatus;
 
 export type StatusTone = "answer" | "check" | "problem" | "progress" | "merged" | "idle";
 
@@ -29,6 +35,8 @@ export const PILL_STATUSES = [
   "canceled",
   "online",
   "offline",
+  "connected",
+  "connection-problem",
   "question",
   "permission",
   "human-check",
@@ -47,9 +55,11 @@ export function statusTone(status: PillStatus): StatusTone {
     case "disconnected":
     case "runner-issue":
     case "offline":
+    case "connection-problem":
       return "problem";
     case "running":
     case "online":
+    case "connected":
       return "progress";
     case "succeeded":
       return "merged";

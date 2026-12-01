@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DashboardRunner, DoneRun, HomePage, HomeRun } from "@ganger/app/home/model";
 import type { QueuedReason } from "@ganger/app/runs/model";
 
@@ -102,15 +102,22 @@ export function soonestLimitLiftMs(page: HomePage): number | null {
   return lifts.length === 0 ? null : Math.min(...lifts);
 }
 
-export function useAgedHomePage(page: HomePage, onLimitLifted: () => void): HomePage {
+export function useAgedHomePage(
+  page: HomePage,
+  onLimitLifted: () => void,
+  frozen = false,
+): HomePage {
   const [clock, setClock] = useState({ page, sinceReceived: 0 });
+  const received = useRef<{ page: HomePage; at: number } | null>(null);
   useEffect(() => {
-    const receivedAt = Date.now();
-    const timer = setInterval(() => {
-      setClock({ page, sinceReceived: Date.now() - receivedAt });
-    }, TIME_TEXT_TICK_MS);
+    if (received.current?.page !== page) received.current = { page, at: Date.now() };
+    if (frozen) return undefined;
+    const receivedAt = received.current.at;
+    const tick = () => setClock({ page, sinceReceived: Date.now() - receivedAt });
+    tick();
+    const timer = setInterval(tick, TIME_TEXT_TICK_MS);
     return () => clearInterval(timer);
-  }, [page]);
+  }, [page, frozen]);
   useEffect(() => {
     const lift = soonestLimitLiftMs(page);
     if (lift === null) return undefined;

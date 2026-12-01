@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import type { SettingsPage } from "@ganger/app/settings/model";
 import { loadCachedRouteQuery, loadRouteQuery } from "../../query/route-query";
@@ -81,6 +81,7 @@ function ProjectDetailRoute() {
       projectId={projectId}
       actions={actions}
       renderLink={routerSettingsLink}
+      renderRunnersLink={(props) => <Link to="/runners" search={{ ws }} {...props} />}
       nav={nav}
       renderGuard={renderNavigationGuard}
       onRemoved={() => {

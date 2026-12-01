@@ -1,4 +1,14 @@
 import type { AppDashboard, AppRunner, V1ThisDevice, V1Workspaces } from "@ganger/api";
+import {
+  CALM_IDLE,
+  OUTAGE_REVEAL,
+  calmRevealEnded,
+  calmRevealNextChangeAt,
+  calmRevealShown,
+  calmRevealStarted,
+  reconnectDelayMs,
+} from "@ganger/core/freshness";
+import type { CalmReveal } from "@ganger/core/freshness";
 
 import type { V1Client, V1Failure, V1Result } from "./client";
 import type { ChangeStreamHandlers } from "./change-stream";
@@ -9,17 +19,14 @@ import { sameValue } from "./same-value";
 import type { NeededUpdate } from "./version";
 
 export const POLL_INTERVAL_MS = 15_000;
-export const STREAM_RETRY_MS = 15_000;
-export const RETRY_MAX_MS = 60_000;
 export const STREAM_SILENCE_MS = 35_000;
-export const STREAM_READY_WAIT_MS = 2_000;
 export const CHANGE_DEBOUNCE_MS = 300;
 
 const SERVER_DATA: ReadScope = new Set<ReadPart>(["dashboard", "workspaces", "runners"]);
 const DASHBOARD_ONLY: ReadScope = new Set<ReadPart>(["dashboard"]);
 
-export function retryDelay(firstMs: number, failures: number): number {
-  return Math.min(firstMs * 2 ** Math.max(0, failures - 1), RETRY_MAX_MS);
+function retryDelay(failures: number): number {
+  return reconnectDelayMs(failures - 1);
 }
 
 export type SessionPhase =
@@ -30,6 +37,10 @@ export type SessionPhase =
   | "incompatible"
   | "rejected";
 
+type ReadPhase = Exclude<SessionPhase, "stale">;
+
+type StaleReason = "unreachable" | "server-error";
+
 export interface DashboardEntry {
   data: AppDashboard;
   fetchedAt: number;
@@ -39,7 +50,7 @@ export interface SessionState {
   phase: SessionPhase;
   transport: "stream" | "polling";
   dashboards: ReadonlyMap<string, DashboardEntry>;
-  staleReason: "unreachable" | "server-error";
+  staleReason: StaleReason;
   neededUpdate: NeededUpdate;
   workspaces: V1Workspaces["workspaces"];
   runners: AppRunner[];
@@ -89,7 +100,7 @@ function worstFailure(results: ReadonlyArray<V1Result<unknown> | null>): V1Failu
   return worst;
 }
 
-function phaseOf(failure: V1Failure): SessionPhase {
+function blockingPhaseOf(failure: V1Failure): ReadPhase | null {
   switch (failure.kind) {
     case "token-rejected":
       return "rejected";
@@ -99,8 +110,12 @@ function phaseOf(failure: V1Failure): SessionPhase {
       return "incompatible";
     case "server-error":
     case "unreachable":
-      return "stale";
+      return null;
   }
+}
+
+function outranksOutage(phase: ReadPhase): boolean {
+  return phase === "rejected" || phase === "host-blocked" || phase === "incompatible";
 }
 
 function readIf<Data>(
@@ -136,11 +151,16 @@ export class LiveSession {
     actionsReady: false,
   };
   #workspaceId: string;
+  #readPhase: ReadPhase = "loading";
+  #streamDown = false;
+  #readTrouble: StaleReason | null = null;
+  #outage: CalmReveal = CALM_IDLE;
+  #outageTimer: ReturnType<typeof setTimeout> | null = null;
+  #readLoop: Promise<void> | null = null;
   #generation = 0;
   #trustEpoch = 0;
   #readSucceeded = false;
   #active = false;
-  #reading = false;
   readonly #pending = new Set<ReadPart>();
   #publishPending = false;
   readonly #queued = new Set<ReadPart>();
@@ -152,7 +172,6 @@ export class LiveSession {
   #retry: ReturnType<typeof setTimeout> | null = null;
   #silence: ReturnType<typeof setTimeout> | null = null;
   #debounce: ReturnType<typeof setTimeout> | null = null;
-  #readyWait: ReturnType<typeof setTimeout> | null = null;
 
   constructor(deps: SessionDeps, workspaceId: string) {
     this.#deps = deps;
@@ -173,22 +192,22 @@ export class LiveSession {
     if (!foreground) {
       this.#generation += 1;
       this.#clearTransport();
+      this.#forgetOutage();
       return;
     }
-    this.#pollFailures = 0;
-    this.#streamFailures = 0;
-    this.#startPolling();
-    this.#openStream();
-    this.#readyWait = setTimeout(() => {
-      this.#readyWait = null;
-      void this.#read(EVERYTHING, false);
-    }, STREAM_READY_WAIT_MS);
+    this.#reconnectNow();
+  }
+
+  networkConnected(): void {
+    if (!this.#active || this.#state.phase === "rejected") return;
+    this.#reconnectNow();
   }
 
   stop(): void {
     this.#active = false;
     this.#generation += 1;
     this.#clearTransport();
+    this.#forgetOutage();
   }
 
   setWorkspace(workspaceId: string): void {
@@ -199,6 +218,11 @@ export class LiveSession {
   }
 
   refresh(): Promise<void> {
+    if (this.#active) {
+      this.#streamFailures = 0;
+      this.#clearRetry();
+      this.#openStream();
+    }
     return this.#read(EVERYTHING, true);
   }
 
@@ -217,8 +241,18 @@ export class LiveSession {
   noteFailure(failure: V1Failure): void {
     if (!this.#active) return;
     this.#distrustActions();
-    this.#applyFailure(failure);
-    if (failure.kind !== "token-rejected") void this.refresh();
+    this.#applyFailure(failure, true);
+    if (failure.kind !== "token-rejected") void this.#read(EVERYTHING, true);
+  }
+
+  #reconnectNow(): void {
+    this.#pollFailures = 0;
+    this.#streamFailures = 0;
+    this.#stopPolling();
+    this.#clearRetry();
+    this.#openStream();
+    this.#startPolling();
+    void this.#read(EVERYTHING, false);
   }
 
   #distrustActions(): void {
@@ -226,12 +260,17 @@ export class LiveSession {
     if (this.#state.actionsReady) this.#setState({ ...this.#state, actionsReady: false });
   }
 
-  async #read(scope: ReadScope, publish: boolean): Promise<void> {
-    if (!this.#active) return;
+  #read(scope: ReadScope, publish: boolean): Promise<void> {
+    if (!this.#active) return Promise.resolve();
     for (const part of scope) this.#pending.add(part);
     this.#publishPending ||= publish;
-    if (this.#reading) return;
-    this.#reading = true;
+    if (this.#readLoop !== null) return this.#readLoop;
+    if (this.#pending.size === 0) return Promise.resolve();
+    this.#readLoop = this.#drain();
+    return this.#readLoop;
+  }
+
+  async #drain(): Promise<void> {
     try {
       while (this.#active && this.#pending.size > 0) {
         const parts = this.#widened(this.#pending);
@@ -241,13 +280,13 @@ export class LiveSession {
         await this.#readOnce(parts, publishNow);
       }
     } finally {
-      this.#reading = false;
+      this.#readLoop = null;
     }
   }
 
   #widened(scope: ReadScope): ReadScope {
     if (!this.#readSucceeded) return EVERYTHING;
-    if (this.#state.phase === "live") return new Set(scope);
+    if (this.#state.phase === "live" && this.#readTrouble === null) return new Set(scope);
     return new Set([...scope, ...SERVER_DATA]);
   }
 
@@ -272,6 +311,19 @@ export class LiveSession {
     }
     this.#pollFailures = 0;
     this.#readSucceeded = true;
+    this.#readPhase = "live";
+    this.#readTrouble = null;
+    this.#outage = this.#outageNow();
+    if (
+      this.#streamDown &&
+      this.#visiblePhase() === "stale" &&
+      !publishRequested &&
+      this.#state.dashboards.has(workspaceId)
+    ) {
+      this.#scheduleOutage();
+      this.#startPolling();
+      return;
+    }
     const state = this.#state;
     const publish = publishRequested || state.phase !== "live";
     const fetchedAt = now();
@@ -296,15 +348,16 @@ export class LiveSession {
     const changed = dashboardChanged || workspacesChanged || runnersChanged || deviceChanged;
     const serverVersion = serverVersionOf(results) ?? state.serverVersion;
     const actionsReady = trustEpoch === this.#trustEpoch;
+    const phase = this.#visiblePhase();
     if (
       changed ||
-      state.phase !== "live" ||
+      state.phase !== phase ||
       state.serverVersion !== serverVersion ||
       state.actionsReady !== actionsReady
     ) {
       this.#setState({
         ...state,
-        phase: "live",
+        phase,
         dashboards,
         workspaces:
           workspacesChanged && workspaces?.ok ? workspaces.data.workspaces : state.workspaces,
@@ -316,6 +369,7 @@ export class LiveSession {
         actionsReady,
       });
     }
+    this.#scheduleOutage();
     if (dashboard?.ok) {
       if (dashboardChanged || workspacesChanged) {
         this.#deps.onDashboardRead?.(
@@ -333,31 +387,123 @@ export class LiveSession {
     else this.#startPolling();
   }
 
-  #applyFailure(failure: V1Failure): void {
-    const phase = phaseOf(failure);
+  #applyFailure(failure: V1Failure, immediate = false): void {
+    const blocking = blockingPhaseOf(failure);
+    if (blocking === null) {
+      if (outranksOutage(this.#readPhase)) {
+        this.#readPhase = this.#readSucceeded ? "live" : "loading";
+      }
+      this.#readTrouble = failure.kind === "server-error" ? "server-error" : "unreachable";
+      this.#outage = calmRevealStarted(
+        this.#outage,
+        this.#deps.now(),
+        OUTAGE_REVEAL,
+        immediate || failure.kind === "server-error",
+      );
+    } else {
+      this.#readPhase = blocking;
+    }
     const serverVersion =
       failure.kind === "incompatible" ? failure.serverVersion : this.#state.serverVersion;
-    const staleReason =
-      failure.kind === "server-error" || failure.kind === "unreachable"
-        ? failure.kind
-        : this.#state.staleReason;
     const neededUpdate =
       failure.kind === "incompatible" ? failure.update : this.#state.neededUpdate;
     this.#setState({
       ...this.#state,
-      ...this.#confirmedTimes(),
-      phase,
+      ...this.#outageState(),
       serverVersion,
-      staleReason,
       neededUpdate,
       actionsReady: false,
     });
-    if (phase === "rejected") {
+    if (blocking === "rejected") {
       this.stop();
       this.#deps.onRejected();
       return;
     }
+    this.#scheduleOutage();
+    this.#stopPolling();
     this.#startPolling();
+  }
+
+  #troubled(): boolean {
+    return this.#streamDown || this.#readTrouble !== null;
+  }
+
+  #outageNow(): CalmReveal {
+    return this.#troubled()
+      ? this.#outage
+      : calmRevealEnded(this.#outage, this.#deps.now(), OUTAGE_REVEAL);
+  }
+
+  #visiblePhase(): SessionPhase {
+    if (outranksOutage(this.#readPhase)) return this.#readPhase;
+    return calmRevealShown(this.#outage, this.#deps.now(), OUTAGE_REVEAL)
+      ? "stale"
+      : this.#readPhase;
+  }
+
+  #staleReason(): StaleReason {
+    if (this.#readTrouble !== null) return this.#readTrouble;
+    return this.#streamDown ? "unreachable" : this.#state.staleReason;
+  }
+
+  #outageState(): Pick<SessionState, "phase" | "staleReason" | "dashboards" | "fetchedAt"> {
+    const phase = this.#visiblePhase();
+    const staleReason = this.#staleReason();
+    if (phase !== "stale") {
+      const { dashboards, fetchedAt } = this.#state;
+      return { phase, staleReason, dashboards, fetchedAt };
+    }
+    return { phase, staleReason, ...this.#confirmedTimes() };
+  }
+
+  #publishOutage(): void {
+    const next = this.#outageState();
+    const state = this.#state;
+    if (
+      next.phase !== state.phase ||
+      next.staleReason !== state.staleReason ||
+      next.dashboards !== state.dashboards ||
+      next.fetchedAt !== state.fetchedAt
+    ) {
+      this.#setState({ ...state, ...next });
+    }
+    this.#scheduleOutage();
+  }
+
+  #scheduleOutage(): void {
+    this.#clearOutageTimer();
+    if (!this.#active) return;
+    const now = this.#deps.now();
+    const at = calmRevealNextChangeAt(this.#outage, now, OUTAGE_REVEAL);
+    if (at === null) return;
+    this.#outageTimer = setTimeout(() => {
+      this.#outageTimer = null;
+      this.#publishOutage();
+    }, at - now);
+  }
+
+  #streamTroubleChanged(down: boolean): void {
+    if (down === this.#streamDown) return;
+    this.#streamDown = down;
+    this.#outage = down
+      ? calmRevealStarted(this.#outage, this.#deps.now(), OUTAGE_REVEAL)
+      : this.#outageNow();
+    this.#publishOutage();
+  }
+
+  #forgetOutage(): void {
+    this.#clearOutageTimer();
+    this.#streamDown = false;
+    this.#readTrouble = null;
+    this.#outage = CALM_IDLE;
+    if (outranksOutage(this.#readPhase)) return;
+    const phase = this.#visiblePhase();
+    if (phase !== this.#state.phase) this.#setState({ ...this.#state, phase });
+  }
+
+  #clearOutageTimer(): void {
+    if (this.#outageTimer !== null) clearTimeout(this.#outageTimer);
+    this.#outageTimer = null;
   }
 
   #confirmedTimes(): Pick<SessionState, "dashboards" | "fetchedAt"> {
@@ -381,10 +527,10 @@ export class LiveSession {
       onReady: () => {
         this.#streamFailures = 0;
         this.#clearRetry();
-        this.#clearReadyWait();
         if (this.#state.transport !== "stream") {
           this.#setState({ ...this.#state, transport: "stream" });
         }
+        this.#streamTroubleChanged(false);
         void this.#read(EVERYTHING, false);
       },
       onChange: (notice) =>
@@ -402,24 +548,22 @@ export class LiveSession {
 
   #fallBackToPolling(): void {
     if (!this.#active) return;
-    const firstReadPending = this.#readyWait !== null;
-    const missedChanges = this.#state.transport === "stream" || firstReadPending;
+    const missedChanges = this.#state.transport === "stream";
     this.#closeStream = null;
     this.#clearSilence();
-    this.#clearReadyWait();
-    this.#distrustActions();
-    this.#setState({ ...this.#state, transport: "polling" });
+    if (missedChanges) {
+      this.#distrustActions();
+      this.#setState({ ...this.#state, transport: "polling" });
+    }
+    this.#streamTroubleChanged(true);
     this.#startPolling();
     this.#clearRetry();
     this.#streamFailures += 1;
-    this.#retry = setTimeout(
-      () => {
-        this.#retry = null;
-        if (this.#active) this.#openStream();
-      },
-      retryDelay(STREAM_RETRY_MS, this.#streamFailures),
-    );
-    if (missedChanges) void this.#read(firstReadPending ? EVERYTHING : SERVER_DATA, false);
+    this.#retry = setTimeout(() => {
+      this.#retry = null;
+      if (this.#active) this.#openStream();
+    }, retryDelay(this.#streamFailures));
+    if (missedChanges) void this.#read(SERVER_DATA, false);
   }
 
   #armSilence(): void {
@@ -450,7 +594,7 @@ export class LiveSession {
         this.#poll = null;
         void this.#read(SERVER_DATA, false);
       },
-      retryDelay(POLL_INTERVAL_MS, this.#pollFailures),
+      this.#pollFailures === 0 ? POLL_INTERVAL_MS : retryDelay(this.#pollFailures),
     );
   }
 
@@ -469,18 +613,12 @@ export class LiveSession {
     this.#silence = null;
   }
 
-  #clearReadyWait(): void {
-    if (this.#readyWait !== null) clearTimeout(this.#readyWait);
-    this.#readyWait = null;
-  }
-
   #clearTransport(): void {
     this.#closeStream?.();
     this.#closeStream = null;
     this.#stopPolling();
     this.#clearRetry();
     this.#clearSilence();
-    this.#clearReadyWait();
     if (this.#debounce !== null) clearTimeout(this.#debounce);
     this.#debounce = null;
     this.#queued.clear();

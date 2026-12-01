@@ -63,8 +63,8 @@ let page: Page;
 const lockedHost = "settings.example.test";
 const projectPath = `/settings/projects/${connection}/${trackerProject}`;
 const connectionPath = `/settings/connections/${connection}`;
-const tokenOpen = new RegExp(`^${settings.github.label} 토큰`);
-const keyChange = `Acme ${settings.connections.changeKey}`;
+const tokenOpen = `${settings.github.token} ${settings.github.tokenChange}`;
+const keyChange = `${settings.connection.apiKey} ${settings.change}`;
 
 const settingsAdapters: Plugin = {
   name: "e2e-settings-adapters",
@@ -164,26 +164,42 @@ describe("Settings 페이지(브라우저, 0214)", () => {
     expect(new URL(page.url()).searchParams.get("ws")).toBe(workspaceId);
   });
 
-  it("최대 실행 시간은 칸을 벗어나면 바로 저장하고, 맞지 않는 값은 저장하지 않고 알린다", async () => {
+  it("최대 실행 시간은 바꾸기로 열고 칸에서 나가도 저장하지 않으며, 바꾸는 동안 라벨 자리와 줄 높이를 지키고 Enter 로 저장한다(0240)", async () => {
     await openSettings(page, "/settings/general");
     const workspace = page.getByRole("main");
-    const minutes = workspace.getByRole("textbox", { name: settings.workspace.maxRunLabel });
+    const change = workspace.getByRole("button", {
+      name: `${settings.workspace.maxRun} ${settings.change}`,
+    });
+    expect(await workspace.getByRole("textbox").count()).toBe(0);
+    const label = workspace.getByText(settings.workspace.maxRun, { exact: true });
+    const closedLabel = await label.boundingBox();
+    const closedRow = await label.locator("xpath=../..").boundingBox();
+
+    await change.click();
+    const minutes = workspace.getByRole("textbox", { name: settings.workspace.maxRun });
+    await expect.poll(() => minutes.evaluate((el) => el === document.activeElement)).toBe(true);
     expect(await minutes.getAttribute("inputmode")).toBe("numeric");
+    const openLabel = await label.boundingBox();
+    const openRow = await label.locator("xpath=../..").boundingBox();
+    expect(openLabel?.x).toBe(closedLabel?.x);
+    expect(openLabel?.y).toBe(closedLabel?.y);
+    expect(openRow?.height).toBe(closedRow?.height);
 
     await minutes.fill("0");
-    await workspace
-      .getByRole("button", { name: `${settings.workspace.name} ${settings.change}` })
-      .focus();
+    await workspace.getByRole("button", { name: settings.close }).focus();
+    expect(await workspace.getByText(settings.workspace.maxRunInvalid).count()).toBe(0);
+    await minutes.press("Enter");
     await workspace.getByText(settings.workspace.maxRunInvalid).waitFor();
     expect(await minutes.getAttribute("aria-invalid")).toBe("true");
 
     await minutes.fill("90");
     await minutes.press("Enter");
-    await workspace.getByText(settings.status.saved).waitFor();
-    expect(await workspace.getByText(settings.workspace.maxRunInvalid).count()).toBe(0);
+    await workspace.getByRole("status").getByText(settings.saved, { exact: true }).waitFor();
+    await expect.poll(focused).toBe(settings.change);
+    await workspace.getByText("90분", { exact: true }).waitFor();
     await page.reload();
     await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
-    expect(await minutes.inputValue()).toBe("90");
+    await workspace.getByText("90분", { exact: true }).waitFor();
   });
 
   it("바로 저장하는 스위치는 저장하지 못하면 원래 값으로 되돌리고 이유를 보인다", async () => {
@@ -216,8 +232,8 @@ describe("Settings 페이지(브라우저, 0214)", () => {
     await page.getByRole("textbox", { name: settings.github.token, exact: true }).waitFor();
     const githubSecrets = await secretAttributes();
     expect(githubSecrets.length).toBe(1);
-    await github.getByRole("link", { name: settings.github.guideLink }).waitFor();
-    await github.getByText(settings.githubAuth.tokenPermissions).waitFor();
+    await github.getByRole("link", { name: new RegExp(settings.github.guideLink) }).waitFor();
+    await github.getByText(fill(settings.github.tokenHint, { last4: "mple" })).waitFor();
     await github.getByRole("button", { name: settings.close }).click();
 
     await page.getByRole("button", { name: keyChange }).click();
@@ -266,7 +282,7 @@ describe("Settings 페이지(브라우저, 0214)", () => {
     const acme = page.getByRole("group", { name: "Acme", exact: true });
     await acme.getByText(settings.connections.rowOff).waitFor();
     await acme
-      .getByRole("link", { name: fill(settings.connections.webhookSetupLabel, { name: "Acme" }) })
+      .getByRole("link", { name: fill(settings.connections.webhookOnLabel, { name: "Acme" }) })
       .click();
     await page.waitForURL((url) => url.pathname === connectionPath);
     await page.getByRole("heading", { level: 1, name: "Acme" }).waitFor();
@@ -354,38 +370,52 @@ describe("Settings 폼과 도움말(브라우저, 0119 리뷰 후속)", () => {
 
   it("고친 값이 남은 줄이 펼쳐져 있으면 다른 줄을 펼치지 않고 알린다", async () => {
     await openSettings(page, "/settings/connections");
-    const linear = section(settings.connections.linear);
-    await linear.getByRole("button", { name: settings.connections.add }).click();
-    const key = page.getByRole("textbox", { name: settings.connections.apiKey, exact: true });
+    const acme = page.getByRole("group", { name: "Acme", exact: true });
+    await acme.getByRole("button", { name: keyChange }).click();
+    const key = page.getByRole("textbox", { name: settings.connection.apiKey, exact: true });
     await key.fill("lin_api_draft");
     await page.getByRole("button", { name: tokenOpen }).click();
     await page.getByRole("alert").getByText(settings.unsavedBlocked).waitFor();
     expect(await key.inputValue()).toBe("lin_api_draft");
     expect(await page.getByRole("textbox", { name: settings.github.token }).count()).toBe(0);
-    await linear.getByRole("button", { name: settings.close }).click();
+    await acme.getByRole("button", { name: settings.close }).click();
     await page.getByRole("button", { name: tokenOpen }).click();
     await page.getByRole("textbox", { name: settings.github.token }).waitFor();
   });
 
-  it("비밀값을 비운 채 저장하면 버튼을 막지 않고 칸 아래에 무엇을 넣을지 알린다", async () => {
+  it("연결 더하기는 목록을 밀지 않는 오른쪽 Sheet 이고, 키를 비운 채 저장하면 키 칸 아래에 알리며 닫으면 더하기로 포커스를 돌린다(0240)", async () => {
     await openSettings(page, "/settings/connections");
     const linear = section(settings.connections.linear);
+    const acme = page.getByRole("group", { name: "Acme", exact: true });
+    const before = await acme.boundingBox();
     await linear.getByRole("button", { name: settings.connections.add }).click();
-    const submit = linear.getByRole("button", { name: settings.credentials.keyCheck });
-    expect(await submit.isDisabled()).toBe(false);
-    await submit.click();
-    await linear.getByText(settings.credentials.keyRequired).waitFor();
-    await page
-      .getByRole("textbox", { name: settings.connections.apiKey, exact: true })
-      .fill("lin_api");
-    await linear.getByText(settings.credentials.keyRequired).waitFor({ state: "detached" });
+    const sheet = page.getByRole("dialog", { name: settings.connections.addLabel });
+    const steps = sheet.getByRole("list", { name: settings.connections.addSteps });
+    await expect.poll(() => steps.getByRole("listitem").count()).toBe(3);
+    expect(await acme.boundingBox()).toEqual(before);
+    const key = sheet.getByRole("textbox", { name: settings.connections.stepKey, exact: true });
+    await expect.poll(() => key.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(await key.getAttribute("type")).toBe("password");
+
+    await sheet.getByRole("button", { name: settings.save, exact: true }).click();
+    await sheet.getByText(settings.credentials.keyRequired).waitFor();
+    await key.fill("lin_api");
+    await sheet.getByText(settings.credentials.keyRequired).waitFor({ state: "detached" });
+    await key.fill("lin_api_example_new");
+    await sheet.getByText(settings.connections.keyCheckedNoName).waitFor();
+    await sheet.getByText("••••_new", { exact: true }).waitFor();
+    await shot(page, "connection-add-sheet-1280");
+
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    await expect.poll(focused).toBe(settings.connections.add);
   });
 
   it("GitHub 토큰을 비운 채 저장하면 칸 아래에 토큰을 넣으라고 알린다", async () => {
     await openSettings(page, "/settings/connections");
     const github = section(settings.github.label);
     await github.getByRole("button", { name: tokenOpen }).click();
-    await github.getByRole("button", { name: settings.github.save }).click();
+    await github.getByRole("button", { name: settings.save, exact: true }).click();
     await github.getByText(settings.credentials.tokenRequired, { exact: true }).waitFor();
     const token = page.getByRole("textbox", { name: settings.github.token, exact: true });
     expect(await token.getAttribute("aria-invalid")).toBe("true");
@@ -534,8 +564,9 @@ describe("프로젝트 상세의 저장소 여러 개와 즉시 저장(브라우
     await page.keyboard.press("Escape");
 
     await page
-      .getByRole("button", { name: fill(settings.mapping.makeDefaultLabel, { repo: "acme/api" }) })
+      .getByRole("button", { name: fill(settings.mapping.rowMenu, { repo: "acme/api" }) })
       .click();
+    await page.getByRole("menuitem", { name: settings.mapping.makeDefault }).click();
     await expect
       .poll(() => savedRepos().find((r) => r.isDefault)?.project ?? null)
       .toBe("fake:acme/api");
@@ -544,7 +575,9 @@ describe("프로젝트 상세의 저장소 여러 개와 즉시 저장(브라우
       .getByRole("status")
       .getByText(fill(settings.mapping.labelDropped, { repo: "acme/api", label: "api" }))
       .waitFor();
-    await expect.poll(focused).toBe(settings.mapping.makeDefault);
+    await expect
+      .poll(() => page.locator(":focus").getAttribute("aria-label"))
+      .toBe(fill(settings.mapping.rowMenu, { repo: "acme/web" }));
   });
 
   it("저장하지 못하면 원래 값으로 되돌리고 이유를 그 행 아래에 보인다", async () => {
@@ -558,7 +591,7 @@ describe("프로젝트 상세의 저장소 여러 개와 즉시 저장(브라우
     await page.getByRole("alert").getByText(settings.mapping.revertedRetry).waitFor();
     expect(
       await page
-        .getByRole("button", { name: fill(settings.mapping.removeLabel, { repo: "acme/api" }) })
+        .getByRole("button", { name: fill(settings.mapping.rowMenu, { repo: "acme/api" }) })
         .count(),
     ).toBe(0);
     expect(
@@ -711,7 +744,7 @@ async function pick(target: Page, combobox: string, option: string): Promise<voi
 
 async function addRepo(target: Page, project: string, repo: string): Promise<void> {
   await target.getByRole("button", { name: fill(settings.mapping.addLabel, { project }) }).click();
-  await target.getByRole("menuitem", { name: repo, exact: true }).click();
+  await target.getByRole("option", { name: new RegExp(`^${repo}`, "u") }).click();
 }
 
 function fill(message: string, values: Record<string, string>): string {
@@ -760,11 +793,10 @@ describe("트래커 연결 상세의 webhook 켜기(브라우저, 0130)", () => 
       .click();
     const field = page.getByRole("textbox", { name: settings.webhook.address.field });
     await field.fill("http://hooks.example.com");
-    await page.getByRole("button", { name: settings.webhook.address.check }).click();
+    await page.getByRole("button", { name: settings.save, exact: true }).click();
     await page.getByText(settings.webhook.address.error["invalid-address"]).waitFor();
     expect(await field.getAttribute("aria-invalid")).toBe("true");
     await expect.poll(() => field.evaluate((el) => el === document.activeElement)).toBe(true);
-    await page.getByRole("button", { name: settings.webhook.address.recheck }).waitFor();
   });
 
   it("주소를 확인한 뒤 secret 을 넣고 켜면 기다리고, 가짜 webhook 을 받으면 켜짐으로 바뀐다", async () => {

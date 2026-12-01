@@ -1,8 +1,18 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { AccessibilityInfo, ScrollView, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Platform, ScrollView, StyleSheet, View } from "react-native";
 
-import { Button, InlineSwitch, RestingMascot, Segment, Sheet } from "../design/components";
+import {
+  Button,
+  ChoiceChips,
+  IconButton,
+  PickerButton,
+  RestingMascot,
+  Sheet,
+  TabBar,
+  usePullRefresh,
+} from "../design/components";
+import type { IconName } from "../design/components";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
 import { dashboardSummary } from "../format";
@@ -24,10 +34,20 @@ import {
   runsOf,
 } from "./model";
 import type { Board, ColumnKey, DashboardRun, EndedRun } from "./model";
+import { RunCardSheet } from "./card-sheet";
+import type { CardSheetAction } from "./card-sheet";
 import { RunCard, SettledRow } from "./run-card";
 import type { RunCardAction, RunMenuAction } from "./run-card";
 
 const COLUMNS: ReadonlyArray<ColumnKey> = ["queued", "running", "done"];
+
+const COLUMN_ICONS: Record<ColumnKey, IconName> = {
+  queued: "queued",
+  running: "running",
+  done: "done",
+};
+
+type CardFilter = "all" | "todo";
 
 export interface DashboardView {
   workspaceId: string;
@@ -43,17 +63,14 @@ export const INITIAL_DASHBOARD_VIEW: DashboardView = {
 
 function countLine(board: Board, column: ColumnKey): string {
   const todo = columnTodoCount(board, column);
-  const rest = t("dashboard.countRest", {
-    column: t(`dashboard.column.${column}`),
-    count: columnRestCount(board, column),
-  });
+  const count = todo + columnRestCount(board, column);
   return todo === 0
-    ? rest
-    : [t("dashboard.countTodo", { count: todo }), rest].join(t("dashboard.countSeparator"));
+    ? t("dashboard.count", { count })
+    : t("dashboard.countWithTodo", { count, todo });
 }
 
 type RunActionHandler = (run: DashboardRun, action: RunCardAction) => void;
-type RunMenuHandler = (run: DashboardRun, action: RunMenuAction) => void;
+type RunOpenHandler = (run: DashboardRun) => void;
 
 const RunItem = memo(function RunItem({
   run,
@@ -61,14 +78,14 @@ const RunItem = memo(function RunItem({
   actionsDisabled,
   confirming,
   onAction,
-  onMenu,
+  onOpen,
 }: {
   run: DashboardRun;
   showWorkspace: boolean;
   actionsDisabled: boolean;
   confirming: boolean;
   onAction: RunActionHandler;
-  onMenu: RunMenuHandler;
+  onOpen: RunOpenHandler;
 }) {
   return (
     <RunCard
@@ -77,7 +94,7 @@ const RunItem = memo(function RunItem({
       actionsDisabled={actionsDisabled}
       confirming={confirming}
       onAction={(action) => onAction(run, action)}
-      onMenu={(action) => onMenu(run, action)}
+      onOpen={() => onOpen(run)}
     />
   );
 });
@@ -85,15 +102,13 @@ const RunItem = memo(function RunItem({
 const SettledItem = memo(function SettledItem({
   run,
   showWorkspace,
-  onMenu,
+  onOpen,
 }: {
   run: EndedRun;
   showWorkspace: boolean;
-  onMenu: RunMenuHandler;
+  onOpen: RunOpenHandler;
 }) {
-  return (
-    <SettledRow run={run} showWorkspace={showWorkspace} onMenu={(action) => onMenu(run, action)} />
-  );
+  return <SettledRow run={run} showWorkspace={showWorkspace} onOpen={() => onOpen(run)} />;
 });
 
 function RunList({
@@ -103,7 +118,7 @@ function RunList({
   resumingRunIds,
   confirmingRunIds,
   onAction,
-  onMenu,
+  onOpen,
 }: {
   runs: DashboardRun[];
   showWorkspace: boolean;
@@ -111,7 +126,7 @@ function RunList({
   resumingRunIds: ReadonlySet<string>;
   confirmingRunIds: ReadonlySet<string>;
   onAction: RunActionHandler;
-  onMenu: RunMenuHandler;
+  onOpen: RunOpenHandler;
 }) {
   return (
     <>
@@ -123,7 +138,7 @@ function RunList({
           actionsDisabled={actionsDisabled || resumingRunIds.has(run.id)}
           confirming={confirmingRunIds.has(run.id)}
           onAction={onAction}
-          onMenu={onMenu}
+          onOpen={onOpen}
         />
       ))}
     </>
@@ -139,7 +154,7 @@ function ColumnBody({
   resumingRunIds,
   confirmingRunIds,
   onAction,
-  onMenu,
+  onOpen,
 }: {
   board: Board;
   column: ColumnKey;
@@ -149,7 +164,7 @@ function ColumnBody({
   resumingRunIds: ReadonlySet<string>;
   confirmingRunIds: ReadonlySet<string>;
   onAction: RunActionHandler;
-  onMenu: RunMenuHandler;
+  onOpen: RunOpenHandler;
 }) {
   const hasTodo = columnTodoCount(board, column) > 0;
   const hasRest = columnRestCount(board, column) > 0;
@@ -170,7 +185,7 @@ function ColumnBody({
       resumingRunIds={resumingRunIds}
       confirmingRunIds={confirmingRunIds}
       onAction={onAction}
-      onMenu={onMenu}
+      onOpen={onOpen}
     />
   );
   switch (column) {
@@ -200,7 +215,7 @@ function ColumnBody({
                 {t("dashboard.settledGroup")}
               </Text>
               {board.done.settled.map((run) => (
-                <SettledItem key={run.id} run={run} showWorkspace={showWorkspace} onMenu={onMenu} />
+                <SettledItem key={run.id} run={run} showWorkspace={showWorkspace} onOpen={onOpen} />
               ))}
             </View>
           )}
@@ -219,6 +234,7 @@ export function DashboardScreen({
   actionsDisabled = false,
   port = demoRunPort,
   onRetry,
+  onRefresh,
   openRun = null,
   openRunSettled = false,
   onOpenRunHandled,
@@ -232,11 +248,13 @@ export function DashboardScreen({
   actionsDisabled?: boolean;
   port?: RunPort;
   onRetry?: () => void;
+  onRefresh?: () => Promise<void>;
   openRun?: { id: string; action: boolean } | null;
   openRunSettled?: boolean;
   onOpenRunHandled?: () => void;
 }) {
   const [picking, setPicking] = useState(false);
+  const refreshControl = usePullRefresh(onRefresh);
   const [sheet, setSheet] = useState<OpenRunSheet | null>(null);
   const previewedOpenRun = useRef<{ id: string; action: boolean } | null>(null);
   const [noticeSheet, setNoticeSheet] = useState<OpenRunSheet | null>(null);
@@ -330,13 +348,40 @@ export function DashboardScreen({
         return;
     }
   };
-  const openRunMenu: RunMenuHandler = (run, action) => void runMenu(run, action);
+  const [card, setCard] = useState<{ run: DashboardRun; open: boolean } | null>(null);
+  const chosenFromCard = useRef<{ run: DashboardRun; action: CardSheetAction } | null>(null);
+  const actOnCard = (run: DashboardRun, action: CardSheetAction) => {
+    if (action === "detail") setSheet({ kind: "detail", run });
+    else void runMenu(run, action);
+  };
+  const openCard: RunOpenHandler = (run) => setCard({ run, open: true });
+  const closeCard = () => {
+    if (Platform.OS === "ios") setCard((current) => current && { ...current, open: false });
+    else setCard(null);
+  };
+  const chooseOnCard = (action: CardSheetAction) => {
+    if (card === null) return;
+    closeCard();
+    const run = latestCardRun ?? card.run;
+    if (Platform.OS === "ios") chosenFromCard.current = { run, action };
+    else actOnCard(run, action);
+  };
+  const cardDismissed = () => {
+    const chosen = chosenFromCard.current;
+    chosenFromCard.current = null;
+    setCard(null);
+    if (chosen !== null) actOnCard(chosen.run, chosen.action);
+  };
   const runAction = (run: DashboardRun, action: RunCardAction) => {
     if (action === "resume") void resume(run);
     else setSheet({ kind: action, run });
   };
   const { workspaceId, todoOnly } = view;
   const dashboard = useMemo(() => snapshot.dashboardFor(workspaceId), [snapshot, workspaceId]);
+  const latestCardRun =
+    card === null || dashboard === null
+      ? null
+      : (runsOf(dashboard).find((run) => run.id === card.run.id) ?? null);
   const board = useMemo(() => (dashboard === null ? null : buildBoard(dashboard)), [dashboard]);
   const column = view.column ?? (board === null ? "running" : firstColumn(board));
   const issues = dashboard?.summary.runnerIssues ?? 0;
@@ -379,84 +424,64 @@ export function DashboardScreen({
     setPicking(false);
   };
 
+  const showBoard = dashboard !== null && board !== null && !hasNoRuns(dashboard);
+
   return (
     <View style={styles.root}>
       {band}
       <View style={styles.topBar}>
         <View style={styles.workspace}>
-          <Button
-            compact
+          <PickerButton
             label={workspaceName}
             accessibilityLabel={t("dashboard.workspaceButton", { name: workspaceName })}
             onPress={() => setPicking(true)}
           />
         </View>
-        <Button
-          compact
-          label={t("dashboard.runners")}
+        <IconButton
+          icon="runners"
           accessibilityLabel={
             issues === 0
               ? t("dashboard.runners")
               : t("dashboard.runnersWithIssues", { count: issues })
           }
-          issueCount={issues}
+          problemDot={issues > 0}
           onPress={onOpenRunners}
         />
-        <Button compact label={t("dashboard.settings")} onPress={onOpenSettings} />
+        <IconButton
+          icon="settings"
+          accessibilityLabel={t("dashboard.settings")}
+          onPress={onOpenSettings}
+        />
       </View>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.heading}>
-          <Text variant="page" heading>
-            {t("dashboard.title")}
-          </Text>
-          <Text variant="meta" tone="secondary">
-            {dashboard !== null
-              ? dashboardSummary(dashboard)
-              : onRetry === undefined
-                ? t("common.loading")
-                : t("connection.noWorkspaceData")}
-          </Text>
-        </View>
-        {dashboard === null && onRetry !== undefined ? (
-          <Button label={t("common.retry")} onPress={onRetry} />
-        ) : null}
-        {dashboard === null || board === null ? null : hasNoRuns(dashboard) ? (
-          <View style={styles.empty}>
-            <RestingMascot />
-            <Text variant="body">{t("dashboard.empty")}</Text>
-          </View>
-        ) : (
+      <ScrollView
+        contentContainerStyle={styles.content}
+        {...(refreshControl === undefined ? {} : { refreshControl })}
+      >
+        {showBoard ? (
           <>
-            <Segment
-              options={COLUMNS.map((value) => {
-                const todoCount = columnTodoCount(board, value);
-                const label = t(`dashboard.column.${value}`);
-                return {
-                  value,
-                  label,
-                  todoCount,
-                  todoLabel: t("dashboard.todoCount", { count: todoCount }),
-                  accessibilityLabel:
-                    todoCount === 0
-                      ? label
-                      : t("dashboard.columnWithTodo", { column: label, count: todoCount }),
-                };
-              })}
-              value={column}
-              onChange={(next) => onViewChange({ ...view, column: next })}
-            />
-            <View testID="dashboard-count-row" style={styles.countRow}>
-              <View style={styles.countLine}>
-                <Text variant="small">{countLine(board, column)}</Text>
-              </View>
-              <View style={styles.todoOnly}>
-                <InlineSwitch
-                  label={t("dashboard.todoOnly")}
-                  value={todoOnly}
-                  onChange={(next) => onViewChange({ ...view, todoOnly: next })}
-                />
-              </View>
+            <View testID="dashboard-count-row" style={styles.heading}>
+              <Text variant="page" heading>
+                {t(`dashboard.column.${column}`)}
+              </Text>
+              <Text variant="meta" tone="secondary">
+                {countLine(board, column)}
+              </Text>
             </View>
+            <ChoiceChips<CardFilter>
+              label={t("dashboard.filter.label")}
+              options={[
+                { value: "all", label: t("dashboard.filter.all") },
+                {
+                  value: "todo",
+                  label: t("dashboard.filter.todo", { count: columnTodoCount(board, column) }),
+                  accessibilityLabel: t("dashboard.filter.todoLabel", {
+                    count: columnTodoCount(board, column),
+                  }),
+                },
+              ]}
+              value={todoOnly ? "todo" : "all"}
+              onChange={(next) => onViewChange({ ...view, todoOnly: next === "todo" })}
+            />
             <ColumnBody
               board={board}
               column={column}
@@ -466,11 +491,57 @@ export function DashboardScreen({
               resumingRunIds={resumingRunIds}
               confirmingRunIds={confirmingRunIds}
               onAction={runAction}
-              onMenu={openRunMenu}
+              onOpen={openCard}
             />
+          </>
+        ) : (
+          <>
+            <View style={styles.heading}>
+              <Text variant="page" heading>
+                {t("dashboard.title")}
+              </Text>
+              <Text variant="meta" tone="secondary">
+                {dashboard !== null
+                  ? dashboardSummary(dashboard)
+                  : onRetry === undefined
+                    ? t("common.loading")
+                    : t("connection.noWorkspaceData")}
+              </Text>
+            </View>
+            {dashboard === null && onRetry !== undefined ? (
+              <Button label={t("common.retry")} onPress={onRetry} />
+            ) : null}
+            {dashboard === null ? null : (
+              <View style={styles.empty}>
+                <RestingMascot />
+                <Text variant="body">{t("dashboard.empty")}</Text>
+              </View>
+            )}
           </>
         )}
       </ScrollView>
+      {showBoard ? (
+        <TabBar
+          label={t("dashboard.tabBar")}
+          options={COLUMNS.map((value) => {
+            const todoCount = columnTodoCount(board, value);
+            const label = t(`dashboard.column.${value}`);
+            return {
+              value,
+              label,
+              icon: COLUMN_ICONS[value],
+              todoCount,
+              todoLabel: t("dashboard.todoCount", { count: todoCount }),
+              accessibilityLabel:
+                todoCount === 0
+                  ? label
+                  : t("dashboard.columnWithTodo", { column: label, count: todoCount }),
+            };
+          })}
+          value={column}
+          onChange={(next) => onViewChange({ ...view, column: next })}
+        />
+      ) : null}
       <Sheet
         visible={picking}
         title={t("dashboard.chooseWorkspace")}
@@ -489,6 +560,15 @@ export function DashboardScreen({
           />
         ))}
       </Sheet>
+      {card === null ? null : (
+        <RunCardSheet
+          run={latestCardRun ?? card.run}
+          visible={card.open}
+          onChoose={chooseOnCard}
+          onClose={closeCard}
+          onDismiss={cardDismissed}
+        />
+      )}
       <RunSheets
         sheet={sheet ?? noticeSheet}
         port={port}
@@ -504,21 +584,13 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space.s2,
-    paddingHorizontal: space.s4,
-    paddingVertical: space.s2,
+    gap: space.s1,
+    paddingLeft: space.s4,
+    paddingRight: space.s2,
   },
   workspace: { flex: 1, alignItems: "flex-start" },
   content: { padding: space.s4, gap: space.s3 },
   heading: { gap: space.s1 },
-  countRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: space.s3,
-  },
-  countLine: { flexGrow: 1, flexShrink: 1 },
-  todoOnly: { marginLeft: "auto" },
   columnEmpty: { paddingVertical: space.s8, alignItems: "center" },
   empty: { alignItems: "center", gap: space.s4, paddingVertical: space.s8 },
 });

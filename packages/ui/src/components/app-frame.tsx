@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import type { StyleArg } from "../cx";
 import {
+  breakpoints,
   colors,
   fonts,
   fontSize,
@@ -26,10 +27,11 @@ export interface AppFrameProps {
   rail: ReactNode;
   fill?: boolean;
   pending?: AppFramePending;
+  notice?: ReactNode;
   children: ReactNode;
 }
 
-export function AppFrame({ rail, fill = true, pending, children }: AppFrameProps) {
+export function AppFrame({ rail, fill = true, pending, notice, children }: AppFrameProps) {
   const titleBarHidden = useTitleBarHidden();
   return (
     <div {...stylex.props(styles.app, fill ? styles.fill : styles.contained)}>
@@ -51,13 +53,33 @@ export function AppFrame({ rail, fill = true, pending, children }: AppFrameProps
         {...stylex.props(styles.main, pending !== undefined && styles.mainWithPending)}
       >
         {pending?.active === true ? <PendingBar /> : null}
-        {children}
+        {notice}
+        <div {...stylex.props(styles.content)}>{children}</div>
       </main>
       {pending === undefined ? null : (
         <span role="status" {...stylex.props(visuallyHiddenStyles.hidden)}>
           {pending.active ? pending.label : ""}
         </span>
       )}
+    </div>
+  );
+}
+
+export interface FrameNoticeProps {
+  message: ReactNode;
+  aside?: ReactNode;
+  action?: ReactNode;
+}
+
+export function FrameNotice({ message, aside, action }: FrameNoticeProps) {
+  return (
+    <div data-frame-notice {...stylex.props(styles.notice)}>
+      <span aria-hidden="true" {...stylex.props(styles.noticeDot)} />
+      <span role="alert" {...stylex.props(styles.noticeMessage)}>
+        {message}
+      </span>
+      {aside === undefined ? null : <span {...stylex.props(styles.noticeAside)}>{aside}</span>}
+      {action}
     </div>
   );
 }
@@ -276,8 +298,37 @@ const styles = stylex.create({
     backgroundColor: colors.accent,
     color: colors.textOnAccent,
   },
-  main: { minWidth: 0, minHeight: 0, overflow: "hidden" },
+  main: {
+    display: "grid",
+    gridTemplateRows: "auto minmax(0, 1fr)",
+    minWidth: 0,
+    minHeight: 0,
+    overflow: "hidden",
+  },
   mainWithPending: { position: "relative" },
+  content: { gridRow: 2, minWidth: 0, minHeight: 0, overflow: "hidden" },
+  notice: {
+    gridRow: 1,
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: space.s3,
+    rowGap: space.s1,
+    paddingBlock: space.s2,
+    paddingInline: { default: space.s8, [breakpoints.narrowScreen]: space.s4 },
+    backgroundColor: colors.problemSoft,
+    color: colors.textPrimary,
+    fontSize: fontSize.ui,
+  },
+  noticeDot: {
+    flexShrink: 0,
+    width: size.dot,
+    height: size.dot,
+    borderRadius: radius.full,
+    backgroundColor: colors.problem,
+  },
+  noticeMessage: { flexGrow: 1, minWidth: 0 },
+  noticeAside: { color: colors.textSecondary, fontVariantNumeric: "tabular-nums" },
   pendingTrack: {
     position: "absolute",
     insetInline: 0,

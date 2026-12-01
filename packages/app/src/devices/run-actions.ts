@@ -19,15 +19,15 @@ import type {
   V1RunRefusal,
 } from "@ganger/api";
 import { toRunId } from "@ganger/core";
-import { getRunWithRecords, worktreeTakenOverBy } from "@ganger/db";
-import type { Database } from "@ganger/db";
+import { getRunWithRecords, lastAnswersOf, worktreeTakenOverBy } from "@ganger/db";
+import type { Database, LastAnswer } from "@ganger/db";
 import { AnswerRejectedError } from "../home/actions.js";
 import { mergeRunPullRequest } from "../home/merge-pr.js";
 import type { MergePrContext } from "../home/merge-pr.js";
 import { prProblemsOf } from "../home/model.js";
 import { mergeViewOf } from "../pr-signals-view.js";
 import type { ServerGitHub } from "../pr-read-diagnosis.js";
-import { readQuestion } from "../question.js";
+import { paragraphsOf, readQuestion } from "../question.js";
 import {
   answerOnceInput,
   cancelRunOnce,
@@ -173,14 +173,36 @@ function continueOfferOf(run: RunDetail): V1ContinueOffer {
 function toRunInput(input: PendingInput): V1RunInput | null {
   switch (input.kind) {
     case "question": {
-      const { lead, choices, after } = readQuestion(input.body, input.choices);
+      const { lead, choices, after, structure } = readQuestion(input.body, input.choices);
       return {
         kind: "question",
         questionId: input.questionId,
-        lead,
-        choices: choices.map(({ text, answer }) => ({ text, answer })),
-        after,
+        lead: structure === undefined ? lead : paragraphsOf(structure.source),
+        choices: choices.map(({ text, answer }) => ({
+          text: structure === undefined ? text : answer,
+          answer,
+        })),
+        after: structure === undefined ? after : [],
         answered: input.answered,
+        ...(structure === undefined
+          ? {}
+          : {
+              structure: {
+                headline: structure.headline,
+                details: lead.slice(1),
+                reasons: structure.reasons,
+                choices: choices.map((choice) => ({
+                  text: choice.text,
+                  answer: choice.answer,
+                  recommended: choice.recommended === true,
+                  plus: choice.plus ?? null,
+                  minus: choice.minus ?? null,
+                })),
+                after,
+                refs: structure.refs,
+                source: structure.source,
+              },
+            }),
       };
     }
     case "human-check":
@@ -223,6 +245,7 @@ export function toV1RunDetail(
   run: RunDetail,
   retry: V1RetryOffer = "not-offered",
   merge: V1PrMerge | null = null,
+  lastAnswer: LastAnswer | null = null,
 ): V1RunDetail {
   return runDetailSchema.parse({
     id: run.id,
@@ -250,6 +273,14 @@ export function toV1RunDetail(
     prReadError: run.status.state === "ended" ? run.status.prReadError : null,
     prReadDiagnosis: run.status.state === "ended" ? (run.status.prReadDiagnosis ?? null) : null,
     input: run.status.state === "waiting-for-input" ? toRunInput(run.status.input) : null,
+    lastAnswer:
+      lastAnswer === null
+        ? null
+        : {
+            questionId: lastAnswer.questionId,
+            text: lastAnswer.text,
+            sentAt: lastAnswer.sentAt?.toISOString() ?? null,
+          },
     nextActions: { retry, continue: continueOfferOf(run) },
   });
 }
@@ -268,7 +299,8 @@ export function loadV1RunDetail(
     worktreeTakenOverBy(db, stored.run.id) !== null
       ? null
       : mergeViewOf(stored.run, stored.records);
-  return toV1RunDetail(page.run, retryOfferOf(db, stored.run, now), merge);
+  const lastAnswer = lastAnswersOf(db, [stored.run.id]).get(stored.run.id) ?? null;
+  return toV1RunDetail(page.run, retryOfferOf(db, stored.run, now), merge, lastAnswer);
 }
 
 export type V1TicketLinkReply = RunTicketLink;

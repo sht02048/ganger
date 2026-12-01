@@ -6,7 +6,6 @@ import {
   SettingsLinkRow,
   SettingsRow,
   SettingsSection,
-  Text,
   linkStyles,
 } from "@ganger/ui";
 import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
@@ -16,13 +15,12 @@ import type {
   BoundProject,
   Choice,
   ConnectionLabel,
-  ConnectionProjects,
   SettingsPage,
-  TrackerProjectChoice,
   WorkspaceSettings,
 } from "@ganger/app/settings/model";
 import { useAgentName } from "../labels";
 import { AutoAssignLabelPicker } from "./label-picker";
+import { FreshProjectCandidates, type ReadProjects } from "./project-candidates";
 import type { UnsavedGuard } from "./navigation-guard";
 import { useInlineEdit } from "./row-state";
 import { SettingsFrame, withSettingsEditors } from "./settings-frame";
@@ -35,7 +33,7 @@ import {
   type RenderSettingsLink,
   type WorkspaceView,
 } from "./settings-page";
-import { SubmitError, useReason, useSubmit, type SettingsActions } from "./settings-screen";
+import type { SettingsActions } from "./settings-screen";
 
 export interface ProjectsScreenProps {
   page: SettingsPage;
@@ -45,6 +43,8 @@ export interface ProjectsScreenProps {
   renderLink: RenderSettingsLink;
   nav: ReactNode;
   renderGuard?: (guard: UnsavedGuard) => ReactNode;
+  onAdded?: (connectionId: string, projectId: string) => void;
+  readProjects?: ReadProjects;
 }
 
 export interface ConnectionProjectGroup {
@@ -70,6 +70,8 @@ function ProjectsPage({
   onCreateWorkspace,
   renderLink,
   nav,
+  onAdded,
+  readProjects,
 }: ProjectsScreenProps) {
   const t = useTranslations("settings");
   const workspace = page.workspace;
@@ -115,12 +117,15 @@ function ProjectsPage({
                 }
                 expanded={
                   <FocusFirst onEscape={add.close}>
-                    <ProjectCandidates
+                    <FreshProjectCandidates
                       workspace={workspace}
                       actions={actions}
+                      {...(readProjects === undefined ? {} : { readProjects })}
                       onAdded={(connectionId, projectId) => {
                         add.close();
-                        setFocusKey(projectRowId(connectionId, projectId));
+                        if (onAdded === undefined)
+                          setFocusKey(projectRowId(connectionId, projectId));
+                        else onAdded(connectionId, projectId);
                       }}
                     />
                     <span {...stylex.props(styles.candidateClose)}>
@@ -293,136 +298,13 @@ function repoSummary(
   return repos.length > 1 ? t("repoMore", { repo: name, count: repos.length - 1 }) : name;
 }
 
-export function ProjectCandidates({
-  workspace,
-  actions,
-  onAdded,
-}: {
-  workspace: WorkspaceSettings;
-  actions: SettingsActions;
-  onAdded: (connectionId: string, projectId: string) => void;
-}) {
-  const t = useTranslations("settings.projects");
-  const reason = useReason();
-  const groups = workspace.trackerProjects;
-  const candidates = groups.flatMap((group) =>
-    group.projects
-      .filter((project) => project.owner.kind !== "this")
-      .map((project) => ({ group, project })),
-  );
-  return (
-    <div {...stylex.props(styles.candidates)}>
-      {groups.map((group) =>
-        group.error === null ? null : (
-          <Text key={group.connection.id} variant="meta" as="p" tone="problem">
-            {t("listFailed", { reason: reason(group.error) })}
-          </Text>
-        ),
-      )}
-      {candidates.length === 0 ? (
-        <Text variant="meta" as="p">
-          {t("noCandidates")}
-        </Text>
-      ) : (
-        <ul {...stylex.props(styles.candidateList)}>
-          {candidates.map(({ group, project }) => (
-            <CandidateItem
-              key={`${group.connection.id}/${project.id}`}
-              ws={workspace.general.id}
-              group={group}
-              project={project}
-              showConnection={groups.length > 1}
-              actions={actions}
-              onAdded={onAdded}
-            />
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function CandidateItem({
-  ws,
-  group,
-  project,
-  showConnection,
-  actions,
-  onAdded,
-}: {
-  ws: string;
-  group: ConnectionProjects;
-  project: TrackerProjectChoice;
-  showConnection: boolean;
-  actions: SettingsActions;
-  onAdded: (connectionId: string, projectId: string) => void;
-}) {
-  const t = useTranslations("settings.projects");
-  const submit = useSubmit();
-  const nameId = useId();
-  const owner = project.owner;
-  const meta =
-    owner.kind === "other"
-      ? t("inOther", { workspace: owner.workspace.name })
-      : showConnection
-        ? group.connection.name
-        : null;
-  return (
-    <li {...stylex.props(styles.candidate)}>
-      <span {...stylex.props(styles.candidateText)}>
-        <Text variant="ui" tone={owner.kind === "other" ? "disabled" : "strong"} id={nameId}>
-          {project.name}
-        </Text>
-        {meta === null ? null : <Text variant="meta">{meta}</Text>}
-        <SubmitError state={submit.state} />
-      </span>
-      <Button
-        aria-describedby={nameId}
-        disabled={owner.kind === "other" || submit.sending}
-        onClick={() =>
-          submit.run(
-            () =>
-              actions.addProject({
-                ws,
-                connectionId: group.connection.id,
-                projectId: project.id,
-                name: project.name,
-              }),
-            t("added", { project: project.name }),
-            () => onAdded(group.connection.id, project.id),
-          )
-        }
-      >
-        {t("add")}
-      </Button>
-    </li>
-  );
-}
-
 const styles = stylex.create({
   select: {
     display: "flex",
     width: { default: size.settingsControlWidth, [breakpoints.settingsRowStacked]: "100%" },
     minWidth: 0,
   },
-  candidates: { display: "flex", flexDirection: "column", gap: space.s2 },
   candidateClose: { display: "flex", justifyContent: "flex-end", paddingTop: space.s2 },
-  candidateList: {
-    display: "flex",
-    flexDirection: "column",
-    gap: space.s1,
-    margin: 0,
-    padding: 0,
-    listStyle: "none",
-  },
-  candidate: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: space.s3,
-    paddingBlock: space.s1,
-  },
-  candidateText: { display: "flex", flexDirection: "column", gap: space.px2, minWidth: 0 },
 });
 
 export const ProjectsScreen = withSettingsEditors(ProjectsPage);

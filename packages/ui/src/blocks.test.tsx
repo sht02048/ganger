@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   AppFrame,
+  FrameNotice,
   BulletList,
   Button,
   CheckTick,
@@ -353,7 +354,25 @@ describe("DataTable·차트·단계(티켓 0074)", () => {
 
   it("AppFrame 은 레일과 본문을 나눈다", () => {
     const html = renderToString(<AppFrame rail="레일">본문</AppFrame>);
-    expect(html).toMatch(/<aside[^>]*><div[^>]*>레일<\/div><\/aside><main[^>]*>본문<\/main>/);
+    expect(html).toMatch(
+      /<aside[^>]*><div[^>]*>레일<\/div><\/aside><main[^>]*><div[^>]*>본문<\/div><\/main>/,
+    );
+  });
+
+  it("AppFrame notice 는 본문 위 전체 폭에 띠로 그리고, 없으면 그리지 않는다(GAN-6)", () => {
+    const plain = renderToString(<AppFrame rail="레일">본문</AppFrame>);
+    expect(plain).not.toContain("data-frame-notice");
+    const html = renderToString(
+      <AppFrame
+        rail="레일"
+        notice={<FrameNotice message="서버에 닿지 않아요." aside="3 min ago" action="다시 읽기" />}
+      >
+        본문
+      </AppFrame>,
+    );
+    expect(html).toMatch(
+      /<main[^>]*><div data-frame-notice="true"[^>]*><span aria-hidden="true"[^>]*><\/span><span role="alert"[^>]*>서버에 닿지 않아요.<\/span><span[^>]*>3 min ago<\/span>다시 읽기<\/div><div[^>]*>본문<\/div><\/main>/,
+    );
   });
 
   it("AppFrame pending 은 진행 중일 때만 진행 줄·aria-busy·상태 문장을 두고, 상태 칸은 늘 그려 둔다(0122)", () => {

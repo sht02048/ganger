@@ -240,7 +240,7 @@ async function addApiRepo(page: Page): Promise<void> {
   await page
     .getByRole("button", { name: fill(settings.mapping.addLabel, { project: "Web" }) })
     .click();
-  await page.getByRole("menuitem", { name: "acme/api", exact: true }).click();
+  await page.getByRole("option", { name: /^acme\/api/u }).click();
   await page.getByRole("status").getByText(settings.mapping.status.saved).first().waitFor();
 }
 

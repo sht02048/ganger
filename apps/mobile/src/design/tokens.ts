@@ -97,11 +97,17 @@ export const size = {
   switchWidth: 44,
   switchHeight: 26,
   switchThumb: 20,
-  moreIcon: 20,
-  moreButton: 28,
   menuIcon: 18,
-  popoverWidth: 220,
   linkButton: 36,
+  tabIcon: 24,
+  tabItem: 48,
+  iconButtonIcon: 22,
+  issueDot: 8,
+  choiceChip: 32,
+  brandMark: 22,
+  linkTile: 64,
+  listRow: 48,
+  chevron: 12,
 } as const;
 
 export const fontFamily = {

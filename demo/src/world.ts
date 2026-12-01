@@ -1,11 +1,12 @@
 import {
+  AdapterError,
   AdapterRegistry,
   toCodeHostKind,
   toRepoRef,
   toRunnerKind,
   toTrackerKind,
 } from "@ganger/core";
-import type { RepoRef, RunnerProjectId } from "@ganger/core";
+import type { RepoRef, RunnerProjectId, TrackerProject } from "@ganger/core";
 import { FakeCodeHost, FakeRunner, FakeTracker } from "@ganger/core/testing";
 import { ASK_GUIDE } from "@ganger/runner-orca/agent-brief";
 import {
@@ -30,6 +31,14 @@ export const TRACKER_KIND = toTrackerKind("linear");
 export const RUNNER_KIND = toRunnerKind("orca");
 export const CODE_HOST_KIND = toCodeHostKind("github");
 
+const UNREACHABLE_TRACKER_NAME = "Initech";
+
+class UnreachableProjectsTracker extends FakeTracker {
+  override listProjects(): Promise<ReadonlyArray<TrackerProject>> {
+    return Promise.reject(new AdapterError({ kind: "network" }));
+  }
+}
+
 export class DemoWorld {
   readonly trackers = new Map<string, FakeTracker>();
   readonly runners = new Map<string, FakeRunner>();
@@ -45,12 +54,18 @@ export class DemoWorld {
   tracker(apiKey: string): FakeTracker {
     const found = this.trackers.get(apiKey);
     if (found !== undefined) return found;
+    if (apiKey.toLowerCase().includes(FAIL_OFFLINE)) {
+      const unreachable = new UnreachableProjectsTracker(TRACKER_KIND);
+      unreachable.connection = { ok: true, organizationName: UNREACHABLE_TRACKER_NAME };
+      this.trackers.set(apiKey, unreachable);
+      return unreachable;
+    }
     const tracker = new FakeTracker(TRACKER_KIND);
     if (apiKey.toLowerCase().includes(FAIL_AUTH)) {
       tracker.connection = { ok: false, error: { kind: "unauthorized" } };
     } else {
       const spec = trackerSpecFor(apiKey);
-      tracker.connection = { ok: true, organizationName: spec.name };
+      tracker.connection = { ok: true, organizationName: spec.name, userName: "Demo" };
       const catalog = trackerCatalog(spec, this.now());
       tracker.projects.push(...catalog.projects);
       for (const project of catalog.projects) {

@@ -25,6 +25,8 @@ import {
   SettingsLayout,
   SettingsLinkRow,
   SettingsNav,
+  SettingsFieldRow,
+  SettingsStep,
   SettingsRow,
   SettingsSection,
   Switch,
@@ -163,8 +165,8 @@ describe("서버 렌더", () => {
     const expected: Record<StatusTone, PillStatus[]> = {
       answer: ["waiting-for-input", "question", "permission"],
       check: ["human-check"],
-      problem: ["disconnected", "failed", "offline", "runner-issue"],
-      progress: ["running", "online"],
+      problem: ["disconnected", "failed", "offline", "connection-problem", "runner-issue"],
+      progress: ["running", "online", "connected"],
       merged: ["succeeded"],
       idle: ["queued", "paused", "canceled"],
     };
@@ -1707,6 +1709,91 @@ describe("설정 한 페이지 부품(티켓 0119)", () => {
     expect(html.match(/role="status"/g)).toHaveLength(2);
     expect(html).toContain(">바꾸기</button>");
     expect(html.match(/>Acme</g)).toHaveLength(2);
+  });
+
+  it("SettingsFieldRow 는 보기에서 라벨·값·동작과 상태 칸을 그리고, 바꾸는 중에는 같은 줄을 폼으로 바꿔 라벨을 입력칸에 잇는다", () => {
+    const closed = renderToString(
+      <SettingsFieldRow
+        id="name-row"
+        label="이름"
+        value="Acme"
+        status="저장했어요"
+        action={<Button>바꾸기</Button>}
+      />,
+    );
+    expect(closed).toMatch(/^<div id="name-row"/);
+    expect(closed).not.toContain("<form");
+    expect(closed).not.toContain("data-editing");
+    expect(closed).toMatch(/role="status"[^>]*>저장했어요</);
+    expect(closed).toContain(">Acme<");
+
+    const open = renderToString(
+      <SettingsFieldRow
+        id="name-row"
+        label="이름"
+        labelFor="name-input"
+        value="Acme"
+        field={<Input id="name-input" value="Acme 메인" onValueChange={() => {}} />}
+        below={<p>이름을 넣어 주세요.</p>}
+        action={<Button type="submit">저장</Button>}
+        onSubmit={() => {}}
+        onEscape={() => {}}
+      />,
+    );
+    expect(open).toMatch(/^<form noValidate="" id="name-row" data-editing=""/);
+    expect(open).toContain('<label for="name-input"');
+    expect(open).toContain("이름을 넣어 주세요.");
+    expect(open).not.toContain(">Acme<");
+    expect(open.match(/role="status"/g)).toHaveLength(1);
+  });
+
+  it("SettingsFieldRow 의 valueTone problem 은 값을 문제 색으로 그린다", () => {
+    const classOf = (html: string) => /<span class="([^"]+)">값<\/span>/.exec(html)?.[1];
+    const plain = classOf(renderToString(<SettingsFieldRow label="webhook" value="값" />));
+    const problem = classOf(
+      renderToString(<SettingsFieldRow label="webhook" value="값" valueTone="problem" />),
+    );
+    const problemText = /class="([^"]+)"/.exec(
+      renderToString(
+        <Text variant="ui" tone="problem">
+          x
+        </Text>,
+      ),
+    )?.[1];
+    expect(problem).not.toEqual(plain);
+    const toneClasses = (problemText ?? "").split(" ").filter((c) => !(plain ?? "").includes(c));
+    expect(toneClasses.length).toBeGreaterThan(0);
+    for (const toneClass of toneClasses) expect(problem?.split(" ")).toContain(toneClass);
+  });
+
+  it("SettingsStep labelFor 는 단계 이름을 입력칸 라벨로 잇고, 잠긴 단계는 잇지 않는다", () => {
+    expect(
+      renderToString(
+        <SettingsStep number={1} state="current" stateLabel="지금" label="API 키" labelFor="key" />,
+      ),
+    ).toContain('<label for="key"');
+    expect(
+      renderToString(
+        <SettingsStep number={2} state="locked" stateLabel="잠김" label="이름" labelFor="name" />,
+      ),
+    ).not.toContain("<label");
+  });
+
+  it("SettingsFieldRow wideLabel 은 값 칸 없이 라벨을 값 자리까지 넓히고, 아래 줄이 있을 때만 그 칸을 그린다", () => {
+    const head = renderToString(
+      <SettingsFieldRow wideLabel label="Acme 연결됐어요" action={<Button>다시 확인</Button>} />,
+    );
+    expect(head.match(/<span/g)?.length).toBe(4);
+    expect(head).toContain("Acme 연결됐어요");
+    const failed = renderToString(
+      <SettingsFieldRow
+        wideLabel
+        label="Acme"
+        below={<p>키가 맞지 않아요</p>}
+        action={<Button>다시 확인</Button>}
+      />,
+    );
+    expect(failed).toContain("<p>키가 맞지 않아요</p>");
   });
 
   it("SettingsRow 의 detailTone pass 는 둘째 줄 앞에 확인 표시를 그리고 그 표시는 읽지 않는다", () => {

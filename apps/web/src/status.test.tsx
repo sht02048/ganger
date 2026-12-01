@@ -31,6 +31,8 @@ const TERMS: Record<PillStatus, string> = {
   canceled: "Canceled",
   online: "Online",
   offline: "Offline",
+  connected: "연결됐어요",
+  "connection-problem": "연결 문제",
   question: "Question",
   permission: "Permission",
   "human-check": "Human Check",
@@ -55,6 +57,10 @@ describe("메시지 파일 낱말(ADR 0010 1·3번)", () => {
       canceled: TERMS.canceled,
     });
     expect(domain.runnerState).toEqual({ online: TERMS.online, offline: TERMS.offline });
+    expect(domain.connectionState).toEqual({
+      connected: TERMS.connected,
+      "connection-problem": TERMS["connection-problem"],
+    });
     expect(domain.attention).toEqual({
       question: TERMS.question,
       permission: TERMS.permission,

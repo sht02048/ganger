@@ -1,9 +1,10 @@
-import { AdapterError, toTrackerConnectionId } from "@ganger/core";
+import { AdapterError, githubRepoOfRunnerProject, toTrackerConnectionId } from "@ganger/core";
 import type {
   AdapterRegistry,
   RunnerId,
   Tracker,
   TrackerConnectionId,
+  TrackerProject,
   WorkspaceBrief,
 } from "@ganger/core";
 import type { GitHubAuth } from "@ganger/codehost-github";
@@ -49,18 +50,23 @@ import type {
   BoundProjectReads,
   BoundProjectSettings,
   Choice,
+  ConnectionCheckView,
   ConnectionLabelSettings,
   ConnectionProjects,
   PowerView,
   ProjectOwnership,
   Remote,
   RemoteError,
+  RepoUser,
   RunnerCheckView,
+  RunnerProjectChoice,
   RunnerSettingsView,
+  SecretHint,
   SettingsDbPage,
   SettingsPage,
   TrackerConnectionView,
   TrackerProjectList,
+  TrackerProjectRead,
   WebhookStateView,
   WorkspaceDbSettings,
 } from "./model.js";
@@ -118,9 +124,39 @@ function hasWebhookSecret(secrets: unknown): boolean {
   return parsed.success && typeof parsed.data.webhookSecret === "string";
 }
 
+const SECRET_HINT_LENGTH = 4;
+
+const savedAtSchema = z.iso.datetime().nullish().catch(null);
+
+export function secretHintOf(value: string, savedAt: string | null): SecretHint | null {
+  const trimmed = value.trim();
+  if (trimmed === "") return null;
+  if (trimmed.length <= SECRET_HINT_LENGTH) return { last4: "", savedAt };
+  return { last4: trimmed.slice(-SECRET_HINT_LENGTH), savedAt };
+}
+
+const apiKeySecretsSchema = z.object({
+  apiKey: z.string().catch(""),
+  apiKeySavedAt: savedAtSchema,
+});
+
+function apiKeyHintOf(secrets: unknown): SecretHint | null {
+  const parsed = apiKeySecretsSchema.safeParse(secrets);
+  return parsed.success
+    ? secretHintOf(parsed.data.apiKey, parsed.data.apiKeySavedAt ?? null)
+    : null;
+}
+
 const connectionConfigSchema = z.object({
   webhookSettingsUrl: z
     .url({ protocol: /^https$/ })
+    .nullish()
+    .catch(null),
+  lastCheck: z
+    .object({
+      result: z.enum(["ok", "unauthorized", "rate-limited", "not-found", "network", "invalid"]),
+      at: z.iso.datetime(),
+    })
     .nullish()
     .catch(null),
 });
@@ -128,6 +164,17 @@ const connectionConfigSchema = z.object({
 function webhookSettingsUrlOf(config: unknown): string | null {
   const parsed = connectionConfigSchema.safeParse(config);
   return parsed.success ? (parsed.data.webhookSettingsUrl ?? null) : null;
+}
+
+function lastCheckOf(config: unknown, now: Date): ConnectionCheckView | null {
+  const parsed = connectionConfigSchema.safeParse(config);
+  const check = parsed.success ? parsed.data.lastCheck : null;
+  if (check === null || check === undefined) return null;
+  return {
+    result: check.result,
+    at: check.at,
+    agoMs: Math.max(0, now.getTime() - new Date(check.at).getTime()),
+  };
 }
 
 export function webhookStateOf(
@@ -167,6 +214,8 @@ export function trackerConnectionView(
     webhookPath: webhookPath(connection.id),
     webhook: webhookStateOf(secretSet, getWebhookReceipt(db, connection.id), now),
     webhookSettingsUrl: webhookSettingsUrlOf(connection.config),
+    apiKey: apiKeyHintOf(connection.secrets),
+    lastCheck: lastCheckOf(connection.config, now),
   };
 }
 
@@ -186,6 +235,18 @@ const pastedToken = z.object({ token: z.string().min(1) });
 export function pastedGitHubToken(secrets: unknown): string | null {
   const parsed = pastedToken.safeParse(secrets);
   return parsed.success ? parsed.data.token : null;
+}
+
+const pastedTokenSavedAt = z.object({ token: z.string().min(1), savedAt: savedAtSchema });
+
+export function pastedGitHubTokenHint(
+  connections: ReadonlyArray<{ secrets: unknown }>,
+): SecretHint | null {
+  for (const connection of connections) {
+    const parsed = pastedTokenSavedAt.safeParse(connection.secrets);
+    if (parsed.success) return secretHintOf(parsed.data.token, parsed.data.savedAt ?? null);
+  }
+  return null;
 }
 
 export function hasPastedGitHubToken(connections: ReadonlyArray<{ secrets: unknown }>): boolean {
@@ -234,7 +295,32 @@ function readingTrackerOf(
   return context.trackerReads.wrap(context.db, connection.id, tracker);
 }
 
+function freshReadingTrackerOf(
+  context: SettingsContext,
+  connection: StoredTrackerConnection,
+): Tracker | null {
+  const tracker = trackerOf(context, connection);
+  if (tracker === null || context.trackerReads === undefined) return tracker;
+  return context.trackerReads.wrap(context.db, connection.id, tracker, { fresh: true });
+}
+
 const toChoice = (item: { id: string; name: string }): Choice => ({ id: item.id, name: item.name });
+
+function repoUsers(db: Database): Map<string, RepoUser[]> {
+  const users = new Map<string, RepoUser[]>();
+  for (const project of listWorkspaceTrackerProjects(db)) {
+    for (const repo of getMapping(db, project.connection, project.projectId)?.repos ?? []) {
+      const list = users.get(repo.project) ?? [];
+      list.push({
+        connection: project.connection,
+        projectId: project.projectId,
+        name: project.name,
+      });
+      users.set(repo.project, list);
+    }
+  }
+  return users;
+}
 
 export function loadSettingsDb(
   context: SettingsContext,
@@ -247,11 +333,22 @@ export function loadSettingsDb(
   const current = currentWorkspace(workspaces, ws);
 
   const runners = listRunners(db);
-  const runnerProjects = new Map<string, Choice>();
+  const usedBy = repoUsers(db);
+  const runnerProjects = new Map<string, RunnerProjectChoice>();
   for (const runner of runners) {
     for (const project of runner.projects) {
-      if (!runnerProjects.has(project.id))
-        runnerProjects.set(project.id, { id: project.id, name: project.displayName });
+      const known = runnerProjects.get(project.id);
+      if (known !== undefined) {
+        known.runners.push(runner.name);
+        continue;
+      }
+      runnerProjects.set(project.id, {
+        id: project.id,
+        name: project.displayName,
+        github: githubRepoOfRunnerProject(project.id),
+        runners: [runner.name],
+        usedBy: usedBy.get(project.id) ?? [],
+      });
     }
   }
 
@@ -401,19 +498,36 @@ function projectOwnership(
   });
 }
 
+export interface TrackerProjectReadOptions {
+  fresh?: boolean;
+  connection?: string;
+}
+
+const toProjectRead = (project: TrackerProject): TrackerProjectRead => ({
+  id: project.id,
+  name: project.name,
+  teams: (project.teams ?? []).map((team) => ({ id: team.id, name: team.name, key: team.key })),
+});
+
 export async function loadTrackerProjectLists(
   context: SettingsContext,
+  options: TrackerProjectReadOptions = {},
 ): Promise<TrackerProjectList[]> {
-  const connections = listTrackerConnections(context.db, context.secretBox);
+  const connections = listTrackerConnections(context.db, context.secretBox).filter(
+    (connection) => options.connection === undefined || connection.id === options.connection,
+  );
   return Promise.all(
     connections.map(async (connection): Promise<TrackerProjectList> => {
-      const tracker = readingTrackerOf(context, connection);
+      const tracker =
+        options.fresh === true
+          ? freshReadingTrackerOf(context, connection)
+          : readingTrackerOf(context, connection);
       return {
         connection: connection.id,
         projects:
           tracker === null
             ? { ok: false, error: "invalid" }
-            : await remote(async () => (await tracker.listProjects()).map(toChoice)),
+            : await remote(async () => (await tracker.listProjects()).map(toProjectRead)),
       };
     }),
   );

@@ -39,12 +39,17 @@ import type {
   PrerequisiteView,
   RunnerCheckView,
   RunnerSettingsView,
+  TrackerKeyCheck,
 } from "@ganger/app/settings/model";
 
 export type ActionResult = { ok: true } | { ok: false; reason: string };
 
 export type CreateLabelResult =
   | { ok: true; labelId: string; name: string; created: boolean }
+  | { ok: false; reason: string };
+
+export type TrackerKeyCheckResult =
+  | { ok: true; check: TrackerKeyCheck }
   | { ok: false; reason: string };
 
 export interface ProjectRef {
@@ -82,8 +87,9 @@ export interface SettingsActions {
     name?: string;
     apiKey: string;
     webhookSecret: string;
-  }) => Promise<ActionResult>;
+  }) => Promise<ActionResult & { id?: string }>;
   checkConnection: (input: { id: string }) => Promise<ActionResult>;
+  checkTrackerKey: (input: { apiKey: string }) => Promise<TrackerKeyCheckResult>;
   saveGitHubToken: (input: { token: string }) => Promise<ActionResult>;
   checkGitHub: () => Promise<ActionResult>;
   saveRunner: (input: {

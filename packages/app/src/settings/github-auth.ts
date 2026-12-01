@@ -15,6 +15,7 @@ import { toCodeHostConnectionId } from "@ganger/db";
 import {
   hasPastedGitHubToken,
   pastedGitHubToken,
+  pastedGitHubTokenHint,
   remoteErrorOf,
   remoteErrorOfDetail,
 } from "./load.js";
@@ -44,6 +45,7 @@ export async function loadGitHubAuthView(context: SettingsContext): Promise<GitH
   return {
     cli,
     tokenSaved,
+    token: pastedGitHubTokenHint(connections),
     source: server.ghLogins.length > 0 ? "gh" : tokenSaved ? "token" : "none",
     prReadDiagnoses: runnerPrReadDiagnoses(context.db, server),
   };

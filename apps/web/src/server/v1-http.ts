@@ -19,6 +19,8 @@ import {
   saveV1DeviceNotifications,
 } from "@ganger/app/devices/push-settings";
 import { loadHomePage } from "@ganger/app/home/load";
+import { loadNotificationContents } from "@ganger/app/notifications/causes";
+import type { NotificationContent } from "@ganger/app/notifications/content";
 import { parseAfter, toNotificationRecord } from "@ganger/app/notifications/feed";
 import { parseTimeZone } from "@ganger/app/time-zone";
 import { getNotificationEvent } from "@ganger/db";
@@ -125,7 +127,11 @@ export function serveV1NotificationEvent(request: Request, id: string): Response
   const parsed = notificationEventId.safeParse(id);
   const event = parsed.success ? getNotificationEvent(getDatabase(), parsed.data) : null;
   if (event === null) return v1Error(404, "not-found");
-  return v1Data(toNotificationRecord(event));
+  const contents =
+    event.resolvedAt === null
+      ? loadNotificationContents(getDatabase(), new Date())
+      : new Map<string, NotificationContent>();
+  return v1Data(toNotificationRecord(event, contents));
 }
 
 export function serveV1Dashboard(request: Request): Response {

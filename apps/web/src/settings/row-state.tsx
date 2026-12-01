@@ -169,6 +169,10 @@ export function EditorProvider({
   );
 }
 
+export function useEditorBlocked(): boolean {
+  return use(EditorContext).blocked;
+}
+
 export function EditorBlockedNotice() {
   const t = useTranslations("settings");
   const { blocked } = use(EditorContext);

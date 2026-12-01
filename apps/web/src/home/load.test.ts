@@ -14,6 +14,7 @@ import {
 import type { RunId } from "@ganger/core";
 import {
   answerRunQuestion,
+  markAnswerSent,
   denyPermissionWait,
   assignRun,
   changeRunState,
@@ -251,6 +252,12 @@ describe("loadHomePage", () => {
     answerRunQuestion(db, { runId, questionId: toQuestionId("q-1"), answer: "A" }, minutes(101));
     expect(runOf(loadHomePage(db, "ws-commerce", now, "UTC").attention, "ACME-11")).toMatchObject({
       input: { kind: "question", answered: true },
+      lastAnswer: { questionId: "q-1", text: "A", sentAt: null },
+    });
+
+    markAnswerSent(db, { runId, questionId: toQuestionId("q-1") }, minutes(102));
+    expect(runOf(loadHomePage(db, "ws-commerce", now, "UTC").attention, "ACME-11")).toMatchObject({
+      lastAnswer: { questionId: "q-1", text: "A", sentAt: minutes(102).toISOString() },
     });
   });
 

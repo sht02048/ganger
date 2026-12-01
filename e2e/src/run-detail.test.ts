@@ -148,8 +148,8 @@ describe("Run 상세 보내기 뒤 포커스와 안내(브라우저, 0051)", () 
     await input.fill("Use SQLite.");
     await input.press("ControlOrMeta+Enter");
 
-    await card.getByRole("status").getByText(run.question.sent).waitFor();
-    await expect.poll(focusedStatusText).toBe(run.question.sent);
+    await card.locator("[data-question-sent]").getByText(question.sent.sending).waitFor();
+    await expect.poll(focusedStatusText).toBe(`${question.sent.sending}“Use SQLite.”`);
   });
 
   it("선택지 없이 온 질문은 글 안의 (A) (B)를 골라 보내기를 눌러야 글자와 내용으로 답한다(0116)", async () => {
@@ -162,7 +162,7 @@ describe("Run 상세 보내기 뒤 포커스와 안내(브라우저, 0051)", () 
     expect(answerOf(inlineQuestionRun)).toBeUndefined();
     await card.getByRole("button", { name: question.send }).click();
 
-    await card.getByRole("status").getByText(run.question.sent).waitFor();
+    await card.locator("[data-question-sent]").getByText(question.sent.sending).waitFor();
     expect(answerOf(inlineQuestionRun)).toBe("(B) Start now on the current main and rebase later.");
   });
 

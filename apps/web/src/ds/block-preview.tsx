@@ -3,11 +3,14 @@ import {
   Actions,
   AppFrame,
   Button,
+  FrameNotice,
   ChevronRightIcon,
   ExternalIcon,
   InfoIcon,
   InfoTip,
+  Input,
   SectionNav,
+  SettingsFieldRow,
   SettingsGroup,
   SettingsLayout,
   SettingsLinkRow,
@@ -59,7 +62,9 @@ import {
   OutcomeSwatch,
   PageHeader,
   Popover,
+  PickerPopover,
   QuestionForm,
+  QuestionSent,
   RadioGroup,
   RadioOption,
   RailBrand,
@@ -104,6 +109,7 @@ export const blockSectionIds = [
   "disclosure",
   "dividedList",
   "popover",
+  "pickerPopover",
   "kanban",
   "sheet",
   "settingsRows",
@@ -128,6 +134,7 @@ const PENDING_DEMO_MS = 2_000;
 function ShellPreview({ titleBarHidden }: { titleBarHidden: boolean }) {
   const t = useTranslations("ds.blocks");
   const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState(false);
   useEffect(() => {
     if (!pending) return;
     const timer = setTimeout(() => setPending(false), PENDING_DEMO_MS);
@@ -150,6 +157,10 @@ function ShellPreview({ titleBarHidden }: { titleBarHidden: boolean }) {
             >
               {t("shell.pendingDemo")}
             </Button>
+            <Text variant="meta">{t("shell.noticeNote")}</Text>
+            <Button variant="ghost" aria-pressed={notice} onClick={() => setNotice(!notice)}>
+              {t("shell.noticeDemo")}
+            </Button>
           </Actions>
         )}
       </figcaption>
@@ -158,6 +169,15 @@ function ShellPreview({ titleBarHidden }: { titleBarHidden: boolean }) {
           <AppFrame
             fill={false}
             pending={{ active: pending, label: t("shell.pendingLabel") }}
+            notice={
+              notice ? (
+                <FrameNotice
+                  message={t("shell.noticeMessage")}
+                  aside={t("shell.noticeAside")}
+                  action={<Button compact>{t("shell.noticeAction")}</Button>}
+                />
+              ) : undefined
+            }
             rail={
               <>
                 <RailStatic>
@@ -345,6 +365,79 @@ export function BlockSections() {
                   failed: t("question.failed"),
                 }}
                 onSend={() => Promise.resolve()}
+              />
+            </div>
+          </Demo>
+          <Demo>
+            <div {...stylex.props(styles.narrow)}>
+              <QuestionForm
+                lead={[t("question.headline")]}
+                choices={[
+                  {
+                    marker: null,
+                    text: t("question.sqlite"),
+                    answer: `${t("question.sqlite")} (${t("question.recommended")})`,
+                    recommended: true,
+                    plus: t("question.sqlitePlus"),
+                    minus: t("question.sqliteMinus"),
+                  },
+                  {
+                    marker: null,
+                    text: t("question.memory"),
+                    answer: t("question.memory"),
+                    recommended: false,
+                    plus: t("question.memoryPlus"),
+                    minus: t("question.memoryMinus"),
+                  },
+                ]}
+                structure={{
+                  reasons: [t("question.reason")],
+                  refs: [
+                    { text: t("question.refLink"), href: t("question.refLink") },
+                    { text: t("question.refPath"), href: null },
+                  ],
+                  source: t("question.sourceBody"),
+                  labels: {
+                    reasons: t("question.reasons"),
+                    effects: t("question.effects"),
+                    refs: t("question.refs"),
+                    source: t("question.source"),
+                    recommended: t("question.recommended"),
+                    noteLabel: t("question.noteLabel"),
+                    notePlaceholder: t("question.notePlaceholder"),
+                    preselected: t("question.preselected"),
+                  },
+                }}
+                labels={{
+                  other: t("question.other"),
+                  otherLabel: t("question.otherLabel"),
+                  otherPlaceholder: t("question.otherPlaceholder"),
+                  answerLabel: t("question.answerLabel"),
+                  pick: t("question.pick"),
+                  empty: t("question.empty"),
+                  note: t("question.sendNote"),
+                  shortcut: t("question.shortcut"),
+                  send: t("question.send"),
+                  sending: t("question.sending"),
+                  failed: t("question.failed"),
+                }}
+                onSend={() => Promise.resolve()}
+              />
+              <QuestionSent
+                delivered={false}
+                detail={t("question.sentDetail")}
+                labels={{
+                  sending: t("question.sentSending"),
+                  delivered: t("question.sentDelivered"),
+                }}
+              />
+              <QuestionSent
+                delivered
+                detail={t("question.sentDeliveredDetail")}
+                labels={{
+                  sending: t("question.sentSending"),
+                  delivered: t("question.sentDelivered"),
+                }}
               />
             </div>
           </Demo>
@@ -579,6 +672,36 @@ export function BlockSections() {
         </Section>
       </div>
 
+      <div id="pickerPopover">
+        <Section title={tNav("pickerPopover")} note={t("pickerPopover.note")}>
+          <Demo>
+            <PickerPopover
+              trigger={t("pickerPopover.trigger")}
+              searchLabel={t("pickerPopover.searchLabel")}
+              searchPlaceholder={t("pickerPopover.search")}
+              groups={[
+                {
+                  id: "similar",
+                  label: t("pickerPopover.similar"),
+                  options: [{ value: "web", label: "web", detail: "acme/web · runner-a" }],
+                },
+                {
+                  id: "acme",
+                  label: "acme",
+                  options: [
+                    { value: "api", label: "api", detail: "acme/api · runner-a" },
+                    { value: "docs", label: "docs", detail: "acme/docs · runner-b" },
+                  ],
+                },
+              ]}
+              empty={t("pickerPopover.empty")}
+              footer={<Text variant="meta">{t("pickerPopover.footer")}</Text>}
+              onPick={() => {}}
+            />
+          </Demo>
+        </Section>
+      </div>
+
       <div id="kanban">
         <Section title={tNav("kanban")} note={t("kanban.note")}>
           <div {...stylex.props(styles.kanban)}>
@@ -670,6 +793,9 @@ export function BlockSections() {
                     menu={
                       <Menu variant="icon" label={t("kanban.menuLabel")} trigger={<MoreIcon />}>
                         <MenuItem value="pause">{t("kanban.pause")}</MenuItem>
+                        <MenuItem value="cancel" tone="danger">
+                          {t("kanban.cancel")}
+                        </MenuItem>
                       </Menu>
                     }
                     onOpen={() => setSheetOpen(true)}
@@ -889,12 +1015,70 @@ function SettingsRowsPreview() {
           render={(props) => <a href="#settingsRows" {...props} />}
         />
       </SettingsGroup>
+      <SettingsFieldRowsPreview />
     </div>
   );
 }
 
+function SettingsFieldRowsPreview() {
+  const t = useTranslations("ds.blocks.settingsRows");
+  const [name, setName] = useState(t("fieldEditing"));
+  const [empty, setEmpty] = useState("");
+  return (
+    <SettingsGroup label={t("fieldGroup")}>
+      <SettingsFieldRow
+        label={t("keyLabel")}
+        value={t("keyValue")}
+        valueMono
+        action={<Button variant="ghost">{t("change")}</Button>}
+      />
+      <SettingsFieldRow
+        label={t("name")}
+        labelFor="ds-field-name"
+        field={<Input id="ds-field-name" value={name} onValueChange={setName} />}
+        action={
+          <>
+            <Button variant="ghost">{t("close")}</Button>
+            <Button variant="primary">{t("save")}</Button>
+          </>
+        }
+        onSubmit={() => {}}
+      />
+      <SettingsFieldRow
+        label={t("name")}
+        value={t("fieldEditing")}
+        status={t("saved")}
+        action={<Button variant="ghost">{t("change")}</Button>}
+      />
+      <SettingsFieldRow
+        label={t("name")}
+        labelFor="ds-field-empty"
+        field={<Input id="ds-field-empty" value={empty} onValueChange={setEmpty} invalid />}
+        below={
+          <Text variant="meta" as="p" tone="problem">
+            {t("fieldError")}
+          </Text>
+        }
+        action={
+          <>
+            <Button variant="ghost">{t("close")}</Button>
+            <Button>{t("save")}</Button>
+          </>
+        }
+        onSubmit={() => {}}
+      />
+    </SettingsGroup>
+  );
+}
+
 const styles = stylex.create({
-  settingsDemo: { width: "100%", maxWidth: size.settingsBodyWidth },
+  settingsDemo: {
+    display: "flex",
+    flexDirection: "column",
+    gap: space.s4,
+    width: "100%",
+    maxWidth: size.settingsBodyWidth,
+  },
   demo: {
     display: "flex",
     flexDirection: "column",

@@ -11,7 +11,7 @@ import type {
   SummaryOutcome,
 } from "@ganger/core";
 import type { McpActionOutcome } from "@ganger/db";
-import type { InputWait, TodoClearedBy } from "../home/model.js";
+import type { HomeLastAnswer, InputWait, TodoClearedBy } from "../home/model.js";
 import type { PrSignalsView } from "../pr-signals-view.js";
 import type { RunControlView } from "../run-control-view.js";
 import type { QueuedReason } from "../runs/model.js";
@@ -165,6 +165,7 @@ export interface RunDetail {
   prHandedOver: boolean;
   continuePlace: ContinuationPlace | null;
   continueOffer: ContinueOffer | null;
+  lastAnswer: HomeLastAnswer | null;
 }
 
 export type RunDetailPage = { kind: "found"; run: RunDetail } | { kind: "not-found" };

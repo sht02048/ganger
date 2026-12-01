@@ -9,6 +9,7 @@ import {
   checkGitHubNow,
   checkWebhookAddressNow,
   checkTrackerConnectionNow,
+  checkTrackerKeyNow,
   createWorkspaceAutoAssignLabel,
   getRunnerChecksPending,
   removeWorkspaceTrackerProject,
@@ -230,7 +231,12 @@ export function useSettingsActions(afterChange: AfterChange): ProjectDetailActio
         await afterChange(TRACKER);
       },
       saveConnection,
-      checkConnection: (data) => checkTrackerConnectionNow({ data }),
+      checkConnection: async (data) => {
+        const result = await checkTrackerConnectionNow({ data });
+        await afterChange(SETTINGS);
+        return result;
+      },
+      checkTrackerKey: (data) => checkTrackerKeyNow({ data }),
       saveGitHubToken,
       checkGitHub,
       saveRunner,

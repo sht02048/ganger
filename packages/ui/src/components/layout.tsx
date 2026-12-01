@@ -234,7 +234,7 @@ const styles = stylex.create({
       [EDITOR_STACKED]: "minmax(0, 2fr) minmax(0, 3fr)",
     },
   },
-  fill: { height: "100dvh" },
+  fill: { height: "100%" },
   contained: { height: "100%" },
   list: {
     minWidth: 0,

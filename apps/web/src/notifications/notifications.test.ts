@@ -110,6 +110,36 @@ describe("알림 사건 읽기", () => {
     expect(readNotificationFeed(db, next.cursor).events).toEqual([]);
   });
 
+  it("열린 사건에는 종류별 본문을 싣고(제목 없는 런은 티켓 제목 null), 해결된 사건에는 싣지 않는다", () => {
+    const { db, ids } = seedDatabase();
+    const runId = runOf(ids, "ACME-11");
+    recordRunQuestions(db, runId, [
+      {
+        id: toQuestionId("q-1"),
+        body: "어느 쪽으로 할까요?",
+        options: ["A", "B"],
+        askedAt: minutes(100),
+      },
+    ]);
+    syncNotifications(db, minutes(101));
+    const { events, cursor } = readNotificationFeed(db, null, minutes(101));
+    const question = events.find((event) => event.kind === "question");
+    expect(question).toMatchObject({
+      subject: "ACME-11",
+      detail: null,
+      ticketTitle: null,
+      body: "어느 쪽으로 할까요?\n1) A 2) B",
+    });
+    expect(events.find((event) => event.kind === "runner-offline")?.ticketTitle).toBeNull();
+
+    answerRunQuestion(db, { runId, questionId: toQuestionId("q-1"), answer: "A" }, minutes(102));
+    syncNotifications(db, minutes(103));
+    const resolved = readNotificationFeed(db, cursor, minutes(103)).events;
+    expect(resolved.map((event) => [event.kind, event.ticketTitle, event.body])).toEqual([
+      ["question", null, null],
+    ]);
+  });
+
   it("서버의 지금 번호보다 큰 번호를 주면 처음부터 열린 사건을 준다", () => {
     const { db } = seedDatabase();
     syncNotifications(db, now);

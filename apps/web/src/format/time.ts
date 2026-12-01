@@ -10,6 +10,7 @@ export interface TimeFormat {
   ago: (at: Date | string, agoMs: number) => string;
   clock: (at: Date | string) => string;
   stamp: (at: Date | string, now: Date | string) => string;
+  monthDay: (at: Date | string) => string;
   statsDay: (day: number) => { long: string; short: string };
 }
 
@@ -60,6 +61,7 @@ export function useTime(): TimeFormat {
             minute: "2-digit",
             hourCycle: "h23",
           }),
+    monthDay: (at) => format.dateTime(toDate(at), { month: "long", day: "numeric" }),
     statsDay: (value) => {
       const date = new Date(value);
       const parts = { month: date.getUTCMonth() + 1, day: date.getUTCDate() };

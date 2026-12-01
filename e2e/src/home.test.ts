@@ -313,14 +313,13 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
     expect(unansweredQuestions("ACME-4")).toEqual(["q-4"]);
 
     await send.click();
-    await panel.waitFor({ state: "hidden" });
-    await page
-      .locator('[data-slot="toast-title"]')
-      .getByText(home.sheetSent.answered.replace("{key}", "ACME-4"))
-      .waitFor();
-    expect(await focusedSoon(cardButton(page, "ACME-4"))).toBe(true);
+    await panel.locator("[data-question-sent]").getByText(questionJson.sent.sending).waitFor();
+    await panel.locator("[data-question-sent]").getByText("Yes").waitFor();
     expect(answerOf("ACME-4")).toBe("Yes");
     await card(page, "ACME-4").getByText(home.card.answered).waitFor();
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    expect(await focusedSoon(cardButton(page, "ACME-4"))).toBe(true);
   });
 
   it("화살표로 직접 쓰기에 닿으면 포커스는 라디오에 남고, Enter 로 고르면 글쓰기 칸으로 간다(0116)", async () => {
@@ -354,7 +353,7 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
     expect(unansweredQuestions("ACME-6")).toEqual(["q-6"]);
     await input.fill("Ship it on Friday.");
     await page.keyboard.press("ControlOrMeta+Enter");
-    await panel.waitFor({ state: "hidden" });
+    await panel.locator("[data-question-sent]").getByText(questionJson.sent.sending).waitFor();
     expect(answerOf("ACME-6")).toBe("Ship it on Friday.");
   });
 
