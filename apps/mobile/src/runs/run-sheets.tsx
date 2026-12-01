@@ -47,7 +47,8 @@ import { agentName, formatAgo } from "../format";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { bodyParts, isWebLink } from "./body-parts";
-import { openTicket, openWebLink } from "./open-link";
+import { useOpenLink } from "./link-opening";
+import { openTicket } from "./open-link";
 import type { RunPort, RunRead, RunWrite, RunWriteOutcome } from "./run-port";
 
 export type OpenRunSheet =
@@ -444,6 +445,7 @@ function DecisionAnswerForm({
   onAnswered,
   structure,
 }: AnswerFormProps & { structure: QuestionStructure }) {
+  const openLink = useOpenLink();
   const free = structure.choices.length === 0;
   const recommended = structure.choices.findIndex((choice) => choice.recommended);
   const [pick, setPick] = useState<DecisionPick>(
@@ -532,7 +534,7 @@ function DecisionAnswerForm({
               const { href } = ref;
               return {
                 text: ref.text,
-                onPress: href === null ? null : () => void openWebLink(href),
+                onPress: href === null ? null : () => void openLink(href),
               };
             })}
           />
@@ -699,11 +701,12 @@ function ProseAnswerForm({ run, input, port, disabled, onAnswered }: AnswerFormP
 }
 
 function RequestBody({ body }: { body: string }) {
+  const openLink = useOpenLink();
   return (
     <Text variant="body" tone="primary">
       {bodyParts(body).map((part, index) =>
         part.kind === "link" ? (
-          <TextLink key={index} label={part.value} onPress={() => void openWebLink(part.value)} />
+          <TextLink key={index} label={part.value} onPress={() => void openLink(part.value)} />
         ) : (
           part.value
         ),
@@ -1360,6 +1363,13 @@ function MergeControl({
 }
 
 function PrBox({ detail, mergeSlot }: { detail: AppRunDetail; mergeSlot: MergeSlot | null }) {
+  const openLink = useOpenLink();
+  const [linkFailure, setLinkFailure] = useState<"demo" | "failed" | null>(null);
+  const openPr = async (url: string) => {
+    setLinkFailure(null);
+    const outcome = await openLink(url);
+    setLinkFailure(outcome === "opened" ? null : outcome);
+  };
   const pr = detail.pullRequest;
   const line = prUnreadLine(detail);
   const merge = pr?.state === "open" ? pr.merge : null;
@@ -1370,7 +1380,7 @@ function PrBox({ detail, mergeSlot }: { detail: AppRunDetail; mergeSlot: MergeSl
           <ExternalLink
             label={t("runDetail.prLink", { pr: pr.displayId })}
             accessibilityLabel={t("runDetail.prLinkLabel", { pr: pr.displayId })}
-            onPress={() => void openWebLink(pr.url)}
+            onPress={() => void openPr(pr.url)}
           />
         ) : (
           <Text variant="title" weight="semibold">
@@ -1381,6 +1391,10 @@ function PrBox({ detail, mergeSlot }: { detail: AppRunDetail; mergeSlot: MergeSl
           <Chip key={chip.key} label={chip.label} tone={chip.tone} size="row" />
         ))}
       </View>
+      <SheetMessage
+        message={linkFailure === null ? null : prOpenMessage(linkFailure)}
+        tone={linkFailure === "demo" ? "secondary" : "problem"}
+      />
       {line === null ? null : (
         <Text variant="meta" tone="secondary">
           {line}
@@ -1493,7 +1507,11 @@ function DetailSheet({
 }
 
 export function ticketOpenMessage(outcome: "demo" | "failed"): string {
-  return outcome === "demo" ? t("common.demoAction") : t("actions.menu.ticketFailed");
+  return outcome === "demo" ? t("common.demoLink") : t("actions.menu.ticketFailed");
+}
+
+export function prOpenMessage(outcome: "demo" | "failed"): string {
+  return outcome === "demo" ? t("common.demoLink") : t("actions.menu.prFailed");
 }
 
 function TicketLinkButton({ run, port }: { run: DashboardRun; port: RunPort }) {

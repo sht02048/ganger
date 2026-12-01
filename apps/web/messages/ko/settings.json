@@ -816,6 +816,9 @@
       "needsHttps": "열 주소가 https가 아니라 QR을 만들 수 없어요. 끄고 다시 켜 주세요.",
       "expired": "QR을 쓸 수 있는 10분이 지났어요. 새 QR을 만들어 주세요.",
       "renew": "새 QR 만들기",
+      "copy": "QR 내용 복사",
+      "copied": "QR 내용을 복사했어요. 휴대폰 Ganger 앱의 붙여 넣기 칸에 넣어 주세요.",
+      "copyFailed": "복사하지 못했어요. 다시 눌러 주세요.",
       "connected": "연결했어요: {name}"
     },
     "phone": {

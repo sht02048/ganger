@@ -250,7 +250,6 @@ async function mount(
               pushDevice={pushDevice}
               pushMemory={memoryPush}
               cacheFiles={cacheFiles}
-              allowPaste
             />
           </SafeAreaProvider>
         </FirstPaintReady.Provider>
@@ -284,8 +283,9 @@ async function advance(ms: number) {
 }
 
 async function paste(text: string) {
+  if (byLabel("QR 내용 붙여 넣기") === null) await press("코드 붙여 넣어 연결");
   const input = document.body.querySelector<HTMLInputElement>(
-    'input[aria-label="QR 내용 붙여 넣기(개발용)"]',
+    'input[aria-label="QR 내용 붙여 넣기"]',
   );
   if (input === null) throw new Error("no paste field");
   await act(async () => {
@@ -372,7 +372,7 @@ describe("디스크 캐시(M56)", () => {
       },
     };
     const host = await mount(memoryStore(null).store, server.fetcher, null, files);
-    expect(host.textContent).toContain("서버에 연결해요");
+    expect(host.textContent).toContain("맥의 Ganger와");
   });
 
   it("캐시 폴더를 지우지 못해도 새 연결을 끊지 않는다", async () => {
@@ -454,7 +454,7 @@ describe("연결", () => {
     const server = fakeServer();
     const memory = memoryStore(null);
     const host = await mount(memory.store, server.fetcher);
-    expect(host.textContent).toContain("서버에 연결해요");
+    expect(host.textContent).toContain("맥의 Ganger와");
     await paste(connectionQrText({ server: SERVER, code: "code-1" }));
     await press("붙여 넣은 내용으로 연결");
     expect(memory.current()).toEqual({ server: SERVER, token: "new-token", deviceId: "new" });
@@ -481,6 +481,25 @@ describe("연결", () => {
     await press("붙여 넣은 내용으로 연결");
     expect(host.textContent).toContain("Ganger 기기 연결 QR이 아니에요.");
     expect(server.state.requests).toEqual([]);
+  });
+
+  it("https가 아닌 서버 주소를 담은 QR 내용은 요청을 보내지 않고 알린다", async () => {
+    const server = fakeServer();
+    const host = await mount(memoryStore(null).store, server.fetcher);
+    await paste(connectionQrText({ server: "http://ganger.example.com", code: "code-1" }));
+    await press("붙여 넣은 내용으로 연결");
+    expect(host.textContent).toContain("Ganger 기기 연결 QR이 아니에요.");
+    expect(server.state.requests).toEqual([]);
+  });
+
+  it("카메라를 쓸 수 없으면 QR 내용을 복사해 붙여 넣는 길을 알려 준다", async () => {
+    const host = await mount(memoryStore(null).store, fakeServer().fetcher);
+    await press("QR 읽기");
+    expect(host.textContent).toContain(
+      "서버 맥의 Settings › 모바일에서 QR 내용 복사를 누른 뒤 아래에서 코드를 붙여 넣으면 연결할 수 있어요.",
+    );
+    await press("코드 붙여 넣어 연결");
+    expect(byLabel("QR 내용 붙여 넣기")).not.toBeNull();
   });
 
   it("개발 빌드 연결은 QR 없이 dev 서버에 붙고 토큰을 저장하지 않는다", async () => {
@@ -518,7 +537,7 @@ describe("연결 끊기와 거절", () => {
     expect(host.textContent).toContain("연결을 끊지 못했어요");
     await press("이 기기에서만 지우기");
     expect(memory.current()).toBeNull();
-    expect(host.textContent).toContain("서버에 연결해요");
+    expect(host.textContent).toContain("맥의 Ganger와");
   });
 
   it("이 기기에서 지우기가 실패하면 끊었다고 하지 않고 연결 화면으로 가지 않는다", async () => {
@@ -532,7 +551,7 @@ describe("연결 끊기와 거절", () => {
     await press("이 기기에서만 지우기");
     expect(memory.current()).toEqual(STORED);
     expect(host.textContent).toContain("이 기기에서 연결을 지우지 못했어요");
-    expect(host.textContent).not.toContain("서버에 연결해요");
+    expect(host.textContent).not.toContain("맥의 Ganger와");
   });
 
   it("기기를 지워 토큰이 거절되면 연결을 지우고 연결 화면으로 돌아간다", async () => {
@@ -813,8 +832,48 @@ describe("앱 아이콘 배지", () => {
     const { device, counts } = badgeDevice();
     await mount(memoryStore(null).store, fakeServer().fetcher, null, undefined, undefined, device);
     expect(counts).toEqual([0]);
-    await press("데모로 둘러보기");
+    await press("서버 없이 둘러보기");
     expect(counts).toEqual([0, 0]);
+  });
+});
+
+describe("알림 안내 시트(GAN-12)", () => {
+  function askingDevice() {
+    const requestPermission = vi.fn<PushDevicePort["requestPermission"]>(() =>
+      Promise.resolve("denied"),
+    );
+    const device: PushDevicePort = {
+      ...webPushDevice,
+      supported: true,
+      permission: () => Promise.resolve("undetermined"),
+      requestPermission,
+    };
+    return { device, requestPermission };
+  }
+
+  it("버튼은 계속 하나뿐이고 누르면 시스템 알림 권한 창을 부른다", async () => {
+    const { device, requestPermission } = askingDevice();
+    await mount(
+      memoryStore(STORED).store,
+      fakeServer().fetcher,
+      null,
+      undefined,
+      undefined,
+      device,
+    );
+    const sheet = document.body.querySelector('[data-testid="sheet"]');
+    if (sheet === null) throw new Error("no sheet");
+    expect(sheet.textContent).toContain("에이전트가 부르면 알려 줄게요");
+    const buttons = [...document.body.querySelectorAll('[role="button"]')].filter(
+      (button) => button === sheet || sheet.contains(button) || button.contains(sheet),
+    );
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(["계속"]);
+    expect(byLabel("나중에")).toBeNull();
+    expect(requestPermission).not.toHaveBeenCalled();
+
+    await press("계속");
+
+    expect(requestPermission).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -888,7 +947,7 @@ describe("첫 화면과 스플래시(티켓 0226)", () => {
       memoryCacheFiles().files,
       gate.ready,
     );
-    expect(host.textContent).toContain("서버에 연결해요");
+    expect(host.textContent).toContain("맥의 Ganger와");
     expect(splash.hides).toBe(1);
   });
 

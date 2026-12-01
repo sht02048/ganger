@@ -1,3 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { z } from "zod";
+
 export type BuildVariant = "development" | "release";
 
 export interface AppConfigShape {
@@ -29,6 +34,32 @@ export function pushBuildEnv(env: Readonly<Record<string, string | undefined>>):
     bundleId: filled(env["GANGER_IOS_BUNDLE_ID"]),
     teamId: filled(env["GANGER_APPLE_TEAM_ID"]),
   };
+}
+
+export const RELEASE_REQUIRED_ENV = [
+  "GANGER_EXPO_PROJECT_ID",
+  "GANGER_IOS_BUNDLE_ID",
+  "GANGER_APPLE_TEAM_ID",
+  "GANGER_PRIVACY_POLICY_URL",
+] as const;
+
+export function missingReleaseEnv(env: Readonly<Record<string, string | undefined>>): string[] {
+  return RELEASE_REQUIRED_ENV.filter((key) => filled(env[key]) === null);
+}
+
+export function privacyPolicyUrlOf(
+  env: Readonly<Record<string, string | undefined>>,
+): string | null {
+  const value = filled(env["GANGER_PRIVACY_POLICY_URL"]);
+  if (value === null) return null;
+  if (!URL.canParse(value) || new URL(value).protocol !== "https:") {
+    throw new Error(`GANGER_PRIVACY_POLICY_URL must be an https:// address, got ${value}`);
+  }
+  return value;
+}
+
+export function withPrivacyPolicy(config: AppConfigShape, url: string | null): AppConfigShape {
+  return url === null ? config : { ...config, extra: { ...config.extra, privacyPolicyUrl: url } };
 }
 
 export function withPush(
@@ -126,7 +157,38 @@ export function withBuildVariant(config: AppConfigShape, variant: BuildVariant) 
   };
 }
 
-export default function appConfig({ config }: { config: AppConfigShape }) {
+const rootPackageSchema = z.object({ version: z.string() });
+
+export function appVersionOf(rootVersion: string): string {
+  const [core = ""] = rootVersion.split("-");
+  if (!/^\d+\.\d+\.\d+$/.test(core)) {
+    throw new Error(`root package.json version ${rootVersion} is not like 1.2.3 or 1.2.3-rc.1`);
+  }
+  return core;
+}
+
+export function rootPackageVersion(projectRoot: string): string {
+  const path = join(projectRoot, "..", "..", "package.json");
+  return rootPackageSchema.parse(JSON.parse(readFileSync(path, "utf8"))).version;
+}
+
+export default function appConfig({
+  config,
+  projectRoot,
+}: {
+  config: AppConfigShape;
+  projectRoot: string;
+}) {
   const variant = buildVariantOf(process.env.GANGER_MOBILE_BUILD);
-  return withPush(withBuildVariant(config, variant), variant, pushBuildEnv(process.env));
+  const missing = variant === "release" ? missingReleaseEnv(process.env) : [];
+  if (missing.length > 0) {
+    throw new Error(
+      `A release build needs ${missing.join(", ")}. Set them in apps/mobile/.env and the EAS environment (docs/guide/mobile.md), or set GANGER_MOBILE_BUILD=development for a development build.`,
+    );
+  }
+  const versioned = { ...config, version: appVersionOf(rootPackageVersion(projectRoot)) };
+  return withPrivacyPolicy(
+    withPush(withBuildVariant(versioned, variant), variant, pushBuildEnv(process.env)),
+    privacyPolicyUrlOf(process.env),
+  );
 }
