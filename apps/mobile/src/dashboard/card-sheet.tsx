@@ -1,6 +1,6 @@
 import { StyleSheet, View } from "react-native";
 
-import { ActionList, Button, LinkTile, Sheet, StatusPill } from "../design/components";
+import { ActionList, LinkTile, Sheet, StatusPill } from "../design/components";
 import type { ListItem } from "../design/components";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
@@ -52,6 +52,18 @@ function listItemsOf(
   return items;
 }
 
+export function RunEyebrow({ run }: { run: DashboardRun }) {
+  const status = statusOf(run);
+  const time = timeOf(run);
+  return (
+    <View style={styles.eyebrow}>
+      <Text variant="meta">{run.ticketKey}</Text>
+      <StatusPill status={status} label={t(`status.${status}`)} />
+      {time === null ? null : <Text variant="meta">{t("cardSheet.time", { time })}</Text>}
+    </View>
+  );
+}
+
 export function RunCardSheet({
   run,
   visible,
@@ -66,21 +78,13 @@ export function RunCardSheet({
   onDismiss: () => void;
 }) {
   const actions = runMenuGroups(run).flat();
-  const status = statusOf(run);
-  const time = timeOf(run);
   const detail = detailOf(run);
   const pr = actions.includes("open-pr") ? run.pullRequest : null;
   return (
     <Sheet
       visible={visible}
       title={run.ticketTitle ?? run.ticketKey}
-      eyebrow={
-        <View style={styles.eyebrow}>
-          <Text variant="meta">{run.ticketKey}</Text>
-          <StatusPill status={status} label={t(`status.${status}`)} />
-          {time === null ? null : <Text variant="meta">{t("cardSheet.time", { time })}</Text>}
-        </View>
-      }
+      eyebrow={<RunEyebrow run={run} />}
       closeLabel={t("common.close")}
       onClose={onClose}
       onDismiss={onDismiss}
@@ -121,7 +125,6 @@ export function RunCardSheet({
           ]}
         />
       ) : null}
-      <Button label={t("common.close")} onPress={onClose} />
     </Sheet>
   );
 }

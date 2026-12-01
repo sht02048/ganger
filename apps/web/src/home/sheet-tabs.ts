@@ -1,10 +1,15 @@
 import type { HomePullRequest, HomeRun } from "@ganger/app/home/model";
+import {
+  initialSheetTab as sharedInitialTab,
+  opensAnswer as sharedOpensAnswer,
+  questionTabDot as sharedQuestionDot,
+  sheetTabs as sharedSheetTabs,
+} from "@ganger/app/sheet-tabs";
+import type { QuestionTabDot, SheetTab } from "@ganger/app/sheet-tabs";
 import type { PrDotState } from "@ganger/ui";
 import type { SheetMode } from "./run-card";
 
-export type SheetTab = "run" | "question" | "pr";
-
-export type QuestionTabDot = "answer" | "check";
+export type { QuestionTabDot, SheetTab };
 
 export type PrDotReason = "problem" | "ok" | "pending" | "behind" | "merged" | "closed";
 
@@ -17,12 +22,8 @@ export function showsPrTab(run: HomeRun): boolean {
   return run.state !== "queued";
 }
 
-export function showsQuestionTab(run: HomeRun): boolean {
-  return showsPrTab(run);
-}
-
 export function sheetTabs(run: HomeRun): SheetTab[] {
-  return showsQuestionTab(run) ? ["run", "question", "pr"] : ["run"];
+  return sharedSheetTabs(run.state);
 }
 
 export function hadInput(run: HomeRun): boolean {
@@ -32,16 +33,11 @@ export function hadInput(run: HomeRun): boolean {
 }
 
 export function questionTabDot(run: HomeRun): QuestionTabDot | null {
-  if (run.state !== "waiting-for-input" || run.input === null) return null;
-  const input = run.input;
-  switch (input.kind) {
-    case "question":
-      return input.answered ? null : "answer";
-    case "permission":
-      return input.denied ? null : "answer";
-    case "human-check":
-      return input.answered ? null : "check";
-  }
+  return run.state === "waiting-for-input" ? sharedQuestionDot(run.input) : null;
+}
+
+export function opensAnswer(run: HomeRun): boolean {
+  return run.state === "waiting-for-input" && sharedOpensAnswer(run.input);
 }
 
 export function prCiFailed(pr: HomePullRequest): boolean {
@@ -53,15 +49,8 @@ export function prHasProblem(pr: HomePullRequest | null): boolean {
   return prCiFailed(pr) || pr.signals?.conflict === true;
 }
 
-function hasTodo(run: HomeRun): boolean {
-  return run.state === "waiting-for-input" || run.state === "paused";
-}
-
 export function initialSheetTab(run: HomeRun, mode: SheetMode): SheetTab {
-  if (mode === "answer" && showsQuestionTab(run)) return "question";
-  if (mode === "answer" || hasTodo(run)) return "run";
-  if (run.state === "ended" && prHasProblem(run.pullRequest)) return "pr";
-  return "run";
+  return sharedInitialTab(run.state, mode, prHasProblem(run.pullRequest));
 }
 
 export function prTabDot(pr: HomePullRequest): PrTabDot | null {

@@ -47,7 +47,7 @@ import { RunSheet } from "./run-sheet";
 import type { CommitsLoader, MergeHandler } from "./sheet-pr-tab";
 import type { InputHistoryLoader } from "./sheet-input-history";
 import type { ClearTodoHandler, SheetSentHandler, SheetTarget } from "./run-sheet";
-import { initialSheetTab } from "./sheet-tabs";
+import { initialSheetTab, opensAnswer } from "./sheet-tabs";
 import type { SheetTab } from "./sheet-tabs";
 import { href } from "./run-text";
 
@@ -452,14 +452,6 @@ function boardColumnOf(board: ReturnType<typeof dashboardBoard>, sheetRun: HomeR
   if (board.running.todo.some(isSheetRun) || board.running.rest.some(isSheetRun)) return "running";
   if (sheetRun.state === "queued") return "queued";
   return sheetRun.state === "ended" ? "done" : "running";
-}
-
-function opensAnswer(run: HomeRun): boolean {
-  return (
-    run.state === "waiting-for-input" &&
-    (run.input?.kind === "question" || run.input?.kind === "human-check") &&
-    !run.input.answered
-  );
 }
 
 function DashboardSummary({ page }: { page: HomePage }) {

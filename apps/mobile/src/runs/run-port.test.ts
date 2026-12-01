@@ -1,3 +1,4 @@
+import { appRunDetailSchema } from "@ganger/api";
 import { describe, expect, it, vi } from "vitest";
 
 import type { V1Failure, V1RunResult, V1RunsClient } from "../connection/client";
@@ -236,6 +237,33 @@ describe("앱의 쓰기 요청", () => {
     const w = world([{ ok: false, failure: { kind: "token-rejected" } }]);
     await w.port.write(run, { action: "cancel" });
     expect(w.session.noteFailure).toHaveBeenCalledWith({ kind: "token-rejected" });
+  });
+});
+
+describe("v1 런 상세 읽기(GAN-25)", () => {
+  const { executionMs, trackerProject, availableControl, ...older } = demoRunDetail({
+    ...run,
+    executionMs: 60_000,
+  });
+
+  it("일한 시간·티켓 프로젝트 이름·런 제어 가능 여부를 읽는다", () => {
+    expect(executionMs).toBe(60_000);
+    expect(
+      appRunDetailSchema.parse({ ...older, executionMs, trackerProject, availableControl }),
+    ).toMatchObject({ executionMs: 60_000, trackerProject: "ACME", availableControl: "pause" });
+  });
+
+  it("새 필드가 없는 옛 서버 응답도 읽고 그 값은 비워 둔다", () => {
+    const parsed = appRunDetailSchema.parse(older);
+    expect(parsed.executionMs).toBeUndefined();
+    expect(parsed.trackerProject).toBeUndefined();
+    expect(parsed.availableControl).toBeUndefined();
+  });
+
+  it("모르는 런 제어 값은 unknown 으로 읽는다", () => {
+    expect(appRunDetailSchema.parse({ ...older, availableControl: "stop" }).availableControl).toBe(
+      "unknown",
+    );
   });
 });
 

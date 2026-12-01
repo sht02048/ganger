@@ -251,6 +251,17 @@ describe("알림에서 Dashboard 열기(브라우저, 0103)", () => {
       true,
     );
   });
+
+  it("Permission 거절을 기다리는 런은 「질문」 탭으로 연다(GAN-25)", async () => {
+    await page.goto(`/?ws=${workspaceId}&run=${runIds.get("ACME-2")}`);
+    await hydrated(page);
+    const panel = page.getByRole("dialog");
+    await panel.getByText(home.permission.allowOnRunner).waitFor();
+    const question = panel.getByRole("tab", {
+      name: new RegExp(`^${home.sheet.tabs.question}`),
+    });
+    expect(await question.getAttribute("aria-selected")).toBe("true");
+  });
 });
 
 describe("Dashboard 상세 패널(브라우저, 0100)", () => {

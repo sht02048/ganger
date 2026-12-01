@@ -2,7 +2,6 @@ export type PushPermission = "granted" | "denied" | "undetermined";
 
 export interface PushResponse {
   data: unknown;
-  actionIdentifier: string;
 }
 
 export interface PushDevicePort {

@@ -3,11 +3,8 @@ import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { z } from "zod";
 
-import { t } from "../i18n";
 import {
-  HUMAN_CHECK_CATEGORY,
-  OPEN_SHEET_ACTION,
-  QUESTION_CATEGORY,
+  RETIRED_ACTION_CATEGORIES,
   notificationsToDismiss,
   parseBackgroundPush,
 } from "./push-data";
@@ -54,20 +51,9 @@ export function setUpPushHandling(): void {
     if (push !== null && "clear" in push) await dismiss(push);
   });
   void Notifications.registerTaskAsync(CLEAR_TASK).catch(() => undefined);
-  void Notifications.setNotificationCategoryAsync(QUESTION_CATEGORY, [
-    {
-      identifier: OPEN_SHEET_ACTION,
-      buttonTitle: t("notifications.answerAction"),
-      options: { opensAppToForeground: true },
-    },
-  ]).catch(() => undefined);
-  void Notifications.setNotificationCategoryAsync(HUMAN_CHECK_CATEGORY, [
-    {
-      identifier: OPEN_SHEET_ACTION,
-      buttonTitle: t("notifications.humanCheckAction"),
-      options: { opensAppToForeground: true },
-    },
-  ]).catch(() => undefined);
+  for (const category of RETIRED_ACTION_CATEGORIES) {
+    void Notifications.deleteNotificationCategoryAsync(category).catch(() => false);
+  }
 }
 
 export const pushDevice: PushDevicePort = {
@@ -86,10 +72,7 @@ export const pushDevice: PushDevicePort = {
   },
   subscribeResponses: (handler) => {
     const deliver = (response: Notifications.NotificationResponse) => {
-      handler({
-        data: response.notification.request.content.data,
-        actionIdentifier: response.actionIdentifier,
-      });
+      handler({ data: response.notification.request.content.data });
       Notifications.clearLastNotificationResponse();
     };
     const last = Notifications.getLastNotificationResponse();

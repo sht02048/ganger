@@ -300,6 +300,9 @@ importers:
       '@ganger/api':
         specifier: workspace:*
         version: link:../../packages/api
+      '@ganger/app':
+        specifier: workspace:*
+        version: link:../../packages/app
       '@ganger/core':
         specifier: workspace:*
         version: link:../../packages/core
