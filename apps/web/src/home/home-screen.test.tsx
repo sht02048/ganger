@@ -38,6 +38,7 @@ function render(page: HomePage, stale = false) {
       onControl={reject}
       onMerge={reject}
       onLoadCommits={reject}
+      onLoadInputHistory={reject}
       onClearTodo={reject}
     />,
     homeMessages,
@@ -55,6 +56,7 @@ function renderView(page: HomePage, view: DashboardView) {
       onControl={reject}
       onMerge={reject}
       onLoadCommits={reject}
+      onLoadInputHistory={reject}
       onClearTodo={reject}
     />,
     homeMessages,

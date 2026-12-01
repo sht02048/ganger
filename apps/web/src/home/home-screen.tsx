@@ -45,6 +45,7 @@ import { cardTag, RunCard } from "./run-card";
 import type { SheetMode } from "./run-card";
 import { RunSheet } from "./run-sheet";
 import type { CommitsLoader, MergeHandler } from "./sheet-pr-tab";
+import type { InputHistoryLoader } from "./sheet-input-history";
 import type { ClearTodoHandler, SheetSentHandler, SheetTarget } from "./run-sheet";
 import { initialSheetTab } from "./sheet-tabs";
 import type { SheetTab } from "./sheet-tabs";
@@ -91,6 +92,7 @@ export interface HomeScreenProps {
   onControl: (input: ControlInput) => Promise<RunControlOutcome>;
   onMerge: MergeHandler;
   onLoadCommits: CommitsLoader;
+  onLoadInputHistory: InputHistoryLoader;
   onClearTodo: ClearTodoHandler;
   openRunId?: RunId | undefined;
   onOpenRunShown?: () => void;
@@ -126,6 +128,7 @@ export function HomeScreen({
   onControl,
   onMerge,
   onLoadCommits,
+  onLoadInputHistory,
   onClearTodo,
   openRunId,
   onOpenRunShown = () => {},
@@ -408,6 +411,7 @@ export function HomeScreen({
           onControl={host.onControl}
           onMerge={onMerge}
           onLoadCommits={onLoadCommits}
+          onLoadInputHistory={onLoadInputHistory}
           onClearTodo={onClearTodo}
         />
       </div>
