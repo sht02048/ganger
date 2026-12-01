@@ -129,18 +129,15 @@ function IconTab({ value, icon, dot }: { value: string; icon: TabIcon; dot?: Tab
           value={value}
           aria-label={name}
           {...(icon.dim === true ? { "data-dim": "" } : {})}
-          className={(s) =>
-            cx(
-              styles.tab,
-              styles.iconTab,
-              s.selected && styles.selected,
-              icon.dim === true && styles.dim,
-            )
-          }
+          className={(s) => cx(styles.tab, styles.iconTab, s.selected && styles.selected)}
         />
       }
     >
-      {icon.glyph}
+      {icon.dim === true ? (
+        <span {...stylex.props(styles.dimGlyph)}>{icon.glyph}</span>
+      ) : (
+        icon.glyph
+      )}
       {dot === undefined ? null : (
         <span
           aria-hidden="true"
@@ -306,7 +303,7 @@ const styles = stylex.create({
     cursor: "pointer",
     borderRadius: 0,
   },
-  dim: { color: { default: colors.textDisabled, ":hover": colors.textTertiary } },
+  dimGlyph: { display: "inline-flex", opacity: 0.4 },
   iconDot: {
     position: "absolute",
     top: space.s2,

@@ -22,7 +22,7 @@ export function showsQuestionTab(run: HomeRun): boolean {
 }
 
 export function sheetTabs(run: HomeRun): SheetTab[] {
-  return run.state === "queued" ? ["run"] : ["run", "question", "pr"];
+  return showsQuestionTab(run) ? ["run", "question", "pr"] : ["run"];
 }
 
 export function hadInput(run: HomeRun): boolean {
