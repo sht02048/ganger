@@ -5,15 +5,14 @@ import type { AnswerDraft } from "./answer-draft";
 import { answerToSend, emptyDraft, pickChoice, pickOther, writeOther } from "./answer-draft";
 import { Button } from "./button";
 import { Field, Textarea } from "./field";
-import { Chip } from "./chip";
-import { focusStyles } from "./focus";
+import { Chip, LinkChip } from "./chip";
 import { RadioGroup, RadioOption } from "./radio";
 import { Spinner } from "./spinner";
-import { CheckIcon, ExternalIcon } from "./icons";
+import { CheckIcon } from "./icons";
 import { surfaceStyles } from "./card";
 import { textStyles } from "./text";
 import { VisuallyHidden } from "./visually-hidden";
-import { colors, fontSize, fontWeight, radius, space } from "../tokens.stylex";
+import { colors, fontWeight, space } from "../tokens.stylex";
 
 export interface QuestionChoiceItem {
   marker: string | null;
@@ -458,10 +457,7 @@ function DecisionQuestionForm({
       >
         {problem}
       </p>
-      <div
-        data-question-foot=""
-        {...stylex.props(styles.foot, refs.length === 0 && styles.footEnd)}
-      >
+      <div data-question-foot="" {...stylex.props(styles.foot, styles.footEnd)}>
         {refs.length === 0 ? null : (
           <ul aria-label={words.refs} {...stylex.props(styles.refs)}>
             {refs.map((ref, index) => (
@@ -469,18 +465,9 @@ function DecisionQuestionForm({
                 {ref.href === null ? (
                   <Chip wrapText>{ref.text}</Chip>
                 ) : (
-                  <a
-                    href={ref.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={ref.href}
-                    {...stylex.props(focusStyles.ring, styles.refLink)}
-                  >
-                    <span {...stylex.props(styles.refText)}>{ref.text}</span>
-                    <span aria-hidden="true" {...stylex.props(styles.refIcon)}>
-                      <ExternalIcon />
-                    </span>
-                  </a>
+                  <LinkChip href={ref.href} title={ref.href}>
+                    {ref.text}
+                  </LinkChip>
                 )}
               </li>
             ))}
@@ -618,22 +605,6 @@ const styles = stylex.create({
     listStyle: "none",
   },
   refItem: { display: "flex", minWidth: 0 },
-  refLink: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: space.s1,
-    minWidth: 0,
-    maxWidth: "100%",
-    paddingInline: space.px6,
-    borderRadius: radius.pill,
-    backgroundColor: { default: colors.bgControl, ":hover": colors.bgControlHover },
-    color: colors.textSecondary,
-    fontSize: fontSize.small,
-    fontWeight: fontWeight.medium,
-    textDecoration: "none",
-  },
-  refText: { minWidth: 0, overflowWrap: "anywhere" },
-  refIcon: { display: "inline-flex", flexShrink: 0, color: colors.textTertiary },
   sent: {
     display: "flex",
     flexDirection: "column",

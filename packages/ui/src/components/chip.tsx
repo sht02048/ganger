@@ -1,7 +1,8 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { Button } from "./button";
-import { CloseIcon } from "./icons";
+import { focusStyles } from "./focus";
+import { CloseIcon, ExternalIcon } from "./icons";
 import { colors, fontSize, fontWeight, radius, space } from "../tokens.stylex";
 
 export interface ChipProps {
@@ -23,6 +24,29 @@ export function Chip({ children, strong, tone, wrapText }: ChipProps) {
     >
       {children}
     </span>
+  );
+}
+
+export interface LinkChipProps {
+  href: string;
+  title?: string;
+  children: ReactNode;
+}
+
+export function LinkChip({ href, title, children }: LinkChipProps) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      {...(title === undefined ? {} : { title })}
+      {...stylex.props(focusStyles.ring, styles.chip, styles.wrapText, styles.link)}
+    >
+      <span {...stylex.props(styles.linkText)}>{children}</span>
+      <span aria-hidden="true" {...stylex.props(styles.linkIcon)}>
+        <ExternalIcon />
+      </span>
+    </a>
   );
 }
 
@@ -54,4 +78,14 @@ const styles = stylex.create({
   strong: { color: colors.textPrimary },
   accent: { backgroundColor: colors.accentSoft, color: colors.accentText },
   wrapText: { flexShrink: 1, minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere" },
+  link: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: space.s1,
+    borderRadius: radius.pill,
+    backgroundColor: { default: colors.bgControl, ":hover": colors.bgControlHover },
+    textDecoration: "none",
+  },
+  linkText: { minWidth: 0 },
+  linkIcon: { display: "inline-flex", flexShrink: 0, color: colors.textTertiary },
 });
