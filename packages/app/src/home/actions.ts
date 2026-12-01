@@ -34,7 +34,7 @@ export const HUMAN_CHECK_DECISIONS = ["confirmed", "changes-requested"] as const
 
 export type HumanCheckDecision = (typeof HUMAN_CHECK_DECISIONS)[number];
 
-const HUMAN_CHECK_ANSWER_WORDS: Record<HumanCheckDecision, string> = {
+export const HUMAN_CHECK_ANSWER_WORDS: Record<HumanCheckDecision, string> = {
   confirmed: "확인했어요",
   "changes-requested": "고쳐 주세요",
 };
