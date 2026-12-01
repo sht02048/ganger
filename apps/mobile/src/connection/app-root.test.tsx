@@ -496,7 +496,7 @@ describe("연결", () => {
     const host = await mount(memoryStore(null).store, fakeServer().fetcher);
     await press("QR 읽기");
     expect(host.textContent).toContain(
-      "서버 맥의 Settings › 모바일에서 QR 내용 복사를 누른 뒤 아래 코드 붙여 넣어 연결을 누르면 돼요.",
+      "서버 맥의 Settings › 모바일에서 QR 내용 복사를 누른 뒤 아래에서 코드를 붙여 넣으면 연결할 수 있어요.",
     );
     await press("코드 붙여 넣어 연결");
     expect(byLabel("QR 내용 붙여 넣기")).not.toBeNull();

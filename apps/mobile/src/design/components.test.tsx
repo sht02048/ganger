@@ -493,6 +493,7 @@ describe("연결 화면 브랜드와 안내(GAN-13)", () => {
     expect(list?.getAttribute("aria-label")).toBe("순서");
     const items = host.querySelectorAll('[role="listitem"]');
     expect([...items].map((item) => item.textContent)).toEqual(["1하나", "2둘"]);
+    expect([...items].map((item) => item.getAttribute("aria-label"))).toEqual(["1. 하나", "2. 둘"]);
   });
 
   it("큰 주 버튼은 높이 52에 QR 틀 아이콘을 단다", () => {

@@ -485,7 +485,13 @@ export function StepList({ label, steps }: { label: string; steps: ReadonlyArray
     <Card>
       <View testID="step-list" role="list" aria-label={label} style={styles.stepList}>
         {steps.map((step, index) => (
-          <View key={step} role="listitem" style={styles.stepRow}>
+          <View
+            key={step}
+            accessible
+            role="listitem"
+            aria-label={`${index + 1}. ${step}`}
+            style={styles.stepRow}
+          >
             <View style={styles.stepNumber}>
               <Text variant="small" tone="primary">
                 {index + 1}
@@ -538,7 +544,7 @@ export function BrandMascot() {
 export function Wordmark({ label }: { label: string }) {
   const width = (size.wordmarkHeight * WORDMARK.width) / WORDMARK.height;
   return (
-    <View testID="wordmark" role="img" aria-label={label}>
+    <View testID="wordmark" accessible role="img" aria-label={label}>
       <Svg
         width={width}
         height={size.wordmarkHeight}

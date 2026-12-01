@@ -282,7 +282,7 @@
     "scan": "QR 읽기",
     "scanning": "QR을 화면에 맞춰 주세요",
     "stopScan": "그만 읽기",
-    "cameraDenied": "카메라를 쓸 수 없어요. 서버 맥의 Settings › 모바일에서 QR 내용 복사를 누른 뒤 아래 코드 붙여 넣어 연결을 누르면 돼요. 카메라는 iPhone 설정의 Ganger에서 허용할 수 있어요.",
+    "cameraDenied": "카메라를 쓸 수 없어요. 서버 맥의 Settings › 모바일에서 QR 내용 복사를 누른 뒤 아래에서 코드를 붙여 넣으면 연결할 수 있어요. 카메라는 iPhone 설정의 Ganger에서 허용할 수 있어요.",
     "connecting": "연결하는 중이에요",
     "paste": "코드 붙여 넣어 연결",
     "pasteLabel": "QR 내용 붙여 넣기",
