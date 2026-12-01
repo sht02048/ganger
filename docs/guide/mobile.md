@@ -38,17 +38,22 @@ eas init
 
 This creates the project `ganger` in your Expo account. The app configuration (`app.config.ts`) is code, so EAS CLI cannot write the project ID into it and prints the ID instead. Copy it. If you already made the project on [expo.dev](https://expo.dev), copy the ID from the project page.
 
-## 3. Set the three build values
+## 3. Set the build values
 
-The build reads three values. None of them are secret, but they belong to your accounts, so they are not in the repository.
+The build reads four values. None of them are secret, but they belong to your accounts and your copy of Ganger, so they are not in the repository.
 
-| Variable                 | What it is                                  | Example                                |
-| ------------------------ | ------------------------------------------- | -------------------------------------- |
-| `GANGER_EXPO_PROJECT_ID` | The Expo project ID from step 2             | `00000000-0000-0000-0000-000000000000` |
-| `GANGER_IOS_BUNDLE_ID`   | A bundle ID you own, in reverse domain form | `com.example.ganger`                   |
-| `GANGER_APPLE_TEAM_ID`   | Your Apple Developer Team ID                | `ABCDE12345`                           |
+| Variable                    | What it is                                                | Example                                                    |
+| --------------------------- | --------------------------------------------------------- | ---------------------------------------------------------- |
+| `GANGER_EXPO_PROJECT_ID`    | The Expo project ID from step 2                           | `00000000-0000-0000-0000-000000000000`                     |
+| `GANGER_IOS_BUNDLE_ID`      | A bundle ID you own, in reverse domain form               | `com.example.ganger`                                       |
+| `GANGER_APPLE_TEAM_ID`      | Your Apple Developer Team ID                              | `ABCDE12345`                                               |
+| `GANGER_PRIVACY_POLICY_URL` | The HTTPS address of your [privacy policy](../privacy.md) | `https://github.com/acme/ganger/blob/main/docs/privacy.md` |
 
-When all three are set, the app configuration adds the NSE target (bundle ID `<bundle ID>.notification-service`) and the shared keychain group `<team ID>.<bundle ID>.shared`. Without them the build has no NSE, and pushes arrive without their title and text on a locked phone.
+When the first three are set, the app configuration adds the NSE target (bundle ID `<bundle ID>.notification-service`) and the shared keychain group `<team ID>.<bundle ID>.shared`. Without them a development build has no NSE, and pushes arrive without their title and text on a locked phone.
+
+`GANGER_PRIVACY_POLICY_URL` adds a **개인정보 처리방침** (privacy policy) link to the app's Settings screen, which the App Store requires inside the app. Use the address of the policy in the repository you build from. Without it the link is hidden.
+
+A release build (preview or production, or any build without `GANGER_MOBILE_BUILD=development`) needs all four values. If one is missing, the app configuration stops with an error that names it, instead of building an app without the NSE, the shared keychain, or the privacy policy link. A development build works without them.
 
 The values live in two places, because Expo CLI and EAS CLI read them differently:
 
@@ -64,6 +69,7 @@ Always write `.env` first and copy it to EAS, so the two never disagree:
    GANGER_EXPO_PROJECT_ID=00000000-0000-0000-0000-000000000000
    GANGER_IOS_BUNDLE_ID=com.example.ganger
    GANGER_APPLE_TEAM_ID=ABCDE12345
+   GANGER_PRIVACY_POLICY_URL=https://github.com/acme/ganger/blob/main/docs/privacy.md
    ```
 
 2. Load `.env` into your shell. Do this in every new shell before you run an `eas` command:
@@ -79,6 +85,7 @@ Always write `.env` first and copy it to EAS, so the two never disagree:
      eas env:set --environment "$environment" --name GANGER_EXPO_PROJECT_ID --value "$GANGER_EXPO_PROJECT_ID" --visibility plaintext --non-interactive
      eas env:set --environment "$environment" --name GANGER_IOS_BUNDLE_ID --value "$GANGER_IOS_BUNDLE_ID" --visibility plaintext --non-interactive
      eas env:set --environment "$environment" --name GANGER_APPLE_TEAM_ID --value "$GANGER_APPLE_TEAM_ID" --visibility plaintext --non-interactive
+     eas env:set --environment "$environment" --name GANGER_PRIVACY_POLICY_URL --value "$GANGER_PRIVACY_POLICY_URL" --visibility plaintext --non-interactive
    done
    ```
 
@@ -92,7 +99,7 @@ Always write `.env` first and copy it to EAS, so the two never disagree:
    GANGER_MOBILE_BUILD=development npx expo config --type public --json
    ```
 
-   The first two commands must each list the three variables with the values in `.env`. The third must show `ios.bundleIdentifier` (for example `com.example.ganger`), `extra.eas.projectId`, `extra.eas.build.experimental.ios.appExtensions` with `GangerNotificationService`, and the `expo-notifications` plugin with `"mode": "development"`. Keep `--json`: without it the output is not JSON and is hard to search. Keep `GANGER_MOBILE_BUILD=development` too: the development build profile sets it on EAS (see below), and without it the command shows the release settings (`"mode": "production"`).
+   The first two commands must each list the four variables with the values in `.env`. The third must show `ios.bundleIdentifier` (for example `com.example.ganger`), `extra.eas.projectId`, `extra.privacyPolicyUrl`, `extra.eas.build.experimental.ios.appExtensions` with `GangerNotificationService`, and the `expo-notifications` plugin with `"mode": "development"`. Keep `--json`: without it the output is not JSON and is hard to search. Keep `GANGER_MOBILE_BUILD=development` too: the development build profile sets it on EAS (see below), and without it the command shows the release settings (`"mode": "production"`).
 
 To change a value later, edit `.env` and run steps 2 to 4 again.
 
@@ -126,14 +133,14 @@ eas build --profile development --platform ios
 
 The first build asks to sign in to your Apple account and to create the certificates and provisioning profiles for the app and its NSE. When it finishes, it prints a link and a QR code. Open it on the iPhone to install **Ganger**.
 
-The profile uses the same Node (`node`) and pnpm (`pnpm`) versions as the repository. Build the app again when you change native code, add a native package, or change the three values; JavaScript changes do not need a new build.
+The profile uses the same Node (`node`) and pnpm (`pnpm`) versions as the repository. Build the app again when you change native code, add a native package, or change the build values; JavaScript changes do not need a new build.
 
 ## 7. Run the app from your Mac
 
 A development build loads its JavaScript from the Metro dev server on your Mac, so the iPhone must reach the Mac (the same Wi-Fi, or the same tailnet).
 
 - To use the seeded demo server, run `pnpm dev:mobile --dev-client` from the repository root. Without `--dev-client`, `pnpm dev:mobile` keeps opening Expo Go. The phone cannot reach the demo server at `127.0.0.1`, so to connect it automatically, serve the demo server over HTTPS (for example with Tailscale Serve) and pass that address: `GANGER_MOBILE_DEV_SERVER=https://dev.example.ts.net pnpm dev:mobile --dev-client`.
-- To use your own server, run `pnpm --filter @ganger/mobile start --dev-client`. Then connect the app as described below.
+- To use your own server, run `GANGER_MOBILE_BUILD=development pnpm --filter @ganger/mobile start --dev-client`. Without `GANGER_MOBILE_BUILD=development`, Expo reads the release settings and stops unless `.env` holds all four build values. Then connect the app as described below.
 
 Open **Ganger** on the iPhone and choose the Mac's dev server in the list, or scan the QR code that Metro prints with the Camera app.
 
@@ -147,13 +154,13 @@ The app connects only to an HTTPS address.
 
 The phones you connected are listed under the QR code. **연결 끊기** (disconnect) removes a phone's device token.
 
-If you connected a development build before you set the three values, disconnect it in the app (**이 기기 연결 끊기**, disconnect this device) and connect again: the NSE reads the device token from the shared keychain, and the app saves it there only when it connects.
+If you connected a development build before you set the first three values, disconnect it in the app (**이 기기 연결 끊기**, disconnect this device) and connect again: the NSE reads the device token from the shared keychain, and the app saves it there only when it connects.
 
 ## Preview build (no Mac needed)
 
 A preview build has its JavaScript inside the app, so it does not need the Metro dev server or your Mac after you install it. It uses the same settings as a release: push notifications go through the APNs production environment (`aps-environment` `production`), the app accepts only HTTPS, and it never connects to a dev server by itself. It installs only on the iPhones you registered, like a development build.
 
-Do steps 1 to 5 first. Step 3 copies the three values to the EAS `preview` environment too; if you set them before preview builds existed, run step 3 again so `eas env:list --environment preview` lists them.
+Do steps 1 to 5 first. Step 3 copies the four values to the EAS `preview` environment too; if you set them before preview builds existed, run step 3 again so `eas env:list --environment preview` lists them.
 
 ### Build it
 
@@ -163,7 +170,7 @@ npx expo config --type public --json
 eas build --profile preview --platform ios
 ```
 
-Without `GANGER_MOBILE_BUILD`, `npx expo config` shows the settings a preview build gets. Check that it shows the `expo-notifications` plugin with `"mode": "production"`, `ios.infoPlist.NSAppTransportSecurity` with `"NSAllowsArbitraryLoads": false` and no `NSAllowsLocalNetworking`, and `extra.eas.build.experimental.ios.appExtensions` with `GangerNotificationService`.
+Without `GANGER_MOBILE_BUILD`, `npx expo config` shows the settings a preview build gets. Check that it shows the `expo-notifications` plugin with `"mode": "production"`, `ios.infoPlist.NSAppTransportSecurity` with `"NSAllowsArbitraryLoads": false` and no `NSAllowsLocalNetworking`, `extra.eas.build.experimental.ios.appExtensions` with `GangerNotificationService`, and `extra.privacyPolicyUrl`. If it stops with `A release build needs ...`, add the values it names to `.env` and to the EAS `preview` environment (step 3).
 
 The first preview build asks to create an ad hoc provisioning profile for the app and its NSE. It lists the devices you registered with `eas device:create`; only those can install the build. If you register another iPhone later, build again.
 

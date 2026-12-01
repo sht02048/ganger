@@ -6,13 +6,13 @@ Ganger does not build or upload the app when you release. A TestFlight build is 
 
 ## Before you start
 
-- Do steps 1 to 4 of [iPhone builds](mobile.md) first: EAS CLI, the Expo project, the three build values, and the push key. TestFlight does not need step 5 (registering an iPhone).
+- Do steps 1 to 4 of [iPhone builds](mobile.md) first: EAS CLI, the Expo project, the build values, and the push key. TestFlight does not need step 5 (registering an iPhone).
 - Use the same Apple Developer team that signs the desktop app, and the same `GANGER_IOS_BUNDLE_ID` as your other builds. App Store Connect, EAS credentials, and the shared keychain group all follow the bundle ID.
 - You need the **Account Holder** or **Admin** role in App Store Connect to create the app record, and at least **App Manager** to upload builds and manage TestFlight.
 
 ## 1. Set the build values for production
 
-The `production` build profile in `apps/mobile/eas.json` reads the three values from the EAS `production` environment. Copy them from `apps/mobile/.env`, as in [step 3 of iPhone builds](mobile.md#3-set-the-three-build-values):
+The `production` build profile in `apps/mobile/eas.json` reads the four build values from the EAS `production` environment. Copy them from `apps/mobile/.env`, as in [step 3 of iPhone builds](mobile.md#3-set-the-build-values):
 
 ```sh
 cd apps/mobile
@@ -20,10 +20,13 @@ set -a; source .env; set +a
 eas env:set --environment production --name GANGER_EXPO_PROJECT_ID --value "$GANGER_EXPO_PROJECT_ID" --visibility plaintext --non-interactive
 eas env:set --environment production --name GANGER_IOS_BUNDLE_ID --value "$GANGER_IOS_BUNDLE_ID" --visibility plaintext --non-interactive
 eas env:set --environment production --name GANGER_APPLE_TEAM_ID --value "$GANGER_APPLE_TEAM_ID" --visibility plaintext --non-interactive
+eas env:set --environment production --name GANGER_PRIVACY_POLICY_URL --value "$GANGER_PRIVACY_POLICY_URL" --visibility plaintext --non-interactive
 eas env:list --environment production
 ```
 
-`eas env:list` must list the three variables with the values in `.env`. When you change `.env` later, run the three `eas env:set` commands again.
+`eas env:list` must list the four variables with the values in `.env`. When you change `.env` later, run the four `eas env:set` commands again. A production build stops if one of them is missing, and names it.
+
+`GANGER_PRIVACY_POLICY_URL` must be the same address you enter as the Privacy Policy URL in App Store Connect (see [App Store Connect information](#app-store-connect-information)). The app shows it in Settings, where App Store Review looks for it.
 
 ## 2. Create the app in App Store Connect
 

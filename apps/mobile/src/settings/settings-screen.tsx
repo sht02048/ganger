@@ -1,12 +1,15 @@
 import Constants from "expo-constants";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
-import { Button, Card, SwitchRow } from "../design/components";
+import { Button, Card, LinkButton, SwitchRow } from "../design/components";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
 import { t } from "../i18n";
+import { openWebLink } from "../runs/open-link";
 import { ScreenHeader } from "../screen-header";
+import { CONFIGURED_PRIVACY_POLICY_URL } from "./privacy-policy";
 
 export const NOTIFICATION_KINDS = [
   "question",
@@ -192,28 +195,49 @@ function DemoSections({ demo }: { demo: SettingsDemo }) {
   );
 }
 
+function PrivacyPolicyLink({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false);
+  const open = async () => {
+    setFailed(false);
+    setFailed(!(await openWebLink(url)));
+  };
+  return (
+    <View style={styles.infoRow}>
+      <LinkButton label={t("settings.privacyPolicy")} onPress={() => void open()} />
+      {failed ? (
+        <Text variant="meta" tone="problem" accessibilityRole="alert">
+          {t("settings.privacyPolicyFailed")}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 export function SettingsScreen({
   connection,
   notifications,
   demo,
   band = null,
+  privacyPolicyUrl = CONFIGURED_PRIVACY_POLICY_URL,
   onBack,
 }: {
   connection?: SettingsConnection;
   notifications?: SettingsNotifications;
   demo?: SettingsDemo;
   band?: ReactNode;
+  privacyPolicyUrl?: string | null;
   onBack: () => void;
 }) {
   return (
     <View style={styles.root}>
       {band}
-      <ScreenHeader title={t("settings.title")} onBack={onBack} />
+      <ScreenHeader title={t("settings.title")} onBack={onBack} demo={demo !== undefined} />
       <ScrollView contentContainerStyle={styles.content}>
         {connection === undefined ? null : <ConnectionCard connection={connection} />}
         {notifications === undefined ? null : <NotificationSections {...notifications} />}
         {demo === undefined ? null : <DemoSections demo={demo} />}
         <InfoRow label={t("settings.version")} value={Constants.expoConfig?.version ?? ""} />
+        {privacyPolicyUrl === null ? null : <PrivacyPolicyLink url={privacyPolicyUrl} />}
       </ScrollView>
     </View>
   );

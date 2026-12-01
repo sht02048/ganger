@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { act } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -303,6 +304,89 @@ describe("설정 데모", () => {
     expect(host.querySelector('[data-testid="mascot-resting"]')).not.toBeNull();
     expect(host.textContent).toContain("에이전트가 묻거나 멈추면 알려 줄게요.");
     expect(host.textContent).toContain("처리할 일도, 진행 중인 런도 없어요.");
+  });
+});
+
+describe("데모 표시와 외부 링크(GAN-11)", () => {
+  const demoChips = (root: ParentNode | null | undefined) =>
+    [...(root?.querySelectorAll('[data-testid="chip-neutral"]') ?? [])].filter(
+      (chip) => chip.textContent === "데모",
+    );
+  const dashboardTop = (host: HTMLElement) =>
+    byLabel(host, "Workspace 고르기, 모든 Workspace")?.parentElement?.parentElement;
+
+  async function settle(element: Element | null | undefined) {
+    if (element === null || element === undefined) throw new Error("element not found");
+    await act(async () => {
+      element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+  const inSheet = (label: string) =>
+    document.body.querySelector(`[data-testid="sheet"] [aria-label="${label}"]`);
+
+  it("Dashboard 위쪽 줄에 데모 칩을 둔다", () => {
+    const host = mountApp();
+    expect(demoChips(dashboardTop(host))).toHaveLength(1);
+  });
+
+  it("Runners와 설정 머리에도 데모 칩을 둔다", () => {
+    const host = mountApp();
+    press(byLabel(host, "Runners, 문제 러너 2대"));
+    expect(demoChips(host.querySelector('[data-testid="screen-header"]'))).toHaveLength(1);
+    press(byLabel(host, "뒤로"));
+    press(byLabel(host, "설정"));
+    expect(demoChips(host.querySelector('[data-testid="screen-header"]'))).toHaveLength(1);
+  });
+
+  it("연결한 Dashboard에는 데모 칩이 없다", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() => {
+      root.render(
+        <SafeAreaProvider
+          initialMetrics={{
+            frame: { x: 0, y: 0, width: 390, height: 844 },
+            insets: { top: 0, left: 0, right: 0, bottom: 0 },
+          }}
+        >
+          <DashboardScreen
+            snapshot={busySnapshot(NOW)}
+            view={INITIAL_DASHBOARD_VIEW}
+            onViewChange={() => undefined}
+            onOpenRunners={() => undefined}
+            onOpenSettings={() => undefined}
+          />
+        </SafeAreaProvider>,
+      );
+    });
+    mounted.push(() => {
+      act(() => root.unmount());
+      host.remove();
+    });
+    expect(demoChips(host)).toHaveLength(0);
+  });
+
+  it("카드 시트의 PR 열기는 데모에서 Safari를 열지 않고 안내한다", async () => {
+    const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const host = mountApp();
+    await settle(host.querySelector('[role="button"][aria-label^="ACME-150 "]'));
+    await settle(inSheet("PR #212 GitHub에서 열기"));
+    expect(openURL).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("데모 모드에서는 링크를 열지 않아요");
+    openURL.mockRestore();
+  });
+
+  it("런 상세의 PR 링크도 데모에서 열지 않고 안내한다", async () => {
+    const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const host = mountApp();
+    await settle(host.querySelector('[role="button"][aria-label^="ACME-150 "]'));
+    await settle(inSheet("런 상세 보기"));
+    await settle(inSheet("PR #212 GitHub에서 열기"));
+    expect(openURL).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("데모 모드에서는 링크를 열지 않아요");
+    openURL.mockRestore();
   });
 });
 
