@@ -10,7 +10,10 @@ import {
   Field,
   Input,
   PanelSection,
+  PullRequestIcon,
+  QuestionIcon,
   QuestionSent,
+  RunIcon,
   Sheet,
   StatusPill,
   Tab,
@@ -42,7 +45,7 @@ import type { AnswerInput, DenyInput, HumanCheckInput } from "./home-screen";
 import { answerRejection, denyRejection } from "./rejection";
 import { PrTabContent } from "./sheet-pr-tab";
 import type { CommitsLoader, MergeHandler } from "./sheet-pr-tab";
-import { prTabDot, showsPrTab } from "./sheet-tabs";
+import { hadInput, prTabDot, questionTabDot, sheetTabs } from "./sheet-tabs";
 import type { SheetTab } from "./sheet-tabs";
 import type { AnswerRejectReason, DenyRejectReason } from "./rejection";
 
@@ -137,7 +140,8 @@ export function RunSheet({
   const tag = tagged ? todoTagOf(run) : null;
   const status = cardStatus(run, tag);
   const inputKind = run.state === "waiting-for-input" ? run.input?.kind : undefined;
-  const showsPr = showsPrTab(run);
+  const tabs = sheetTabs(run);
+  const showsMore = tabs.length > 1;
   const initialFocus =
     target.mode !== "answer"
       ? undefined
@@ -158,26 +162,34 @@ export function RunSheet({
     >
       <div key={run.id} {...stylex.props(styles.body)}>
         <Tabs<SheetTab>
-          value={showsPr ? tab : "run"}
+          value={tabs.includes(tab) ? tab : "run"}
           onValueChange={onTabChange}
           label={t("tabs.label")}
+          variant="icons"
           panels={
             <>
               <TabPanel value="run" keepMounted>
                 <RunTabContent
                   run={run}
-                  mode={target.mode}
                   tagged={tag !== null}
                   all={all}
-                  onAnswer={onAnswer}
-                  onHumanCheck={onHumanCheck}
-                  onDeny={onDeny}
                   onSent={onSent}
                   onControl={onControl}
                   onClearTodo={onClearTodo}
                 />
               </TabPanel>
-              {showsPr ? (
+              {showsMore ? (
+                <TabPanel value="question" keepMounted>
+                  <QuestionTabContent
+                    run={run}
+                    onAnswer={onAnswer}
+                    onHumanCheck={onHumanCheck}
+                    onDeny={onDeny}
+                    onSent={onSent}
+                  />
+                </TabPanel>
+              ) : null}
+              {showsMore ? (
                 <TabPanel value="pr">
                   <PrTabContent run={run} onMerge={onMerge} onLoadCommits={onLoadCommits} />
                 </TabPanel>
@@ -185,11 +197,29 @@ export function RunSheet({
             </>
           }
         >
-          <Tab value="run">{t("tabs.run")}</Tab>
-          {showsPr ? <PrTab run={run} /> : null}
+          <Tab value="run" icon={{ glyph: <RunIcon />, label: t("tabs.run") }} />
+          {showsMore ? <QuestionTab run={run} /> : null}
+          {showsMore ? <PrTab run={run} /> : null}
         </Tabs>
       </div>
     </Sheet>
+  );
+}
+
+function QuestionTab({ run }: { run: HomeRun }) {
+  const t = useTranslations("home.sheet");
+  const asked = hadInput(run);
+  const dot = questionTabDot(run);
+  return (
+    <Tab
+      value="question"
+      icon={{
+        glyph: <QuestionIcon />,
+        label: asked ? t("tabs.question") : t("tabs.questionNone"),
+        dim: !asked,
+      }}
+      {...(dot === null ? {} : { dot: { state: dot, label: t(`questionDot.${dot}`) } })}
+    />
   );
 }
 
@@ -198,18 +228,15 @@ function PrTab({ run }: { run: HomeRun }) {
   const pr = run.pullRequest;
   if (pr === null)
     return (
-      <Tab value="pr" note={t("tabs.prNone")}>
-        {t("tabs.pr")}
-      </Tab>
+      <Tab value="pr" icon={{ glyph: <PullRequestIcon />, label: t("tabs.prNone"), dim: true }} />
     );
   const dot = prTabDot(pr);
   return (
     <Tab
       value="pr"
+      icon={{ glyph: <PullRequestIcon />, label: t("tabs.prWithId", { pr: pr.displayId }) }}
       {...(dot === null ? {} : { dot: { state: dot.state, label: t(`prDot.${dot.reason}`) } })}
-    >
-      {t("tabs.prWithId", { pr: pr.displayId })}
-    </Tab>
+    />
   );
 }
 
@@ -251,46 +278,23 @@ export function SheetStatus({ run, status }: { run: HomeRun; status: PillStatus 
 
 function RunTabContent({
   run,
-  mode,
   tagged,
   all,
-  onAnswer,
-  onHumanCheck,
-  onDeny,
   onSent,
   onControl,
   onClearTodo,
 }: {
   run: HomeRun;
-  mode: SheetMode;
   tagged: boolean;
   all: boolean;
-  onAnswer: (input: AnswerInput) => Promise<void>;
-  onHumanCheck: (input: HumanCheckInput) => Promise<void>;
-  onDeny: (input: DenyInput) => Promise<void>;
   onSent: SheetSentHandler;
   onControl: SheetControl;
   onClearTodo: ClearTodoHandler;
 }) {
-  const [sent, setSent] = useState<SentQuestion | null>(null);
-  const sentView = sentViewOf(run, sent);
   return (
     <div {...stylex.props(styles.tab)}>
-      {sentView === null ? (
-        <InputForm
-          run={run}
-          mode={mode}
-          onAnswer={onAnswer}
-          onAnswered={setSent}
-          onHumanCheck={onHumanCheck}
-          onDeny={onDeny}
-          onSent={onSent}
-        />
-      ) : (
-        <SentBlock view={sentView} justSent={sent !== null} />
-      )}
       <RunSummary run={run} />
-      <RunRows run={run} mode={mode} tagged={tagged} all={all} />
+      <RunRows run={run} tagged={tagged} all={all} />
       <RunAction
         run={run}
         tagged={tagged}
@@ -302,9 +306,65 @@ function RunTabContent({
   );
 }
 
+function QuestionTabContent({
+  run,
+  onAnswer,
+  onHumanCheck,
+  onDeny,
+  onSent,
+}: {
+  run: HomeRun;
+  onAnswer: (input: AnswerInput) => Promise<void>;
+  onHumanCheck: (input: HumanCheckInput) => Promise<void>;
+  onDeny: (input: DenyInput) => Promise<void>;
+  onSent: SheetSentHandler;
+}) {
+  const [sent, setSent] = useState<SentQuestion | null>(null);
+  const sentView = sentViewOf(run, sent);
+  const input = run.state === "waiting-for-input" ? run.input : null;
+  return (
+    <div {...stylex.props(styles.tab)}>
+      {sentView !== null ? (
+        <SentBlock view={sentView} justSent={sent !== null} />
+      ) : input !== null ? (
+        <InputForm
+          run={run}
+          input={input}
+          onAnswer={onAnswer}
+          onAnswered={setSent}
+          onHumanCheck={onHumanCheck}
+          onDeny={onDeny}
+          onSent={onSent}
+        />
+      ) : (
+        <NoQuestion run={run} />
+      )}
+    </div>
+  );
+}
+
+function NoQuestion({ run }: { run: HomeRun }) {
+  const t = useTranslations("home.sheet.question");
+  if (hadInput(run))
+    return (
+      <Text variant="body" tone="muted">
+        {t("noneWaiting")}
+      </Text>
+    );
+  if (run.state === "ended") return <Text variant="body">{t("noneEnded")}</Text>;
+  return (
+    <div {...stylex.props(styles.empty)}>
+      <Text variant="body">{t("none")}</Text>
+      <Text variant="ui" tone="muted" as="p">
+        {t("noneYet")}
+      </Text>
+    </div>
+  );
+}
+
 function InputForm({
   run,
-  mode,
+  input,
   onAnswer,
   onAnswered,
   onHumanCheck,
@@ -312,20 +372,18 @@ function InputForm({
   onSent,
 }: {
   run: HomeRun;
-  mode: SheetMode;
+  input: InputWait;
   onAnswer: (input: AnswerInput) => Promise<void>;
   onAnswered: AnsweredHandler;
   onHumanCheck: (input: HumanCheckInput) => Promise<void>;
   onDeny: (input: DenyInput) => Promise<void>;
   onSent: SheetSentHandler;
 }) {
-  if (run.state !== "waiting-for-input" || run.input === null) return null;
-  const input = run.input;
   switch (input.kind) {
     case "permission":
       return <DenyBlock run={run} permission={input} onDeny={onDeny} onSent={onSent} />;
     case "question":
-      return mode === "answer" ? (
+      return (
         <AnswerBlock
           key={input.questionId}
           run={run}
@@ -334,9 +392,9 @@ function InputForm({
           onAnswered={onAnswered}
           onSent={onSent}
         />
-      ) : null;
+      );
     case "human-check":
-      return mode === "answer" ? (
+      return (
         <HumanCheckBlock
           key={input.questionId}
           run={run}
@@ -344,7 +402,7 @@ function InputForm({
           onHumanCheck={onHumanCheck}
           onSent={onSent}
         />
-      ) : null;
+      );
   }
 }
 
@@ -365,7 +423,7 @@ function RunSummary({ run }: { run: HomeRun }) {
   );
 }
 
-function useNowText(run: HomeRun, mode: SheetMode, tagged: boolean): ReactNode {
+function useNowText(run: HomeRun, tagged: boolean): ReactNode {
   const t = useTranslations("home.sheet");
   const text = useRunText();
   switch (run.state) {
@@ -387,7 +445,8 @@ function useNowText(run: HomeRun, mode: SheetMode, tagged: boolean): ReactNode {
     case "waiting-for-input": {
       const input = run.input;
       if (input === null) return t("inputUnknown");
-      if (mode === "answer" || input.kind === "permission") return null;
+      if (input.kind === "permission")
+        return t(input.denied ? "waitingFor.permissionDenied" : "waitingFor.permission");
       if (input.kind === "question")
         return t(input.answered ? "waitingFor.questionAnswered" : "waitingFor.question");
       return t(input.answered ? "waitingFor.humanCheckAnswered" : "waitingFor.humanCheck");
@@ -397,20 +456,10 @@ function useNowText(run: HomeRun, mode: SheetMode, tagged: boolean): ReactNode {
   }
 }
 
-function RunRows({
-  run,
-  mode,
-  tagged,
-  all,
-}: {
-  run: HomeRun;
-  mode: SheetMode;
-  tagged: boolean;
-  all: boolean;
-}) {
+function RunRows({ run, tagged, all }: { run: HomeRun; tagged: boolean; all: boolean }) {
   const t = useTranslations("home.sheet");
   const text = useRunText();
-  const now = useNowText(run, mode, tagged);
+  const now = useNowText(run, tagged);
   return (
     <DefinitionList>
       {now === null ? null : <DefinitionItem label={t("now")}>{now}</DefinitionItem>}
@@ -779,6 +828,7 @@ const styles = stylex.create({
     paddingTop: space.s3,
   },
   lines: { display: "flex", flexDirection: "column", gap: space.s1 },
+  empty: { display: "flex", flexDirection: "column", gap: space.s1 },
   block: { display: "flex", flexDirection: "column", gap: space.s3, minWidth: 0 },
   controlGroup: { display: "flex", flexDirection: "column", alignItems: "flex-start", minWidth: 0 },
   controlBelowStatus: { paddingTop: space.s2 },

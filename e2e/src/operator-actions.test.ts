@@ -137,7 +137,7 @@ describe("운영자 핵심 동작(브라우저)", () => {
     await row.getByRole("button", { name: home.card.answer }).click();
     const layer = page.getByRole("dialog");
     await layer.getByText(questionBody).waitFor();
-    await layer.getByLabel(question.answerLabel).fill(answerText);
+    await layer.getByLabel(question.answerLabel, { exact: true }).fill(answerText);
     await layer.getByRole("button", { name: question.send }).click();
     await layer.locator("[data-question-sent]").getByText(question.sent.sending).waitFor();
 

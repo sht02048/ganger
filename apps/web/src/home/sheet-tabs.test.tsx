@@ -6,7 +6,7 @@ import type { PrSignalsView } from "@ganger/app/pr-signals-view";
 import { renderWithMessages } from "../testing/render";
 import { homeMessages } from "./messages";
 import { PrTabContent } from "./sheet-pr-tab";
-import { initialSheetTab, prTabDot, showsPrTab } from "./sheet-tabs";
+import { initialSheetTab, prTabDot, questionTabDot, sheetTabs, showsPrTab } from "./sheet-tabs";
 
 const unusedMerge = () => Promise.reject(new Error("unused"));
 
@@ -91,11 +91,41 @@ const paused: HomeRun = {
   pauseSource: "operator",
 };
 
-describe("처음 열리는 탭(티켓 0199)", () => {
-  it("할 일이 있거나 answer 모드면 「런」이다", () => {
+describe("탭 목록(GAN-17)", () => {
+  it("Queued 런은 「런」 하나, 그 밖에는 「런」·「질문」·「PR」 순서다", () => {
+    expect(sheetTabs(queued)).toEqual(["run"]);
+    expect(sheetTabs(running)).toEqual(["run", "question", "pr"]);
+    expect(sheetTabs(humanCheck)).toEqual(["run", "question", "pr"]);
+    expect(sheetTabs(ended(null))).toEqual(["run", "question", "pr"]);
+  });
+
+  it("답을 기다리는 질문·Permission 은 answer 점, Human Check 는 check 점, 보내면 점이 없다", () => {
+    const waiting = (
+      input: Extract<HomeRun, { state: "waiting-for-input" }>["input"],
+    ): HomeRun => ({
+      ...base,
+      state: "waiting-for-input",
+      input,
+      waitingMs: 0,
+    });
+    const question = { kind: "question" as const, questionId: "q-1", body: "?", choices: [] };
+    const permission = { kind: "permission" as const, promptId: "p-1", detail: "rm" };
+    expect(questionTabDot(waiting({ ...question, answered: false }))).toBe("answer");
+    expect(questionTabDot(waiting({ ...permission, denied: false }))).toBe("answer");
+    expect(questionTabDot(humanCheck)).toBe("check");
+    expect(questionTabDot(waiting({ ...question, answered: true }))).toBeNull();
+    expect(questionTabDot(waiting({ ...permission, denied: true }))).toBeNull();
+    expect(questionTabDot(waiting(null))).toBeNull();
+    expect(questionTabDot(running)).toBeNull();
+  });
+});
+
+describe("처음 열리는 탭(티켓 0199, GAN-17)", () => {
+  it("answer 모드면 「질문」, summary 모드면 「런」이다", () => {
+    expect(initialSheetTab(humanCheck, "answer")).toBe("question");
     expect(initialSheetTab(humanCheck, "summary")).toBe("run");
     expect(initialSheetTab(paused, "summary")).toBe("run");
-    expect(initialSheetTab(ended(failing), "answer")).toBe("run");
+    expect(initialSheetTab(ended(failing), "answer")).toBe("question");
   });
 
   it("끝난 런의 PR 에 CI 실패나 충돌이 있으면 「PR」이다", () => {

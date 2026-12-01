@@ -137,9 +137,10 @@
     "tabs": {
       "label": "런 패널 보기",
       "run": "런",
-      "pr": "PR",
+      "question": "질문",
+      "questionNone": "질문 없음",
       "prWithId": "PR {pr}",
-      "prNone": "없음"
+      "prNone": "PR 없음"
     },
     "prDot": {
       "problem": "CI 실패나 충돌이 있어요",
@@ -149,6 +150,10 @@
       "merged": "머지됐어요",
       "closed": "닫혔어요"
     },
+    "questionDot": {
+      "answer": "답을 기다려요",
+      "check": "Human Check를 기다려요"
+    },
     "worked": "일한 시간",
     "notStarted": "시작 전",
     "now": "지금",
@@ -156,7 +161,9 @@
       "question": "질문에 답을 기다려요",
       "questionAnswered": "답을 보냈어요. 에이전트가 읽기를 기다려요",
       "humanCheck": "Human Check를 기다려요",
-      "humanCheckAnswered": "확인을 보냈어요. 에이전트가 읽기를 기다려요"
+      "humanCheckAnswered": "확인을 보냈어요. 에이전트가 읽기를 기다려요",
+      "permission": "허용을 기다려요",
+      "permissionDenied": "거절을 보냈어요. 에이전트가 읽기를 기다려요"
     },
     "record": "기록",
     "pr": {
@@ -238,6 +245,12 @@
           "superseded": "이 런의 워크트리를 다른 런이 이어받았어요. 새 런에서 머지해 주세요"
         }
       }
+    },
+    "question": {
+      "none": "아직 질문이 없어요",
+      "noneYet": "에이전트가 묻거나 확인·권한을 요청하면 여기에 보여요",
+      "noneEnded": "질문 없이 끝났어요",
+      "noneWaiting": "기다리는 질문이 없어요"
     }
   },
   "question": {

@@ -578,14 +578,26 @@ function tabs(): HTMLElement[] {
   return [...(dialog()?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
 }
 
-function selectedTab(): string | undefined {
-  return tabs().find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
+function tabName(tab: HTMLElement): string | null {
+  return tab.getAttribute("aria-label");
+}
+
+function selectedTab(): string | null | undefined {
+  const tab = tabs().find((candidate) => candidate.getAttribute("aria-selected") === "true");
+  return tab === undefined ? undefined : tabName(tab);
 }
 
 function tabNamed(prefix: string): HTMLElement {
-  const tab = tabs().find((candidate) => candidate.textContent.startsWith(prefix));
+  const tab = tabs().find((candidate) => tabName(candidate)?.startsWith(prefix) === true);
   if (tab === undefined) throw new Error(`no tab ${prefix}`);
   return tab;
+}
+
+function panelOf(tab: HTMLElement): HTMLElement {
+  const id = tab.getAttribute("aria-controls");
+  const panel = id === null ? null : document.getElementById(id);
+  if (panel === null) throw new Error(`no panel for ${tabName(tab)}`);
+  return panel;
 }
 
 const failingPr: HomeRun["pullRequest"] = {
@@ -621,22 +633,34 @@ function withEndedPr(page: HomePage, pullRequest: HomeRun["pullRequest"]): HomeP
 
 const sheet = homeJson.sheet;
 
-describe("Dashboard 패널 탭(티켓 0199)", () => {
-  it("「런」과 「PR」 탭을 두고, PR 이 없으면 「PR」 옆에 흐린 없음을 단다", async () => {
+const waitingName = `${sheet.tabs.question} · ${sheet.questionDot.answer}`;
+
+describe("Dashboard 패널 아이콘 탭(티켓 0199, GAN-17)", () => {
+  it("「런」·「질문」·「PR」을 아이콘만으로 그리고 이름은 aria-label 로 읽는다", async () => {
     const page = withInput(loadSeededPage(), checkInput);
     draw(page);
     await openSheet(targetRun(page).id);
     expect(dialog()?.querySelector('[role="tablist"]')?.getAttribute("aria-label")).toBe(
       sheet.tabs.label,
     );
-    expect(tabs().map((tab) => tab.textContent)).toEqual([
+    expect(tabs().map(tabName)).toEqual([
       sheet.tabs.run,
-      `${sheet.tabs.pr} ${sheet.tabs.prNone}`,
+      `${sheet.tabs.question} · ${sheet.questionDot.check}`,
+      sheet.tabs.prNone,
     ]);
-    expect(selectedTab()).toBe(sheet.tabs.run);
+    for (const tab of tabs()) {
+      expect(tab.textContent).toBe("");
+      expect(tab.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    }
+    expect(selectedTab()).toBe(`${sheet.tabs.question} · ${sheet.questionDot.check}`);
+    expect(
+      tabNamed(sheet.tabs.question).querySelector("[data-tab-dot]")?.getAttribute("data-tab-dot"),
+    ).toBe("check");
+    expect(tabNamed(sheet.tabs.prNone).hasAttribute("data-dim")).toBe(true);
+    expect(tabNamed(sheet.tabs.question).hasAttribute("data-dim")).toBe(false);
   });
 
-  it("Queued 런은 「PR」 탭이 없다", async () => {
+  it("Queued 런은 「질문」·「PR」 탭이 없다", async () => {
     const page: HomePage = {
       ...loadSeededPage(),
       queued: [
@@ -645,37 +669,107 @@ describe("Dashboard 패널 탭(티켓 0199)", () => {
     };
     draw(page);
     await openSummary("run-queued");
-    expect(tabs().map((tab) => tab.textContent)).toEqual([sheet.tabs.run]);
+    expect(tabs().map(tabName)).toEqual([sheet.tabs.run]);
   });
 
-  it("answer 모드는 「런」 탭 맨 위에 폼을 보이고, 카드 본문으로 연 summary 모드는 폼 없이 기다리는 일을 줄로 보인다", async () => {
+  it("answer 모드는 「질문」 탭에 폼을 보이고, 「런」 탭에는 러너·티켓·기록만 남는다", async () => {
     const page = withInput(loadSeededPage(), questionInput);
     draw(page);
     const runId = targetRun(page).id;
     await openSheet(runId);
-    expect(dialog()?.querySelector('input[type="radio"]')).not.toBeNull();
+    expect(selectedTab()).toBe(waitingName);
+    expect(panelOf(tabNamed(sheet.tabs.question)).querySelector('input[type="radio"]')).not.toBe(
+      null,
+    );
+    const runPanel = panelOf(tabNamed(sheet.tabs.run));
+    expect(runPanel.querySelector('input[type="radio"]')).toBeNull();
+    expect(runPanel.textContent).toContain("runner-1");
+    expect(runPanel.textContent).toContain(sheet.ticket);
+    expect(runPanel.textContent).toContain(sheet.record);
     await press(dialogButton(sheet.close));
 
     await openSummary(runId);
-    expect(dialog()?.querySelector('input[type="radio"]')).toBeNull();
-    expect(dialog()?.textContent).toContain(sheet.waitingFor.question);
+    expect(selectedTab()).toBe(sheet.tabs.run);
+    expect(panelOf(tabNamed(sheet.tabs.run)).textContent).toContain(sheet.waitingFor.question);
     expect(dialog()?.textContent).toContain(sheet.worked);
   });
 
-  it("Permission 은 따로 여는 버튼이 없어 summary 모드에서도 거절 폼을 보인다", async () => {
+  it("Permission 거절 폼은 「질문」 탭에 있고 summary 모드로 열어도 점으로 알린다", async () => {
     const page = withInput(loadSeededPage(), permissionInput);
     draw(page);
     await openSummary(targetRun(page).id);
-    expect(dialogButton(homeJson.permission.send)).toBeDefined();
+    expect(selectedTab()).toBe(sheet.tabs.run);
+    const question = tabNamed(waitingName);
+    expect(question.querySelector("[data-tab-dot]")?.getAttribute("data-tab-dot")).toBe("answer");
+    expect(panelOf(tabNamed(sheet.tabs.run)).textContent).toContain(sheet.waitingFor.permission);
+    await press(question);
+    expect(panelOf(question).textContent).toContain(homeJson.permission.send);
+    expect(panelOf(tabNamed(sheet.tabs.run)).textContent).not.toContain(homeJson.permission.send);
   });
 
-  it("끝난 런의 PR 에 CI 실패가 있으면 「PR」 탭으로 열고 탭 이름에 번호와 빨간 점 이름을 단다", async () => {
+  it("입력이 한 번도 없던 런은 「질문」 탭을 흐리게 두고, 열면 빈 안내를 보인다", async () => {
+    const running: HomeRun = { ...baseRun("run-running", "ACME-50"), state: "running" };
+    draw({ ...loadSeededPage(), running: [running] });
+    await openSummary("run-running");
+    const question = tabNamed(sheet.tabs.questionNone);
+    expect(question.hasAttribute("data-dim")).toBe(true);
+    expect(question.querySelector("[data-tab-dot]")).toBeNull();
+    await press(question);
+    expect(selectedTab()).toBe(sheet.tabs.questionNone);
+    expect(panelOf(question).textContent).toContain(sheet.question.none);
+    expect(panelOf(question).textContent).toContain(sheet.question.noneYet);
+    await press(dialogButton(sheet.close));
+
+    await openSummary("run-ended");
+    await press(tabNamed(sheet.tabs.questionNone));
+    expect(panelOf(tabNamed(sheet.tabs.questionNone)).textContent).toBe(sheet.question.noneEnded);
+  });
+
+  it("입력이 있었던 런은 「질문」 탭을 흐리게 두지 않는다", async () => {
+    const running: HomeRun = {
+      ...baseRun("run-running", "ACME-50"),
+      state: "running",
+      hadInput: true,
+    };
+    draw({ ...loadSeededPage(), running: [running] });
+    await openSummary("run-running");
+    const question = tabNamed(sheet.tabs.question);
+    expect(tabName(question)).toBe(sheet.tabs.question);
+    expect(question.hasAttribute("data-dim")).toBe(false);
+  });
+
+  it("「런」 탭을 보는 중에 새 질문이 오면 탭은 그대로 두고 「질문」 탭에 점만 켠다", async () => {
+    const page = loadSeededPage();
+    draw(page);
+    await openSummary(targetRun(page).id);
+    expect(selectedTab()).toBe(sheet.tabs.run);
+    expect(tabNamed(sheet.tabs.question).querySelector("[data-tab-dot]")).toBeNull();
+    draw(withInput(page, questionInput));
+    await settle();
+    expect(selectedTab()).toBe(sheet.tabs.run);
+    const question = tabNamed(waitingName);
+    expect(question.querySelector("[data-tab-dot]")?.getAttribute("data-tab-dot")).toBe("answer");
+  });
+
+  it("답을 보내면 「질문」 탭의 점이 꺼진다", async () => {
+    const page = withInput(loadSeededPage(), questionInput);
+    draw(page);
+    await openSheet(targetRun(page).id);
+    await sendQuestion();
+    draw(withInput(page, { ...questionInput, answered: true }));
+    await settle();
+    expect(tabName(tabNamed(sheet.tabs.question))).toBe(sheet.tabs.question);
+    expect(tabNamed(sheet.tabs.question).querySelector("[data-tab-dot]")).toBeNull();
+  });
+
+  it("끝난 런의 PR 에 CI 실패가 있으면 「PR」 탭으로 열고 이름에 번호와 빨간 점 이름을 단다", async () => {
     draw(withEndedPr(loadSeededPage(), failingPr));
     await openSummary("run-ended");
     const pr = tabNamed("PR #42");
     expect(pr.getAttribute("aria-selected")).toBe("true");
     expect(pr.querySelector("[data-tab-dot]")?.getAttribute("data-tab-dot")).toBe("problem");
-    expect(pr.textContent).toBe(`PR #42 ${sheet.prDot.problem}`);
+    expect(tabName(pr)).toBe(`PR #42 · ${sheet.prDot.problem}`);
+    expect(pr.hasAttribute("data-dim")).toBe(false);
     expect(dialog()?.textContent).toContain("lint");
   });
 
@@ -690,10 +784,10 @@ describe("Dashboard 패널 탭(티켓 0199)", () => {
     expect(selectedTab()).toBe(sheet.tabs.run);
     await press(dialogButton(sheet.close));
     await openSummary("run-ended");
-    expect(selectedTab()).toBe(`PR #42 ${sheet.prDot.problem}`);
+    expect(selectedTab()).toBe(`PR #42 · ${sheet.prDot.problem}`);
   });
 
-  it("「PR」 탭에 다녀와도 「런」 탭에 쓰던 답이 남는다", async () => {
+  it("「PR」 탭에 다녀와도 「질문」 탭에 쓰던 답이 남는다", async () => {
     const page = withInput(loadSeededPage(), { ...questionInput, choices: [] });
     draw(page);
     await openSheet(targetRun(page).id);
@@ -704,8 +798,8 @@ describe("Dashboard 패널 탭(티켓 0199)", () => {
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
       await Promise.resolve();
     });
-    await press(tabNamed(sheet.tabs.pr));
-    await press(tabNamed(sheet.tabs.run));
+    await press(tabNamed(sheet.tabs.prNone));
+    await press(tabNamed(sheet.tabs.question));
     expect(dialog()?.querySelector("textarea")?.value).toBe("지수 백오프로 바꿔 주세요");
   });
 });

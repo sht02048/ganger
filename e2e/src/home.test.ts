@@ -345,7 +345,7 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
     await openHome(page);
     await card(page, "ACME-6").getByRole("button", { name: home.card.answer }).click();
     const panel = page.getByRole("dialog");
-    const input = panel.getByLabel(questionJson.answerLabel);
+    const input = panel.getByLabel(questionJson.answerLabel, { exact: true });
     expect(await focusedSoon(input)).toBe(true);
     expect(await panel.getByRole("radio").count()).toBe(0);
     await page.keyboard.press("ControlOrMeta+Enter");
@@ -439,6 +439,7 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
     await openHome(page);
     await cardButton(page, "ACME-5").click();
     const panel = page.getByRole("dialog");
+    await panel.getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.question}`) }).click();
     await panel.getByText(home.permission.allowOnRunner).waitFor();
     await panel.getByText("rm -rf build").waitFor();
     await panel.getByLabel(home.permission.reasonLabel).fill("Keep the build folder.");
@@ -459,7 +460,9 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
       .click();
     await cardButton(page, "ACME-40").click();
     const panel = page.getByRole("dialog");
-    await panel.getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.pr}`) }).click();
+    await panel
+      .getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.prWithId.replace(" {pr}", "")}`) })
+      .click();
     await panel.getByText("#40 Retry failed payments").waitFor();
     await panel.getByText("acme/wt-ACME-40 → develop").waitFor();
     const toggle = panel.getByRole("button", { name: /^커밋 3개 · 마지막 / });
@@ -504,7 +507,9 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
     const panel = page.getByRole("dialog");
     await panel.getByText(home.sheet.agentResult).waitFor();
     await panel.getByRole("tab", { name: home.sheet.tabs.run, selected: true }).waitFor();
-    await panel.getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.pr}`) }).click();
+    await panel
+      .getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.prWithId.replace(" {pr}", "")}`) })
+      .click();
     await panel.getByText(home.sheet.pr.noneEnded).waitFor();
     await panel.getByRole("tab", { name: home.sheet.tabs.run }).click();
     const retry = await panel.getByRole("link", { name: home.sheet.retry }).getAttribute("href");
