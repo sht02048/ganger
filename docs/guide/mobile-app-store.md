@@ -277,7 +277,7 @@ Demo mode: to review the app without a server, tap the small underlined link at 
 2. Actions such as answering a question or opening a pull request link show a demo message and send nothing.
 3. To leave demo mode, open Settings and tap "데모 끝내기" (End demo).
 
-Push notifications: after the first connection, the app explains notifications on one screen with a "계속" (Continue) button, then iOS asks for permission. Notifications are optional and can be turned on or off in Settings. The user's own server sends them, through Expo's push service and APNs, when a coding agent needs the user (a question, a permission request, or a human check), when a run fails, when a run fails or is disconnected, or when a runner has a problem. They need a connected server: in demo mode the notification switches in Settings are shown but change nothing.
+Push notifications: after the first connection, the app explains notifications on one screen with a "계속" (Continue) button, then iOS asks for permission. Notifications are optional and can be turned on or off in Settings. The user's own server sends them, through Expo's push service and APNs, when a coding agent needs the user (a question, a permission request, or a human check), when a run fails or is disconnected, or when a runner has a problem. They need a connected server: in demo mode the notification switches in Settings are shown but change nothing.
 
 The app is in Korean. The camera is used only to scan the connection QR code. Settings has a link to the privacy policy.
 ```
