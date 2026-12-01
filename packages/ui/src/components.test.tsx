@@ -81,6 +81,10 @@ import {
   Tab,
   TabPanel,
   prDotTone,
+  tabDotTone,
+  RunIcon,
+  QuestionIcon,
+  PullRequestIcon,
   FactCell,
   FactCells,
   Table,
@@ -416,6 +420,33 @@ describe("서버 렌더", () => {
         prDotTone(state),
       ),
     ).toEqual(["problem", "progress", "idle", "merged", "idle"]);
+  });
+
+  it("아이콘 탭은 aria-label 로 이름을 갖고 아이콘 svg 는 aria-hidden 이다(GAN-17)", () => {
+    const html = renderToString(
+      <Tabs value="run" onValueChange={noop} label="런 패널 보기" variant="icons">
+        <Tab value="run" icon={{ glyph: <RunIcon />, label: "런" }} />
+        <Tab
+          value="question"
+          icon={{ glyph: <QuestionIcon />, label: "질문" }}
+          dot={{ state: "answer", label: "답을 기다려요" }}
+        />
+        <Tab value="pr" icon={{ glyph: <PullRequestIcon />, label: "PR 없음", dim: true }} />
+      </Tabs>,
+    );
+    const tabs = html.match(/<button[^>]*role="tab"[^>]*>.*?<\/button>/g) ?? [];
+    expect(tabs).toHaveLength(3);
+    const [run = "", question = "", pr = ""] = tabs;
+    expect(run).toContain('aria-label="런"');
+    expect(question).toContain('aria-label="질문 · 답을 기다려요"');
+    expect(pr).toContain('aria-label="PR 없음"');
+    for (const tab of tabs) expect(tab).toMatch(/<svg aria-hidden="true"/);
+    expect(question).toContain('data-tab-dot="answer"');
+    expect(pr).toContain("data-dim");
+    expect(run).not.toContain("data-dim");
+    expect(tabDotTone("answer")).toBe("answer");
+    expect(tabDotTone("check")).toBe("check");
+    expect(tabDotTone("problem")).toBe("problem");
   });
 
   it("TabPanel keepMounted 는 고르지 않은 패널도 그려 둔다(티켓 0199)", () => {

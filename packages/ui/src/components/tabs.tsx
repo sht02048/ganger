@@ -2,12 +2,13 @@ import * as stylex from "@stylexjs/stylex";
 import { Tabs as SdkTabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { createContext, use, type ReactNode } from "react";
 import { cx } from "../cx";
-import { colors, fontSize, fontWeight, motion, radius, space } from "../tokens.stylex";
+import { colors, fontSize, fontWeight, motion, radius, size, space } from "../tokens.stylex";
 import { toneDotStyles } from "./status-dot";
 import type { StatusTone } from "./status-pill";
+import { Tooltip } from "./tooltip";
 import { visuallyHiddenStyles } from "./visually-hidden";
 
-export type TabsVariant = "underline" | "chips";
+export type TabsVariant = "underline" | "chips" | "icons";
 
 const VariantContext = createContext<TabsVariant>("underline");
 
@@ -38,7 +39,10 @@ export function Tabs<T extends string>({
       <VariantContext value={variant}>
         <TabsList
           aria-label={label}
-          className={cx(variant === "chips" ? styles.chipList : styles.list)}
+          className={cx(
+            variant === "chips" ? styles.chipList : styles.list,
+            variant === "icons" && styles.iconList,
+          )}
         >
           {children}
         </TabsList>
@@ -50,8 +54,10 @@ export function Tabs<T extends string>({
 
 export type PrDotState = "problem" | "clear" | "waiting" | "merged" | "closed";
 
+export type TabDotState = PrDotState | "answer" | "check";
+
 export interface TabDot {
-  state: PrDotState;
+  state: TabDotState;
   label: string;
 }
 
@@ -69,16 +75,98 @@ export function prDotTone(state: PrDotState): StatusTone {
   }
 }
 
-export interface TabProps {
-  value: string;
-  children: ReactNode;
-  count?: number;
-  attention?: boolean;
-  note?: string;
-  dot?: TabDot;
+export function tabDotTone(state: TabDotState): StatusTone {
+  if (state === "answer" || state === "check") return state;
+  return prDotTone(state);
 }
 
-export function Tab({ value, children, count, attention, note, dot }: TabProps) {
+export interface TabIcon {
+  glyph: ReactNode;
+  label: string;
+  dim?: boolean;
+}
+
+export type TabProps = {
+  value: string;
+  dot?: TabDot;
+} & (
+  | {
+      children: ReactNode;
+      icon?: never;
+      count?: number;
+      attention?: boolean;
+      note?: string;
+    }
+  | {
+      icon: TabIcon;
+      children?: never;
+      count?: never;
+      attention?: never;
+      note?: never;
+    }
+);
+
+export function Tab(props: TabProps) {
+  if (props.icon !== undefined)
+    return (
+      <IconTab
+        value={props.value}
+        icon={props.icon}
+        {...(props.dot === undefined ? {} : { dot: props.dot })}
+      />
+    );
+  return <TextTab {...props} />;
+}
+
+function IconTab({ value, icon, dot }: { value: string; icon: TabIcon; dot?: TabDot }) {
+  const name = dot === undefined ? icon.label : `${icon.label} · ${dot.label}`;
+  return (
+    <Tooltip
+      content={icon.label}
+      side="bottom"
+      render={
+        <TabsTab
+          value={value}
+          aria-label={name}
+          {...(icon.dim === true ? { "data-dim": "" } : {})}
+          className={(s) =>
+            cx(
+              styles.tab,
+              styles.iconTab,
+              s.selected && styles.selected,
+              icon.dim === true && styles.dim,
+            )
+          }
+        />
+      }
+    >
+      {icon.glyph}
+      {dot === undefined ? null : (
+        <span
+          aria-hidden="true"
+          data-tab-dot={dot.state}
+          {...stylex.props(...toneDotStyles(tabDotTone(dot.state)), styles.iconDot)}
+        />
+      )}
+    </Tooltip>
+  );
+}
+
+function TextTab({
+  value,
+  children,
+  count,
+  attention,
+  note,
+  dot,
+}: {
+  value: string;
+  children: ReactNode;
+  count?: number | undefined;
+  attention?: boolean | undefined;
+  note?: string | undefined;
+  dot?: TabDot | undefined;
+}) {
   const variant = use(VariantContext);
   return (
     <TabsTab
@@ -106,7 +194,7 @@ export function Tab({ value, children, count, attention, note, dot }: TabProps) 
       {note === undefined ? null : <span {...stylex.props(styles.note)}>{` ${note}`}</span>}
       {dot === undefined ? null : (
         <span data-tab-dot={dot.state} {...stylex.props(styles.dotFrame)}>
-          <span aria-hidden="true" {...stylex.props(...toneDotStyles(prDotTone(dot.state)))} />
+          <span aria-hidden="true" {...stylex.props(...toneDotStyles(tabDotTone(dot.state)))} />
           <span {...stylex.props(visuallyHiddenStyles.hidden)}>{` ${dot.label}`}</span>
         </span>
       )}
@@ -169,6 +257,7 @@ const styles = stylex.create({
     color: { default: colors.textPrimary, ":hover": colors.textPrimary },
     boxShadow: `inset 0 -2px 0 ${colors.accent}`,
   },
+  iconList: { gap: space.px2 },
   chipList: {
     display: "flex",
     flexWrap: "wrap",
@@ -209,4 +298,19 @@ const styles = stylex.create({
   panel: { outline: "none" },
   note: { color: colors.textTertiary, fontSize: fontSize.ui },
   dotFrame: { position: "relative", display: "inline-flex", alignSelf: "center" },
+  iconTab: {
+    alignItems: "center",
+    justifyContent: "center",
+    width: size.iconButton,
+    textDecorationLine: "none",
+    cursor: "pointer",
+    borderRadius: 0,
+  },
+  dim: { opacity: 0.4 },
+  iconDot: {
+    position: "absolute",
+    top: space.s2,
+    right: space.s2,
+    boxShadow: `0 0 0 2px ${colors.bgPanel}`,
+  },
 });
