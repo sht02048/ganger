@@ -648,7 +648,7 @@ describe("Settings 저장하고 다시 열기", () => {
     };
     const connections = renderPage("connections", page, none);
     expect(textOf(connections)).toContain(
-      "연결하지 않았어요. 이 서버 기계에서 gh auth login 을 하거나 토큰을 붙여 넣어 주세요",
+      "연결하지 않았어요. 이 서버 기계에서 gh auth login을 하거나 토큰을 붙여 넣어 주세요",
     );
     expect(connections).toMatch(
       /<button[^>]*aria-label="GitHub 계정 보기"[^>]*>계정 보기<\/button>/,
