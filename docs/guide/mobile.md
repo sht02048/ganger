@@ -9,7 +9,7 @@ There are two kinds of build. Both install only on the iPhones you register (int
 
 Both builds need steps 1 to 5.
 
-To share the app with testers through TestFlight, see [TestFlight](mobile-testflight.md).
+To share the app with testers through TestFlight or release it on the App Store, see [TestFlight and the App Store](mobile-app-store.md).
 
 You need:
 
