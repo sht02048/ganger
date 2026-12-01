@@ -28,6 +28,7 @@ import {
   V1_PR_READ_ERRORS,
   V1_PR_STATES,
   V1_RETRY_OFFERS,
+  V1_RUN_CONTROLS,
   runDetailSchema,
   runInputSchema,
   sinceSchema,
@@ -270,6 +271,7 @@ export const appRunDetailSchema = runDetailSchema.extend({
       continue: tolerantEnum(V1_CONTINUE_OFFERS),
     })
     .default({ retry: "not-offered", continue: "not-offered" }),
+  availableControl: tolerantEnum(V1_RUN_CONTROLS).nullable().optional(),
 });
 export type AppRunDetail = z.infer<typeof appRunDetailSchema>;
 export const appRunDetailResponseSchema = v1ResponseSchema(appRunDetailSchema);

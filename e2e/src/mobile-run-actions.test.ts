@@ -407,6 +407,23 @@ describe("v1 경계", () => {
     expect(v1RunActionPath(run.id, "answer")).toContain(encodeURIComponent(run.id));
   });
 
+  it("런 상세는 일한 시간·티켓 프로젝트 이름·런 제어 가능 여부를 싣는다", async () => {
+    const read = async (run: StoredRun) => {
+      const response = await fetch(new URL(v1RunPath(run.id), baseUrl), {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      return runDetailResponseSchema.parse(await response.json()).data;
+    };
+    const running = await read(await startedRun());
+    expect(running.executionMs).toEqual(expect.any(Number));
+    expect(running.trackerProject).toEqual(expect.any(String));
+    expect(running.trackerProject).not.toBe("");
+    expect(running.availableControl).toBe("pause");
+
+    expect((await read(await pausedRun())).availableControl).toBe("resume");
+    expect((await read((await askedRun()).run)).availableControl).toBeNull();
+  });
+
   it("라벨 있는 Human Check는 structure를 싣고, 라벨 없는 Human Check는 싣지 않는다", async () => {
     const labelled = [
       "PR #984 화면을 확인해 주세요",

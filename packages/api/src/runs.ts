@@ -165,6 +165,8 @@ export const runInputSchema = z.discriminatedUnion("kind", [
 ]);
 export type V1RunInput = z.infer<typeof runInputSchema>;
 
+export const V1_RUN_CONTROLS = ["pause", "resume"] as const;
+
 export const V1_PR_STATES = ["open", "merged", "closed", "unknown"] as const;
 export const V1_PR_READ_ERRORS = ["no-access", "other"] as const;
 
@@ -245,6 +247,9 @@ export const runDetailSchema = z.object({
   nextActions: z
     .object({ retry: z.enum(V1_RETRY_OFFERS), continue: z.enum(V1_CONTINUE_OFFERS) })
     .default({ retry: "not-offered", continue: "not-offered" }),
+  executionMs: z.number().nullable().optional(),
+  trackerProject: z.string().optional(),
+  availableControl: z.enum(V1_RUN_CONTROLS).nullable().optional(),
 });
 export type V1RunDetail = z.infer<typeof runDetailSchema>;
 
