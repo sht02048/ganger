@@ -58,7 +58,7 @@
     "byAddress": "주소로 연결하기",
     "otherPort": "다른 포트로 찾기",
     "port": "서버 포트",
-    "portDescription": "서버를 3000 이 아닌 포트로 띄웠다면 그 포트로 찾아요.",
+    "portDescription": "서버를 3000이 아닌 포트로 띄웠다면 그 포트로 찾아요.",
     "searchPort": "이 포트로 찾기"
   },
   "address": {
