@@ -188,3 +188,15 @@ export function listRunPermissionWaits(db: Database, runId: RunId): StoredPermis
           : { reason: row.denyReason, deniedAt: row.deniedAt, sentAt: row.denySentAt },
     }));
 }
+
+export function runIdsWithPermissionWaits(db: Database, runIds: ReadonlyArray<RunId>): Set<RunId> {
+  if (runIds.length === 0) return new Set();
+  return new Set(
+    db
+      .selectDistinct({ runId: runPermissionWaits.runId })
+      .from(runPermissionWaits)
+      .where(inArray(runPermissionWaits.runId, [...runIds]))
+      .all()
+      .map((row) => row.runId),
+  );
+}

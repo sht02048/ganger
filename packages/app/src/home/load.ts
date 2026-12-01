@@ -12,6 +12,8 @@ import {
   listPendingCancelRequests,
   listRunPermissionWaits,
   listRunQuestions,
+  runIdsWithPermissionWaits,
+  runIdsWithQuestions,
   getRunWithRecords,
   getWorkspaceTrackerProject,
   listRunPlacements,
@@ -116,6 +118,9 @@ export function loadHomePage(
     db,
     runs.flatMap((run) => (run.state === "queued" || run.state === "ended" ? [] : [run.id])),
   );
+  const startedRunIds = runs.flatMap((run) => (run.state === "queued" ? [] : [run.id]));
+  const askedRunIds = runIdsWithQuestions(db, startedRunIds);
+  const permissionRunIds = runIdsWithPermissionWaits(db, startedRunIds);
 
   const placements = listRunPlacements(db);
   const queueReasons = loadQueueReasons(db, now);
@@ -181,6 +186,7 @@ export function loadHomePage(
             },
       cancelling: cancelling.has(run.id),
       lastAnswer: lastAnswerView(lastAnswers.get(run.id)),
+      hadInput: askedRunIds.has(run.id) || permissionRunIds.has(run.id),
       control:
         run.state === "running" || run.state === "paused" ? runControlOf(db, run, now) : null,
     };

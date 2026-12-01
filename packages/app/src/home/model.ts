@@ -81,6 +81,7 @@ interface HomeRunBase {
   cancelling: boolean;
   control: RunControlView | null;
   lastAnswer?: HomeLastAnswer | null;
+  hadInput?: boolean;
 }
 
 export interface HomeLastAnswer {
