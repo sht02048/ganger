@@ -75,19 +75,19 @@ A webhook is optional. Without one, Ganger checks the tracker about once a minut
 
 ## Documentation
 
-| Guide                                               | What it covers                                        |
-| --------------------------------------------------- | ----------------------------------------------------- |
-| [Desktop app](docs/guide/desktop.md)                | Install, first launch, choosing a setup, and updates  |
-| [Self-hosting](docs/guide/self-hosting.md)          | Server bundle, setup, upgrades, and running a service |
-| [Configuration](docs/guide/configuration.md)        | Installation folder, `.env`, variables, and sleep     |
-| [Networking and webhooks](docs/guide/networking.md) | Web address, host checks, Funnel, and tunnels         |
-| [Runners](docs/guide/runners.md)                    | Adding Macs and pull request title rules              |
-| [MCP](docs/guide/mcp.md)                            | Tools, write access, and client configuration         |
-| [iPhone builds](docs/guide/mobile.md)               | Signed iOS development and preview builds             |
-| [TestFlight](docs/guide/mobile-testflight.md)       | iOS store builds, TestFlight, and review notes        |
-| [Privacy policy](docs/privacy.md)                   | What the iOS app sends and where                      |
-| [Troubleshooting](docs/guide/troubleshooting.md)    | Server logs and the diagnostics bundle                |
-| [Releasing](docs/releasing.md)                      | Release flow and repository setup for maintainers     |
+| Guide                                                          | What it covers                                        |
+| -------------------------------------------------------------- | ----------------------------------------------------- |
+| [Desktop app](docs/guide/desktop.md)                           | Install, first launch, choosing a setup, and updates  |
+| [Self-hosting](docs/guide/self-hosting.md)                     | Server bundle, setup, upgrades, and running a service |
+| [Configuration](docs/guide/configuration.md)                   | Installation folder, `.env`, variables, and sleep     |
+| [Networking and webhooks](docs/guide/networking.md)            | Web address, host checks, Funnel, and tunnels         |
+| [Runners](docs/guide/runners.md)                               | Adding Macs and pull request title rules              |
+| [MCP](docs/guide/mcp.md)                                       | Tools, write access, and client configuration         |
+| [iPhone builds](docs/guide/mobile.md)                          | Signed iOS development and preview builds             |
+| [TestFlight and the App Store](docs/guide/mobile-app-store.md) | iOS store builds, TestFlight, and App Store release   |
+| [Privacy policy](docs/privacy.md)                              | What the iOS app sends and where                      |
+| [Troubleshooting](docs/guide/troubleshooting.md)               | Server logs and the diagnostics bundle                |
+| [Releasing](docs/releasing.md)                                 | Release flow and repository setup for maintainers     |
 
 ## Contributing
 
