@@ -150,7 +150,7 @@ Every question is defined in [Age ratings values and definitions](https://develo
 
 Guideline 2.3.3 asks for screenshots of the app in use, not only a start or sign-in screen. Take them in demo mode: tap **서버 없이 둘러보기** (explore without a server) on the first screen, then capture the Dashboard, a run's details, Runners, and Settings. Demo mode shows sample data built into the app and needs no server. In the iOS Simulator, **File > Save Screen** saves a screenshot at the device's full size.
 
-From April 2027, iPhone Duo screenshots become required. The [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) require them for apps built with the iOS 27.1 SDK or later, and the EAS `sdk-58` image uses Xcode 27.1 ([EAS infrastructure](https://docs.expo.dev/build-reference/infrastructure/)). The October 5, 2026 entry in the [release notes](https://developer.apple.com/help/app-store-connect/release-notes/) says any app submitted from April 2027. Either way, plan to add them for a submission from April 2027, and check the app on an iPhone Duo simulator before you take them.
+From April 2027, Apple may require iPhone Duo screenshots for your submission. The [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) require them for apps built with the iOS 27.1 SDK or later, and the EAS `sdk-58` image uses Xcode 27.1, which Expo's page marks as a release candidate ([EAS infrastructure](https://docs.expo.dev/build-reference/infrastructure/)). The October 5, 2026 entry in the [release notes](https://developer.apple.com/help/app-store-connect/release-notes/) says any app submitted from April 2027. Either way, plan to add them for a submission from April 2027, and check the app on an iPhone Duo simulator before you take them.
 
 ### Store wording
 
@@ -234,7 +234,7 @@ Demo mode: to review the app without a server, tap the small underlined link at 
 2. Actions such as answering a question or opening a pull request link show a demo message and send nothing.
 3. To leave demo mode, open Settings and tap "데모 끝내기" (End demo).
 
-Push notifications: after the first connection, the app explains notifications on one screen with a "계속" (Continue) button, then iOS asks for permission. Notifications are optional and can be turned on or off in Settings. The user's own server sends them, through Expo's push service and APNs, when a coding agent needs the user (a question, a permission request, or a human check), when a run fails, or when a runner has a problem. They need a connected server, so they cannot be tried in demo mode.
+Push notifications: after the first connection, the app explains notifications on one screen with a "계속" (Continue) button, then iOS asks for permission. Notifications are optional and can be turned on or off in Settings. The user's own server sends them, through Expo's push service and APNs, when a coding agent needs the user (a question, a permission request, or a human check), when a run fails, when a run fails or is disconnected, or when a runner has a problem. They need a connected server: in demo mode the notification switches in Settings are shown but change nothing.
 
 The app is in Korean. The camera is used only to scan the connection QR code. Settings has a link to the privacy policy.
 ```

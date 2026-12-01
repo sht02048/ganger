@@ -117,7 +117,7 @@ Linear `GAN-10` 의 조사다. TestFlight 외부 테스트를 거치지 않고 i
 | 확인 | EAS 이미지가 Xcode RC 인지. 정식 Xcode 이미지를 `eas.json` 에 적을지 정한다                                                                                                   | `apps/mobile/eas.json`                                                                          |
 | 낮음 | NSE 용 빈 Privacy Manifest                                                                                                                                                    | `apps/mobile/plugins/with-notification-service.cjs`                                             |
 
-괜찮은 것: ATS `NSAllowsArbitraryLoads: false`, QR 은 HTTPS 만, 분석·크래시·`expo-updates` 없음, 개발 연결·붙여넣기는 `__DEV__` 뒤, `aps-environment`·`remote-notification`·키체인 그룹·데이터 보호는 모두 쓰임이 있다, 아이콘은 1024 알파 없음(`app-icon.test.ts`), 한국어 화면의 영어 상태 이름(Question, Failed 등)은 ADR 0010 규칙 1 대로다.
+괜찮은 것: ATS `NSAllowsArbitraryLoads: false`, QR 은 HTTPS 만, 분석·크래시·`expo-updates` 없음, 개발 자동 연결은 `__DEV__` 뒤(붙여넣기 연결은 GAN-12 부터 release 에도 있다), `aps-environment`·`remote-notification`·키체인 그룹·데이터 보호는 모두 쓰임이 있다, 아이콘은 1024 알파 없음(`app-icon.test.ts`), 한국어 화면의 영어 상태 이름(Question, Failed 등)은 ADR 0010 규칙 1 대로다.
 
 ## 8. 할 일 순서
 
