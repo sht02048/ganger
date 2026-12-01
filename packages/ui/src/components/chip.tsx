@@ -83,7 +83,10 @@ const styles = stylex.create({
     alignItems: "center",
     gap: space.s1,
     borderRadius: radius.pill,
-    backgroundColor: { default: colors.bgControl, ":hover": colors.bgControlHover },
+    backgroundColor: {
+      default: colors.bgControl,
+      ":hover": { default: null, "@media (hover: hover)": colors.bgControlHover },
+    },
     textDecoration: "none",
   },
   linkText: { minWidth: 0 },

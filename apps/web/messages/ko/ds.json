@@ -532,7 +532,7 @@
       "problemTone": "저장하지 못했어요. 다시 해 볼 수 있어요."
     },
     "chips": {
-      "note": "Chip은 짧은 표시예요. 지울 수 있는 조건은 RemovableChip으로 두고, 지우기 이름을 함께 줘요.",
+      "note": "Chip은 짧은 표시예요. 새 탭으로 여는 근거 링크는 LinkChip이고 전체 주소를 title로 남겨요. 지울 수 있는 조건은 RemovableChip으로 두고, 지우기 이름을 함께 줘요.",
       "required": "필수",
       "optional": "선택",
       "runner": "러너: runner-a",

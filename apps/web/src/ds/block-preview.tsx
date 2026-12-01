@@ -57,6 +57,7 @@ import {
   NoticeLayout,
   NumberedList,
   BulletList,
+  LinkChip,
   OUTCOME_TONES,
   OutcomeBar,
   OutcomeSwatch,
@@ -295,6 +296,9 @@ export function BlockSections() {
                 <VisuallyHidden>{t("chips.youLabel")}</VisuallyHidden>
                 <span aria-hidden>{t("chips.remoteLogin")}</span>
               </Chip>
+              <LinkChip href={t("question.refLink")} title={t("question.refLink")}>
+                {t("question.refLinkName")}
+              </LinkChip>
             </span>
             <span {...stylex.props(styles.row)}>
               {chips.map((chip) => (
