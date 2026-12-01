@@ -140,7 +140,7 @@ The profile uses the same Node (`node`) and pnpm (`pnpm`) versions as the reposi
 A development build loads its JavaScript from the Metro dev server on your Mac, so the iPhone must reach the Mac (the same Wi-Fi, or the same tailnet).
 
 - To use the seeded demo server, run `pnpm dev:mobile --dev-client` from the repository root. Without `--dev-client`, `pnpm dev:mobile` keeps opening Expo Go. The phone cannot reach the demo server at `127.0.0.1`, so to connect it automatically, serve the demo server over HTTPS (for example with Tailscale Serve) and pass that address: `GANGER_MOBILE_DEV_SERVER=https://dev.example.ts.net pnpm dev:mobile --dev-client`.
-- To use your own server, run `pnpm --filter @ganger/mobile start --dev-client`. Then connect the app as described below.
+- To use your own server, run `GANGER_MOBILE_BUILD=development pnpm --filter @ganger/mobile start --dev-client`. Without `GANGER_MOBILE_BUILD=development`, Expo reads the release settings and stops unless `.env` holds all four build values. Then connect the app as described below.
 
 Open **Ganger** on the iPhone and choose the Mac's dev server in the list, or scan the QR code that Metro prints with the Camera app.
 
