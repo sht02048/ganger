@@ -1,9 +1,12 @@
 ---
 status: todo
+moved_to: GAN-9
 blocked_by: [0109]
 ---
 
 # 0112 모바일 9: TestFlight 배포
+
+이 티켓은 Linear [GAN-9](https://linear.app/minsug/issue/GAN-9)로 옮겼다. 아래는 옮기기 전 기록이다.
 
 ## 목표
 
