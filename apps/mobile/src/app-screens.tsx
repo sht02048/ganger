@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "./dashboard/dashboard-screen";
 import { busySnapshot, emptySnapshot } from "./demo/data";
 import { KeptScreen } from "./kept-screen";
+import { DemoLinks } from "./runs/link-opening";
 import { RunnersScreen } from "./runners/runners-screen";
 import { INITIAL_NOTIFICATION_PREFERENCES, SettingsScreen } from "./settings/settings-screen";
 
@@ -19,7 +20,7 @@ export function AppScreens({ now: fixedNow, onExit }: { now?: Date; onExit?: () 
     [emptyPreview, now],
   );
   return (
-    <>
+    <DemoLinks>
       <KeptScreen testID="dashboard-screen" shown={screen === "dashboard"}>
         <DashboardScreen
           snapshot={snapshot}
@@ -27,10 +28,11 @@ export function AppScreens({ now: fixedNow, onExit }: { now?: Date; onExit?: () 
           onViewChange={setDashboardView}
           onOpenRunners={() => setScreen("runners")}
           onOpenSettings={() => setScreen("settings")}
+          demo
         />
       </KeptScreen>
       {screen === "runners" ? (
-        <RunnersScreen runners={snapshot.runners} onBack={() => setScreen("dashboard")} />
+        <RunnersScreen runners={snapshot.runners} onBack={() => setScreen("dashboard")} demo />
       ) : null}
       {screen === "settings" ? (
         <SettingsScreen
@@ -47,6 +49,6 @@ export function AppScreens({ now: fixedNow, onExit }: { now?: Date; onExit?: () 
           onBack={() => setScreen("dashboard")}
         />
       ) : null}
-    </>
+    </DemoLinks>
   );
 }

@@ -4,6 +4,7 @@ import { AccessibilityInfo, Platform, ScrollView, StyleSheet, View } from "react
 
 import {
   Button,
+  Chip,
   ChoiceChips,
   IconButton,
   PickerButton,
@@ -20,8 +21,9 @@ import { t } from "../i18n";
 import { sheetKindFor } from "../notifications/push-data";
 import { demoRunPort } from "../runs/run-port";
 import type { RunPort } from "../runs/run-port";
-import { openTicket, openWebLink } from "../runs/open-link";
-import { RunSheets, outcomeMessage, ticketOpenMessage } from "../runs/run-sheets";
+import { useOpenLink } from "../runs/link-opening";
+import { openTicket } from "../runs/open-link";
+import { RunSheets, outcomeMessage, prOpenMessage, ticketOpenMessage } from "../runs/run-sheets";
 import type { OpenRunSheet } from "../runs/run-sheets";
 import type { MobileSnapshot } from "../screen-model";
 import {
@@ -238,6 +240,7 @@ export function DashboardScreen({
   openRun = null,
   openRunSettled = false,
   onOpenRunHandled,
+  demo = false,
 }: {
   snapshot: MobileSnapshot;
   view: DashboardView;
@@ -252,6 +255,7 @@ export function DashboardScreen({
   openRun?: { id: string; action: boolean } | null;
   openRunSettled?: boolean;
   onOpenRunHandled?: () => void;
+  demo?: boolean;
 }) {
   const [picking, setPicking] = useState(false);
   const refreshControl = usePullRefresh(onRefresh);
@@ -281,6 +285,7 @@ export function DashboardScreen({
       setNoticeSheet({ kind: "notice", title, message });
     }
   };
+  const openLink = useOpenLink();
   const openingLinks = useRef(new Set<string>());
   const openOnce = async (key: string, open: () => Promise<void>) => {
     const opening = openingLinks.current;
@@ -323,11 +328,13 @@ export function DashboardScreen({
         const url = run.pullRequest?.url;
         if (url === undefined) return;
         await openOnce(`${run.id}:pr`, async () => {
-          if (await openWebLink(url)) return;
+          const outcome = await openLink(url);
+          if (outcome === "opened") return;
           setNoticeSheet({
             kind: "notice",
-            title: t("actions.menu.prFailedTitle"),
-            message: t("actions.menu.prFailed"),
+            title:
+              outcome === "demo" ? t("actions.menu.demoTitle") : t("actions.menu.prFailedTitle"),
+            message: prOpenMessage(outcome),
           });
         });
         return;
@@ -437,6 +444,7 @@ export function DashboardScreen({
             onPress={() => setPicking(true)}
           />
         </View>
+        {demo ? <Chip label={t("common.demoBadge")} /> : null}
         <IconButton
           icon="runners"
           accessibilityLabel={

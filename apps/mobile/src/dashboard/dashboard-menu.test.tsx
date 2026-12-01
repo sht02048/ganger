@@ -197,7 +197,7 @@ describe("카드를 누르면 나오는 시트", () => {
     await openCard("ACME-150");
     await choose("Linear에서 ACME-150 열기");
     expect(openURL).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain("데모 모드에서는 보내지 않아요");
+    expect(document.body.textContent).toContain("데모 모드에서는 링크를 열지 않아요");
   });
 
   it("주소를 읽지 못하면 알림 시트로 말한다", async () => {

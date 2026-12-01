@@ -219,12 +219,14 @@ export function RunnersScreen({
   band = null,
   loading = false,
   unavailable = false,
+  demo = false,
 }: {
   runners: ReadonlyArray<AppRunner>;
   onBack: () => void;
   band?: ReactNode;
   loading?: boolean;
   unavailable?: boolean;
+  demo?: boolean;
 }) {
   const emptyMessage = loading
     ? t("common.loading")
@@ -235,7 +237,7 @@ export function RunnersScreen({
   return (
     <View style={styles.root}>
       {band}
-      <ScreenHeader title={t("runners.title")} onBack={onBack} />
+      <ScreenHeader title={t("runners.title")} onBack={onBack} demo={demo} />
       <ScrollView contentContainerStyle={styles.content}>
         {runners.length === 0 ? <Text variant="meta">{emptyMessage}</Text> : null}
         {problems.length === 0 ? null : (

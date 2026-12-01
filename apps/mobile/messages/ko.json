@@ -3,6 +3,8 @@
     "close": "닫기",
     "back": "뒤로",
     "demoAction": "데모 모드에서는 보내지 않아요. 서버에 연결하면 쓸 수 있어요.",
+    "demoLink": "데모 모드에서는 링크를 열지 않아요. 서버에 연결하면 열 수 있어요.",
+    "demoBadge": "데모",
     "retry": "다시 시도",
     "loading": "불러오는 중이에요"
   },
@@ -236,6 +238,8 @@
     "demo": "데모",
     "emptyPreview": "빈 화면 미리 보기",
     "version": "앱 버전",
+    "privacyPolicy": "개인정보 처리방침",
+    "privacyPolicyFailed": "처리방침을 열지 못했어요. 잠시 뒤 다시 해 주세요.",
     "connectionLive": "연결했어요",
     "connectionStale": "서버에 닿지 않아요",
     "connectionHostBlocked": "이 주소를 서버가 허용하지 않아요",
