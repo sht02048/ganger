@@ -1,0 +1,79 @@
+import Activity from "lucide-react-native/icons/activity";
+import Check from "lucide-react-native/icons/check";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import Clock from "lucide-react-native/icons/clock";
+import ExternalLink from "lucide-react-native/icons/external-link";
+import ScanLine from "lucide-react-native/icons/scan-line";
+import Server from "lucide-react-native/icons/server";
+import Settings from "lucide-react-native/icons/settings";
+import type { LucideIcon } from "lucide-react-native";
+
+export type IconName = "runners" | "settings" | "queued" | "running" | "done" | "qr";
+
+export const ICONS: Record<IconName, LucideIcon> = {
+  runners: Server,
+  settings: Settings,
+  queued: Clock,
+  running: Activity,
+  done: Check,
+  qr: ScanLine,
+};
+
+interface IconProps {
+  color: string;
+  iconSize: number;
+}
+
+const SMALL_STROKE_PX = 1.5;
+
+export function NamedIcon({
+  name,
+  color,
+  iconSize,
+  strokeWidth = 1.8,
+}: IconProps & { name: IconName; strokeWidth?: number }) {
+  const Icon = ICONS[name];
+  return <Icon aria-hidden color={color} size={iconSize} strokeWidth={strokeWidth} />;
+}
+
+export function BackIcon({ color, iconSize }: IconProps) {
+  return <ChevronLeft aria-hidden color={color} size={iconSize} strokeWidth={2} />;
+}
+
+export function ExpandIcon({ color, iconSize }: IconProps) {
+  return (
+    <ChevronDown
+      aria-hidden
+      color={color}
+      size={iconSize}
+      strokeWidth={SMALL_STROKE_PX}
+      absoluteStrokeWidth
+    />
+  );
+}
+
+export function NextIcon({ color, iconSize }: IconProps) {
+  return (
+    <ChevronRight
+      aria-hidden
+      color={color}
+      size={iconSize}
+      strokeWidth={SMALL_STROKE_PX}
+      absoluteStrokeWidth
+    />
+  );
+}
+
+export function ExternalIcon({ color, iconSize, strokePx }: IconProps & { strokePx: number }) {
+  return (
+    <ExternalLink
+      aria-hidden
+      color={color}
+      size={iconSize}
+      strokeWidth={strokePx}
+      absoluteStrokeWidth
+    />
+  );
+}
