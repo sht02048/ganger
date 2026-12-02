@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { colors, fontSize, size, space } from "../tokens.stylex";
 import { surfaceStyles } from "./card";
-import { CheckIcon, CloseIcon } from "./icons";
+import { AlertIcon, CheckIcon, CloseIcon, MinusIcon } from "./icons";
 
 export type SignalTone = "pass" | "problem" | "warning" | "neutral";
 
@@ -45,22 +45,9 @@ function SignalIcon({ tone }: { tone: SignalTone }) {
     case "problem":
       return <CloseIcon />;
     case "warning":
-      return (
-        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
-          <path
-            d="M8 3.5v5.5M8 12.5v.01"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-          />
-        </svg>
-      );
+      return <AlertIcon />;
     case "neutral":
-      return (
-        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
-          <path d="M4.5 8h7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-      );
+      return <MinusIcon />;
   }
 }
 

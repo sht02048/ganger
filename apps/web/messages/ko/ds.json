@@ -736,7 +736,7 @@
       "close": "닫기"
     },
     "icons": {
-      "note": "버튼과 표시에 쓰는 아이콘이에요. 이름이 필요하면 VisuallyHidden으로 줘요.",
+      "note": "버튼과 표시에 쓰는 아이콘이에요. Lucide(ISC 라이선스)에서만 골라 써요. 이름이 필요하면 VisuallyHidden으로 줘요.",
       "hidden": "확인, 닫기, 펼치기"
     },
     "settingsRows": {

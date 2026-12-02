@@ -16,6 +16,7 @@
     "@stylexjs/stylex": "0.19.2",
     "@ui-sdk/core": "0.1.0-beta.6",
     "@ui-sdk/react": "0.1.0-beta.6",
+    "lucide-react": "1.85.0",
     "uqr": "0.1.3"
   },
   "devDependencies": {

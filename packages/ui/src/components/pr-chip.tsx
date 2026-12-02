@@ -1,4 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
+import { ArrowDown, ArrowRightLeft, X } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { textStyles } from "./text";
 import { VisuallyHidden } from "./visually-hidden";
@@ -6,10 +8,10 @@ import { colors, radius, size, space } from "../tokens.stylex";
 
 export type PrChipKind = "ci-failed" | "conflict" | "behind";
 
-const ICON_PATH: Record<PrChipKind, string> = {
-  "ci-failed": "M6 6l12 12M18 6 6 18",
-  conflict: "M7 7h11l-3-3M17 17H6l3 3",
-  behind: "M12 5v14M6 13l6 6 6-6",
+const ICONS: Record<PrChipKind, LucideIcon> = {
+  "ci-failed": X,
+  conflict: ArrowRightLeft,
+  behind: ArrowDown,
 };
 
 export interface PrChipProps {
@@ -18,6 +20,7 @@ export interface PrChipProps {
 }
 
 export function PrChip({ kind, children }: PrChipProps) {
+  const Icon = ICONS[kind];
   return (
     <span
       data-pr-chip={kind}
@@ -27,18 +30,7 @@ export function PrChip({ kind, children }: PrChipProps) {
         kind === "behind" ? styles.neutral : styles.problem,
       )}
     >
-      <svg
-        aria-hidden="true"
-        width="10"
-        height="10"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="3"
-        {...stylex.props(styles.icon)}
-      >
-        <path d={ICON_PATH[kind]} />
-      </svg>
+      <Icon aria-hidden="true" size={10} strokeWidth={3} {...stylex.props(styles.icon)} />
       {children}
     </span>
   );

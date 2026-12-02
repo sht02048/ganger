@@ -1,74 +1,30 @@
-import type { ReactNode } from "react";
+import { ChevronLeft, CircleAlert, CirclePause, Laptop, RotateCw, Server } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
-function Icon({ size, stroke, children }: { size: number; stroke: number; children: ReactNode }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={stroke}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      {children}
-    </svg>
-  );
+function Icon({ icon: Glyph, size, stroke }: { icon: LucideIcon; size: number; stroke: number }) {
+  return <Glyph aria-hidden="true" focusable="false" size={size} strokeWidth={stroke} />;
 }
 
 export function LaptopIcon() {
-  return (
-    <Icon size={28} stroke={1.6}>
-      <rect x="3" y="4" width="18" height="12" rx="2" />
-      <path d="M2 20h20" />
-    </Icon>
-  );
+  return <Icon icon={Laptop} size={28} stroke={1.6} />;
 }
 
 export function ServerIcon({ size = 28 }: { size?: number }) {
-  return (
-    <Icon size={size} stroke={1.7}>
-      <rect x="3" y="3" width="18" height="7" rx="1.5" />
-      <rect x="3" y="14" width="18" height="7" rx="1.5" />
-      <path d="M7 6.5h.01M7 17.5h.01" />
-    </Icon>
-  );
+  return <Icon icon={Server} size={size} stroke={1.7} />;
 }
 
 export function ChevronLeftIcon() {
-  return (
-    <Icon size={16} stroke={2}>
-      <path d="M15 18l-6-6 6-6" />
-    </Icon>
-  );
+  return <Icon icon={ChevronLeft} size={16} stroke={2} />;
 }
 
 export function RefreshIcon() {
-  return (
-    <Icon size={18} stroke={2}>
-      <path d="M21 12a9 9 0 11-2.6-6.4" />
-      <path d="M21 4v5h-5" />
-    </Icon>
-  );
+  return <Icon icon={RotateCw} size={18} stroke={2} />;
 }
 
 export function AlertIcon({ size = 16 }: { size?: number }) {
-  return (
-    <Icon size={size} stroke={2}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 8v4M12 16h.01" />
-    </Icon>
-  );
+  return <Icon icon={CircleAlert} size={size} stroke={2} />;
 }
 
 export function PauseIcon() {
-  return (
-    <Icon size={26} stroke={1.8}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M10 9v6M14 9v6" />
-    </Icon>
-  );
+  return <Icon icon={CirclePause} size={26} stroke={1.8} />;
 }
