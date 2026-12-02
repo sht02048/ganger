@@ -27,6 +27,7 @@ async function showDashboard(
   column: ColumnKey,
   port: RunPort,
   snapshot: MobileSnapshot = busySnapshot(NOW),
+  todoOnly = false,
 ) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -45,7 +46,7 @@ async function showDashboard(
       >
         <DashboardScreen
           snapshot={current}
-          view={{ ...INITIAL_DASHBOARD_VIEW, column }}
+          view={{ ...INITIAL_DASHBOARD_VIEW, column, todoOnly }}
           onViewChange={() => undefined}
           onOpenRunners={() => undefined}
           onOpenSettings={() => undefined}
@@ -194,6 +195,25 @@ describe("카드를 누르면 나오는 시트", () => {
     await click('[role="button"][aria-label="확인하기"]');
     expect(selectedTab()).toBe("질문, Human Check를 기다려요");
     expect(document.body.querySelector('[data-testid="answer-dock"]')).not.toBeNull();
+  });
+
+  it("Done 탭 전체 보기는 소제목 없이 끝난 줄을 Failed To do 카드 아래에 알약과 함께 보인다", async () => {
+    await showDashboard("done", demoRunPort);
+    const text = document.body.textContent ?? "";
+    expect(text).not.toContain("처리할 일 없이 끝났어요");
+    const todo = text.indexOf("ACME-119");
+    expect(todo).toBeGreaterThanOrEqual(0);
+    for (const settled of ["ACME-115", "ACME-117", "ACME-112"])
+      expect(text.indexOf(settled)).toBeGreaterThan(todo);
+    const pills = [...text.matchAll(/Succeeded|Failed|Canceled/g)].map((match) => match[0]);
+    expect(pills).toEqual(expect.arrayContaining(["Succeeded", "Failed", "Canceled"]));
+  });
+
+  it("Done 탭 처리할 일만 보기는 끝난 줄을 보이지 않는다", async () => {
+    await showDashboard("done", demoRunPort, busySnapshot(NOW), true);
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("ACME-119");
+    for (const settled of ["ACME-115", "ACME-117", "ACME-112"]) expect(text).not.toContain(settled);
   });
 
   it("실패한 런의 런 상세는 「런」 탭을, PR 문제로 끝났으면 「PR」 탭을 연다", async () => {

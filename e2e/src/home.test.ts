@@ -179,7 +179,7 @@ describe("Done 칸 머리 링크(브라우저, 0186)", () => {
     }
   });
 
-  it("처리할 일 없이 끝난 카드는 5장만 보이고, 숨은 카드를 패널로 열면 그 카드도 보인다", async () => {
+  it("끝난 카드는 5장만 보이고, 숨은 카드를 패널로 열면 그 카드도 보인다", async () => {
     await openHome(page);
     expect(await settledCards(page).count()).toBe(5);
     const shown = await settledCards(page).allInnerTexts();

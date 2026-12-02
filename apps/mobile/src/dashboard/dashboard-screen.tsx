@@ -211,16 +211,11 @@ function ColumnBody({
         <>
           {list(board.done.todo)}
           {todoOnly ? null : list(board.done.unknownState)}
-          {todoOnly || board.done.settled.length === 0 ? null : (
-            <View>
-              <Text variant="meta" tone="secondary" heading>
-                {t("dashboard.settledGroup")}
-              </Text>
-              {board.done.settled.map((run) => (
+          {todoOnly
+            ? null
+            : board.done.settled.map((run) => (
                 <SettledItem key={run.id} run={run} showWorkspace={showWorkspace} onOpen={onOpen} />
               ))}
-            </View>
-          )}
         </>
       );
   }

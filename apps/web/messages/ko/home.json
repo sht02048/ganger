@@ -34,7 +34,6 @@
   "board": {
     "more": "{count}개 더 보기",
     "humanCheck": "확인해 주세요",
-    "settled": "처리할 일 없이 끝났어요",
     "doneLink": "{column} {count}, Runs에서 보기"
   },
   "section": {

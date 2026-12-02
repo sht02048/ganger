@@ -56,7 +56,6 @@
     },
     "todoCount": "처리할 일 {count}개",
     "humanCheckGroup": "확인해 주세요",
-    "settledGroup": "처리할 일 없이 끝났어요",
     "summary": {
       "sentence": "처리할 일은 {list}예요.",
       "separator": ", ",

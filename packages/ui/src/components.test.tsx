@@ -784,13 +784,13 @@ describe("서버 렌더", () => {
         <KanbanCards>
           <li>카드</li>
         </KanbanCards>
-        <KanbanSubheading>처리할 일 없이 끝났어요</KanbanSubheading>
+        <KanbanSubheading>확인해 주세요</KanbanSubheading>
       </KanbanColumn>,
     );
     expect(html).toMatch(/^<section aria-label="Running"/);
     expect(html).toMatch(/<h2[^>]*>Running<\/h2><span[^>]*>3<\/span>/);
     expect(html).toMatch(/<ul[^>]*><li>카드<\/li><\/ul>/);
-    expect(html).toMatch(/<p[^>]*>처리할 일 없이 끝났어요<\/p>/);
+    expect(html).toMatch(/<p[^>]*>확인해 주세요<\/p>/);
   });
 
   it("KanbanColumn headLink 는 제목과 개수를 접근 이름 있는 링크로 감싸고 없으면 링크가 없다(티켓 0186)", () => {
@@ -909,6 +909,36 @@ describe("서버 렌더", () => {
     const calm = renderToString(<KanbanCard ticketKey="ACME-15" title="알림 묶기" onOpen={noop} />);
     const classOfButton = (rendered: string) => /<button[^>]*class="([^"]*)"/.exec(rendered)?.[1];
     expect(classOfButton(html)).not.toBe(classOfButton(calm));
+  });
+
+  it("KanbanCard status 는 아래 줄 왼쪽 글자 앞에 두고, 꼬리표 자리는 비운다", () => {
+    const html = renderToString(
+      <KanbanCard
+        ticketKey="ACME-7"
+        title="환불 권한 분리"
+        status={<StatusPill status="succeeded">Succeeded</StatusPill>}
+        meta="PR #7"
+        time="1시간 전"
+        onOpen={noop}
+      />,
+    );
+    const footId = /aria-describedby="([^"]+)"/.exec(html)?.[1] ?? "";
+    const foot = html.slice(html.indexOf(`id="${footId}"`));
+    expect(foot.indexOf('data-status="succeeded"')).toBeGreaterThan(0);
+    expect(foot.indexOf('data-status="succeeded"')).toBeLessThan(foot.indexOf("PR #7"));
+    expect(foot.indexOf("PR #7")).toBeLessThan(foot.indexOf("1시간 전"));
+    expect(html.indexOf('data-status="succeeded"')).toBeGreaterThan(html.indexOf("환불 권한 분리"));
+
+    const onlyStatus = renderToString(
+      <KanbanCard
+        ticketKey="ACME-1"
+        title="영수증"
+        status={<StatusPill status="canceled">Canceled</StatusPill>}
+        onOpen={noop}
+      />,
+    );
+    expect(/aria-describedby="([^"]+)"/.exec(onlyStatus)?.[1]?.split(" ")).toHaveLength(1);
+    expect(onlyStatus).toContain('data-status="canceled"');
   });
 
   it("KanbanCard 키 있는 카드의 알약 줄과 제목 사이는 px6 이다(티켓 0189)", () => {
