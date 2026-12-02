@@ -708,6 +708,11 @@
       "checkTitle": "결제 화면 확인",
       "checkAction": "확인하기",
       "plainTitle": "ACME-10 결제 실패 재시도",
+      "endedKey": "ACME-7",
+      "endedTitle": "관리자 환불 권한 분리",
+      "endedStatus": "Succeeded",
+      "endedMeta": "PR #7",
+      "endedTime": "1시간 전",
       "blockedKey": "ACME-15",
       "blockedTitle": "알림 묶기",
       "blockedMeta": "선행 티켓 ACME-13이 취소됐어요",
@@ -723,7 +728,7 @@
       "prMore": "+1",
       "menuLabel": "ACME-10 런 메뉴",
       "pause": "멈추기",
-      "subheading": "처리할 일 없이 끝났어요",
+      "subheading": "확인해 주세요",
       "cancel": "취소하기"
     },
     "sheet": {

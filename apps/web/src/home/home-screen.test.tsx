@@ -114,6 +114,11 @@ function tagsOf(html: string): Array<string | null> {
   return rows(html).map((li) => /^<li[^>]*data-tag="([^"]+)"/.exec(li)?.[1] ?? null);
 }
 
+function settledOf(done: string): string {
+  const start = done.indexOf("data-settled");
+  return start < 0 ? "" : done.slice(done.lastIndexOf("<div", start));
+}
+
 function rows(html: string): string[] {
   return [...html.matchAll(/<li\b[^>]*>.*?<\/li>/gs)].map((m) => m[0]);
 }
@@ -312,37 +317,69 @@ describe("Dashboard 칸반(티켓 0100)", () => {
     expect(done).not.toContain('data-tag="human-check"');
     const succeeded = row(done, "ACME-7");
     expect(succeeded).not.toContain("data-tag=");
-    expect(text(succeeded)).toContain("Succeeded · PR #7");
-    expect(text(succeeded)).toContain("1시간 전");
+    expect(pillsOf(succeeded)).toEqual([{ status: "succeeded", label: "Succeeded" }]);
+    expect(text(succeeded)).toContain("Succeeded PR #7 1시간 전");
+    expect(text(succeeded)).not.toContain("Succeeded · ");
   });
 
-  it("처리할 일 없이 끝난 카드는 소제목 아래에 꼬리표 없이 상태 이름과 함께 모은다", () => {
+  it("끝난 카드는 소제목 없이 꼬리표 카드 뒤에 모으고, 결과를 아래 줄 상태 알약으로 보인다", () => {
     const done = section(render(seededPage()), "Done");
-    const subheading = done.indexOf(homeJson.board.settled);
-    expect(subheading).toBeGreaterThan(0);
+    expect(done).not.toContain("처리할 일 없이 끝났어요");
+    expect(done).not.toContain("<p");
+    const settled = done.indexOf("data-settled");
+    expect(settled).toBeGreaterThan(0);
     const merged = row(done, "ACME-1");
-    expect(done.indexOf(merged)).toBeGreaterThan(subheading);
+    expect(done.indexOf(merged)).toBeGreaterThan(settled);
     expect(merged).not.toContain("data-tag=");
-    expect(text(merged)).toContain("Succeeded");
+    expect(pillsOf(merged)).toEqual([{ status: "succeeded", label: "Succeeded" }]);
     for (const tagged of ["ACME-6", "ACME-5"])
-      expect(done.indexOf(row(done, tagged))).toBeLessThan(subheading);
+      expect(done.indexOf(row(done, tagged))).toBeLessThan(done.indexOf(merged));
   });
 
-  it("PR 이 병합돼 To do 에서 빠진 Failed 카드는 소제목 아래에서 Failed 와 PR 병합됨을 함께 보인다(0235)", () => {
+  it("Canceled 로 끝난 카드는 Canceled 상태 알약을 보인다", () => {
+    const page = seededPage();
+    const merged = page.endedRecently.find((run) => run.ticketKey === "ACME-1");
+    if (merged === undefined) throw new Error("no ACME-1");
+    const canceled = {
+      ...merged,
+      id: toRunId("run-canceled"),
+      ticketKey: toTicketKey("ACME-90"),
+      summary: "canceled" as const,
+    };
+    const done = section(
+      render({ ...page, endedRecently: [canceled, ...page.endedRecently] }),
+      "Done",
+    );
+    const card = row(done, "ACME-90");
+    expect(card).not.toContain("data-tag=");
+    expect(pillsOf(card)).toEqual([{ status: "canceled", label: "Canceled" }]);
+    expect(text(card)).toContain("Canceled");
+  });
+
+  it("모든 Workspace 보기에서 끝난 카드 아래 줄은 알약, PR 줄 · Workspace 이름 순이다", () => {
+    const page = seededPage();
+    const done = section(render({ ...page, workspace: { kind: "all" } }), "Done");
+    const card = row(done, "ACME-7");
+    expect(pillsOf(card)).toEqual([{ status: "succeeded", label: "Succeeded" }]);
+    const workspace = page.endedRecently.find((run) => run.ticketKey === "ACME-7")?.workspace.name;
+    expect(text(card)).toContain(`Succeeded PR #7 · ${workspace ?? ""} 1시간 전`);
+  });
+
+  it("PR 이 병합돼 To do 에서 빠진 Failed 카드는 꼬리표 없이 Failed 알약과 PR 병합됨을 함께 보인다(0235)", () => {
     const { db, ids } = seedDatabase();
     const failed = ids.get("ACME-2");
     if (failed === undefined) throw new Error("ACME-2 missing");
     updateRunRecords(db, failed, { laterPrState: { state: "merged", at: minutes(115) } });
     const done = section(render(loadHomePage(db, "ws-commerce", now, "UTC")), "Done");
     const card = row(done, "ACME-2");
-    expect(done.indexOf(card)).toBeGreaterThan(done.indexOf(homeJson.board.settled));
+    expect(done.indexOf(card)).toBeGreaterThan(done.indexOf("data-settled"));
     expect(card).not.toContain("data-tag=");
-    expect(text(card)).toContain(
-      `Failed · ${homeJson.card.pullRequestMerged.replace("{pr}", "#2")}`,
-    );
+    expect(pillsOf(card)).toEqual([{ status: "failed", label: "Failed" }]);
+    expect(text(card)).toContain(`Failed ${homeJson.card.pullRequestMerged.replace("{pr}", "#2")}`);
+    expect(text(card)).not.toContain("Failed · ");
   });
 
-  it("처리할 일 없이 끝난 카드가 5장을 넘으면 5장만 보이고 더 보기나 Runs 링크를 두지 않는다 (0186)", () => {
+  it("끝난 카드가 5장을 넘으면 5장만 보이고 더 보기나 Runs 링크를 두지 않는다 (0186)", () => {
     const page = seededPage();
     const merged = page.endedRecently.find((run) => run.ticketKey === "ACME-1");
     if (merged === undefined) throw new Error("no ACME-1");
@@ -355,7 +392,7 @@ describe("Dashboard 칸반(티켓 0100)", () => {
       render({ ...page, endedRecently: [...page.endedRecently, ...extra] }),
       "Done",
     );
-    const settled = done.slice(done.indexOf(homeJson.board.settled));
+    const settled = settledOf(done);
     expect(SETTLED_VISIBLE).toBe(5);
     expect(rows(settled)).toHaveLength(SETTLED_VISIBLE);
     expect(settled).not.toContain("Runs에서 모두 보기");
@@ -437,7 +474,7 @@ describe("Dashboard 칸반(티켓 0100)", () => {
     expect(rows(section(html, "Queued"))).toEqual([]);
     expect(text(section(html, "Queued"))).toContain(homeJson.columnEmpty.todo);
     expect(tagsOf(section(html, "Running"))).toEqual(["waiting-for-input", "disconnected"]);
-    expect(html).not.toContain(homeJson.board.settled);
+    expect(html).not.toContain("data-settled");
     expect(rows(section(html, "Running")).every((card) => card.includes("data-tag="))).toBe(true);
   });
 

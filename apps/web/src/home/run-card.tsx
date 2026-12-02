@@ -33,6 +33,7 @@ interface CardParts {
   detailTone?: "problem";
   blockers?: ReactNode;
   stuck?: boolean;
+  status?: ReactNode;
   meta?: ReactNode;
   metaTone?: "problem";
   time?: ReactNode;
@@ -326,10 +327,12 @@ function useCardParts(
           meta: prUnread === null ? runner : `${runner} · ${prUnread}`,
           time,
         };
+      const meta = [prLine, all ? run.workspace.name : null]
+        .filter((part) => part !== null)
+        .join(" · ");
       return {
-        meta: [text.statusName(run.summary), prLine, all ? run.workspace.name : null]
-          .filter((part) => part !== null)
-          .join(" · "),
+        status: <StatusPill status={run.summary}>{text.statusName(run.summary)}</StatusPill>,
+        ...(meta === "" ? {} : { meta }),
         time,
       };
     }

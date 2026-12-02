@@ -881,6 +881,16 @@ export function BlockSections() {
                     onOpen={() => setSheetOpen(true)}
                   />
                 </li>
+                <li>
+                  <KanbanCard
+                    ticketKey={t("kanban.endedKey")}
+                    title={t("kanban.endedTitle")}
+                    status={<StatusPill status="succeeded">{t("kanban.endedStatus")}</StatusPill>}
+                    meta={t("kanban.endedMeta")}
+                    time={t("kanban.endedTime")}
+                    onOpen={() => setSheetOpen(true)}
+                  />
+                </li>
               </KanbanCards>
               <KanbanSubheading>{t("kanban.subheading")}</KanbanSubheading>
               <div>

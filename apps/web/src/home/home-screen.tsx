@@ -587,13 +587,11 @@ function AnimatedCards({
 }
 
 function SettledCards({ runs, host }: { runs: HomeRun[]; host: CardHost }) {
-  const t = useTranslations("home.board");
   const first = runs.slice(0, SETTLED_VISIBLE);
   const revealed = runs.slice(SETTLED_VISIBLE).find((run) => run.id === host.sheetRunId);
   const visible = revealed === undefined ? first : [...first, revealed];
   return (
     <div data-settled={runs.length === 0 ? undefined : ""} {...stylex.props(styles.settled)}>
-      {runs.length === 0 ? null : <KanbanSubheading>{t("settled")}</KanbanSubheading>}
       <AnimatedCards
         runs={visible}
         tagged={() => false}
