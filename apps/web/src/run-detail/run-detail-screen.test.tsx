@@ -150,6 +150,18 @@ describe("Run 상세의 돌아가기 (0181)", () => {
   );
 });
 
+describe("Run 상세 머리 부제(GAN-29 회귀)", () => {
+  it("메뉴 화면과 달리 머리에 키·프로젝트 부제를 그대로 둔다", () => {
+    const { db, ids } = seedDatabase();
+    const run = found(db, ids.get("ACME-10"));
+    const html = render({ kind: "found", run });
+    const header = /<header[^]*?<\/header>/.exec(html)?.[0] ?? "";
+    const subtitle = /<p[^>]*>([^<]*)<\/p>/.exec(header)?.[1] ?? "";
+    expect(subtitle).toContain("ACME-10");
+    expect(subtitle).toContain(run.trackerProject);
+  });
+});
+
 describe("Run 상세의 티켓 링크 (0197)", () => {
   it("머리에 런의 트래커 경로를 새 탭으로 여는 이름 있는 링크가 있다", () => {
     const { db, ids } = seedDatabase();

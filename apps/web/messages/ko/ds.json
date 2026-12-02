@@ -503,7 +503,7 @@
   },
   "blocks": {
     "shell": {
-      "note": "AppFrame은 왼쪽 아이콘 레일과 본문이에요. 화면은 ScreenLayout 맨 위에 PageHeader 한 줄 머리(제목·요약·행동)를 두고, 레일 맨 아래에 제품 기호를 둬요. 데스크톱 앱에서는 레일 위 56px을 창 신호등 자리로 비우고 머리 줄과 함께 창을 끄는 자리로 써요.",
+      "note": "AppFrame은 왼쪽 아이콘 레일과 본문이에요. 화면은 ScreenLayout 맨 위에 PageHeader 한 줄 머리(제목·행동, 위치를 알리는 화면만 부제)를 두고, 레일 맨 아래에 제품 기호를 둬요. 데스크톱 앱에서는 레일 위 56px을 창 신호등 자리로 비우고 머리 줄과 함께 창을 끄는 자리로 써요.",
       "web": "웹 브라우저",
       "desktop": "데스크톱 앱(신호등 자리)",
       "pending": "화면 이동이 150ms를 넘으면 본문 맨 위에 진행 줄이 지나가요.",
@@ -514,7 +514,6 @@
       "noticeMessage": "서버에 닿지 않아요. 다시 연결하는 중이에요.",
       "noticeAside": "3분 전",
       "noticeAction": "다시 읽기",
-      "summary": "런 12개 중 2개가 처리할 일이에요.",
       "action": "런 맡기기",
       "brand": "Ganger",
       "workspace": "Acme",

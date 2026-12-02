@@ -9,6 +9,7 @@ import {
   KanbanSubheading,
   MotionList,
   MotionScope,
+  NoticeLayout,
   PageHeader,
   ProblemCallout,
   Row,
@@ -205,7 +206,9 @@ export function HomeScreen({
   if (page.workspace.kind === "none") {
     return (
       <ScreenLayout header={<PageHeader title={t("title")} />}>
-        <Text variant="body">{t("noWorkspace")}</Text>
+        <NoticeLayout>
+          <Text variant="body">{t("noWorkspace")}</Text>
+        </NoticeLayout>
       </ScreenLayout>
     );
   }
