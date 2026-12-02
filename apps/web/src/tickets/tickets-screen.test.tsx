@@ -281,6 +281,12 @@ describe("전체 보기의 Workspace 탭(GAN-30)", () => {
     const { context } = setupTickets();
     const html = render(await loadTicketsPage(context, labs, now), { allView: pick() });
     expect(tabTexts(html)).toEqual(["Acme Commerce 2", "Acme Labs"]);
+    const commerceTab = /<button[^>]*ws-commerce[^>]*>([\s\S]*?)<\/button>/.exec(html)?.[1] ?? "";
+    const plainCount = /<span class="([^"]*)">\d+<\/span>/.exec(
+      render(await loadTicketsPage(context, labs, now)),
+    )?.[1];
+    expect(commerceTab).toMatch(/<span class="[^"]*">2<\/span>/);
+    expect(commerceTab).not.toContain(`class="${plainCount}"`);
   });
 
   it("Workspace가 하나면 탭 묶음 없이 제목만 둔다", async () => {

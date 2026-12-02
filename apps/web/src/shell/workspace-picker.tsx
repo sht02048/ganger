@@ -35,7 +35,7 @@ export function WorkspacePicker({ workspaces, workspaceId, todo, onPick }: Works
       label={t("pick")}
       items={workspaces.map((w) => {
         const count = todo[w.id] ?? 0;
-        return { value: w.id, label: w.name, ...(count > 0 ? { count } : {}) };
+        return { value: w.id, label: w.name, ...(count > 0 ? { count, attention: true } : {}) };
       })}
     />
   );

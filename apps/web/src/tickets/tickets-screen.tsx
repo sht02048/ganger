@@ -132,7 +132,7 @@ export function TicketsScreen(props: TicketsScreenProps) {
 
 function TicketsOne({ workspaceId, ...props }: TicketsScreenProps & { workspaceId: string }) {
   const t = useTranslations("tickets");
-  const reread = useReread(props.onReread, props.page);
+  const reread = useReread(props.onReread, props.page, workspaceId);
   return (
     <ScreenLayout
       header={
@@ -170,12 +170,18 @@ type RereadResult = "idle" | "reading" | "checking" | "failed" | "partial";
 
 type Reread = ReturnType<typeof useReread>;
 
-function useReread(onReread: () => Promise<void>, page: TicketsPage) {
+function useReread(onReread: () => Promise<void>, page: TicketsPage, workspaceId: string) {
   const t = useTranslations("tickets.reread");
   const [result, setResult] = useState<RereadResult>("idle");
   const failedProjects = page.errors.length;
   const [failedOn, setFailedOn] = useState<TicketsPage | null>(null);
   const [rereads, setRereads] = useState(0);
+  const [rereadIn, setRereadIn] = useState(workspaceId);
+  if (rereadIn !== workspaceId) {
+    setRereadIn(workspaceId);
+    setResult("idle");
+    setFailedOn(null);
+  }
   if (result === "failed" && failedOn !== null && failedOn !== page) {
     setResult("idle");
     setFailedOn(null);
