@@ -71,6 +71,7 @@ describe("Tickets 의 런 목적지(0181)", () => {
       ws: "all",
       in: "ws-b",
     });
+    expect(ticketRunTarget("run-1", { ws: "ws-a", in: "ws-b" }).search).toEqual({ ws: "ws-a" });
   });
 
   it("답하기는 런 상세의 답하는 자리로 간다", () => {

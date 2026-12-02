@@ -811,6 +811,26 @@ describe("Tickets 전체 보기의 Workspace 탭(브라우저, GAN-30)", () => {
     await opsRow().waitFor();
   });
 
+  it("탭은 화살표로 옮겨 고르고, 바꾼 뒤에도 포커스가 탭에 남는다", async () => {
+    await openAll(`/tickets?ws=all&in=${workspaceId}`);
+    await acmeRow().waitFor();
+    await tabs().getByRole("tab", { name: /^Acme/ }).focus();
+    const focusedTab = () =>
+      page.evaluate(() =>
+        document.activeElement?.getAttribute("role") === "tab"
+          ? (document.activeElement.textContent ?? "")
+          : null,
+      );
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(inParam).toBe(opsWorkspace);
+    await opsRow().waitFor();
+    await expect.poll(focusedTab).toMatch(/^Ops/);
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(inParam).toBe(workspaceId);
+    await acmeRow().waitFor();
+    await expect.poll(focusedTab).toMatch(/^Acme/);
+  });
+
   it("둘째 탭에서 할당하면 런이 둘째 Workspace 런으로 생긴다", async () => {
     await openAll(`/tickets?ws=all&in=${opsWorkspace}`);
     const key = "OPS-2";

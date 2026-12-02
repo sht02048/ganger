@@ -62,13 +62,15 @@ export function useAllViewWorkspace(
   replaceIn: (workspaceId: string) => void,
 ): void {
   const target = allViewRedirect(screen, search, workspaces);
-  const inWorkspace = search.in;
-  const allView = isAllView(search);
+  const shown =
+    isAllView(search) && search.in !== undefined
+      ? workspaces.find((w) => w.id === search.in)?.id
+      : undefined;
   useEffect(() => {
     if (target !== null) {
       replaceIn(target);
       return;
     }
-    if (allView && inWorkspace !== undefined) rememberWorkspace(screen, inWorkspace);
-  }, [target, allView, inWorkspace, screen, replaceIn]);
+    if (shown !== undefined) rememberWorkspace(screen, shown);
+  }, [target, shown, screen, replaceIn]);
 }

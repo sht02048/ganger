@@ -126,8 +126,30 @@ export function TicketsScreen(props: TicketsScreenProps) {
     case "all":
       return <Notice body={<NoWorkspace />} />;
     case "one":
-      return <TicketsList key={page.workspace.workspace.id} {...props} />;
+      return <TicketsOne {...props} workspaceId={page.workspace.workspace.id} />;
   }
+}
+
+function TicketsOne({ workspaceId, ...props }: TicketsScreenProps & { workspaceId: string }) {
+  const t = useTranslations("tickets");
+  const reread = useReread(props.onReread, props.page);
+  return (
+    <ScreenLayout
+      header={
+        <PageHeader
+          title={t("title")}
+          {...workspacePickerHeader(props.allView)}
+          {...(props.page.trackerProjectCount === 0
+            ? {}
+            : {
+                actions: <RereadButton result={reread.result} onStart={reread.start} />,
+              })}
+        />
+      }
+    >
+      <TicketsList key={workspaceId} {...props} reread={reread} />
+    </ScreenLayout>
+  );
 }
 
 function Notice({ body }: { body: ReactNode }) {
@@ -145,6 +167,8 @@ function NoWorkspace() {
 }
 
 type RereadResult = "idle" | "reading" | "checking" | "failed" | "partial";
+
+type Reread = ReturnType<typeof useReread>;
 
 function useReread(onReread: () => Promise<void>, page: TicketsPage) {
   const t = useTranslations("tickets.reread");
@@ -213,7 +237,7 @@ function RereadButton({ result, onStart }: { result: RereadResult; onStart: () =
 
 function TicketsList({
   page,
-  allView,
+  reread,
   filter,
   view = "grouped",
   onViewChange,
@@ -226,10 +250,8 @@ function TicketsList({
   onAssignMany,
   onAssigned,
   onReadBlockers,
-  onReread,
-}: TicketsScreenProps) {
+}: TicketsScreenProps & { reread: Reread }) {
   const t = useTranslations("tickets");
-  const reread = useReread(onReread, page);
   const [bulkTarget, setBulkTarget] = useState<{ group: TicketGroup; opening: number } | null>(
     null,
   );
@@ -422,19 +444,7 @@ function TicketsList({
   else empty = t("noTickets");
 
   return (
-    <ScreenLayout
-      header={
-        <PageHeader
-          title={t("title")}
-          {...workspacePickerHeader(allView)}
-          {...(page.trackerProjectCount === 0
-            ? {}
-            : {
-                actions: <RereadButton result={reread.result} onStart={reread.start} />,
-              })}
-        />
-      }
-    >
+    <>
       <SplitView
         fill={false}
         stackedListShare="larger"
@@ -591,7 +601,7 @@ function TicketsList({
           finalFocus={bulkFinalFocus}
         />
       )}
-    </ScreenLayout>
+    </>
   );
 }
 
