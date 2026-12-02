@@ -203,32 +203,3 @@ export function foldRuns<T>(
   if (expanded || runs.length <= limit) return { shown: runs, hidden: 0 };
   return { shown: runs.slice(0, limit), hidden: runs.length - limit };
 }
-
-export type SituationPart =
-  | { key: "disconnected"; count: number }
-  | { key: "runningAndWaiting"; running: number; waiting: number }
-  | { key: "running"; count: number }
-  | { key: "waiting"; count: number }
-  | { key: "queued"; count: number }
-  | { key: "settling"; count: number }
-  | { key: "none" };
-
-export function situationParts(active: ReadonlyArray<BoardRun>): SituationPart[] {
-  const live = active.filter((run) => !isCancelling(run));
-  const count = (state: RunView["state"]) => live.filter((run) => run.state === state).length;
-  const disconnected = count("disconnected");
-  const running = count("running");
-  const waiting = live.filter(isWaitingForPerson).length;
-  const queued = count("queued");
-  const parts: SituationPart[] = [];
-  if (disconnected > 0) parts.push({ key: "disconnected", count: disconnected });
-  if (running > 0 && waiting > 0) parts.push({ key: "runningAndWaiting", running, waiting });
-  else if (running > 0) parts.push({ key: "running", count: running });
-  else if (waiting > 0) parts.push({ key: "waiting", count: waiting });
-  if (queued > 0) parts.push({ key: "queued", count: queued });
-  if (parts.length > 0) return parts;
-  const settling = active.filter(
-    (run) => isCancelling(run) || run.state === "waiting-for-input",
-  ).length;
-  return settling > 0 ? [{ key: "settling", count: settling }] : [{ key: "none" }];
-}

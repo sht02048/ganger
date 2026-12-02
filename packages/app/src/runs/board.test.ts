@@ -8,7 +8,6 @@ import {
   prProblemOf,
   runWord,
   runnerCards,
-  situationParts,
   waitingRuns,
 } from "./board.js";
 import type { BoardRun, RunnerSeats, WaitingFor } from "./board.js";
@@ -219,32 +218,6 @@ describe("접기", () => {
   it("자리를 기다리는 카드는 오래 기다린 순이다", () => {
     const list = waitingRuns([queued("new", 1), active("r", "running"), queued("old", 9)]);
     expect(list.map((r) => r.id)).toEqual(["old", "new"]);
-  });
-});
-
-describe("상황 문장", () => {
-  it("모두 0 이면 도는 런이 없다는 한 문장이다", () => {
-    expect(situationParts([])).toEqual([{ key: "none" }]);
-  });
-
-  it("0 인 부분은 빼고 끊긴 런을 맨 앞에 둔다", () => {
-    expect(
-      situationParts([
-        queued("q", 1),
-        active("r", "running"),
-        active("w", "waiting-for-input"),
-        disconnected("d"),
-      ]),
-    ).toEqual([
-      { key: "disconnected", count: 1 },
-      { key: "runningAndWaiting", running: 1, waiting: 1 },
-      { key: "queued", count: 1 },
-    ]);
-    expect(situationParts([active("r", "running")])).toEqual([{ key: "running", count: 1 }]);
-    expect(situationParts([active("w", "waiting-for-input")])).toEqual([
-      { key: "waiting", count: 1 },
-    ]);
-    expect(situationParts([queued("q", 1)])).toEqual([{ key: "queued", count: 1 }]);
   });
 });
 

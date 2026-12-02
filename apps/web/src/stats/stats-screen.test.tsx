@@ -75,11 +75,12 @@ function breakdownRows(html: string): string[][] {
 }
 
 describe("Stats 화면(0072)", () => {
-  it("한 줄 머리에 화면 이름 제목과 결론 요약을 두고, 그 아래에 Workspace·기간을 둔다(0113)", () => {
+  it("한 줄 머리에 화면 이름 제목만 두고, 그 아래에 Workspace·기간을 둔다(0113, GAN-29)", () => {
     const html = render(seeded());
     const header = between(html, "<header", "</header>");
     expect(header).toMatch(/<h1[^>]*>Stats<\/h1>/);
-    expect(text(header)).toContain("끝난 런 9개 중 56%가 Succeeded예요.");
+    expect(header).not.toContain("<p");
+    expect(text(header)).not.toContain("Succeeded예요");
     expect(text(html)).toContain("Acme Commerce · 11월 4일–11월 17일");
     expect(text(html)).not.toContain("Stats · Acme Commerce");
   });
@@ -105,7 +106,6 @@ describe("Stats 화면(0072)", () => {
     expect(fourteen).toMatch(/data-trend="worse"[^>]*>앞 14일보다 44%p 내렸어요/);
     const seven = render(seeded(7));
     expect(seven).toMatch(/data-trend="better"[^>]*>앞 7일보다 7%p 올랐어요/);
-    expect(text(seven)).toContain("끝난 런 7개 중 57%가 Succeeded예요");
   });
 
   it("앞 기간에 비율을 낼 런이 없으면 비교할 런이 없다고 말한다", () => {
@@ -249,13 +249,11 @@ describe("Stats 화면(0072)", () => {
     expect(html).not.toContain('role="option"');
   });
 
-  it("기간에 끝난 런이 없으면 제목과 구역이 그렇다고 말한다", () => {
+  it("기간에 끝난 런이 없으면 구역이 그렇다고 말하고 머리에는 문장이 없다", () => {
     const html = render(
       loadStatsPage(seedStatsDatabase(), undefined, new Date("2027-01-01T00:00:00Z"), "UTC", 14),
     );
-    expect(text(between(html, "<header", "</header>"))).toContain(
-      "최근 14일 동안 끝난 런이 없어요.",
-    );
+    expect(text(between(html, "<header", "</header>"))).not.toContain("끝난 런이 없어요");
     expect(text(html)).toContain("이 기간에 Failed 런이 없어요.");
     expect(text(html)).toContain("최근 14일 동안 끝난 런이 없어요. 런이 끝나면 여기에 보여요.");
     expect(html).not.toContain('role="img"');
@@ -279,11 +277,8 @@ describe("Stats 화면(0072)", () => {
       return loadStatsPage(db, undefined, now, "UTC", 14);
     };
 
-    it("제목은 Canceled 를 뺀 수로 말하고 뺐다는 설명은 끝난 런 카드가 맡는다", () => {
+    it("Canceled 를 뺐다는 설명은 끝난 런 카드가 맡는다", () => {
       const html = render(page());
-      expect(text(between(html, "<header", "</header>"))).toContain(
-        "끝난 런 11개 중 45%가 Succeeded예요.",
-      );
       expect(html).not.toContain("Canceled를 뺀");
       expect(tiles(html)[3]).toBe("끝난 런 13 Canceled 2개를 빼고 11개로 비율을 내요");
       expect(html).toContain('title="11월 17일: Succeeded 1 · Failed 2 · Canceled 2"');

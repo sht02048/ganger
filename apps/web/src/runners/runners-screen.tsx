@@ -57,7 +57,6 @@ import { useStatusName } from "../status";
 import {
   failedChecksFirst,
   problemRunnersFirst,
-  runnerLoadHigh,
   runnerRowStatus,
   runnerRunsWorkspace,
 } from "@ganger/app/runners/model";
@@ -120,11 +119,6 @@ export function RunnersScreen({
 }: RunnersScreenProps) {
   const t = useTranslations("runners");
   const runners = problemRunnersFirst(page.runners);
-  const issues = runners.filter((r) => runnerRowStatus(r) !== "online").length;
-  const available = runners.filter(
-    (r) => runnerRowStatus(r) === "online" && r.occupying.length < r.capacity,
-  ).length;
-  const loadSentence = useLoadHighSentence(runners);
   const adding = selectedId === ADD_RUNNER_SELECTION && setup !== undefined;
   const { blocked, report: reportUnsaved, guard } = useUnsavedHold("[data-runner-editing]");
   const guardLinks = (event: MouseEvent<HTMLDivElement>) => {
@@ -156,13 +150,6 @@ export function RunnersScreen({
         header={
           <PageHeader
             title={t("title")}
-            subtitle={
-              runners.length === 0
-                ? undefined
-                : [t("subtitle", { total: runners.length, available, issues }), loadSentence]
-                    .filter((sentence) => sentence !== null)
-                    .join(" ")
-            }
             actions={
               <a
                 href={addRunnerHref(ws)}
@@ -818,21 +805,6 @@ const BYTES_PER_GB = 1024 ** 3;
 
 function gigabytes(bytes: number): number {
   return Math.round(bytes / BYTES_PER_GB);
-}
-
-function useLoadHighSentence(runners: ReadonlyArray<RunnerView>): string | null {
-  const t = useTranslations("runners");
-  const list = new Intl.ListFormat(useLocale(), { type: "conjunction", style: "short" });
-  const names = runners.flatMap((runner) => {
-    const high = runnerLoadHigh(runner.load ?? null);
-    if (high === null) return [];
-    const parts = list.format([
-      ...(high.cpuPercent === null ? [] : [t("load.cpu")]),
-      ...(high.memoryPercent === null ? [] : [t("load.memory")]),
-    ]);
-    return [t("load.highName", { name: runner.name, parts })];
-  });
-  return names.length === 0 ? null : t("subtitleLoadHigh", { names: list.format(names) });
 }
 
 function useLoadItems(

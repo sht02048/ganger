@@ -122,19 +122,13 @@ describe("Stats 기간(브라우저, 0072)", () => {
     expect(await ended.textContent()).toContain("2");
     expect(await table.getByRole("rowheader").count()).toBe(14);
     expect(await page.getByRole("heading", { level: 1 }).textContent()).toBe(stats.title);
-    expect(await page.locator("main header").textContent()).toContain(
-      "끝난 런 2개 중 50%가 Succeeded예요.",
-    );
+    expect(await page.locator("main header p").count()).toBe(0);
 
     const periods = page.getByRole("tablist", { name: stats.period.label });
     await periods.getByRole("tab", { name: "7일" }).click();
 
     await page.waitForURL(/days=7/);
-    await page
-      .locator("main header")
-      .getByText("끝난 런 1개 중 100%가 Succeeded예요.", { exact: true })
-      .waitFor();
-    expect(await ended.textContent()).toBe(`${stats.figures.ended}1`);
+    await expect.poll(() => ended.textContent()).toBe(`${stats.figures.ended}1`);
     expect(await successRate.textContent()).toContain("앞 7일보다 100%p 올랐어요");
     expect(await table.getByRole("rowheader").count()).toBe(7);
     expect(await periods.getByRole("tab", { name: "7일" }).getAttribute("aria-selected")).toBe(

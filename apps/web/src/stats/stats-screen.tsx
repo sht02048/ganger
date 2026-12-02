@@ -78,7 +78,7 @@ type LoadedStatsPage = Extract<StatsPage, { total: StatsSummary }>;
 function Notice({ body }: { body: ReactNode }) {
   const t = useTranslations("stats");
   return (
-    <ScreenLayout header={<PageHeader title={t("title")} subtitle={t("summary")} />}>
+    <ScreenLayout header={<PageHeader title={t("title")} />}>
       <NoticeLayout>{body}</NoticeLayout>
     </ScreenLayout>
   );
@@ -127,11 +127,7 @@ function StatsView({
   const days = page.period.days;
 
   return (
-    <ScreenLayout
-      header={
-        <PageHeader title={t("title")} subtitle={<Headline total={page.total} days={days} />} />
-      }
-    >
+    <ScreenLayout header={<PageHeader title={t("title")} />}>
       <div {...stylex.props(styles.page)}>
         <div {...stylex.props(styles.frame)}>
           <div {...stylex.props(styles.period)}>
@@ -217,14 +213,6 @@ function StatsView({
       </div>
     </ScreenLayout>
   );
-}
-
-function Headline({ total, days }: { total: StatsSummary; days: number }) {
-  const t = useTranslations("stats.headline");
-  const rate = successRate(total);
-  if (total.runs === 0) return <>{t("empty", { days })}</>;
-  if (rate === null) return <>{t("onlyCanceled", { runs: total.runs })}</>;
-  return <>{t("rated", { runs: total.rated, percent: rate })}</>;
 }
 
 function Legend({ placement }: { placement: "head" | "body" }) {

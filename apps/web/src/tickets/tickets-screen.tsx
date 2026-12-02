@@ -140,7 +140,7 @@ export function TicketsScreen(props: TicketsScreenProps) {
 function Notice({ body }: { body: ReactNode }) {
   const t = useTranslations("tickets");
   return (
-    <ScreenLayout header={<PageHeader title={t("title")} subtitle={t("intro")} />}>
+    <ScreenLayout header={<PageHeader title={t("title")} />}>
       <NoticeLayout>{body}</NoticeLayout>
     </ScreenLayout>
   );
@@ -454,7 +454,6 @@ function TicketsList({
       header={
         <PageHeader
           title={t("title")}
-          subtitle={t("summary", { count: counts.assignable })}
           {...(page.trackerProjectCount === 0
             ? {}
             : {

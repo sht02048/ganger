@@ -179,44 +179,42 @@ const question: Extract<InputWait, { kind: "question" }> = {
   answered: false,
 };
 
-describe("Dashboard 한 줄 머리(ADR 0010 8번, 0113 갱신)", () => {
+describe("Dashboard 한 줄 머리(ADR 0010 8번, 0113·GAN-29 갱신)", () => {
   const header = (html: string) => html.slice(html.indexOf("<header"), html.indexOf("</header>"));
 
-  it("제목은 화면 이름 Dashboard 이고, 그 옆 요약 한 줄이 처리할 일을 묶음별로 말한다", () => {
-    const html = render(seededPage());
+  it("제목은 화면 이름 Dashboard 이고, 처리할 일이 있어도 요약 문장이 없다", () => {
+    const page = seededPage();
+    expect(page.attention.length).toBeGreaterThan(0);
+    const html = render(page);
     expect(header(html)).toMatch(/<h1[^>]*>Dashboard<\/h1>/);
-    expect(text(header(html))).toContain("처리할 일은 답할 질문 1개, 멈춘 런 6개예요.");
-    expect(text(header(html))).not.toContain("확인할 PR");
+    expect(header(html)).not.toContain("<p");
+    expect(text(header(html))).not.toContain("처리할 일은");
     expect(html.match(/<h1/g)).toHaveLength(1);
   });
 
-  it("보기(모두 / 처리할 일만)는 머리 줄 오른쪽 행동이다", () => {
-    expect(header(render(seededPage()))).toContain(`aria-label="${homeJson.view.label}"`);
+  it("보기(모두 / 처리할 일만 N)는 머리 줄 오른쪽 행동이다", () => {
+    const page = seededPage();
+    const head = header(render(page));
+    expect(head).toContain(`aria-label="${homeJson.view.label}"`);
+    expect(text(head)).toContain(homeJson.view.todo);
+    expect(text(head)).toContain(String(page.attention.length));
   });
 
-  it("요약 문장에서 0인 묶음은 뺀다", () => {
+  it("To do 가 0이어도 머리에 요약 문장이 없다", () => {
     const page = seededPage();
-    const html = render({
-      ...page,
-      attention: page.attention.filter((item) => item.run.ticketKey === "ACME-2"),
-    });
-    expect(text(header(html))).toContain("처리할 일은 멈춘 런 1개예요.");
-    expect(text(header(html))).not.toContain("답할 질문");
-  });
-
-  it("To do 가 0이면 처리할 일이 없다고 하고 In progress 수를 요약한다", () => {
-    const page = seededPage();
-    const empty = { ...page, attention: [] };
-    expect(text(header(render(empty)))).toContain(
-      `처리할 일은 없고, 진행 중인 런이 ${page.running.length + page.queued.length}개 있어요.`,
-    );
-    expect(text(header(render({ ...empty, running: [], queued: [] })))).toContain(
-      homeJson.summary.idle,
-    );
+    const html = render({ ...page, attention: [], running: [], queued: [] });
+    expect(header(html)).not.toContain("<p");
+    expect(text(header(html))).not.toMatch(/처리할 일(은|도)|진행 중인 런/);
   });
 
   it("모든 Workspace 보기는 제목에 모든 Workspace 를 붙인다", () => {
     expect(render(seededPage("all"))).toMatch(/<h1[^>]*>Dashboard · 모든 Workspace<\/h1>/);
+  });
+
+  it("Workspace 가 없으면 안내 문장을 머리가 아니라 본문에 둔다", () => {
+    const html = render({ ...seededPage(), workspace: { kind: "none" } });
+    expect(header(html)).not.toContain(homeJson.noWorkspace);
+    expect(text(html.slice(html.indexOf("</header>")))).toContain(homeJson.noWorkspace);
   });
 });
 
@@ -1212,12 +1210,12 @@ describe("Runners 공급자 사용량(0086)", () => {
     expect(text(runners)).toContain(
       "Claude 5시간 한도에 닿았어요: runner-c · 1시간 12분 뒤 한도가 풀리면 다시 런을 받아요",
     );
-    expect(text(html)).toContain(
-      "한도에 닿은 러너 1대는 1시간 12분 뒤 한도가 풀리면 다시 런을 받아요.",
+    expect(text(html.slice(html.indexOf("<header"), html.indexOf("</header>")))).not.toContain(
+      "한도",
     );
   });
 
-  it("한도에 닿은 러너가 없으면 문제 상자와 머리 문장에 한도 이야기가 없다", () => {
+  it("한도에 닿은 러너가 없으면 문제 상자에 한도 이야기가 없다", () => {
     const html = render({
       ...seededPage(),
       runners: { list: [{ ...base, id: "r-a", name: "runner-a", usage: null }] },

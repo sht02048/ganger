@@ -231,7 +231,6 @@ function ShellPreview({ titleBarHidden }: { titleBarHidden: boolean }) {
               header={
                 <PageHeader
                   title={t("shell.pageTitle")}
-                  subtitle={t("shell.summary")}
                   actions={<Button variant="primary">{t("shell.action")}</Button>}
                 />
               }

@@ -248,12 +248,15 @@ describe("Tickets 화면", () => {
     expect(rows.get("ACME-6")).toContain("할당 전");
   });
 
-  it("머리는 Tickets 와 할당할 수 있는 티켓 수 요약이다", async () => {
+  it("머리는 Tickets 제목과 Linear에서 다시 읽기뿐이고 요약 문장이 없다(GAN-29)", async () => {
     const { context } = setupTickets();
     const html = render(await loadTicketsPage(context, undefined, now));
     const heading = /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? "";
     expect(text(heading).trim()).toBe("Tickets");
-    expect(text(html)).toContain("할당할 수 있는 티켓이 3개 있어요.");
+    const header = /<header[^]*?<\/header>/.exec(html)?.[0] ?? "";
+    expect(header).not.toContain("<p");
+    expect(text(header)).not.toContain("할당할 수 있는 티켓이");
+    expect(text(header)).toContain("Linear에서 다시 읽기");
   });
 
   it("트래커 프로젝트가 있으면 머리 오른쪽에 Linear에서 다시 읽기를 두고, 없으면 두지 않는다(0122)", async () => {

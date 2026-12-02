@@ -46,7 +46,6 @@ import {
   prProblemOf,
   runWord,
   runnerCards,
-  situationParts,
   waitingRuns,
 } from "@ganger/app/runs/board";
 import type {
@@ -56,7 +55,6 @@ import type {
   RunWord,
   RunnerCard,
   RunsBoardPage,
-  SituationPart,
 } from "@ganger/app/runs/board";
 import type { ConditionKey } from "@ganger/app/runs/conditions";
 import { elapsedMs } from "@ganger/app/runs/model";
@@ -156,24 +154,6 @@ function AllWorkspaces({
   );
 }
 
-function useSituationText(): (part: SituationPart) => string {
-  const t = useTranslations("runs.situation");
-  return (part) => {
-    switch (part.key) {
-      case "runningAndWaiting":
-        return t("runningAndWaiting", { running: part.running, waiting: part.waiting });
-      case "none":
-        return t("none");
-      case "disconnected":
-      case "running":
-      case "waiting":
-      case "queued":
-      case "settling":
-        return t(part.key, { count: part.count });
-    }
-  };
-}
-
 function RunsBoard(props: RunsScreenProps) {
   const { page, selectedId, selectedRun, runnerId, onOpen, onClearConditions, runHref } = props;
   const t = useTranslations("runs");
@@ -183,7 +163,6 @@ function RunsBoard(props: RunsScreenProps) {
       opener.current = document.activeElement;
     props.onSelect(id);
   };
-  const situationText = useSituationText();
   const filterBar = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLDivElement>(null);
   const focusAfterClear = useRef(false);
@@ -204,14 +183,7 @@ function RunsBoard(props: RunsScreenProps) {
 
   const hasChips = page.conditions.length > 0 || page.failedOnly;
   return (
-    <ScreenLayout
-      header={
-        <PageHeader
-          title={t("title")}
-          subtitle={situationParts(page.active).map(situationText).join(" ")}
-        />
-      }
-    >
+    <ScreenLayout header={<PageHeader title={t("title")} />}>
       <div ref={heading} tabIndex={-1} {...stylex.props(styles.board)}>
         {hasChips ? (
           <div ref={filterBar}>

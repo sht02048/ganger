@@ -127,14 +127,25 @@ describe("끝난 런 표의 PR 번호 링크(0184)", () => {
   });
 });
 
+describe("Runs 머리(GAN-29)", () => {
+  it("도는 런·끊긴 런이 있어도 머리는 제목뿐이고 상황 문장이 없다", () => {
+    const { db } = seedDatabase();
+    const page = loadRunsBoard(db, undefined, now);
+    expect(page.active.some((run) => run.state === "disconnected")).toBe(true);
+    expect(page.active.some((run) => run.state === "running")).toBe(true);
+    const header = /<header[^]*?<\/header>/.exec(render(page))?.[0] ?? "";
+    expect(header).toMatch(/<h1[^>]*>Runs<\/h1>/);
+    expect(header).not.toContain("<p");
+    for (const sentence of ["러너와 끊긴 런이", "지금 1개가 돌고", "시작을 기다려요"])
+      expect(textOf(header)).not.toContain(sentence);
+  });
+});
+
 describe("Runs 두 구역(0173)", () => {
-  it("상황 문장과 지금·끝난 런 구역을 보이고 묶음 탭·상태 칩은 없다", () => {
+  it("지금·끝난 런 구역을 보이고 묶음 탭·상태 칩은 없다", () => {
     const { db } = seedDatabase();
     const html = render(loadRunsBoard(db, undefined, now));
     const text = textOf(html);
-    expect(text).toContain("러너와 끊긴 런이 1개 있어요.");
-    expect(text).toContain("지금 1개가 돌고, 1개가 답을 기다려요.");
-    expect(text).toContain("2개는 시작을 기다려요.");
     expect(text).toContain(runsJson.now.title);
     expect(text).toContain(runsJson.endedRuns.title);
     expect(html).not.toContain("묶음으로 거르기");
@@ -195,7 +206,7 @@ describe("Runs 두 구역(0173)", () => {
       ],
     });
     expect(textOf(html)).toContain(runsJson.now.noRuns);
-    expect(textOf(html)).toContain(runsJson.situation.none);
+    expect(textOf(html)).not.toContain("지금 도는 런이 없어요.");
     expect(html).not.toContain("빈 자리");
   });
 
