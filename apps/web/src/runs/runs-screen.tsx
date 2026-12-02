@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
 import {
-  Actions,
   Button,
   CapacityCells,
   Card,
@@ -36,7 +35,8 @@ import { useTranslations } from "use-intl";
 import { useTime } from "../format/time";
 import { useAgentName } from "../labels";
 import { isPlainClick, RunSheet } from "./run-panel";
-import type { WorkspaceSummary } from "@ganger/app/shell/model";
+import { workspacePickerHeader } from "../shell/workspace-picker";
+import type { WorkspacePick } from "../shell/workspace-picker";
 import {
   ENDED_PERIOD_CHOICES,
   RUNNER_CARD_VISIBLE_RUNS,
@@ -84,13 +84,12 @@ const narrowColumns = "minmax(0, 1fr)";
 export interface RunsScreenProps {
   page: RunsBoardPage;
   drawKey?: string;
-  workspaces: ReadonlyArray<WorkspaceSummary>;
   selectedId: string | undefined;
   selectedRun?: BoardRun | null;
   runnerId?: string | undefined;
   onSelect: (runId: string | undefined) => void;
   onOpen: (runId: string) => void;
-  onPickWorkspace: (workspaceId: string) => void;
+  allView?: WorkspacePick;
   onOpenRunnerRuns: (workspaceId: string, runnerId: string) => void;
   onEndedViewChange?: (view: EndedView) => void;
   onPeriodChange?: (days: RunBoardDays) => void;
@@ -98,21 +97,15 @@ export interface RunsScreenProps {
   onShowMoreEnded?: () => void;
   onClearConditions?: (keys: ReadonlyArray<ClearableCondition>) => void;
   runHref: (runId: string) => string;
+  runnerRunsHref?: (workspaceId: string, runnerId: string) => string;
 }
 
 export function RunsScreen(props: RunsScreenProps) {
   const { page } = props;
   switch (page.workspace.kind) {
     case "none":
-      return <Notice body={<NoWorkspace />} />;
     case "all":
-      return (
-        <Notice
-          body={
-            <AllWorkspaces workspaces={props.workspaces} onPickWorkspace={props.onPickWorkspace} />
-          }
-        />
-      );
+      return <Notice body={<NoWorkspace />} />;
     case "one":
       return <RunsBoard {...props} />;
   }
@@ -130,28 +123,6 @@ function Notice({ body }: { body: ReactNode }) {
 function NoWorkspace() {
   const t = useTranslations("runs");
   return <Text variant="body">{t("noWorkspace")}</Text>;
-}
-
-function AllWorkspaces({
-  workspaces,
-  onPickWorkspace,
-}: {
-  workspaces: ReadonlyArray<WorkspaceSummary>;
-  onPickWorkspace: (workspaceId: string) => void;
-}) {
-  const t = useTranslations("runs.allWorkspaces");
-  return (
-    <div {...stylex.props(styles.stack)}>
-      <Text variant="body">{t("body")}</Text>
-      <Actions>
-        {workspaces.map((w) => (
-          <Button key={w.id} onClick={() => onPickWorkspace(w.id)}>
-            {t("pick", { name: w.name })}
-          </Button>
-        ))}
-      </Actions>
-    </div>
-  );
 }
 
 function RunsBoard(props: RunsScreenProps) {
@@ -183,7 +154,9 @@ function RunsBoard(props: RunsScreenProps) {
 
   const hasChips = page.conditions.length > 0 || page.failedOnly;
   return (
-    <ScreenLayout header={<PageHeader title={t("title")} />}>
+    <ScreenLayout
+      header={<PageHeader title={t("title")} {...workspacePickerHeader(props.allView)} />}
+    >
       <div ref={heading} tabIndex={-1} {...stylex.props(styles.board)}>
         {hasChips ? (
           <div ref={filterBar}>
@@ -236,6 +209,7 @@ function RunsBoard(props: RunsScreenProps) {
                     card={card}
                     onSelect={onSelect}
                     onOpenRunnerRuns={props.onOpenRunnerRuns}
+                    runnerRunsHref={props.runnerRunsHref ?? runnerRunsHref}
                   />
                 ))
               )}
@@ -263,10 +237,12 @@ function RunnerRunsCard({
   card,
   onSelect,
   onOpenRunnerRuns,
+  runnerRunsHref,
 }: {
   card: RunnerCard;
   onSelect: (runId: string) => void;
   onOpenRunnerRuns: (workspaceId: string, runnerId: string) => void;
+  runnerRunsHref: (workspaceId: string, runnerId: string) => string;
 }) {
   const t = useTranslations("runs.now");
   const elsewhere = card.otherWorkspaces;
@@ -311,6 +287,7 @@ function RunnerRunsCard({
               workspaceId={elsewhere.onlyWorkspaceId}
               runnerId={card.id}
               onOpenRunnerRuns={onOpenRunnerRuns}
+              runnerRunsHref={runnerRunsHref}
             />
           )}
         </div>
@@ -324,11 +301,13 @@ function OtherWorkspaceLine({
   workspaceId,
   runnerId,
   onOpenRunnerRuns,
+  runnerRunsHref,
 }: {
   count: number;
   workspaceId: string | null;
   runnerId: string;
   onOpenRunnerRuns: (workspaceId: string, runnerId: string) => void;
+  runnerRunsHref: (workspaceId: string, runnerId: string) => string;
 }) {
   const t = useTranslations("runs.now");
   const sentence = t("otherWorkspace", { count });
@@ -710,7 +689,6 @@ function ticketName(run: BoardRun): string {
 }
 
 const styles = stylex.create({
-  stack: { display: "flex", flexDirection: "column", gap: space.s4 },
   board: {
     display: "flex",
     flexDirection: "column",

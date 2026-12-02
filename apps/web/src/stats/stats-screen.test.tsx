@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderWithMessages } from "../testing/render";
-import { addRunDecisionCases, now, seedStatsDatabase } from "../testing/stats-seed";
+import { addRunDecisionCases, commerce, labs, now, seedStatsDatabase } from "../testing/stats-seed";
+import type { WorkspacePick } from "../shell/workspace-picker";
 import { loadStatsPage } from "@ganger/app/stats/load";
 import { statsMessages } from "./messages";
 import type { StatsDimension, StatsPage, StatsPeriodDays } from "@ganger/app/stats/model";
@@ -14,19 +15,16 @@ function render(
     dimension?: StatsDimension;
     runsHref?: (dimension: StatsDimension, key: string, days: StatsPeriodDays) => string;
     failedRunsHref?: (days: StatsPeriodDays) => string;
+    allView?: WorkspacePick;
   } = {},
 ) {
   return renderWithMessages(
     <StatsScreen
       page={page}
-      workspaces={[
-        { id: "ws-commerce", name: "Acme Commerce" },
-        { id: "ws-labs", name: "Acme Labs" },
-      ]}
+      {...(options.allView === undefined ? {} : { allView: options.allView })}
       dimension={options.dimension ?? "runner"}
       onDimensionChange={noop}
       onPeriodChange={noop}
-      onPickWorkspace={noop}
       {...(options.runsHref === undefined ? {} : { runsHref: options.runsHref })}
       {...(options.failedRunsHref === undefined ? {} : { failedRunsHref: options.failedRunsHref })}
     />,
@@ -264,10 +262,39 @@ describe("Stats 화면(0072)", () => {
     expect(render(seeded())).not.toContain('data-variant="primary"');
   });
 
-  it("전체 보기에서는 Workspace 를 고르라고 안내한다", () => {
-    const html = text(render(loadStatsPage(seedStatsDatabase(), "all", now, "UTC", 14)));
-    expect(html).toContain("통계는 Workspace마다 봐요.");
-    expect(html).toContain("Acme Labs 보기");
+  describe("전체 보기의 Workspace 탭(GAN-31)", () => {
+    const twoWorkspaces = [
+      { id: commerce, name: "Acme Commerce" },
+      { id: labs, name: "Acme Labs" },
+    ];
+    const pick = (overrides: Partial<WorkspacePick> = {}): WorkspacePick => ({
+      workspaces: twoWorkspaces,
+      workspaceId: commerce,
+      todo: {},
+      onPick: noop,
+      ...overrides,
+    });
+    const commercePage = () => loadStatsPage(seedStatsDatabase(), commerce, now, "UTC", 14);
+
+    it("h1 Stats 바로 옆에 Workspace 고르기 탭 묶음을 두고 고른 Workspace 의 통계를 보인다", () => {
+      const html = render(commercePage(), { allView: pick() });
+      const header = between(html, "<header", "</header>");
+      expect(header).toMatch(
+        /<h1[^>]*>Stats<\/h1><div[^>]*>(<div[^>]*>)?<div aria-label="Workspace 고르기"[^>]*role="tablist"/,
+      );
+      const selected = /<button[^>]*aria-selected="true"[^>]*>([\s\S]*?)<\/button>/.exec(header);
+      expect(text(selected?.[1] ?? "")).toContain("Acme Commerce");
+      expect(tiles(html)).toEqual(tiles(render(commercePage())));
+      expect(text(html)).toContain("Acme Commerce");
+      expect(text(html)).not.toContain("통계는 Workspace마다 봐요");
+    });
+
+    it("단일 Workspace 에서는 탭 묶음이 없다", () => {
+      expect(render(commercePage())).not.toContain("Workspace 고르기");
+      expect(
+        render(commercePage(), { allView: pick({ workspaces: [twoWorkspaces[0]!] }) }),
+      ).not.toContain("Workspace 고르기");
+    });
   });
 
   describe("Canceled(Q82.9·Q82.18)", () => {

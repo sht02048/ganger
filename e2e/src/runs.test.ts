@@ -12,6 +12,7 @@ import {
   toRunnerKind,
   toRunnerProjectId,
   toTicketKey,
+  toTrackerProjectId,
   toTrackerStateId,
   toWorktreeRef,
 } from "@ganger/core";
@@ -31,6 +32,7 @@ import {
   saveWorkspace,
   saveWorkspaceTrackerProject,
   toCodeHostConnectionId,
+  toWorkspaceId,
   updateRunRecords,
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
@@ -41,6 +43,7 @@ import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest"
 import type { TestContext } from "vitest";
 import runsJson from "../../apps/web/messages/ko/runs.json" with { type: "json" };
 import runJson from "../../apps/web/messages/ko/run.json" with { type: "json" };
+import shellJson from "../../apps/web/messages/ko/shell.json" with { type: "json" };
 import { connection, fakeKind, trackerProject, workspaceId } from "./browser/fixtures.js";
 import { waitForScreenQuerySettled } from "./query-settled.js";
 import { startWebServer } from "./web-server.js";
@@ -60,6 +63,9 @@ const runningTitle = "Retry failed payment webhooks";
 const endedRunCount = 55;
 const endedPageSize = 50;
 const runsListKey = ["runs", "list"];
+const opsWorkspace = toWorkspaceId("ws-ops");
+const opsProject = toTrackerProjectId("tp-ops");
+const opsEndedKey = "OPS-END-1";
 
 let dir: string;
 let db: Database;
@@ -441,6 +447,176 @@ describe("Runs 조건(브라우저, 0075)", () => {
   });
 });
 
+describe("Runs 전체 보기의 Workspace 탭(브라우저, GAN-31)", () => {
+  const tabs = (page: Page) => page.getByRole("tablist", { name: shellJson.workspace.pick });
+  const inParam = (page: Page) => () => new URL(page.url()).searchParams.get("in");
+  const switcherAll = (page: Page) =>
+    page.getByRole("button", {
+      name: fill(shellJson.workspace.switch, { workspace: shellJson.workspace.all }),
+    });
+  const acmeRow = (page: Page) =>
+    page.getByRole("option", { name: new RegExp(`^ACME-END-${endedRunCount - 1}\\b`) });
+  const opsRow = (page: Page) => page.getByRole("option", { name: new RegExp(`^${opsEndedKey}`) });
+  const selectedTab = (page: Page) => tabs(page).getByRole("tab", { selected: true }).textContent();
+
+  async function openAll(page: Page, path = "/runs?ws=all"): Promise<void> {
+    await page.goto(path);
+    await hydrated(page);
+  }
+
+  it("기억 없이 열면 사이드바는 전체이고 첫 Workspace 탭과 그 런이 보이며, 안내 문구가 없다", async (context) => {
+    const page = await newPage(context, { width: 1280, height: 900 });
+    await openAll(page);
+    await switcherAll(page).waitFor();
+    await expect.poll(inParam(page)).toBe(workspaceId);
+    expect(
+      (await tabs(page).getByRole("tab").allInnerTexts()).map((tab) =>
+        tab.replace(/\d+$/, "").trim(),
+      ),
+    ).toEqual(["Acme", "Ops"]);
+    await expect.poll(() => selectedTab(page)).toMatch(/^Acme/);
+    await runningLine(page).waitFor();
+    await acmeRow(page).waitFor();
+    expect(await opsRow(page).count()).toBe(0);
+    expect(await page.getByText("런은 Workspace를 골라야 보여요").count()).toBe(0);
+  });
+
+  it("둘째 탭을 누르면 주소에 남고, 새로고침해도 남고, 뒤로 가면 첫 탭이다", async (context) => {
+    const page = await newPage(context, { width: 1280, height: 900 });
+    await openAll(page);
+    await expect.poll(inParam(page)).toBe(workspaceId);
+    await tabs(page).getByRole("tab", { name: /^Ops/ }).click();
+    await expect.poll(inParam(page)).toBe(opsWorkspace);
+    expect(new URL(page.url()).searchParams.get("ws")).toBe("all");
+    await opsRow(page).waitFor();
+    expect(await acmeRow(page).count()).toBe(0);
+    await switcherAll(page).waitFor();
+
+    await page.reload();
+    await hydrated(page);
+    await opsRow(page).waitFor();
+    await expect.poll(() => selectedTab(page)).toMatch(/^Ops/);
+
+    await page.goBack();
+    await expect.poll(inParam(page)).toBe(workspaceId);
+    await acmeRow(page).waitFor();
+    await switcherAll(page).waitFor();
+  });
+
+  it("고른 탭을 기억해 in 없이 다시 와도 그 탭을 열고, 없는 in 은 무시한다", async (context) => {
+    const page = await newPage(context, { width: 1280, height: 900 });
+    await openAll(page, "/runs?ws=all&in=ws-gone");
+    await expect.poll(inParam(page)).toBe(workspaceId);
+    await acmeRow(page).waitFor();
+
+    await tabs(page).getByRole("tab", { name: /^Ops/ }).click();
+    await opsRow(page).waitFor();
+    await page.goto("/?ws=all");
+    await hydrated(page);
+    await openAll(page);
+    await expect.poll(inParam(page)).toBe(opsWorkspace);
+    await opsRow(page).waitFor();
+
+    await openAll(page, "/runs?ws=all&in=ws-gone");
+    await expect.poll(inParam(page)).toBe(opsWorkspace);
+    await opsRow(page).waitFor();
+  });
+
+  it("조건 칩을 지워도, 런 패널을 열고 닫아도, Run 상세에 갔다가 뒤로 와도 같은 탭이다", async (context) => {
+    const page = await newPage(context, { width: 1280, height: 900 });
+    await openAll(page, `/runs?ws=all&in=${opsWorkspace}&runner=${onlineRunner}&f=failed`);
+    const conditions = page.getByRole("group", { name: runsJson.conditions.label });
+    await conditions
+      .getByRole("button", {
+        name: fill(runsJson.conditions.remove, {
+          condition: fill(runsJson.conditions.runner, { name: onlineRunner }),
+        }),
+      })
+      .click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("runner")).toBeNull();
+    expect(inParam(page)()).toBe(opsWorkspace);
+    await conditions
+      .getByRole("button", {
+        name: fill(runsJson.conditions.remove, { condition: runsJson.conditions.failed }),
+      })
+      .click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("f")).toBeNull();
+    expect(inParam(page)()).toBe(opsWorkspace);
+    await expect.poll(() => selectedTab(page)).toMatch(/^Ops/);
+
+    await opsRow(page).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("sel")).not.toBeNull();
+    expect(inParam(page)()).toBe(opsWorkspace);
+    await page.getByRole("button", { name: runsJson.panel.close }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("sel")).toBeNull();
+    expect(inParam(page)()).toBe(opsWorkspace);
+
+    await opsRow(page).click();
+    const detail = page.getByRole("link", { name: runsJson.panel.openDetail });
+    expect(new URL((await detail.getAttribute("href")) ?? "", baseUrl).searchParams.get("in")).toBe(
+      opsWorkspace,
+    );
+    await detail.click();
+    await page.waitForURL(/\/runs\/[^/?]+/);
+    const detailUrl = new URL(page.url());
+    expect(detailUrl.searchParams.get("ws")).toBe("all");
+    expect(detailUrl.searchParams.get("in")).toBe(opsWorkspace);
+
+    const back = page.getByRole("link", { name: runJson.backTo.runs });
+    expect(new URL((await back.getAttribute("href")) ?? "", baseUrl).searchParams.get("in")).toBe(
+      opsWorkspace,
+    );
+    await back.click();
+    await page.waitForURL((url) => url.pathname === "/runs");
+    expect(inParam(page)()).toBe(opsWorkspace);
+    await opsRow(page).waitFor();
+    await expect.poll(() => selectedTab(page)).toMatch(/^Ops/);
+  });
+
+  it("Tickets 에서 고른 탭과 Runs 에서 고른 탭은 화면마다 따로 기억한다", async (context) => {
+    const page = await newPage(context, { width: 1280, height: 900 });
+    await openAll(page, "/tickets?ws=all");
+    await expect.poll(inParam(page)).toBe(workspaceId);
+    await tabs(page).getByRole("tab", { name: /^Ops/ }).click();
+    await expect.poll(inParam(page)).toBe(opsWorkspace);
+
+    await openAll(page, `/runs?ws=all&in=${opsWorkspace}`);
+    await opsRow(page).waitFor();
+    await tabs(page).getByRole("tab", { name: /^Acme/ }).click();
+    await expect.poll(inParam(page)).toBe(workspaceId);
+    await acmeRow(page).waitFor();
+
+    await openAll(page, "/tickets?ws=all");
+    await expect.poll(inParam(page)).toBe(opsWorkspace);
+    await openAll(page, "/runs?ws=all");
+    await expect.poll(inParam(page)).toBe(workspaceId);
+    await acmeRow(page).waitFor();
+  });
+
+  it("제목과 탭 묶음은 세로 가운데가 맞고, 사이는 12px이다", async (context) => {
+    const page = await newPage(context, { width: 1280, height: 900 });
+    await openAll(page);
+    await acmeRow(page).waitFor();
+    const heading = await page
+      .getByRole("heading", { level: 1, name: runsJson.title })
+      .boundingBox();
+    const tablist = await tabs(page).boundingBox();
+    if (heading === null || tablist === null) throw new Error("no box");
+    const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
+    expect(Math.abs(middle(heading) - middle(tablist))).toBeLessThanOrEqual(1);
+    expect(Math.abs(tablist.x - (heading.x + heading.width) - 12)).toBeLessThanOrEqual(1);
+  });
+});
+
+function fill(message: string, values: Record<string, string>): string {
+  return message.replace(/\{(\w+)\}/g, (all, name: string) => values[name] ?? all);
+}
+
+async function hydrated(page: Page): Promise<void> {
+  await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
+  await page.waitForLoadState("networkidle");
+}
+
 async function newPage(
   context: TestContext,
   viewport: { width: number; height: number },
@@ -516,6 +692,40 @@ function seed(db: Database): void {
     const id = assign(db, `ACME-END-${i}`, at);
     ok(changeRunState(db, id, { to: "ended", agentResult: "canceled", prState: "none" }, at));
   }
+  saveWorkspace(db, { id: opsWorkspace, name: "Ops" }, new Date(Date.now() + 60_000));
+  saveWorkspaceTrackerProject(db, {
+    workspaceId: opsWorkspace,
+    connection,
+    projectId: opsProject,
+    name: "Ops",
+    inProgressStateId: toTrackerStateId("in-progress"),
+  });
+  saveMapping(db, { connection, trackerProject: opsProject, runnerProject, agent });
+  const opsAt = new Date(start - 60_000);
+  const opsEnded = assign(db, opsEndedKey, opsAt, undefined, opsProject);
+  ok(
+    changeRunState(
+      db,
+      opsEnded,
+      {
+        to: "running",
+        started: {
+          worktree: toWorktreeRef("wt-ops-end-1"),
+          branch: "ops/wt-ops-end-1",
+          agentRef: toAgentRef("agent-wt-ops-end-1"),
+        },
+      },
+      opsAt,
+    ),
+  );
+  ok(
+    changeRunState(
+      db,
+      opsEnded,
+      { to: "ended", agentResult: "reported-failure", prState: "none" },
+      opsAt,
+    ),
+  );
   const running = assign(db, runningKey, new Date(), runningTitle);
   ok(
     changeRunState(db, running, {
@@ -529,11 +739,17 @@ function seed(db: Database): void {
   );
 }
 
-function assign(db: Database, key: string, now: Date, ticketTitle?: string) {
+function assign(
+  db: Database,
+  key: string,
+  now: Date,
+  ticketTitle?: string,
+  project = trackerProject,
+) {
   const assigned = assignRun(db, {
     ticket: { connection, key: toTicketKey(key) },
     ...(ticketTitle === undefined ? {} : { ticketTitle }),
-    trackerProject,
+    trackerProject: project,
     runnerProject,
     agent,
     runnerId: onlineRunner,

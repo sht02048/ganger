@@ -58,11 +58,9 @@ function screen(page: RunsBoardPage) {
   return renderWithMessages(
     <RunsScreen
       page={page}
-      workspaces={[]}
       selectedId={undefined}
       onSelect={noop}
       onOpen={noop}
-      onPickWorkspace={noop}
       onOpenRunnerRuns={noop}
       runHref={(id) => `/runs/${id}`}
     />,
@@ -282,6 +280,19 @@ describe("다른 Workspace 러너(0178)", () => {
     expect(runDetailRunnerHref(found, "ws-url", "r")).toBe("/runs?ws=ws-run&runner=r");
     expect(runDetailRunnerHref({ kind: "not-found" }, "ws-url", "r")).toBe(
       "/runs?ws=ws-url&runner=r",
+    );
+  });
+
+  it("전체 보기에서는 ws=all 을 지키고 런의 Workspace 를 탭(in)으로 연다(GAN-31)", () => {
+    const found = { kind: "found" as const, run: { workspace: { id: "ws-run" } } };
+    expect(runDetailRunnerHref(found, { ws: "all", in: "ws-url" }, "r")).toBe(
+      "/runs?ws=all&in=ws-run&runner=r",
+    );
+    expect(runDetailRunnerHref({ kind: "not-found" }, { ws: "all", in: "ws-url" }, "r")).toBe(
+      "/runs?ws=all&in=ws-url&runner=r",
+    );
+    expect(runDetailRunnerHref(found, { ws: "ws-url", in: "ws-x" }, "r")).toBe(
+      "/runs?ws=ws-run&runner=r",
     );
   });
 

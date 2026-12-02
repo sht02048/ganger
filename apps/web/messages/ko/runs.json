@@ -84,10 +84,6 @@
   "metaSeparator": " · ",
   "cancelling": "취소 중",
   "noWorkspace": "아직 Workspace가 없어요. Workspace를 만들면 런이 보여요.",
-  "allWorkspaces": {
-    "body": "전체에서는 모든 Workspace의 처리할 일만 모아 봐요. 런은 Workspace를 골라야 보여요.",
-    "pick": "{name} 보기"
-  },
   "panel": {
     "label": "고른 런",
     "where": "{key} · {project}",

@@ -41,6 +41,20 @@ export function shownWorkspaceId(
   return allViewWorkspace(workspaces, search.in)?.id ?? search.ws;
 }
 
+export function workspaceSearch(search: AllViewSearch, workspaceId?: string): AllViewSearch {
+  if (!isAllView(search)) return { ws: workspaceId ?? search.ws };
+  const shown = workspaceId ?? search.in;
+  return shown === undefined ? { ws: ALL_WORKSPACES } : { ws: ALL_WORKSPACES, in: shown };
+}
+
+export function workspaceQuery(search: AllViewSearch): string {
+  const params = new URLSearchParams();
+  if (search.ws !== undefined) params.set("ws", search.ws);
+  if (search.in !== undefined) params.set("in", search.in);
+  const query = params.toString();
+  return query === "" ? "" : `?${query}`;
+}
+
 export function allViewRedirect(
   screen: AllViewScreen,
   search: AllViewSearch,
