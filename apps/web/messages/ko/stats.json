@@ -7,10 +7,6 @@
     "option": "{days}일"
   },
   "noWorkspace": "아직 Workspace가 없어요. Workspace를 만들면 통계가 보여요.",
-  "allWorkspaces": {
-    "body": "통계는 Workspace마다 봐요. Workspace를 고르면 그 Workspace의 통계가 보여요.",
-    "pick": "{name} 보기"
-  },
   "notApplicable": "—",
   "percent": "{percent}%",
   "figures": {

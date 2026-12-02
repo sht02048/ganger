@@ -1,3 +1,4 @@
+import { workspaceQuery, workspaceSearch } from "../shell/all-view";
 import { describe, expect, it } from "vitest";
 import {
   backState,
@@ -72,6 +73,13 @@ describe("Tickets 의 런 목적지(0181)", () => {
       in: "ws-b",
     });
     expect(ticketRunTarget("run-1", { ws: "ws-a", in: "ws-b" }).search).toEqual({ ws: "ws-a" });
+  });
+
+  it("전체 보기 주소는 ws 와 in 을 함께 싣고, 탭이 없으면 ws 만 싣는다(GAN-31)", () => {
+    expect(workspaceQuery(workspaceSearch({ ws: "all", in: "ws-b" }))).toBe("?ws=all&in=ws-b");
+    expect(workspaceQuery(workspaceSearch({ ws: "ws-a", in: "ws-b" }))).toBe("?ws=ws-a");
+    expect(workspaceQuery(workspaceSearch({ ws: "all" }, "ws-c"))).toBe("?ws=all&in=ws-c");
+    expect(workspaceQuery(workspaceSearch({}))).toBe("");
   });
 
   it("답하기는 런 상세의 답하는 자리로 간다", () => {

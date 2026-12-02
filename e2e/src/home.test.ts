@@ -16,6 +16,7 @@ import {
   toRunnerKind,
   toRunnerProjectId,
   toTicketKey,
+  toTrackerProjectId,
   toTrackerStateId,
   toWorktreeRef,
 } from "@ganger/core";
@@ -38,6 +39,7 @@ import {
   saveWorkspace,
   saveWorkspaceTrackerProject,
   toCodeHostConnectionId,
+  toWorkspaceId,
   updateRunRecords,
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
@@ -47,6 +49,7 @@ import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFailed } from "vitest";
 import home from "../../apps/web/messages/ko/home.json" with { type: "json" };
 import questionJson from "../../apps/web/messages/ko/question.json" with { type: "json" };
+import shellJson from "../../apps/web/messages/ko/shell.json" with { type: "json" };
 import { connection, fakeKind, trackerProject, workspaceId } from "./browser/fixtures.js";
 import { startWebServer } from "./web-server.js";
 
@@ -60,6 +63,9 @@ const runnerId = toRunnerId("runner-a");
 const runnerProject = toRunnerProjectId("fake:acme/web");
 const agent = toAgentId("claude");
 const encryptionKey = new Uint8Array(32).fill(7);
+const opsWorkspace = toWorkspaceId("ws-ops");
+const opsProject = toTrackerProjectId("tp-ops");
+const opsKey = "OPS-1";
 
 let dir: string;
 let db: Database;
@@ -668,6 +674,15 @@ describe("Dashboard 칸반 배치(브라우저, 0100)", () => {
     expect(await card(page, "ACME-1").getByText(/Acme/).count()).toBeGreaterThan(0);
   });
 
+  it("모든 Workspace 보기 Dashboard 에는 Workspace 고르기 탭 묶음이 없고 여러 Workspace 카드를 함께 보인다(GAN-31)", async () => {
+    await page.goto("/?ws=all");
+    await hydrated(page);
+    await card(page, "ACME-1").waitFor();
+    await card(page, opsKey).waitFor();
+    expect(await page.getByRole("tablist", { name: shellJson.workspace.pick }).count()).toBe(0);
+    expect(new URL(page.url()).searchParams.get("in")).toBeNull();
+  });
+
   it("글쓰기 칸 글자 크기는 폭이 아니라 포인터로 바뀐다(정밀 14px, 터치 16px)", async () => {
     const fontSizeAt = async (target: Page, width: number) => {
       await target.setViewportSize({ width, height: 900 });
@@ -907,6 +922,23 @@ function seed(db: Database): void {
   recordPermissionWaits(db, permissionRun, [
     { id: toPermissionRequestId("p-1"), detail: "git push --force", requestedAt: new Date() },
   ]);
+
+  saveWorkspace(db, { id: opsWorkspace, name: "Ops" }, new Date(Date.now() + 60_000));
+  saveWorkspaceTrackerProject(db, {
+    workspaceId: opsWorkspace,
+    connection,
+    projectId: opsProject,
+    name: "Ops",
+    inProgressStateId: toTrackerStateId("in-progress"),
+  });
+  saveMapping(db, { connection, trackerProject: opsProject, runnerProject, agent });
+  ok(
+    changeRunState(db, startRun(toTicketKey(opsKey), opsProject), {
+      to: "ended",
+      agentResult: "reported-success",
+      prState: "merged",
+    }),
+  );
 }
 
 const longCommitHeadline =
@@ -922,10 +954,10 @@ function prCommit(oid: string, headline: string, minutesAgo: number) {
   };
 }
 
-function startRun(key: TicketKey): RunId {
+function startRun(key: TicketKey, project = trackerProject): RunId {
   const assigned = assignRun(db, {
     ticket: { connection, key },
-    trackerProject,
+    trackerProject: project,
     runnerProject,
     agent,
     runnerId,

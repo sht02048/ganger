@@ -1,7 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
 import {
-  Actions,
-  Button,
   Card,
   FailureBar,
   NoticeLayout,
@@ -21,7 +19,8 @@ import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { useTime } from "../format/time";
 import { useAgentName } from "../labels";
-import type { WorkspaceSummary } from "@ganger/app/shell/model";
+import { workspacePickerHeader } from "../shell/workspace-picker";
+import type { WorkspacePick } from "../shell/workspace-picker";
 import {
   PR_STATE_ORDER,
   STATS_DIMENSIONS,
@@ -42,11 +41,10 @@ import { ThroughputChart } from "./throughput-chart";
 
 export interface StatsScreenProps {
   page: StatsPage;
-  workspaces: ReadonlyArray<WorkspaceSummary>;
   dimension: StatsDimension;
   onDimensionChange: (dimension: StatsDimension) => void;
   onPeriodChange: (days: StatsPeriodDays) => void;
-  onPickWorkspace: (workspaceId: string) => void;
+  allView?: WorkspacePick;
   runsHref?: (dimension: StatsDimension, key: string, days: StatsPeriodDays) => string;
   onOpenRuns?: (dimension: StatsDimension, key: string, days: StatsPeriodDays) => void;
   failedRunsHref?: (days: StatsPeriodDays) => string;
@@ -57,15 +55,8 @@ export function StatsScreen(props: StatsScreenProps) {
   const { page } = props;
   switch (page.workspace.kind) {
     case "none":
-      return <Notice body={<NoWorkspace />} />;
     case "all":
-      return (
-        <Notice
-          body={
-            <AllWorkspaces workspaces={props.workspaces} onPickWorkspace={props.onPickWorkspace} />
-          }
-        />
-      );
+      return <Notice body={<NoWorkspace />} />;
     case "one":
       return "total" in page ? (
         <StatsView {...props} page={page} workspaceName={page.workspace.workspace.name} />
@@ -89,28 +80,6 @@ function NoWorkspace() {
   return <Text variant="body">{t("noWorkspace")}</Text>;
 }
 
-function AllWorkspaces({
-  workspaces,
-  onPickWorkspace,
-}: {
-  workspaces: ReadonlyArray<WorkspaceSummary>;
-  onPickWorkspace: (workspaceId: string) => void;
-}) {
-  const t = useTranslations("stats.allWorkspaces");
-  return (
-    <div {...stylex.props(styles.stack)}>
-      <Text variant="body">{t("body")}</Text>
-      <Actions>
-        {workspaces.map((w) => (
-          <Button key={w.id} onClick={() => onPickWorkspace(w.id)}>
-            {t("pick", { name: w.name })}
-          </Button>
-        ))}
-      </Actions>
-    </div>
-  );
-}
-
 function StatsView({
   page,
   dimension,
@@ -121,13 +90,14 @@ function StatsView({
   failedRunsHref,
   onOpenFailedRuns,
   workspaceName,
+  allView,
 }: Omit<StatsScreenProps, "page"> & { page: LoadedStatsPage; workspaceName: string }) {
   const t = useTranslations("stats");
   const { statsDay: dayLabel } = useTime();
   const days = page.period.days;
 
   return (
-    <ScreenLayout header={<PageHeader title={t("title")} />}>
+    <ScreenLayout header={<PageHeader title={t("title")} {...workspacePickerHeader(allView)} />}>
       <div {...stylex.props(styles.page)}>
         <div {...stylex.props(styles.frame)}>
           <div {...stylex.props(styles.period)}>
@@ -406,7 +376,6 @@ function Breakdown({
 }
 
 const styles = stylex.create({
-  stack: { display: "flex", flexDirection: "column", gap: space.s4 },
   page: {
     height: "100%",
     overflow: "auto",

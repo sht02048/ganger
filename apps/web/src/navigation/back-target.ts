@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ALL_WORKSPACES } from "@ganger/app/shell/model";
+import { workspaceSearch } from "../shell/all-view";
 
 export const BACK_ORIGINS = [
   "dashboard",
@@ -71,10 +71,7 @@ export function ticketRunTarget(
   return {
     to: "/runs/$runId" as const,
     params: { runId },
-    search: {
-      ws: search.ws,
-      ...(search.ws !== ALL_WORKSPACES || search.in === undefined ? {} : { in: search.in }),
-    },
+    search: workspaceSearch(search),
     state: backState("tickets"),
     ...(place === "answer" ? { hash: RUN_ANSWER_HASH } : {}),
   };

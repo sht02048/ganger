@@ -1,6 +1,6 @@
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { useDeferredValue } from "react";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useCallback, useDeferredValue } from "react";
 import { createTranslator } from "use-intl";
 import { z } from "zod";
 import { ScreenMessages, defaultLocale } from "../../i18n";
@@ -20,8 +20,17 @@ import type { ClearableCondition } from "../../runs/runs-screen";
 import { useFirstDrawKey } from "../../query/first-draw";
 import { loadInRequestTimeZone } from "../../query/request-time-zone";
 import { loadRouteQuery } from "../../query/route-query";
+import { runnerRunsHref } from "../../runs/hrefs";
 import { runsBoardRunQuery, runsListQuery } from "../../runs/queries";
-import { useShell } from "../../shell/shell-query";
+import { shellQuery, useShell } from "../../shell/shell-query";
+import {
+  allViewRedirect,
+  isAllView,
+  shownWorkspaceId,
+  useAllViewWorkspace,
+  workspaceQuery,
+  workspaceSearch,
+} from "../../shell/all-view";
 import { ScreenError } from "../../shell/screen-error";
 
 const t = createTranslator({ locale: defaultLocale, messages: runsMessages, namespace: "runs" });
@@ -36,34 +45,71 @@ export const Route = createFileRoute("/_app/runs")({
     ...runConditionsSearch,
     days: runBoardDaysSchema.optional().catch(undefined),
   }),
+  beforeLoad: ({ search, context }) => {
+    const target = allViewRedirect(
+      "runs",
+      search,
+      context.queryClient.getQueryData(shellQuery.queryKey)?.workspaces,
+    );
+    if (target !== null) {
+      throw redirect({
+        to: "/runs",
+        search: { ...search, in: target, sel: undefined },
+        replace: true,
+      });
+    }
+  },
   loaderDeps: ({ search }) => ({
     ws: search.ws,
-    ended: search.ended,
-    ...(search.view === undefined ? {} : { view: search.view }),
-    ...(search.f === undefined ? {} : { failedOnly: true }),
-    ...pickBoardConditions(search),
+    in: search.in,
+    list: {
+      ended: search.ended,
+      ...(search.view === undefined ? {} : { view: search.view }),
+      ...(search.f === undefined ? {} : { failedOnly: true }),
+      ...pickBoardConditions(search),
+    },
   }),
-  loader: (load) =>
-    loadInRequestTimeZone((timeZone) =>
+  loader: async (load) => {
+    const shell = isAllView(load.deps)
+      ? await load.context.queryClient.ensureQueryData(shellQuery)
+      : undefined;
+    const { list } = load.deps;
+    const ws = shownWorkspaceId(shell?.workspaces ?? [], load.deps);
+    return loadInRequestTimeZone((timeZone) =>
       loadRouteQuery(
         load,
-        runsListQuery({ ...load.deps, ended: load.deps.ended ?? ENDED_RUNS_PAGE_SIZE }, timeZone),
+        runsListQuery({ ...list, ws, ended: list.ended ?? ENDED_RUNS_PAGE_SIZE }, timeZone),
       ),
-    ),
+    );
+  },
   head: () => ({ meta: [{ title: t("documentTitle") }] }),
   component: RunsRoute,
 });
 
 function RunsRoute() {
-  const deps = Route.useLoaderDeps();
+  const { list } = Route.useLoaderDeps();
+  const search = Route.useSearch();
+  const shell = useShell();
+  const ws = shownWorkspaceId(shell.workspaces, search);
+  const allView = isAllView(search);
   const timeZone = useDeferredValue(Route.useLoaderData({ select: (data) => data.timeZone }));
   const { data: page, isFetching } = useSuspenseQuery(
-    runsListQuery({ ...deps, ended: deps.ended ?? ENDED_RUNS_PAGE_SIZE }, timeZone),
+    runsListQuery({ ...list, ws, ended: list.ended ?? ENDED_RUNS_PAGE_SIZE }, timeZone),
   );
-  const drawKey = useFirstDrawKey(deps.ws, isFetching);
-  const shell = useShell();
-  const { sel, ws, ended, runner } = Route.useSearch();
+  const drawKey = useFirstDrawKey(ws, isFetching);
+  const { sel, ended, runner } = search;
   const navigate = Route.useNavigate();
+  const replaceIn = useCallback(
+    (workspaceId: string) => {
+      void navigate({
+        search: (prev) => ({ ...prev, in: workspaceId, sel: undefined }),
+        replace: true,
+        resetScroll: false,
+      });
+    },
+    [navigate],
+  );
+  useAllViewWorkspace("runs", search, shell.workspaces, replaceIn);
   const nextEnded = (ended ?? ENDED_RUNS_PAGE_SIZE) + ENDED_RUNS_PAGE_SIZE;
   const { data: selectedRun } = useQuery({
     ...runsBoardRunQuery(ws, sel ?? ""),
@@ -85,7 +131,29 @@ function RunsRoute() {
       <RunsScreen
         page={page}
         drawKey={drawKey}
-        workspaces={shell.workspaces}
+        {...(allView && ws !== undefined
+          ? {
+              allView: {
+                workspaces: shell.workspaces,
+                workspaceId: ws,
+                todo: shell.todo.byWorkspace,
+                onPick: (next: string) => {
+                  void navigate({
+                    search: (prev) => ({
+                      ...prev,
+                      in: next,
+                      sel: undefined,
+                      ended: undefined,
+                      view: undefined,
+                      f: undefined,
+                      project: undefined,
+                      agent: undefined,
+                    }),
+                  });
+                },
+              },
+            }
+          : {})}
         selectedId={sel}
         selectedRun={selectedRun ?? null}
         runnerId={runner}
@@ -100,27 +168,16 @@ function RunsRoute() {
           void navigate({
             to: "/runs/$runId",
             params: { runId: id },
-            search: { ws },
+            search: workspaceSearch(search),
             state: backState("runs"),
           });
         }}
-        onPickWorkspace={(next) => {
-          void navigate({
-            search: (prev) => ({
-              ...prev,
-              ws: next,
-              sel: undefined,
-              ended: undefined,
-              view: undefined,
-              f: undefined,
-              project: undefined,
-              agent: undefined,
-            }),
-          });
-        }}
         onOpenRunnerRuns={(workspaceId, runnerId) => {
-          void navigate({ search: { ws: workspaceId, runner: runnerId } });
+          void navigate({ search: { ...workspaceSearch(search, workspaceId), runner: runnerId } });
         }}
+        runnerRunsHref={(workspaceId, runnerId) =>
+          runnerRunsHref(workspaceSearch(search, workspaceId), runnerId)
+        }
         onEndedViewChange={(view) => narrow({ view })}
         onPeriodChange={(days) => narrow({ days: days === DEFAULT_ENDED_DAYS ? undefined : days })}
         onRunnerChange={(next) => narrow({ runner: next })}
@@ -147,7 +204,7 @@ function RunsRoute() {
           });
         }}
         runHref={(id) =>
-          `/runs/${encodeURIComponent(id)}${ws === undefined ? "" : `?ws=${encodeURIComponent(ws)}`}`
+          `/runs/${encodeURIComponent(id)}${workspaceQuery(workspaceSearch(search))}`
         }
       />
     </ScreenMessages>
