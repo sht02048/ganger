@@ -39,7 +39,12 @@ export default defineProject({
     include: ["src/**/*.test.{ts,tsx}", "*.test.ts"],
     server: {
       deps: {
-        inline: [/react-native-web/, /react-native-svg/, /react-native-safe-area-context/],
+        inline: [
+          /react-native-web/,
+          /react-native-svg/,
+          /lucide-react-native/,
+          /react-native-safe-area-context/,
+        ],
       },
     },
   },

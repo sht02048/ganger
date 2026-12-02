@@ -2,18 +2,18 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AccessibilityInfo, Platform, ScrollView, StyleSheet, View } from "react-native";
 
+import { RestingMascot } from "../design/brand";
 import {
   Button,
   Chip,
   ChoiceChips,
   IconButton,
   PickerButton,
-  RestingMascot,
   Sheet,
   TabBar,
   usePullRefresh,
 } from "../design/components";
-import type { IconName } from "../design/components";
+import type { IconName } from "../design/icons";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
 import { dashboardSummary } from "../format";

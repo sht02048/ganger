@@ -17,17 +17,16 @@ import {
 } from "react-native";
 import type { GestureResponderHandlers, RefreshControlProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle, Path } from "react-native-svg";
 import type { BlockerChipState } from "@ganger/core/blockers";
 
+import { BrandMark } from "./brand";
+import type { BrandMarkName } from "./brand";
+import { BackIcon, ExpandIcon, ExternalIcon, NamedIcon, NextIcon } from "./icons";
+import type { IconName } from "./icons";
 import { useKeyboardVisible } from "./keyboard";
 import { Text, toneColorOf } from "./text";
 import type { TextTone } from "./text";
-import { brandArt, colors, fontFamily, fontSize, lineHeight, radius, size, space } from "./tokens";
-import { WORDMARK } from "./wordmark";
-
-const MASCOT_BODY = "M20 58a30 30 0 0 1 60 0v8a14 14 0 0 1-14 14H34a14 14 0 0 1-14-14z";
-const MASCOT_BRIM = "M16 46h56a10 10 0 0 1 10 10H26a10 10 0 0 1-10-10z";
+import { colors, fontFamily, fontSize, lineHeight, radius, size, space } from "./tokens";
 
 export function Card({
   emphasis = "none",
@@ -137,7 +136,7 @@ export function Button({
   variant?: ButtonVariant;
   compact?: boolean;
   large?: boolean;
-  icon?: "qr";
+  icon?: Extract<IconName, "qr">;
   issueCount?: number;
   accessibilityLabel?: string;
   disabled?: boolean;
@@ -160,7 +159,14 @@ export function Button({
         disabled ? styles.disabled : null,
       ]}
     >
-      {icon === undefined ? null : <QrFrameIcon color={toneColorOf(buttonColors[variant].tone)} />}
+      {icon === undefined ? null : (
+        <NamedIcon
+          name={icon}
+          color={toneColorOf(buttonColors[variant].tone)}
+          iconSize={size.buttonIcon}
+          strokeWidth={2}
+        />
+      )}
       <Text
         variant={compact ? "meta" : "title"}
         tone={buttonColors[variant].tone}
@@ -513,68 +519,6 @@ export function StepList({ label, steps }: { label: string; steps: ReadonlyArray
   );
 }
 
-export const DEFAULT_MASCOT_ART = {
-  body: MASCOT_BODY,
-  brim: MASCOT_BRIM,
-  wink: "M57 66.5q5-5 10 0",
-  eye: { cx: 38, cy: 66, r: 4.3 },
-} as const;
-
-export function BrandMascot() {
-  return (
-    <View testID="mascot-default" aria-hidden>
-      <Svg width={size.brandMascot} height={size.brandMascot} viewBox="0 0 100 100">
-        <Path d={DEFAULT_MASCOT_ART.body} fill={brandArt.body} />
-        <Path d={DEFAULT_MASCOT_ART.brim} fill={brandArt.brim} />
-        <Circle
-          cx={DEFAULT_MASCOT_ART.eye.cx}
-          cy={DEFAULT_MASCOT_ART.eye.cy}
-          r={DEFAULT_MASCOT_ART.eye.r}
-          fill={brandArt.eye}
-        />
-        <Path
-          d={DEFAULT_MASCOT_ART.wink}
-          fill="none"
-          stroke={brandArt.eye}
-          strokeWidth={3.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
-    </View>
-  );
-}
-
-export function Wordmark({ label }: { label: string }) {
-  const width = (size.wordmarkHeight * WORDMARK.width) / WORDMARK.height;
-  return (
-    <View testID="wordmark" accessible role="img" aria-label={label}>
-      <Svg
-        width={width}
-        height={size.wordmarkHeight}
-        viewBox={`0 0 ${WORDMARK.width} ${WORDMARK.height}`}
-      >
-        <Path d={WORDMARK.path} fill={colors.textPrimary} />
-      </Svg>
-    </View>
-  );
-}
-
-function QrFrameIcon({ color }: { color: string }) {
-  return (
-    <Svg width={size.buttonIcon} height={size.buttonIcon} viewBox="0 0 24 24" aria-hidden>
-      <Path
-        d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3M8 12h8"
-        fill="none"
-        stroke={color}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
 export function FoldedText({
   label,
   text,
@@ -678,16 +622,7 @@ export function BackButton({ label, onPress }: { label: string; onPress: () => v
       onPress={onPress}
       style={({ pressed }) => [styles.backButton, pressed ? styles.pressed : null]}
     >
-      <Svg width={size.backIcon} height={size.backIcon} viewBox="0 0 24 24" aria-hidden>
-        <Path
-          d="M15 5l-7 7 7 7"
-          fill="none"
-          stroke={colors.textSecondary}
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
+      <BackIcon color={colors.textSecondary} iconSize={size.backIcon} />
     </Pressable>
   );
 }
@@ -841,34 +776,8 @@ export function ExternalLink({
       <Text variant="title" tone="accent" weight="semibold" numberOfLines={1}>
         {label}
       </Text>
-      <Svg width={size.linkIcon} height={size.linkIcon} viewBox="0 0 12 12" aria-hidden>
-        <Path
-          d="M4 2h6v6M10 2L3 9"
-          fill="none"
-          stroke={colors.accentText}
-          strokeWidth={1.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
+      <ExternalIcon color={colors.accentText} iconSize={size.linkIcon} strokePx={1.5} />
     </Pressable>
-  );
-}
-
-const EXTERNAL_GLYPH_PATH = "M4 2h6v6M10 2L3 9";
-
-function ExternalGlyph({ color, iconSize }: { color: string; iconSize: number }) {
-  return (
-    <Svg width={iconSize} height={iconSize} viewBox="0 0 12 12" aria-hidden>
-      <Path
-        d={EXTERNAL_GLYPH_PATH}
-        fill="none"
-        stroke={color}
-        strokeWidth={1.25}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
   );
 }
 
@@ -898,38 +807,11 @@ export function LinkButton({
         disabled ? styles.disabled : null,
       ]}
     >
-      <ExternalGlyph color={colors.textSecondary} iconSize={size.menuIcon} />
+      <ExternalIcon color={colors.textSecondary} iconSize={size.menuIcon} strokePx={1.875} />
       <Text variant="control" numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
-  );
-}
-
-export type IconName = "runners" | "settings" | "queued" | "running" | "done";
-
-const ICON_PATHS: Record<IconName, string> = {
-  runners:
-    "M5 4h14a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 13h14a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z",
-  settings:
-    "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1",
-  queued: "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM12 8v4l3 2",
-  running: "M3 12h4l3-7 4 14 3-7h4",
-  done: "M5 12l5 5L19 7",
-};
-
-function Icon({ name, color, iconSize }: { name: IconName; color: string; iconSize: number }) {
-  return (
-    <Svg width={iconSize} height={iconSize} viewBox="0 0 24 24" aria-hidden>
-      <Path
-        d={ICON_PATHS[name]}
-        fill="none"
-        stroke={color}
-        strokeWidth={1.8}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
   );
 }
 
@@ -951,7 +833,7 @@ export function IconButton({
       onPress={onPress}
       style={({ pressed }) => [styles.iconButton, pressed ? styles.pressed : null]}
     >
-      <Icon name={icon} color={colors.textSecondary} iconSize={size.iconButtonIcon} />
+      <NamedIcon name={icon} color={colors.textSecondary} iconSize={size.iconButtonIcon} />
       {problemDot ? <View testID="problem-dot" style={styles.problemDot} /> : null}
     </Pressable>
   );
@@ -976,16 +858,7 @@ export function PickerButton({
       <Text variant="title" weight="semibold" numberOfLines={1}>
         {label}
       </Text>
-      <Svg width={size.chevron} height={size.chevron} viewBox="0 0 12 12" aria-hidden>
-        <Path
-          d="M2.5 4.5L6 8l3.5-3.5"
-          fill="none"
-          stroke={colors.textSecondary}
-          strokeWidth={1.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
+      <ExpandIcon color={colors.textSecondary} iconSize={size.chevron} />
     </Pressable>
   );
 }
@@ -1075,7 +948,7 @@ export function TabBar<Value extends string>({
             style={({ pressed }) => [styles.tabItem, pressed ? styles.pressed : null]}
           >
             <View style={styles.tabIcon}>
-              <Icon name={option.icon} color={toneColorOf(tone)} iconSize={size.tabIcon} />
+              <NamedIcon name={option.icon} color={toneColorOf(tone)} iconSize={size.tabIcon} />
               {option.todoCount === 0 ? null : (
                 <View style={styles.tabBadge}>
                   <TodoBadge count={option.todoCount} label={option.todoLabel} />
@@ -1093,34 +966,6 @@ export function TabBar<Value extends string>({
         );
       })}
     </View>
-  );
-}
-
-export type BrandMarkName = "linear" | "github";
-
-const BRAND_MARKS: Record<BrandMarkName, { viewBox: string; path: string }> = {
-  linear: {
-    viewBox: "0 0 100 100",
-    path: "M1.2 61.5c-.2-1 1-1.6 1.7-.9l36.5 36.5c.7.7.1 1.9-.9 1.7C20 94.7 5.3 80 1.2 61.5ZM0 46.9c0 .3.1.6.3.8l52 52c.2.2.5.3.8.3 2.4-.1 4.7-.4 7-.9.8-.2 1.1-1.2.5-1.8L2.7 39.4c-.6-.6-1.6-.3-1.8.5-.5 2.3-.8 4.6-.9 7Zm4.2-17.2c-.2.4-.1.9.2 1.2l64.7 64.7c.3.3.8.4 1.2.2 1.8-.8 3.5-1.7 5.1-2.7.5-.3.6-1.1.2-1.5L8.4 24.4c-.4-.4-1.2-.3-1.5.2-1 1.6-1.9 3.3-2.7 5.1Zm8.5-11.6c-.4-.4-.4-1 0-1.4C21.8 6.4 35.2 0 50.1 0 77.7 0 100 22.3 100 49.9c0 14.9-6.4 28.3-16.7 37.4-.4.4-1 .4-1.4 0L12.7 18.1Z",
-  },
-  github: {
-    viewBox: "0 0 16 16",
-    path: "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z",
-  },
-};
-
-export function BrandMark({ name }: { name: BrandMarkName }) {
-  const mark = BRAND_MARKS[name];
-  return (
-    <Svg
-      testID={`brand-mark-${name}`}
-      width={size.brandMark}
-      height={size.brandMark}
-      viewBox={mark.viewBox}
-      aria-hidden
-    >
-      <Path d={mark.path} fill={colors.textPrimary} />
-    </Svg>
   );
 }
 
@@ -1203,16 +1048,7 @@ export function ActionList({ items }: { items: ReadonlyArray<ListItem> }) {
             </Text>
           </View>
           {item.chevron === true ? (
-            <Svg width={size.chevron} height={size.chevron} viewBox="0 0 12 12" aria-hidden>
-              <Path
-                d="M4.5 2.5L8 6l-3.5 3.5"
-                fill="none"
-                stroke={colors.textTertiary}
-                strokeWidth={1.5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
+            <NextIcon color={colors.textTertiary} iconSize={size.chevron} />
           ) : null}
         </Pressable>
       ))}
@@ -1271,21 +1107,10 @@ export function SplitButton({
               pressed && !disabled ? styles.pressed : null,
             ]}
           >
-            <Svg
-              width={size.splitMenuIcon}
-              height={size.splitMenuIcon}
-              viewBox="0 0 12 12"
-              aria-hidden
-            >
-              <Path
-                d="M2.5 4.5L6 8l3.5-3.5"
-                fill="none"
-                stroke={disabled ? colors.textDisabled : colors.textOnAccent}
-                strokeWidth={1.5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
+            <ExpandIcon
+              color={disabled ? colors.textDisabled : colors.textOnAccent}
+              iconSize={size.splitMenuIcon}
+            />
           </Pressable>
         </>
       )}
@@ -1694,49 +1519,6 @@ export function SheetSendRow({ note, children }: { note: string; children: React
         <Text variant="small">{note}</Text>
       </View>
       {children}
-    </View>
-  );
-}
-
-export const RESTING_MASCOT_PATHS = {
-  body: MASCOT_BODY,
-  brim: MASCOT_BRIM,
-  eyes: "M33 66q5 4 10 0M57 66q5 4 10 0",
-  snoreLarge: "M79 30h7l-7 8h7",
-  snoreSmall: "M89 17h5l-5 6h5",
-} as const;
-
-export function RestingMascot() {
-  return (
-    <View testID="mascot-resting" aria-hidden>
-      <Svg width={size.mascot} height={size.mascot} viewBox="0 0 100 100">
-        <Path d={RESTING_MASCOT_PATHS.body} fill={brandArt.body} />
-        <Path d={RESTING_MASCOT_PATHS.brim} fill={brandArt.brim} />
-        <Path
-          d={RESTING_MASCOT_PATHS.eyes}
-          fill="none"
-          stroke={brandArt.eye}
-          strokeWidth={3.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <Path
-          d={RESTING_MASCOT_PATHS.snoreLarge}
-          fill="none"
-          stroke={brandArt.snore}
-          strokeWidth={2.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <Path
-          d={RESTING_MASCOT_PATHS.snoreSmall}
-          fill="none"
-          stroke={brandArt.snore}
-          strokeWidth={2.2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
     </View>
   );
 }

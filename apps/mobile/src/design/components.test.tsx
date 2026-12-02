@@ -3,16 +3,28 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
 import type { ReactNode } from "react";
+import Activity from "lucide-react-native/icons/activity";
+import Check from "lucide-react-native/icons/check";
+import Clock from "lucide-react-native/icons/clock";
+import ScanLine from "lucide-react-native/icons/scan-line";
+import Server from "lucide-react-native/icons/server";
+import Settings from "lucide-react-native/icons/settings";
 import { createRoot } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  BrandMascot,
+  DEFAULT_MASCOT_ART,
+  RESTING_MASCOT_PATHS,
+  RestingMascot,
+  Wordmark,
+} from "./brand";
+import {
   ActionList,
   AnswerDock,
-  BrandMascot,
+  BackButton,
   Button,
-  DEFAULT_MASCOT_ART,
   Card,
   CardFooter,
   CardInfo,
@@ -24,6 +36,7 @@ import {
   IconButton,
   LinkButton,
   LinkTile,
+  PickerButton,
   PressableRow,
   RadioRow,
   RaisedBox,
@@ -31,9 +44,6 @@ import {
   SplitButton,
   StepList,
   TextButton,
-  Wordmark,
-  RESTING_MASCOT_PATHS,
-  RestingMascot,
   Sheet,
   StatusPill,
   SwitchRow,
@@ -43,6 +53,7 @@ import {
   buttonColorsOf,
   pillColorsOf,
 } from "./components";
+import { ICONS } from "./icons";
 import { Platform } from "react-native";
 
 import { KeptScreen } from "../kept-screen";
@@ -236,6 +247,112 @@ describe("IconButton", () => {
     expect(settings.querySelector('[data-testid="problem-dot"]')).toBeNull();
     press(runners);
     expect(onPress).toHaveBeenCalledOnce();
+  });
+});
+
+function drawnIcons(host: ParentNode): Array<string | null> {
+  return [...host.querySelectorAll("svg")].map((svg) => {
+    expect(svg.getAttribute("aria-hidden")).toBe("true");
+    const name = [...svg.classList].find((item) => item.startsWith("lucide-"));
+    return name === undefined ? null : name.slice("lucide-".length);
+  });
+}
+
+describe("Lucide 아이콘(GAN-34)", () => {
+  it("이름마다 대응표의 Lucide 컴포넌트를 고른다", () => {
+    expect(ICONS).toEqual({
+      runners: Server,
+      settings: Settings,
+      queued: Clock,
+      running: Activity,
+      done: Check,
+      qr: ScanLine,
+    });
+  });
+
+  it("아이콘 버튼의 설정과 Runners는 톱니와 서버다", () => {
+    const host = mount(
+      <>
+        <IconButton icon="settings" accessibilityLabel="설정" onPress={() => {}} />
+        <IconButton icon="runners" accessibilityLabel="Runners" onPress={() => {}} />
+      </>,
+    );
+    expect(drawnIcons(host)).toEqual(["settings", "server"]);
+  });
+
+  it("Queued·Running·Done 탭은 시계·활동·체크다", () => {
+    const tab = { todoCount: 0, todoLabel: "" };
+    const host = mount(
+      <TabBar
+        label="런 상태"
+        value="queued"
+        onChange={() => {}}
+        options={[
+          {
+            ...tab,
+            value: "queued",
+            label: "Queued",
+            icon: "queued",
+            accessibilityLabel: "Queued",
+          },
+          {
+            ...tab,
+            value: "running",
+            label: "Running",
+            icon: "running",
+            accessibilityLabel: "Running",
+          },
+          { ...tab, value: "done", label: "Done", icon: "done", accessibilityLabel: "Done" },
+        ]}
+      />,
+    );
+    expect(drawnIcons(host)).toEqual(["clock", "activity", "check"]);
+  });
+
+  it("바깥 링크·뒤로·QR·펼침·다음도 Lucide 아이콘이다", () => {
+    const onPress = () => {};
+    const icons = (node: ReactNode) => drawnIcons(mount(node));
+    expect(
+      icons(<ExternalLink label="PR #7" accessibilityLabel="열기" onPress={onPress} />),
+    ).toEqual(["external-link"]);
+    expect(icons(<LinkButton label="열기" onPress={onPress} />)).toEqual(["external-link"]);
+    expect(icons(<BackButton label="뒤로" onPress={onPress} />)).toEqual(["chevron-left"]);
+    expect(icons(<Button label="QR 읽기" icon="qr" />)).toEqual(["scan-line"]);
+    expect(
+      icons(<PickerButton label="acme" accessibilityLabel="acme" onPress={onPress} />),
+    ).toEqual(["chevron-down"]);
+    expect(
+      icons(
+        <SplitButton
+          label="합치기"
+          groupLabel="합치기"
+          menuLabel="더 보기"
+          onPress={onPress}
+          onMenuPress={onPress}
+        />,
+      ),
+    ).toEqual(["chevron-down"]);
+    expect(
+      icons(<ActionList items={[{ key: "a", label: "보기", chevron: true, onPress }]} />),
+    ).toEqual(["chevron-right"]);
+  });
+
+  it("작은 기호의 선은 크기와 상관없이 화면에서 전과 같은 굵기다", () => {
+    const strokeOf = (node: ReactNode) =>
+      Number(mount(node).querySelector("svg path")?.getAttribute("stroke-width"));
+    const onPress = () => {};
+    expect((strokeOf(<LinkButton label="열기" onPress={onPress} />) * size.menuIcon) / 24).toBe(
+      1.875,
+    );
+    expect(
+      (strokeOf(<PickerButton label="acme" accessibilityLabel="acme" onPress={onPress} />) *
+        size.chevron) /
+        24,
+    ).toBe(1.5);
+    expect(strokeOf(<BackButton label="뒤로" onPress={onPress} />)).toBe(2);
+    expect(
+      strokeOf(<IconButton icon="settings" accessibilityLabel="설정" onPress={onPress} />),
+    ).toBe(1.8);
   });
 });
 
