@@ -154,11 +154,13 @@ describe("Runners 부하(0191)", () => {
     expect(load).toBeLessThan(text.indexOf(panel.usage.title, load));
   });
 
-  it("머리 문장에 부하가 높은 러너를 더한다", () => {
+  it("부하가 높은 러너가 있어도 머리에 부하 문장이 없다(GAN-29)", () => {
     const html = render({
       runners: [runner({ id: "r-a", load: readLoad }), runner({ id: "r-b" })],
     });
-    expect(textOf(html)).toContain("부하가 높아요: r-a(CPU).");
+    const header = /<header[^]*?<\/header>/.exec(html)?.[0] ?? "";
+    expect(header).not.toContain("<p");
+    expect(textOf(header)).not.toContain("부하가 높아요");
   });
 });
 
@@ -265,18 +267,19 @@ describe("Runners 목록", () => {
     expect(textOf(rows[1]?.html ?? "")).toContain("2자리가 비어 있어요.");
   });
 
-  it("제목 아래 한 줄 요약에 문제 있는 러너 수와 새 런을 받을 수 있는 러너 수를 보인다", () => {
+  it("문제 있는 러너가 있어도 머리는 제목과 러너 추가뿐이고 요약 문장이 없다(GAN-29)", () => {
     const { db } = seedDatabase();
-    expect(textOf(render(loadRunnersPage(db, now)))).toContain(
-      "2대 중 1대에 문제가 있어요. 1대가 지금 새 런을 받을 수 있어요.",
-    );
     breakGitHubAuth(db);
-    expect(textOf(render(loadRunnersPage(db, now)))).toContain(
-      "2대 중 2대에 문제가 있어요. 지금 새 런을 받을 수 있는 러너가 없어요.",
-    );
-    expect(textOf(render({ runners: [runner({ id: "ok" })] }))).toContain(
-      "러너 1대 모두 문제가 없어요. 1대가 지금 새 런을 받을 수 있어요.",
-    );
+    for (const html of [
+      render(loadRunnersPage(db, now)),
+      render({ runners: [runner({ id: "ok" })] }),
+    ]) {
+      const header = /<header[^]*?<\/header>/.exec(html)?.[0] ?? "";
+      expect(header).toMatch(/<h1[^>]*>Runners<\/h1>/);
+      expect(header).not.toContain("<p");
+      expect(textOf(header)).toContain(runnersJson.add);
+      expect(textOf(header)).not.toMatch(/문제가 (있|없)어요|새 런을 받을 수/);
+    }
   });
 
   it("노란 주 버튼은 머리의 러너 추가와 패널 고칠 일 카드의 다시 확인뿐이다(ADR 0010 6번, 0095, 0165)", () => {

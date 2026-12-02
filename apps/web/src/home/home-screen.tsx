@@ -36,10 +36,8 @@ import {
   freeCapacity,
   limitedRunners,
   loadHighRunners,
-  readyAgainInMs,
   runnerIssues,
   todoGroupOf,
-  todoGroups,
 } from "@ganger/app/home/model";
 import { cardTag, RunCard } from "./run-card";
 import type { SheetMode } from "./run-card";
@@ -206,8 +204,8 @@ export function HomeScreen({
   }, [openRunId, page, onOpenRunShown]);
   if (page.workspace.kind === "none") {
     return (
-      <ScreenLayout header={<PageHeader title={t("title")} subtitle={t("noWorkspace")} />}>
-        {null}
+      <ScreenLayout header={<PageHeader title={t("title")} />}>
+        <Text variant="body">{t("noWorkspace")}</Text>
       </ScreenLayout>
     );
   }
@@ -279,7 +277,6 @@ export function HomeScreen({
       header={
         <PageHeader
           title={all ? `${t("title")} · ${t("allWorkspaces")}` : t("title")}
-          subtitle={<DashboardSummary page={page} />}
           actions={
             <SegmentedTabs<DashboardView>
               value={view}
@@ -452,39 +449,6 @@ function boardColumnOf(board: ReturnType<typeof dashboardBoard>, sheetRun: HomeR
   if (board.running.todo.some(isSheetRun) || board.running.rest.some(isSheetRun)) return "running";
   if (sheetRun.state === "queued") return "queued";
   return sheetRun.state === "ended" ? "done" : "running";
-}
-
-function DashboardSummary({ page }: { page: HomePage }) {
-  const t = useTranslations("home");
-  const { duration } = useTime();
-  const groups = todoGroups(page.attention);
-  const total = page.attention.length;
-  const inProgress = page.running.length + page.queued.length;
-  const limited = limitedRunners(page.runners);
-  const readyTimes = limited.flatMap((runner) => {
-    const ms = readyAgainInMs(runner);
-    return ms === null ? [] : [ms];
-  });
-  const limitSentence =
-    limited.length === 0
-      ? null
-      : readyTimes.length === 0
-        ? t("summary.limitUnknown", { count: limited.length })
-        : t("summary.limit", {
-            count: limited.length,
-            duration: duration(Math.min(...readyTimes)),
-          });
-  const work =
-    total === 0
-      ? inProgress === 0
-        ? t("summary.idle")
-        : t("summary.inProgress", { count: inProgress })
-      : t("summary.sentence", {
-          list: groups
-            .map((group) => t(`summary.${group.kind}`, { count: group.runs.length }))
-            .join(t("summary.separator")),
-        });
-  return limitSentence === null ? work : t("summary.withLimit", { work, limit: limitSentence });
 }
 
 function CardList({

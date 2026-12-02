@@ -1,15 +1,6 @@
 {
   "documentTitle": "Runs · Ganger",
   "title": "Runs",
-  "situation": {
-    "disconnected": "러너와 끊긴 런이 {count}개 있어요.",
-    "runningAndWaiting": "지금 {running}개가 돌고, {waiting}개가 답을 기다려요.",
-    "running": "지금 {count}개가 돌아요.",
-    "waiting": "지금 {count}개가 답을 기다려요.",
-    "queued": "{count}개는 시작을 기다려요.",
-    "settling": "답을 전하거나 취소하는 중인 런이 {count}개 있어요.",
-    "none": "지금 도는 런이 없어요."
-  },
   "word": {
     "running": "도는 중",
     "question": "답을 기다려요",

@@ -2,18 +2,6 @@
   "documentTitle": "Dashboard · Ganger",
   "title": "Dashboard",
   "allWorkspaces": "모든 Workspace",
-  "summary": {
-    "sentence": "처리할 일은 {list}예요.",
-    "separator": ", ",
-    "check": "확인할 일 {count}개",
-    "answer": "답할 질문 {count}개",
-    "stopped": "멈춘 런 {count}개",
-    "inProgress": "처리할 일은 없고, 진행 중인 런이 {count}개 있어요.",
-    "idle": "처리할 일도, 진행 중인 런도 없어요.",
-    "limit": "한도에 닿은 러너 {count}대는 {duration} 뒤 한도가 풀리면 다시 런을 받아요.",
-    "limitUnknown": "한도에 닿은 러너가 {count}대 있어요.",
-    "withLimit": "{work} {limit}"
-  },
   "noWorkspace": "아직 Workspace가 없어요. Workspace를 만들면 런이 보여요.",
   "view": {
     "label": "보기",

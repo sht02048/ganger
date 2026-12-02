@@ -1,7 +1,6 @@
 {
   "documentTitle": "Tickets · Ganger",
   "title": "Tickets",
-  "intro": "트래커 티켓을 보고 런을 맡겨요.",
   "reread": {
     "action": "Linear에서 다시 읽기",
     "reading": "읽는 중…",
@@ -9,7 +8,6 @@
     "failed": "Linear에서 다시 읽지 못했어요. 잠시 뒤 다시 해 주세요.",
     "partial": "다시 읽었지만 일부 트래커 프로젝트를 읽지 못했어요. 목록 위 안내를 확인해 주세요."
   },
-  "summary": "할당할 수 있는 티켓이 {count, number}개 있어요.",
   "filter": {
     "label": "티켓 거르기",
     "all": "모두",

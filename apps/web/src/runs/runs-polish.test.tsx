@@ -18,7 +18,7 @@ import runsJson from "../../messages/ko/runs.json" with { type: "json" };
 import { loadRunDetail } from "@ganger/app/run-detail/load";
 import type { RunDetail } from "@ganger/app/run-detail/model";
 import { runnerRunsWorkspace } from "@ganger/app/runners/model";
-import { runWord, runnerCards, situationParts, waitingRuns } from "@ganger/app/runs/board";
+import { runWord, runnerCards, waitingRuns } from "@ganger/app/runs/board";
 import type { BoardRun, RunsBoardPage } from "@ganger/app/runs/board";
 import { loadBoardRun, loadRunsBoard } from "@ganger/app/runs/board-load";
 import { renderWithMessages } from "../testing/render";
@@ -133,7 +133,7 @@ describe("런 하나 읽기(0178)", () => {
 });
 
 describe("답을 남긴 런(0178)", () => {
-  it("전하기 전의 답은 답을 보냈어요이고, 기다리는 수와 맨 위에서 빠진다", () => {
+  it("전하기 전의 답은 답을 보냈어요이고 맨 위에서 빠진다", () => {
     const { db, ids } = seedDatabase();
     const id = must(ids.get("ACME-11"));
     const questionId = askQuestion(db, id);
@@ -141,7 +141,6 @@ describe("답을 남긴 런(0178)", () => {
     answerRunQuestion(db, { runId: id, questionId, answer: "왼쪽" }, minutes(110));
     const run = boardRun(db, "ACME-11");
     expect(runWord(run)).toBe("answer-sent");
-    expect(situationParts([run])).toEqual([{ key: "settling", count: 1 }]);
     expect(panel(run)).toContain(runsJson.panel.reason.answerSent);
     expect(panel(run)).not.toContain(runsJson.panel.reason["waiting-for-input"]);
   });
@@ -177,7 +176,7 @@ describe("기다리는 런 이유(0178)", () => {
 });
 
 describe("취소 중(0178)", () => {
-  it("취소 중인 런은 카드 맨 아래에 있고 상황 수에서 빠진다", () => {
+  it("취소 중인 런은 카드 맨 아래에 있다", () => {
     const { db, ids } = seedDatabase();
     requestRunCancel(db, must(ids.get("ACME-11")), minutes(110));
     const page = loadRunsBoard(db, commerce, now);
@@ -188,7 +187,6 @@ describe("취소 중(0178)", () => {
       c.runs.some((run) => run.id === cancelling.id),
     );
     expect(card?.runs.at(-1)?.id).toBe(cancelling.id);
-    expect(situationParts([cancelling])).toEqual([{ key: "settling", count: 1 }]);
   });
 
   it("기다리는 런 카드에서도 취소 중이 맨 아래다", () => {

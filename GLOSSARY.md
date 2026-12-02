@@ -243,7 +243,7 @@ _Avoid_: Aborted, Stopped, 취소(상태 이름으로. 취소 버튼과 "취소 
 ### To do
 
 **To do**:
-운영자가 손을 대야 끝나는 런의 목록. Dashboard에서는 따로 칸을 두지 않고 칸반 카드 위 꼬리표로 보인다(Question·Permission·Human Check·Disconnected는 Running 칸, Failed는 Done 칸 맨 위, 티켓 0100·0163). Human Check는 Running 칸 맨 위에 "확인해 주세요"로 따로 묶는다(티켓 0148). 종류는 Question, Permission, Human Check, Failed, Disconnected다. Succeeded는 PR이 열려 있거나 없어도 올리지 않는다(티켓 0145). 러너 문제(Runner Issue)는 넣지 않는다. 종류 이름은 화면에서도 영어 용어 그대로 쓰고, 왜 손대야 하는지는 설명 문장(한국어)으로 쓴다(ADR 0010). 꼬리표는 종류 이름(상태 이름 글자)을 그대로 쓰는 알약이다. Dashboard 머리의 요약 문장은 종류를 하는 일로 모아 말한다(확인할 일, 답할 질문, 멈춘 런). 이 말은 종류를 모아 부르는 화면 문장이라 종류 이름을 대신하지 않는다(ADR 0010 0100 갱신). 티켓마다 최신 런만 보인다. Canceled는 올리지 않는다. Failed는 운영자 결정 목록(Q14~Q21)에는 없었지만 지금처럼 To do에 올린다(스펙 7번, Q82.9). 다만 To do에서 치운 Failed 런은 올리지 않는다(아래 To do에서 치움). 문장 안에서 To do를 한국어로 말할 때는 처리할 일로 쓴다(아래 Tickets 필터).
+운영자가 손을 대야 끝나는 런의 목록. Dashboard에서는 따로 칸을 두지 않고 칸반 카드 위 꼬리표로 보인다(Question·Permission·Human Check·Disconnected는 Running 칸, Failed는 Done 칸 맨 위, 티켓 0100·0163). Human Check는 Running 칸 맨 위에 "확인해 주세요"로 따로 묶는다(티켓 0148). 종류는 Question, Permission, Human Check, Failed, Disconnected다. Succeeded는 PR이 열려 있거나 없어도 올리지 않는다(티켓 0145). 러너 문제(Runner Issue)는 넣지 않는다. 종류 이름은 화면에서도 영어 용어 그대로 쓰고, 왜 손대야 하는지는 설명 문장(한국어)으로 쓴다(ADR 0010). 꼬리표는 종류 이름(상태 이름 글자)을 그대로 쓰는 알약이다. 티켓마다 최신 런만 보인다. Canceled는 올리지 않는다. Failed는 운영자 결정 목록(Q14~Q21)에는 없었지만 지금처럼 To do에 올린다(스펙 7번, Q82.9). 다만 To do에서 치운 Failed 런은 올리지 않는다(아래 To do에서 치움). 문장 안에서 To do를 한국어로 말할 때는 처리할 일로 쓴다(아래 Tickets 필터).
 _Avoid_: 손댈 일(티켓 0059 전의 이름이다), Attention, Inbox, 할 일
 
 **To do에서 치움**:
@@ -305,7 +305,7 @@ _Avoid_: 할당 전(필터 이름으로. 표의 마지막 런 열에서 런이 �
 **처리할 일**:
 두 단위로 쓴다.
 
-- **티켓 단위**: 마지막 런이 To do인 티켓. 낱말 정의는 To do를 따른다. Tickets 필터, Dashboard 머리의 요약 문장("처리할 일은 {list}예요.")과 보기 버튼("처리할 일만")에서 To do를 가리키는 한국어 낱말이다. 구역 이름은 영어 To do로 쓴다(ADR 0010 2번).
+- **티켓 단위**: 마지막 런이 To do인 티켓. 낱말 정의는 To do를 따른다. Tickets 필터와 Dashboard 보기 버튼("처리할 일만")에서 To do를 가리키는 한국어 낱말이다. 구역 이름은 영어 To do로 쓴다(ADR 0010 2번).
 - **런 단위**: 그 런에서 사람이 할 다음 일. Run 상세와 Runs 패널의 처리할 일 띠가 보인다(티켓 0174). To do 종류에 더해 PR CI 실패, PR 충돌, 남긴 워크트리, 멈춰 둔 런, 멈춘 기다림, 무엇을 기다리는지 아직 읽지 못한 Waiting for Input도 든다. 그래서 Succeeded 런도 런 단위 처리할 일이 있을 수 있다. 같은 티켓에 더 새로운 런이 있는 끝난 런에는 없다.
 
 _Avoid_: 손댈 일, 할 일
