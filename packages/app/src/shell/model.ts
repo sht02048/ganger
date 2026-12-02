@@ -43,6 +43,17 @@ export function resolveWorkspace(
   return found === undefined ? { kind: "none" } : { kind: "one", workspace: found };
 }
 
+export function allViewWorkspace(
+  workspaces: ReadonlyArray<WorkspaceSummary>,
+  ...candidates: ReadonlyArray<string | undefined>
+): WorkspaceSummary | undefined {
+  for (const id of candidates) {
+    const found = workspaces.find((w) => w.id === id);
+    if (found !== undefined) return found;
+  }
+  return workspaces[0];
+}
+
 export function todoCountOf(todo: TodoCounts, workspace: WorkspaceChoice): number {
   switch (workspace.kind) {
     case "none":

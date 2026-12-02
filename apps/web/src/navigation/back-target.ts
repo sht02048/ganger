@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ALL_WORKSPACES } from "@ganger/app/shell/model";
 
 export const BACK_ORIGINS = [
   "dashboard",
@@ -62,11 +63,18 @@ export function originOfHistoryState(
 
 export const RUN_ANSWER_HASH = "answer";
 
-export function ticketRunTarget(runId: string, ws: string | undefined, place?: "answer") {
+export function ticketRunTarget(
+  runId: string,
+  search: { ws?: string | undefined; in?: string | undefined },
+  place?: "answer",
+) {
   return {
     to: "/runs/$runId" as const,
     params: { runId },
-    search: { ws },
+    search: {
+      ws: search.ws,
+      ...(search.ws !== ALL_WORKSPACES || search.in === undefined ? {} : { in: search.in }),
+    },
     state: backState("tickets"),
     ...(place === "answer" ? { hash: RUN_ANSWER_HASH } : {}),
   };

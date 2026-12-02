@@ -14,7 +14,7 @@ import { shellQuery, useShell } from "../shell/shell-query";
 import { resolveWorkspace } from "@ganger/app/shell/model";
 
 export const Route = createFileRoute("/_app")({
-  validateSearch: z.object({ ws: z.string().optional() }),
+  validateSearch: z.object({ ws: z.string().optional(), in: z.string().optional() }),
   search: { middlewares: [retainSearchParams(["ws"])] },
   loader: ({ context }) => context.queryClient.query({ ...shellQuery, staleTime: "static" }),
   component: AppLayout,

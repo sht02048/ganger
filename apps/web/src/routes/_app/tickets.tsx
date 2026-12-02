@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useCallback, useMemo } from "react";
 import { createTranslator } from "use-intl";
 import { z } from "zod";
 import { trackerProjectKey } from "@ganger/app/runs/conditions";
@@ -20,7 +20,13 @@ import {
   getTicketBlockers,
   rereadTrackers,
 } from "../../server/functions";
-import { useShell } from "../../shell/shell-query";
+import { shellQuery, useShell } from "../../shell/shell-query";
+import {
+  allViewRedirect,
+  isAllView,
+  shownWorkspaceId,
+  useAllViewWorkspace,
+} from "../../shell/all-view";
 import { ticketsMessages } from "../../tickets/messages";
 import { TRACKER_KEY, ticketRunsQuery, trackerTicketsQuery } from "../../tickets/tickets-query";
 import { TicketsScreen } from "../../tickets/tickets-screen";
@@ -45,11 +51,29 @@ export const Route = createFileRoute("/_app/tickets")({
     view: z.enum(TICKET_VIEWS).optional().catch(undefined),
     sel: z.string().optional(),
   }),
-  loaderDeps: ({ search }) => ({ ws: search.ws }),
+  beforeLoad: ({ search, context }) => {
+    const target = allViewRedirect(
+      "tickets",
+      search,
+      context.queryClient.getQueryData(shellQuery.queryKey)?.workspaces,
+    );
+    if (target !== null) {
+      throw redirect({
+        to: "/tickets",
+        search: { ...search, in: target, sel: undefined },
+        replace: true,
+      });
+    }
+  },
+  loaderDeps: ({ search }) => ({ ws: search.ws, in: search.in }),
   loader: async (load) => {
+    const shell = isAllView(load.deps)
+      ? await load.context.queryClient.ensureQueryData(shellQuery)
+      : undefined;
+    const ws = shownWorkspaceId(shell?.workspaces ?? [], load.deps);
     await Promise.all([
-      loadRouteQuery(load, ticketRunsQuery(load.deps.ws)),
-      loadCachedRouteQuery(load, trackerTicketsQuery(load.context.queryClient, load.deps.ws)),
+      loadRouteQuery(load, ticketRunsQuery(ws)),
+      loadCachedRouteQuery(load, trackerTicketsQuery(load.context.queryClient, ws)),
     ]);
   },
   head: () => ({ meta: [{ title: t("documentTitle") }] }),
@@ -57,13 +81,27 @@ export const Route = createFileRoute("/_app/tickets")({
 });
 
 function TicketsRoute() {
-  const { f, view, sel, ws } = Route.useSearch();
+  const search = Route.useSearch();
+  const { f, view, sel } = search;
+  const shell = useShell();
+  const ws = shownWorkspaceId(shell.workspaces, search);
+  const allView = isAllView(search);
   const queryClient = useQueryClient();
   const { data: runs } = useSuspenseQuery(ticketRunsQuery(ws));
   const { data: tracker } = useSuspenseQuery(trackerTicketsQuery(queryClient, ws));
   const page = useMemo(() => mergeTicketsPage(runs, tracker), [runs, tracker]);
-  const shell = useShell();
   const navigate = Route.useNavigate();
+  const replaceIn = useCallback(
+    (workspaceId: string) => {
+      void navigate({
+        search: (prev) => ({ ...prev, in: workspaceId, sel: undefined }),
+        replace: true,
+        resetScroll: false,
+      });
+    },
+    [navigate],
+  );
+  useAllViewWorkspace("tickets", search, shell.workspaces, replaceIn);
   const assign = useMutation({
     mutationFn: async (input: AssignInput) =>
       okOrThrow<{ runId: string }, AssignRejectReason>(await assignTicket({ data: input })),
@@ -83,7 +121,18 @@ function TicketsRoute() {
     <ScreenMessages messages={ticketsMessages}>
       <TicketsScreen
         page={page}
-        workspaces={shell.workspaces}
+        {...(allView && ws !== undefined
+          ? {
+              allView: {
+                workspaces: shell.workspaces,
+                workspaceId: ws,
+                todo: shell.todo.byWorkspace,
+                onPick: (next: string) => {
+                  void navigate({ search: (prev) => ({ ...prev, in: next, sel: undefined }) });
+                },
+              },
+            }
+          : {})}
         filter={f ?? "all"}
         view={view ?? "grouped"}
         onViewChange={(next) => {
@@ -107,17 +156,14 @@ function TicketsRoute() {
             resetScroll: false,
           });
         }}
-        onPickWorkspace={(next) => {
-          void navigate({ search: (prev) => ({ ...prev, ws: next, sel: undefined }) });
-        }}
         onOpenRun={(runId, place) => {
-          void navigate(ticketRunTarget(runId, ws, place));
+          void navigate(ticketRunTarget(runId, search, place));
         }}
         onOpenRuns={(ticket) => {
           void navigate({
             to: "/runs",
-            search: (prev) => ({
-              ws: prev.ws,
+            search: () => ({
+              ws,
               project: trackerProjectKey(ticket.connection, ticket.trackerProject.id),
             }),
           });
