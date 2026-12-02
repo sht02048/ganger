@@ -832,6 +832,32 @@ describe("Tickets 전체 보기의 Workspace 탭(브라우저, GAN-30)", () => {
     expect(inParam()).toBe(opsWorkspace);
   });
 
+  it("런 모두 보기는 고른 Workspace의 Runs로 간다", async () => {
+    const key = toTicketKey("OPS-3");
+    for (let i = 0; i < 6; i += 1) {
+      const assigned = assignRun(db, {
+        ticket: { connection, key },
+        trackerProject: opsProject,
+        runnerProject: opsRepo,
+        agent,
+        runnerId,
+        now: new Date(Date.UTC(2026, 10, 17) + i * 60_000),
+      });
+      if (!assigned.ok) throw new Error(`assign ${key} failed: ${assigned.reason}`);
+      endCanceled(assigned.run.id, new Date(Date.UTC(2026, 10, 17) + i * 60_000 + 30_000));
+    }
+    await openAll(`/tickets?ws=all&in=${opsWorkspace}`);
+    await list()
+      .getByRole("button", { name: /^OPS-3 Ops ticket 3/ })
+      .click();
+    const panel = page.getByRole("region", { name: tickets.panel.label });
+    await panel.getByRole("button", { name: tickets.panel.runsAll }).click();
+    await page.waitForURL((url) => url.pathname === "/runs");
+    const url = new URL(page.url());
+    expect(url.searchParams.get("ws")).toBe(opsWorkspace);
+    expect(url.searchParams.get("project")).toContain(opsProject);
+  });
+
   it("제목·탭 묶음·다시 읽기 버튼은 세로 가운데가 맞고, 제목과 탭 사이는 12px이다", async () => {
     await openAll();
     await acmeRow().waitFor();

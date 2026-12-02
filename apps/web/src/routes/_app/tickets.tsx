@@ -58,7 +58,11 @@ export const Route = createFileRoute("/_app/tickets")({
       context.queryClient.getQueryData(shellQuery.queryKey)?.workspaces,
     );
     if (target !== null) {
-      throw redirect({ to: "/tickets", search: { ...search, in: target }, replace: true });
+      throw redirect({
+        to: "/tickets",
+        search: { ...search, in: target, sel: undefined },
+        replace: true,
+      });
     }
   },
   loaderDeps: ({ search }) => ({ ws: search.ws, in: search.in }),
@@ -90,7 +94,7 @@ function TicketsRoute() {
   const replaceIn = useCallback(
     (workspaceId: string) => {
       void navigate({
-        search: (prev) => ({ ...prev, in: workspaceId }),
+        search: (prev) => ({ ...prev, in: workspaceId, sel: undefined }),
         replace: true,
         resetScroll: false,
       });
@@ -158,8 +162,8 @@ function TicketsRoute() {
         onOpenRuns={(ticket) => {
           void navigate({
             to: "/runs",
-            search: (prev) => ({
-              ws: prev.ws,
+            search: () => ({
+              ws,
               project: trackerProjectKey(ticket.connection, ticket.trackerProject.id),
             }),
           });
