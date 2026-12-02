@@ -120,9 +120,59 @@ import {
   type StatusTone,
   type TextVariant,
 } from "./index";
+import * as icons from "./components/icons";
 import * as stylex from "@stylexjs/stylex";
 
 const noop = () => {};
+const svgClasses = (html: string) => /<svg[^>]* class="([^"]*)"/.exec(html)?.[1]?.split(" ") ?? [];
+
+describe("아이콘(GAN-33)", () => {
+  it.each([
+    ["ChevronDownIcon", icons.ChevronDownIcon, "chevron-down"],
+    ["ChevronRightIcon", icons.ChevronRightIcon, "chevron-right"],
+    ["MinusIcon", icons.MinusIcon, "minus"],
+    ["CheckIcon", icons.CheckIcon, "check"],
+    ["CloseIcon", icons.CloseIcon, "x"],
+    ["InfoIcon", icons.InfoIcon, "info"],
+    ["ExternalIcon", icons.ExternalIcon, "external-link"],
+    ["EditIcon", icons.EditIcon, "pencil"],
+    ["UnknownIcon", icons.UnknownIcon, "circle-question-mark"],
+    ["PlusIcon", icons.PlusIcon, "plus"],
+    ["MoreIcon", icons.MoreIcon, "ellipsis"],
+    ["RunIcon", icons.RunIcon, "play"],
+    ["QuestionIcon", icons.QuestionIcon, "message-circle-question-mark"],
+    ["PullRequestIcon", icons.PullRequestIcon, "git-pull-request"],
+    ["HumanCheckIcon", icons.HumanCheckIcon, "circle-check"],
+    ["PermissionIcon", icons.PermissionIcon, "shield"],
+    ["GroupedViewIcon", icons.GroupedViewIcon, "list-tree"],
+    ["FlatViewIcon", icons.FlatViewIcon, "align-justify"],
+    ["AlertIcon", icons.AlertIcon, "circle-alert"],
+  ] as const)("%s 은 화면 읽기에서 숨은 Lucide 아이콘을 그린다", (_, Icon, name) => {
+    const html = renderToString(<Icon />);
+    expect(svgClasses(html)).toContain(`lucide-${name}`);
+    expect(html).toMatch(/^<svg[^>]*aria-hidden="true"/);
+  });
+
+  it("공용 아이콘을 빠짐없이 확인한다", () => {
+    expect(Object.keys(icons)).toHaveLength(19);
+  });
+
+  it("16px 격자였던 아이콘은 화면에서 1.5px 선이고 24px 격자였던 아이콘은 선 2 다", () => {
+    for (const html of [renderToString(<icons.CheckIcon />), renderToString(<icons.InfoIcon />)]) {
+      const width = Number(/ width="([^"]+)"/.exec(html)?.[1]);
+      const stroke = Number(/stroke-width="([^"]+)"/.exec(html)?.[1]);
+      expect((stroke * width) / 24).toBeCloseTo(1.5);
+    }
+    expect(renderToString(<icons.RunIcon />)).toContain('stroke-width="2"');
+  });
+
+  it("size 를 받는 아이콘은 그 크기로 그린다", () => {
+    for (const Icon of [icons.QuestionIcon, icons.HumanCheckIcon, icons.PermissionIcon]) {
+      expect(renderToString(<Icon size={12} />)).toContain('width="12" height="12"');
+      expect(renderToString(<Icon />)).toContain('width="16" height="16"');
+    }
+  });
+});
 
 describe("PinnedToast(티켓 0083)", () => {
   it("제목으로 이름 붙은 구역이고, 본문과 행동을 그리며, 화면 읽기 알림 칸은 마운트 뒤에 채운다", () => {
@@ -440,7 +490,7 @@ describe("서버 렌더", () => {
     expect(run).toContain('aria-label="런"');
     expect(question).toContain('aria-label="질문 · 답을 기다려요"');
     expect(pr).toContain('aria-label="PR 없음"');
-    for (const tab of tabs) expect(tab).toMatch(/<svg aria-hidden="true"/);
+    for (const tab of tabs) expect(tab).toMatch(/<svg[^>]*aria-hidden="true"/);
     expect(question).toContain('data-tab-dot="answer"');
     expect(pr).toContain("data-dim");
     expect(run).not.toContain("data-dim");
@@ -1044,7 +1094,7 @@ describe("서버 렌더", () => {
     const trigger = /<button[^>]*aria-label="ACME-1 런 메뉴"[^>]*>/.exec(html.slice(openEnd));
     expect(trigger).not.toBeNull();
     expect(trigger?.[0]).toContain('aria-haspopup="menu"');
-    expect(html.slice(openEnd)).not.toContain('d="M4 6l4 4 4-4"');
+    expect(html.slice(openEnd)).not.toContain("lucide-chevron-down");
 
     const plain = renderToString(<KanbanCard title="ACME-1" detail="설명" onOpen={noop} />);
     const problem = renderToString(
@@ -1463,9 +1513,22 @@ describe("새 컴포넌트(티켓 0073)", () => {
     expect(plain.indexOf("상태")).toBeLessThan(plain.indexOf("제목"));
   });
 
+  it.each([
+    ["ci-failed", "x"],
+    ["conflict", "arrow-right-left"],
+    ["behind", "arrow-down"],
+  ] as const)("PrChip %s 은 Lucide %s 를 그린다(GAN-33)", (kind, name) => {
+    expect(svgClasses(renderToString(<PrChip kind={kind}>칩</PrChip>))).toContain(`lucide-${name}`);
+  });
+
   it("SignalRow 는 이름·값을 dt·dd 로 두고 톤마다 아이콘 모양이 다르다", () => {
-    const tones = ["pass", "problem", "warning", "neutral"] as const;
-    const paths = tones.map((tone) => {
+    const tones = [
+      ["pass", "check"],
+      ["problem", "x"],
+      ["warning", "circle-alert"],
+      ["neutral", "minus"],
+    ] as const;
+    for (const [tone, name] of tones) {
       const html = renderToString(
         <SignalList>
           <SignalRow label="CI" tone={tone} action={<a href="/x">보기</a>}>
@@ -1477,9 +1540,8 @@ describe("새 컴포넌트(티켓 0073)", () => {
       expect(html).toContain(`data-signal-tone="${tone}"`);
       expect(html).toMatch(/<dt[^>]*>CI<\/dt><dd/);
       expect(html).toContain(">보기</a>");
-      return /<path[^>]* d="([^"]+)"/.exec(html)?.[1] ?? /d="([^"]+)"/.exec(html)?.[1];
-    });
-    expect(new Set(paths).size).toBe(tones.length);
+      expect(svgClasses(html)).toContain(`lucide-${name}`);
+    }
   });
 
   it("CommitHistory 는 접힌 한 줄만 그리고 커밋 목록은 펼치기 전까지 두지 않는다(티켓 0200)", () => {
@@ -1891,7 +1953,7 @@ describe("설정 한 페이지 부품(티켓 0119)", () => {
       />,
     );
     expect(html).toMatch(/<div id="runners-row"[^>]*><a href="\/runners"[^>]*>/);
-    expect(html).toContain('<path d="M6 4l4 4-4 4"');
+    expect(html).toContain("lucide-chevron-right");
   });
 
   it("SectionNav 는 이름 있는 nav 안에 구역 링크를 두고 첫 구역을 지금 위치로, 문제 구역에 점과 읽을 글을 붙인다", () => {

@@ -5,11 +5,16 @@ import {
   Button,
   FrameNotice,
   ChevronRightIcon,
+  EditIcon,
   ExternalIcon,
+  FlatViewIcon,
+  GroupedViewIcon,
   InfoIcon,
+  PlusIcon,
   PullRequestIcon,
   QuestionIcon,
   RunIcon,
+  UnknownIcon,
   InfoTip,
   Input,
   SectionNav,
@@ -1016,6 +1021,12 @@ export function BlockSections() {
               <ChevronRightIcon />
               <InfoIcon />
               <ExternalIcon />
+              <EditIcon />
+              <UnknownIcon />
+              <PlusIcon />
+              <MoreIcon />
+              <GroupedViewIcon />
+              <FlatViewIcon />
               <RunIcon />
               <QuestionIcon />
               <PullRequestIcon />

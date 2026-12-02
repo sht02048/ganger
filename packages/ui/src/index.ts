@@ -149,6 +149,8 @@ export {
   CloseIcon,
   EditIcon,
   ExternalIcon,
+  FlatViewIcon,
+  GroupedViewIcon,
   HumanCheckIcon,
   InfoIcon,
   MoreIcon,
@@ -276,9 +278,6 @@ export {
   type PrChipProps,
 } from "./components/pr-chip";
 export {
-  FlatViewIcon,
-  GroupedViewIcon,
-  ISSUE_STATE_KINDS,
   IconToggleGroup,
   IssueGroupLabel,
   IssueGroupBody,
@@ -290,15 +289,18 @@ export {
   IssueListFrame,
   IssueListHead,
   IssueRow,
-  IssueStateIcon,
-  ProgressRing,
   type IconToggleItem,
   type IssueListMove,
   type IssueRowIndent,
   type IssueRowProps,
   type IssueRowSurface,
-  type IssueStateKind,
 } from "./components/issue-list";
+export {
+  ISSUE_STATE_KINDS,
+  IssueStateIcon,
+  ProgressRing,
+  type IssueStateKind,
+} from "./components/issue-state-icon";
 export {
   StatusDot,
   statusDotStyles,

@@ -155,6 +155,63 @@
 
 **갱신(2026-12-02, 운영자 결정, Linear GAN-29).** 메뉴 다섯 화면(Dashboard·Tickets·Runs·Runners·Stats)의 머리 줄은 제목과 오른쪽 머리 행동뿐이고 요약 문장은 없다. 단일 Workspace와 전체 보기 모두 같다. 8번의 "요약 문장과 나란히 둔다"와 Dashboard·Stats의 결론 문장은 이 갱신을 따른다. 요약 문장은 할당할 수 있는 티켓 수, 도는 런 수, 러너 문제·부하, 성공률, 처리할 일 묶음처럼 바로 아래 화면 내용을 되풀이할 뿐이었다. 한도·부하·끊긴 런 경고도 다른 곳으로 옮기지 않는다. 러너 행, 런 카드, Dashboard Runners 열이 이미 그 상태를 보인다. Workspace가 없을 때 안내는 머리 부제가 아니라 본문에 둔다. 위치를 알려 주는 부제(Run 상세 머리, Settings 연결·프로젝트 상세, Runs 패널)는 그대로 둔다. 전체 보기에서는 제목 옆에 Workspace 탭이 온다(다음 티켓).
 
+**갱신(2026-12-02, 운영자 결정, Linear GAN-33).** 설정 아이콘이 해(☀)처럼 보였고, 같은 뜻의 아이콘이 앱마다 모양과 굵기가 달랐다. 원인은 앱마다 아이콘을 손으로 그린 것이다. 이제 기능 아이콘은 [Lucide](https://lucide.dev)(ISC 라이선스)에서만 고르고 직접 그리지 않는다. 다른 아이콘 세트도 섞지 않는다. 웹·데스크톱·공용 UI는 `lucide-react`, 모바일은 `lucide-react-native`를 쓴다(모바일 적용은 다음 티켓).
+
+- **예외.** 브랜드(마스코트·로고), QR 코드, 의존성 그래프의 선·화살표, Linear 상태 링(`IssueStateIcon`과 하위 티켓 진행 링 `ProgressRing`)은 손으로 그린 SVG로 둔다. 그 밖의 `<svg`는 `scripts/hand-drawn-svg.test.ts`가 막는다.
+- **크기와 선.** 크기는 바꾸기 전 픽셀 그대로다. 16px 격자로 그렸던 아이콘(웹 레일·공용)은 `absoluteStrokeWidth`로 화면에서 1.5px 선이고, 24px 격자로 그렸던 아이콘은 앞선 `strokeWidth` 값을 쓴다.
+- **이름.** 아이콘은 모두 화면 읽기에서 숨기고(`aria-hidden`), 이름은 감싼 버튼·링크가 준다.
+- **대응표.** Lucide 이름으로 적는다.
+
+| 자리      | 아이콘                 | Lucide                         |
+| --------- | ---------------------- | ------------------------------ |
+| 웹 레일   | Dashboard              | `layout-grid`                  |
+| 웹 레일   | Tickets                | `list`                         |
+| 웹 레일   | Runs                   | `activity`                     |
+| 웹 레일   | Runners                | `server`                       |
+| 웹 레일   | Stats                  | `chart-column`                 |
+| 웹 레일   | Settings               | `settings`                     |
+| 공용 UI   | ChevronDown            | `chevron-down`                 |
+| 공용 UI   | ChevronRight           | `chevron-right`                |
+| 공용 UI   | Minus                  | `minus`                        |
+| 공용 UI   | Check                  | `check`                        |
+| 공용 UI   | Close                  | `x`                            |
+| 공용 UI   | Info                   | `info`                         |
+| 공용 UI   | External               | `external-link`                |
+| 공용 UI   | Edit                   | `pencil`                       |
+| 공용 UI   | Unknown                | `circle-question-mark`         |
+| 공용 UI   | Plus                   | `plus`                         |
+| 공용 UI   | More                   | `ellipsis`                     |
+| 공용 UI   | Run                    | `play`                         |
+| 공용 UI   | Question               | `message-circle-question-mark` |
+| 공용 UI   | PullRequest            | `git-pull-request`             |
+| 공용 UI   | HumanCheck             | `circle-check`                 |
+| 공용 UI   | Permission             | `shield`                       |
+| 공용 UI   | 묶음 보기(GroupedView) | `list-tree`                    |
+| 공용 UI   | 하나씩 보기(FlatView)  | `align-justify`                |
+| 신호 목록 | 통과                   | `check`                        |
+| 신호 목록 | 문제                   | `x`                            |
+| 신호 목록 | 경고                   | `circle-alert`                 |
+| 신호 목록 | 중립                   | `minus`                        |
+| PR 칩     | CI 실패                | `x`                            |
+| PR 칩     | 충돌                   | `arrow-right-left`             |
+| PR 칩     | 뒤처짐                 | `arrow-down`                   |
+| 데스크톱  | Laptop                 | `laptop`                       |
+| 데스크톱  | Server                 | `server`                       |
+| 데스크톱  | ChevronLeft            | `chevron-left`                 |
+| 데스크톱  | Refresh                | `rotate-cw`                    |
+| 데스크톱  | Alert                  | `circle-alert`                 |
+| 데스크톱  | Pause                  | `circle-pause`                 |
+| 모바일    | runners                | `server`                       |
+| 모바일    | settings               | `settings`                     |
+| 모바일    | queued                 | `clock`                        |
+| 모바일    | running                | `activity`                     |
+| 모바일    | done                   | `check`                        |
+| 모바일    | qr                     | `scan-line`                    |
+| 모바일    | 뒤로                   | `chevron-left`                 |
+| 모바일    | 펼침                   | `chevron-down`                 |
+| 모바일    | 다음                   | `chevron-right`                |
+| 모바일    | 바깥 링크              | `external-link`                |
+
 ## 이유
 
 - **일관성.** 같은 상태가 화면마다 다른 이름·모양·색이면 운영자는 같은 것인지 매번 확인해야 한다. 상태 알약, 시간 표기, 제목 규칙을 하나로 두면 화면을 옮겨도 읽는 법이 같다.
