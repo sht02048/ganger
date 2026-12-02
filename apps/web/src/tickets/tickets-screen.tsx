@@ -52,7 +52,8 @@ import type { IssueGroupPhase, IssueListMove, PillStatus } from "@ganger/ui";
 import { useTranslations } from "use-intl";
 import { useTime } from "../format/time";
 import { currentPrState } from "@ganger/app/runs/model";
-import type { WorkspaceSummary } from "@ganger/app/shell/model";
+import { workspacePickerHeader } from "../shell/workspace-picker";
+import type { WorkspacePick } from "../shell/workspace-picker";
 import { runStatus, useStatusName } from "../status";
 import type {
   AssignInput,
@@ -102,14 +103,13 @@ export type OpenRun = (runId: string, place?: "answer") => void;
 
 export interface TicketsScreenProps {
   page: TicketsPage;
-  workspaces: ReadonlyArray<WorkspaceSummary>;
+  allView?: WorkspacePick;
   filter: TicketFilter;
   view?: TicketListView;
   onViewChange?: (view: TicketListView) => void;
   selectedId: string | undefined;
   onFilterChange: (filter: TicketFilter) => void;
   onSelect: (ticketId: string) => void;
-  onPickWorkspace: (workspaceId: string) => void;
   onOpenRun: OpenRun;
   onOpenRuns: (ticket: TicketView) => void;
   onAssign: (input: AssignInput) => Promise<AssignResult>;
@@ -123,15 +123,8 @@ export function TicketsScreen(props: TicketsScreenProps) {
   const { page } = props;
   switch (page.workspace.kind) {
     case "none":
-      return <Notice body={<NoWorkspace />} />;
     case "all":
-      return (
-        <Notice
-          body={
-            <AllWorkspaces workspaces={props.workspaces} onPickWorkspace={props.onPickWorkspace} />
-          }
-        />
-      );
+      return <Notice body={<NoWorkspace />} />;
     case "one":
       return <TicketsList key={page.workspace.workspace.id} {...props} />;
   }
@@ -149,28 +142,6 @@ function Notice({ body }: { body: ReactNode }) {
 function NoWorkspace() {
   const t = useTranslations("tickets");
   return <Text variant="body">{t("noWorkspace")}</Text>;
-}
-
-function AllWorkspaces({
-  workspaces,
-  onPickWorkspace,
-}: {
-  workspaces: ReadonlyArray<WorkspaceSummary>;
-  onPickWorkspace: (workspaceId: string) => void;
-}) {
-  const t = useTranslations("tickets.allWorkspaces");
-  return (
-    <div {...stylex.props(styles.stack)}>
-      <Text variant="body">{t("body")}</Text>
-      <Actions>
-        {workspaces.map((w) => (
-          <Button key={w.id} onClick={() => onPickWorkspace(w.id)}>
-            {t("pick", { name: w.name })}
-          </Button>
-        ))}
-      </Actions>
-    </div>
-  );
 }
 
 type RereadResult = "idle" | "reading" | "checking" | "failed" | "partial";
@@ -242,6 +213,7 @@ function RereadButton({ result, onStart }: { result: RereadResult; onStart: () =
 
 function TicketsList({
   page,
+  allView,
   filter,
   view = "grouped",
   onViewChange,
@@ -454,6 +426,7 @@ function TicketsList({
       header={
         <PageHeader
           title={t("title")}
+          {...workspacePickerHeader(allView)}
           {...(page.trackerProjectCount === 0
             ? {}
             : {
@@ -1662,7 +1635,6 @@ function RunTime({ run }: { run: TicketRun }) {
 }
 
 const styles = stylex.create({
-  stack: { display: "flex", flexDirection: "column", gap: space.s4 },
   listFrame: {
     display: "grid",
     gridTemplateRows: "auto minmax(0, 1fr)",

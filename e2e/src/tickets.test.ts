@@ -11,6 +11,7 @@ import {
   toRunnerKind,
   toRunnerProjectId,
   toTicketKey,
+  toTrackerProjectId,
   toTrackerStateId,
   toPullRequestId,
 } from "@ganger/core";
@@ -33,6 +34,7 @@ import {
   saveWorkspace,
   saveWorkspaceTrackerProject,
   toCodeHostConnectionId,
+  toWorkspaceId,
   updateRunRecords,
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
@@ -40,6 +42,7 @@ import { chromium } from "playwright-core";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFailed } from "vitest";
+import shellJson from "../../apps/web/messages/ko/shell.json" with { type: "json" };
 import tickets from "../../apps/web/messages/ko/tickets.json" with { type: "json" };
 import { connection, fakeKind, trackerProject, workspaceId } from "./browser/fixtures.js";
 import { startWebServer } from "./web-server.js";
@@ -55,6 +58,10 @@ const apiRepo = toRunnerProjectId("fake:acme/api");
 const apiLabel = toLabelId("label-api");
 const labeledTicket = 3;
 const agent = toAgentId("claude");
+const opsWorkspace = toWorkspaceId("ws-ops");
+const opsProject = toTrackerProjectId("tp-ops");
+const opsRepo = toRunnerProjectId("fake:acme/ops");
+const opsTicketCount = 3;
 const encryptionKey = new Uint8Array(32).fill(7);
 const trackerReadLimit = 1000;
 const registryKey = "__gangerE2eTicketsRegistry";
@@ -102,6 +109,18 @@ beforeAll(async () => {
       url: `https://tracker.example.com/ACME-${i}`,
       labels: i === labeledTicket ? [{ id: apiLabel, name: "api" }] : [],
       project: { id: trackerProject, name: "Web" },
+      state: { id: toTrackerStateId("todo"), name: "Todo", category: "unstarted" },
+      updatedAt: new Date(Date.UTC(2026, 10, 17) - i * 60_000),
+    });
+  }
+  for (let i = 1; i <= opsTicketCount; i += 1) {
+    tracker.addTicket({
+      key: toTicketKey(`OPS-${i}`),
+      title: `Ops ticket ${i}`,
+      body: "",
+      url: `https://tracker.example.com/OPS-${i}`,
+      labels: [],
+      project: { id: opsProject, name: "Ops" },
       state: { id: toTrackerStateId("todo"), name: "Todo", category: "unstarted" },
       updatedAt: new Date(Date.UTC(2026, 10, 17) - i * 60_000),
     });
@@ -722,6 +741,113 @@ describe("Tickets 수동 할당(브라우저, 0054)", () => {
   });
 });
 
+describe("Tickets 전체 보기의 Workspace 탭(브라우저, GAN-30)", () => {
+  const tabs = () => page.getByRole("tablist", { name: shellJson.workspace.pick });
+  const list = () => page.getByRole("list", { name: tickets.listLabel });
+  const inParam = () => new URL(page.url()).searchParams.get("in");
+  const switcherAll = () =>
+    page.getByRole("button", {
+      name: fill(shellJson.workspace.switch, { workspace: shellJson.workspace.all }),
+    });
+  const acmeRow = () => list().getByRole("button", { name: "ACME-1 Ticket number 1", exact: true });
+  const opsRow = () => list().getByRole("button", { name: "OPS-1 Ops ticket 1", exact: true });
+
+  async function openAll(path = "/tickets?ws=all"): Promise<void> {
+    await page.goto(path);
+    await hydrated(page);
+  }
+
+  it("기억 없이 열면 사이드바는 전체이고 첫 Workspace 탭과 그 티켓이 보인다", async () => {
+    await openAll();
+    await switcherAll().waitFor();
+    const tab = tabs().getByRole("tab", { name: /^Acme/ });
+    await expect.poll(() => tab.getAttribute("aria-selected")).toBe("true");
+    expect(
+      (await tabs().getByRole("tab").allInnerTexts()).map((tab) => tab.replace(/\d+$/, "").trim()),
+    ).toEqual(["Acme", "Ops"]);
+    await acmeRow().waitFor();
+    expect(await opsRow().count()).toBe(0);
+    await expect.poll(inParam).toBe(workspaceId);
+  });
+
+  it("둘째 탭을 누르면 주소에 남고, 새로고침해도 남고, 뒤로 가면 첫 탭이다", async () => {
+    await openAll();
+    await expect.poll(inParam).toBe(workspaceId);
+    await tabs().getByRole("tab", { name: /^Ops/ }).click();
+    await expect.poll(inParam).toBe(opsWorkspace);
+    expect(new URL(page.url()).searchParams.get("ws")).toBe("all");
+    await opsRow().waitFor();
+    expect(await acmeRow().count()).toBe(0);
+    await switcherAll().waitFor();
+
+    await page.reload();
+    await hydrated(page);
+    await opsRow().waitFor();
+    expect(await tabs().getByRole("tab", { name: /^Ops/ }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+
+    await page.goBack();
+    await expect.poll(inParam).toBe(workspaceId);
+    await acmeRow().waitFor();
+    await switcherAll().waitFor();
+  });
+
+  it("고른 탭을 기억해 in 없이 다시 와도 그 탭을 열고, 없는 in 은 무시한다", async () => {
+    await openAll(`/tickets?ws=all&in=ws-gone`);
+    await expect.poll(inParam).toBe(workspaceId);
+    await acmeRow().waitFor();
+
+    await tabs().getByRole("tab", { name: /^Ops/ }).click();
+    await opsRow().waitFor();
+    await page.goto("/?ws=all");
+    await hydrated(page);
+    await openAll();
+    await expect.poll(inParam).toBe(opsWorkspace);
+    await opsRow().waitFor();
+
+    await openAll(`/tickets?ws=all&in=ws-gone`);
+    await expect.poll(inParam).toBe(opsWorkspace);
+    await opsRow().waitFor();
+  });
+
+  it("둘째 탭에서 할당하면 런이 둘째 Workspace 런으로 생긴다", async () => {
+    await openAll(`/tickets?ws=all&in=${opsWorkspace}`);
+    const key = "OPS-2";
+    await list()
+      .getByRole("button", { name: `${key} Ops ticket 2`, exact: true })
+      .click();
+    const panel = page.getByRole("region", { name: tickets.panel.label });
+    await panel.getByRole("button", { name: tickets.panel.assign }).click();
+    const dialog = page.getByRole("dialog", { name: fill(tickets.assign.title, { key }) });
+    await dialog.getByRole("button", { name: tickets.assign.submit }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await expect
+      .poll(
+        () =>
+          listRuns(db, { workspaceId: opsWorkspace, ticket: { connection, key: toTicketKey(key) } })
+            .length,
+      )
+      .toBe(1);
+    expect(inParam()).toBe(opsWorkspace);
+  });
+
+  it("제목·탭 묶음·다시 읽기 버튼은 세로 가운데가 맞고, 제목과 탭 사이는 12px이다", async () => {
+    await openAll();
+    await acmeRow().waitFor();
+    const heading = await page
+      .getByRole("heading", { level: 1, name: tickets.title })
+      .boundingBox();
+    const tablist = await tabs().boundingBox();
+    const reread = await page.getByRole("button", { name: tickets.reread.action }).boundingBox();
+    if (heading === null || tablist === null || reread === null) throw new Error("no box");
+    const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
+    expect(Math.abs(middle(heading) - middle(tablist))).toBeLessThanOrEqual(1);
+    expect(Math.abs(middle(reread) - middle(tablist))).toBeLessThanOrEqual(1);
+    expect(Math.abs(tablist.x - (heading.x + heading.width) - 12)).toBeLessThanOrEqual(1);
+  });
+});
+
 describe("Tickets 목록의 PR 번호 링크(브라우저, 0184)", () => {
   it("링크는 새 탭으로 열고 고른 티켓을 바꾸지 않는다", async () => {
     const key = toTicketKey("ACME-7");
@@ -838,6 +964,20 @@ function seed(db: Database): void {
     ],
   });
   saveAutoAssignLabel(db, { workspaceId, connection, labelId: toLabelId("factory") });
+  saveWorkspace(db, { id: opsWorkspace, name: "Ops" }, new Date(Date.now() + 60_000));
+  saveWorkspaceTrackerProject(db, {
+    workspaceId: opsWorkspace,
+    connection,
+    projectId: opsProject,
+    name: "Ops",
+    inProgressStateId: toTrackerStateId("in-progress"),
+  });
+  replaceMapping(db, {
+    connection,
+    trackerProject: opsProject,
+    agent,
+    repos: [{ project: opsRepo, isDefault: true, labelId: null }],
+  });
   saveRunner(db, {
     id: runnerId,
     kind: toRunnerKind("fake"),
@@ -853,6 +993,7 @@ function seed(db: Database): void {
     projects: [
       { id: runnerProject, displayName: "acme/web", setupState: "ready" as const },
       { id: apiRepo, displayName: "acme/api", setupState: "ready" as const },
+      { id: opsRepo, displayName: "acme/ops", setupState: "ready" as const },
     ],
     assignmentBlocked: false,
   });

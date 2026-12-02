@@ -56,7 +56,7 @@ describe("돌아가기 대상(0181)", () => {
 
 describe("Tickets 의 런 목적지(0181)", () => {
   it("런 보기는 Workspace 를 지켜 런 상세로 가고 출발 화면을 남긴다", () => {
-    const target = ticketRunTarget("run-1", "ws-a");
+    const target = ticketRunTarget("run-1", { ws: "ws-a" });
     expect(target).toMatchObject({
       to: "/runs/$runId",
       params: { runId: "run-1" },
@@ -66,8 +66,15 @@ describe("Tickets 의 런 목적지(0181)", () => {
     expect(target).not.toHaveProperty("hash");
   });
 
+  it("전체 보기에서는 ws=all 과 고른 Workspace 탭(in)을 지켜 간다(GAN-30)", () => {
+    expect(ticketRunTarget("run-1", { ws: "all", in: "ws-b" }).search).toEqual({
+      ws: "all",
+      in: "ws-b",
+    });
+  });
+
   it("답하기는 런 상세의 답하는 자리로 간다", () => {
-    expect(ticketRunTarget("run-1", undefined, "answer")).toMatchObject({ hash: "answer" });
+    expect(ticketRunTarget("run-1", {}, "answer")).toMatchObject({ hash: "answer" });
   });
 });
 

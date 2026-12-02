@@ -12,29 +12,30 @@ import type {
   TicketsPage,
 } from "@ganger/app/tickets/model";
 import { TICKET_FILTERS } from "@ganger/app/tickets/model";
-import { now, setupTickets } from "./test-fixtures";
+import { commerce, labs, now, setupTickets } from "./test-fixtures";
+import type { WorkspacePick } from "../shell/workspace-picker";
 import { TicketRelations, TicketsScreen } from "./tickets-screen";
 import type { BlockerRead } from "./tickets-screen";
 
 const noop = () => {};
 
-function render(
-  page: TicketsPage,
-  options: { filter?: TicketFilter; selectedId?: string; view?: TicketListView } = {},
-) {
-  return renderWithMessages(
+interface RenderOptions {
+  filter?: TicketFilter;
+  selectedId?: string;
+  view?: TicketListView;
+  allView?: WorkspacePick;
+}
+
+function screen(page: TicketsPage, options: RenderOptions = {}) {
+  return (
     <TicketsScreen
       page={page}
-      workspaces={[
-        { id: "ws-commerce", name: "Acme Commerce" },
-        { id: "ws-labs", name: "Acme Labs" },
-      ]}
+      {...(options.allView === undefined ? {} : { allView: options.allView })}
       filter={options.filter ?? "all"}
       view={options.view ?? "grouped"}
       selectedId={options.selectedId}
       onFilterChange={noop}
       onSelect={noop}
-      onPickWorkspace={noop}
       onOpenRun={noop}
       onOpenRuns={noop}
       onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
@@ -42,9 +43,12 @@ function render(
       onAssigned={noop}
       onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
       onReread={() => Promise.resolve()}
-    />,
-    ticketsMessages,
+    />
   );
+}
+
+function render(page: TicketsPage, options: RenderOptions = {}) {
+  return renderWithMessages(screen(page, options), ticketsMessages);
 }
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -224,6 +228,85 @@ describe("하위 티켓 한 번에 할당 버튼(0172)", () => {
     const some = withChildrenOfParent(loaded, "ACME-6", ["ACME-2"]);
     const flatList = render(some, { view: "flat" }).split("<aside")[0] ?? "";
     expect(flatList).not.toContain(trigger(1, "ACME-6"));
+  });
+});
+
+const twoWorkspaces = [
+  { id: commerce, name: "Acme Commerce" },
+  { id: labs, name: "Acme Labs" },
+];
+
+function pick(overrides: Partial<WorkspacePick> = {}): WorkspacePick {
+  return {
+    workspaces: twoWorkspaces,
+    workspaceId: labs,
+    todo: { [commerce]: 2 },
+    onPick: noop,
+    ...overrides,
+  };
+}
+
+function tabTexts(html: string): string[] {
+  const start = html.indexOf('aria-label="Workspace 고르기"');
+  if (start < 0) return [];
+  const list = html.slice(start, html.indexOf("</div>", start));
+  return [...list.matchAll(/<button[^>]*role="tab"[^>]*>([\s\S]*?)<\/button>/g)].map((m) =>
+    text((m[1] ?? "").replace(/<span/g, " <span")).trim(),
+  );
+}
+
+describe("전체 보기의 Workspace 탭(GAN-30)", () => {
+  it("h1 Tickets 바로 옆에 Workspace 고르기 탭 묶음을 목록 순서로 두고, 고른 탭을 강조한다", async () => {
+    const { context } = setupTickets();
+    const page = await loadTicketsPage(context, labs, now);
+    const html = render(page, { allView: pick() });
+    const header = /<header[^]*?<\/header>/.exec(html)?.[0] ?? "";
+    expect(header).toMatch(
+      /<h1[^>]*>Tickets<\/h1><div[^>]*>(<div[^>]*>)?<div aria-label="Workspace 고르기"[^>]*role="tablist"/,
+    );
+    expect(header).toContain('aria-label="Workspace 고르기"');
+    expect(tabTexts(header).map((tab) => tab.replace(/\d+$/, "").trim())).toEqual([
+      "Acme Commerce",
+      "Acme Labs",
+    ]);
+    const selected = /<button[^>]*aria-selected="true"[^>]*>([\s\S]*?)<\/button>/.exec(header);
+    expect(text(selected?.[1] ?? "")).toContain("Acme Labs");
+    const list = html.split("<aside")[0] ?? "";
+    expect(list).toContain("LAB-1");
+    expect(list).not.toContain("ACME-1");
+    expect(text(html)).not.toContain("전체에서는 모든 Workspace의");
+  });
+
+  it("처리할 일이 있는 탭은 수를 보이고 0인 탭은 숫자를 내지 않는다", async () => {
+    const { context } = setupTickets();
+    const html = render(await loadTicketsPage(context, labs, now), { allView: pick() });
+    expect(tabTexts(html)).toEqual(["Acme Commerce 2", "Acme Labs"]);
+  });
+
+  it("Workspace가 하나면 탭 묶음 없이 제목만 둔다", async () => {
+    const { context } = setupTickets();
+    const html = render(await loadTicketsPage(context, commerce, now), {
+      allView: pick({ workspaces: [twoWorkspaces[0]!], workspaceId: commerce }),
+    });
+    expect(html).not.toContain("Workspace 고르기");
+    expect(html).not.toContain(">Acme Commerce<");
+  });
+
+  it("Workspace가 5개 이상이면 탭 대신 Workspace 고르기, {이름} 메뉴 버튼 하나를 둔다", async () => {
+    const { context } = setupTickets();
+    const five = [
+      ...twoWorkspaces,
+      { id: "ws-3", name: "Three" },
+      { id: "ws-4", name: "Four" },
+      { id: "ws-5", name: "Five" },
+    ];
+    const html = render(await loadTicketsPage(context, labs, now), {
+      allView: pick({ workspaces: five }),
+    });
+    const header = /<header[^]*?<\/header>/.exec(html)?.[0] ?? "";
+    expect(header).not.toContain('role="tablist"');
+    expect(header).toMatch(/<button[^>]*aria-label="Workspace 고르기, Acme Labs"/);
+    expect(header.match(/<button/g)?.length).toBe(2);
   });
 });
 
