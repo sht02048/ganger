@@ -13,6 +13,7 @@ import appConfig, {
   privacyPolicyUrlOf,
   RELEASE_REQUIRED_ENV,
   withPush,
+  withUpdates,
 } from "./app.config";
 import type { AppConfigShape } from "./app.config";
 
@@ -156,6 +157,7 @@ describe("EAS 빌드 프로필(0227, 0233, GAN-9)", () => {
             developmentClient: z.boolean().optional(),
             distribution: z.string().optional(),
             environment: z.string().optional(),
+            channel: z.string().optional(),
             autoIncrement: z.boolean().optional(),
             node: z.string().optional(),
             pnpm: z.string().optional(),
@@ -168,6 +170,10 @@ describe("EAS 빌드 프로필(0227, 0233, GAN-9)", () => {
     .strict()
     .parse(JSON.parse(readFileSync(join(import.meta.dirname, "eas.json"), "utf8")));
   const development = easJson.build["development"];
+
+  it("development 프로필에는 업데이트 채널을 두지 않는다", () => {
+    expect(development).not.toHaveProperty("channel");
+  });
 
   it("development 프로필은 내부 배포용 개발 클라이언트를 development 환경 변수로 만든다", () => {
     expect(Object.keys(easJson.build)).toEqual(["development", "preview", "production"]);
@@ -265,6 +271,7 @@ describe("EAS 빌드 프로필(0227, 0233, GAN-9)", () => {
     expect(preview).toEqual({
       distribution: "internal",
       environment: "preview",
+      channel: "preview",
       node: development?.node,
       pnpm: development?.pnpm,
       env: { GANGER_MOBILE_BUILD: "release" },
@@ -334,6 +341,7 @@ describe("EAS 빌드 프로필(0227, 0233, GAN-9)", () => {
     expect(production).toEqual({
       distribution: "store",
       environment: "production",
+      channel: "production",
       autoIncrement: true,
       node: development?.node,
       pnpm: development?.pnpm,
@@ -444,6 +452,37 @@ describe("출시 빌드 값 검사(GAN-11)", () => {
   it("저장소의 정적 설정에 처리방침 주소를 두지 않는다", () => {
     for (const file of ["app.json", "eas.json"]) {
       expect(readFileSync(join(projectRoot, file), "utf8")).not.toMatch(/privacy/i);
+    }
+  });
+});
+
+describe("EAS Update(GAN-15)", () => {
+  const projectId = "00000000-0000-0000-0000-000000000000";
+
+  it("출시 빌드는 프로젝트 ID 로 업데이트 주소를 만들고 fingerprint 로 런타임 버전을 정한다", () => {
+    const config = configFor("release");
+    expect(config["updates"]).toEqual({ url: `https://u.expo.dev/${projectId}` });
+    expect(config["runtimeVersion"]).toEqual({ policy: "fingerprint" });
+  });
+
+  it("개발 빌드는 프로젝트 ID 가 있어도 업데이트를 받지 않는다", () => {
+    const config = configFor("development");
+    expect(config["updates"]).toEqual({ enabled: false });
+    expect(config).not.toHaveProperty("runtimeVersion");
+  });
+
+  it("프로젝트 ID 가 없으면 업데이트 주소를 만들지 않는다", () => {
+    expect(withUpdates({}, "release", null)).toEqual({ updates: { enabled: false } });
+    expect(configWith({ GANGER_MOBILE_BUILD: "development" })["updates"]).toEqual({
+      enabled: false,
+    });
+  });
+
+  it("저장소의 정적 설정에 업데이트 주소와 런타임 버전을 두지 않는다", () => {
+    for (const file of ["app.json", "eas.json"]) {
+      const stored = readFileSync(join(projectRoot, file), "utf8");
+      expect(stored).not.toContain("u.expo.dev");
+      expect(stored).not.toContain("runtimeVersion");
     }
   });
 });

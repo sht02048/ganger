@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DashboardRun, EndedRun } from "./model";
 import { RunCard, SettledRow, prProblemTone, runMenuGroups } from "./run-card";
 import type { RunCardAction } from "./run-card";
+import { colors } from "../design/tokens";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -241,7 +242,7 @@ describe("카드 행동 버튼 배치", () => {
     if (!(footer instanceof HTMLElement)) throw new Error("card-footer not found");
     expect(getComputedStyle(footer).flexDirection).toBe("row");
     const [meta, actions] = [...footer.children];
-    expect(meta?.textContent).toBe("acme-runner · Claude · 12 min");
+    expect(meta?.textContent).toBe("acme-runner · Claude · 12분");
     expect(actions?.getAttribute("data-testid")).toBe("card-actions");
     expect(actions?.querySelector('[role="button"]')?.getAttribute("aria-label")).toBe("답하기");
   });
@@ -556,5 +557,125 @@ describe("카드 누르기", () => {
     mount(<RunCard run={running} onAction={noAction} onOpen={noAction} />);
     expect(openURL).not.toHaveBeenCalled();
     openURL.mockRestore();
+  });
+});
+
+function cssColor(token: string): string {
+  const probe = document.createElement("div");
+  probe.style.backgroundColor = token;
+  return probe.style.backgroundColor;
+}
+
+function chipsOf(host: HTMLElement): HTMLElement[] {
+  return [...host.querySelectorAll<HTMLElement>('[data-testid^="blocker-chip-"]')];
+}
+
+function chipText(chip: HTMLElement): string[] {
+  return [...chip.children].map((child) => child.textContent ?? "").filter((text) => text !== "");
+}
+
+function blocker(key: string, stateName: string, stateCategory: string) {
+  return { key, title: key, stateName, stateCategory };
+}
+
+describe("선행 티켓 칩", () => {
+  const waiting: DashboardRun = {
+    ...base,
+    state: "queued",
+    queuedReason: {
+      kind: "blockers-waiting",
+      blockers: [
+        blocker("ACME-3", "In Progress", "started"),
+        blocker("ACME-4", "Todo", "unstarted"),
+      ],
+      finished: [blocker("ACME-2", "Done", "completed")],
+    },
+  };
+
+  it("미완료를 먼저, 완료를 뒤에 상태대로 그린다", () => {
+    const host = mount(<RunCard run={waiting} onAction={noAction} />);
+    expect(chipsOf(host).map((chip) => chip.dataset["testid"])).toEqual([
+      "blocker-chip-active",
+      "blocker-chip-waiting",
+      "blocker-chip-done",
+    ]);
+    expect(chipsOf(host).map((chip) => chip.getAttribute("aria-label"))).toEqual([
+      "ACME-3 In Progress",
+      "ACME-4 Todo",
+      "ACME-2 Done",
+    ]);
+  });
+
+  it("완료 티켓은 키에 취소선을 긋고 흐린 글자와 흐린 점으로 보인다", () => {
+    const host = mount(<RunCard run={waiting} onAction={noAction} />);
+    const done = host.querySelector<HTMLElement>('[data-testid="blocker-chip-done"]');
+    const [dot, key] = done === null ? [] : [...done.children];
+    if (dot === undefined || key === undefined) throw new Error("no done chip");
+    const style = getComputedStyle(key);
+    expect(`${style.textDecorationLine} ${style.textDecoration}`).toContain("line-through");
+    expect(style.color).toBe(cssColor(colors.textTertiary));
+    expect(getComputedStyle(dot).opacity).toBe("0.5");
+    expect(getComputedStyle(dot).backgroundColor).toBe(cssColor(colors.merged));
+  });
+
+  it("진행 중 티켓은 진행 점, 나머지 미완료는 대기 점이고 취소선이 없다", () => {
+    const host = mount(<RunCard run={waiting} onAction={noAction} />);
+    for (const [state, dotColor] of [
+      ["active", colors.progress],
+      ["waiting", colors.idle],
+    ] as const) {
+      const chip = host.querySelector<HTMLElement>(`[data-testid="blocker-chip-${state}"]`);
+      const [dot, key] = chip === null ? [] : [...chip.children];
+      if (dot === undefined || key === undefined) throw new Error(`no ${state} chip`);
+      expect(getComputedStyle(dot).backgroundColor).toBe(cssColor(dotColor));
+      expect(getComputedStyle(key).textDecorationLine).not.toContain("line-through");
+    }
+  });
+
+  it("멈춘 기다림의 취소 티켓은 빨간 칩에 「취소」를 보인다", () => {
+    const stuck: DashboardRun = {
+      ...base,
+      state: "queued",
+      queuedReason: {
+        kind: "blockers-stuck",
+        cause: "canceled",
+        blocker: blocker("ACME-5", "Canceled", "canceled"),
+        blockers: [
+          blocker("ACME-5", "Canceled", "canceled"),
+          blocker("ACME-6", "Todo", "unstarted"),
+        ],
+      },
+    };
+    const host = mount(<RunCard run={stuck} onAction={noAction} />);
+    const canceled = host.querySelector<HTMLElement>('[data-testid="blocker-chip-canceled"]');
+    if (canceled === null) throw new Error("no canceled chip");
+    expect(chipText(canceled)).toEqual(["ACME-5", "취소"]);
+    expect(canceled.getAttribute("aria-label")).toBe("ACME-5 취소");
+    expect(getComputedStyle(canceled).backgroundColor).toBe(cssColor(colors.problemSoft));
+    expect(chipsOf(host).map((chip) => chip.dataset["testid"])).toEqual([
+      "blocker-chip-canceled",
+      "blocker-chip-waiting",
+    ]);
+  });
+
+  it("서로 기다림은 순환 키 칩에 「서로 기다림」을 보인다", () => {
+    const cycle: DashboardRun = {
+      ...base,
+      state: "queued",
+      queuedReason: {
+        kind: "blockers-stuck",
+        cause: "cycle",
+        blocker: blocker("ACME-7", "Todo", "unstarted"),
+        blockers: [blocker("ACME-7", "Todo", "unstarted"), blocker("ACME-8", "Todo", "unstarted")],
+      },
+    };
+    const host = mount(<RunCard run={cycle} onAction={noAction} onOpen={noAction} />);
+    const stuck = host.querySelector<HTMLElement>('[data-testid="blocker-chip-stuck"]');
+    if (stuck === null) throw new Error("no stuck chip");
+    expect(chipText(stuck)).toEqual(["ACME-7", "서로 기다림"]);
+    expect(host.querySelector('[data-testid="card-press"]')?.getAttribute("aria-label")).toContain(
+      "ACME-7 서로 기다림",
+    );
+    expect(host.querySelector('[data-testid="blocker-chip-waiting"]')?.textContent).toBe("ACME-8");
   });
 });

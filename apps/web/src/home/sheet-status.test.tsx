@@ -36,7 +36,7 @@ describe("시트 머리의 끝난 때(0216)", () => {
     const html = renderWithMessages(<SheetStatus run={ended} status="succeeded" />, homeMessages);
     const label = homeJson.sheet.since.endedLabel;
     expect(labeledTimesOf(html)).toEqual([
-      { dateTime: ended.endedAt, title: label, hidden: label, visible: "1 min ago" },
+      { dateTime: ended.endedAt, title: label, hidden: label, visible: "1분 전" },
     ]);
     expect(html).not.toContain("끝났어요");
   });

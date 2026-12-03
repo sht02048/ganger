@@ -12,7 +12,7 @@ let root: Root | undefined;
 let host: HTMLDivElement | undefined;
 
 const commits = [
-  { id: "b", headline: "Fix", sha: "bbbbbbb", author: "kim", time: "5 min ago", href: null },
+  { id: "b", headline: "Fix", sha: "bbbbbbb", author: "kim", time: "5분 전", href: null },
 ];
 
 function mount(

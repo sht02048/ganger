@@ -92,6 +92,21 @@ describe("앱 셸과 창 제목 표시줄(0113)", () => {
 });
 
 describe("한 줄 머리(0113)", () => {
+  it("제목 바로 옆 자리(beside)는 제목 다음에 오고 데스크톱 앱에서 끌기에서 뺀다(GAN-30)", () => {
+    const html = inWindow(
+      true,
+      <PageHeader
+        title="Tickets"
+        beside={<div role="tablist">탭</div>}
+        actions={<a href="/x">행동</a>}
+      />,
+    );
+    expect(html).toMatch(/<header data-app-region="drag"/);
+    expect(html).toMatch(
+      /<h1[^>]*>Tickets<\/h1><div data-app-region="no-drag"[^>]*><div role="tablist">탭<\/div><\/div><\/div>/,
+    );
+  });
+
   it("제목(h1)과 요약 문장이 한 줄에 나란하고 행동은 그 오른쪽이다", () => {
     const html = inWindow(false, shell());
     const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));

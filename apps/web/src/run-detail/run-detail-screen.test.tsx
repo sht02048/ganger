@@ -150,6 +150,18 @@ describe("Run 상세의 돌아가기 (0181)", () => {
   );
 });
 
+describe("Run 상세 머리 부제(GAN-29 회귀)", () => {
+  it("메뉴 화면과 달리 머리에 키·프로젝트 부제를 그대로 둔다", () => {
+    const { db, ids } = seedDatabase();
+    const run = found(db, ids.get("ACME-10"));
+    const html = render({ kind: "found", run });
+    const header = /<header[^]*?<\/header>/.exec(html)?.[0] ?? "";
+    const subtitle = /<p[^>]*>([^<]*)<\/p>/.exec(header)?.[1] ?? "";
+    expect(subtitle).toContain("ACME-10");
+    expect(subtitle).toContain(run.trackerProject);
+  });
+});
+
 describe("Run 상세의 티켓 링크 (0197)", () => {
   it("머리에 런의 트래커 경로를 새 탭으로 여는 이름 있는 링크가 있다", () => {
     const { db, ids } = seedDatabase();
@@ -1069,7 +1081,7 @@ describe("Run 상세 화면", () => {
     const { db } = seedDatabase();
     const extra = addExtraEnded(db);
     const body = text(render(page(db, extra.get("ACME-23"))));
-    expect(body).toContain("시작하지 않고 1 min 기다린 뒤 끝났어요");
+    expect(body).toContain("시작하지 않고 1분 기다린 뒤 끝났어요");
     expect(body).not.toContain("만에 끝났어요");
   });
 
@@ -1196,7 +1208,6 @@ describe("Run 상세 화면", () => {
     );
     expect(text(html)).toContain(runJson.lastOutput.title);
     expect(text(html)).toContain("로그인 버튼을 고쳤어요");
-    expect(html).not.toContain("<details");
 
     updateRunRecords(db, id, { lastLog: null });
     expect(text(render(page(db, id)))).toContain(runJson.lastOutput.none);
@@ -1337,13 +1348,13 @@ describe("Run 상세 화면", () => {
       "스위치 더하기",
       questionJson.other,
       `aria-label="${questionJson.structure.refs}"`,
-      questionJson.structure.source,
-      `aria-label="${questionJson.structure.noteLabel}"`,
+      ">PR #918<",
       questionJson.send,
     ].map((part) => [part, html.indexOf(part)] as const);
     expect(order.filter(([, at]) => at === -1)).toEqual([]);
     expect(order).toEqual(order.toSorted(([, a], [, b]) => a - b));
     expect(body).not.toContain("티켓대로 머지 (추천)");
+    expect(html).not.toContain(`aria-label="${questionJson.otherLabel}"`);
     expect(html).toContain('href="https://github.com/acme/app/pull/918"');
     expect(html).not.toContain('href="AGENTS.md"');
   });
@@ -1459,7 +1470,14 @@ describe("Run 상세 화면", () => {
     const fetched = labeledTimesOf(html).find((time) => time.title === runJson.log.fetchedLabel);
     expect(fetched?.hidden).toBe(runJson.log.fetchedLabel);
     expect(body).toContain(`가져온 2줄 · ${runJson.log.fetchedLabel} ${fetched?.visible ?? "?"}`);
-    expect(html.replace(/<[^>]+>/g, "")).not.toMatch(/(ago|Just now) [가-힣]/);
+    const textAfterLabeledTimes = html
+      .split(/<time dateTime="[^"]*" title="[^"]*">/)
+      .slice(1)
+      .map((rest) =>
+        rest.slice(rest.indexOf("</time>") + "</time>".length).replace(/<[^>]+>/g, ""),
+      );
+    expect(textAfterLabeledTimes.length).toBeGreaterThan(0);
+    for (const rest of textAfterLabeledTimes) expect(rest).not.toMatch(/^\s*[가-힣]/);
   });
 
   it("완료 보고 본문과 같은 티켓의 다른 런을 보인다", () => {
@@ -1553,7 +1571,7 @@ describe("Run 상세 화면", () => {
       queuedReason: { kind: "usage-limit", provider: "claude", resetsInMs: 68 * 60_000 },
     });
     expect(text(render(page(db, id)))).toContain(
-      "모든 러너가 Claude 한도에 닿아 1 hr 8 min 뒤 풀려요",
+      "모든 러너가 Claude 한도에 닿아 1시간 8분 뒤 풀려요",
     );
   });
 
@@ -1591,13 +1609,13 @@ describe("Run 상세 화면", () => {
     recordRunQuestions(db, id, [
       { id: toQuestionId("q-1"), body: "계속할까요?", options: [], askedAt: minutes(50) },
     ]);
-    expect(text(render(page(db, id)))).toContain("Question 1 hr 10 min 답을 기다려요");
+    expect(text(render(page(db, id)))).toContain("Question 1시간 10분 답을 기다려요");
     recordRunQuestions(db, id, [
       { id: toQuestionId("q-2"), body: "나중 질문", options: [], askedAt: minutes(100) },
     ]);
     const body = text(render(page(db, id)));
-    expect(body).toContain("Question 1 hr 10 min 답을 기다려요 계속할까요?");
-    expect(body).not.toContain("20 min 답을 기다려요");
+    expect(body).toContain("Question 1시간 10분 답을 기다려요 계속할까요?");
+    expect(body).not.toContain("20분 답을 기다려요");
   });
 
   it("타임라인은 같은 날이면 시각만, 다른 날이면 날짜를 붙인다", () => {

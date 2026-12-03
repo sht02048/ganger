@@ -90,6 +90,7 @@ export interface KanbanCardProps {
   blockers?: ReactNode;
   prChips?: ReactNode;
   stuck?: boolean;
+  status?: ReactNode;
   meta?: ReactNode;
   metaTone?: "problem";
   time?: ReactNode;
@@ -112,6 +113,7 @@ export function KanbanCard({
   blockers,
   prChips,
   stuck = false,
+  status,
   meta,
   metaTone,
   time,
@@ -130,7 +132,8 @@ export function KanbanCard({
   const detailId = `${ownId}detail`;
   const chipsId = `${ownId}chips`;
   const footId = `${ownId}foot`;
-  const hasFoot = meta !== undefined || time !== undefined || action !== undefined;
+  const hasFoot =
+    status !== undefined || meta !== undefined || time !== undefined || action !== undefined;
   const hasChips = blockers !== undefined || prChips !== undefined;
   const keyed = ticketKey !== undefined;
   const cornerAction = action !== undefined && !actionFullWidth;
@@ -231,9 +234,11 @@ export function KanbanCard({
               {...stylex.props(
                 styles.foot,
                 keyed && styles.footKeyed,
+                status !== undefined && styles.footWithStatus,
                 cornerAction && styles.footWithAction,
               )}
             >
+              {status === undefined ? null : <span {...stylex.props(styles.status)}>{status}</span>}
               <span
                 {...stylex.props(
                   textStyles("meta"),
@@ -430,6 +435,8 @@ const styles = stylex.create({
     minWidth: 0,
     paddingTop: space.s1,
   },
+  footWithStatus: { alignItems: "center" },
+  status: { display: "flex", flexShrink: 0 },
   footWithAction: {
     alignItems: { default: "center", [breakpoints.kanbanCardActionBelow]: "baseline" },
     minHeight: { default: size.control, [breakpoints.kanbanCardActionBelow]: 0 },

@@ -1,7 +1,7 @@
 {
   "title": "디자인 시스템",
   "documentTitle": "디자인 시스템 · Ganger",
-  "subtitle": "packages/ui 의 토큰과 컴포넌트예요. 규칙은 packages/ui/DESIGN.md 에 있어요.",
+  "subtitle": "packages/ui의 토큰과 컴포넌트예요. 규칙은 packages/ui/DESIGN.md에 있어요.",
   "theme": "다크",
   "nav": {
     "label": "디자인 시스템 목차",
@@ -100,7 +100,7 @@
     "sampleTitle": "주문 목록 필터가 새로고침 뒤 사라짐",
     "sampleBody": "PR이 열려 있지만 병합되지 않았어요. CI는 통과했고 리뷰를 기다려요.",
     "sampleUi": "runner-a에서 Claude Code가 처리했어요",
-    "sampleMeta": "ACME-123 · 12 min ago",
+    "sampleMeta": "ACME-123 · 12분 전",
     "sampleLabel": "열 머리글",
     "fontSize": "크기 fontSize",
     "fontWeight": "굵기 fontWeight",
@@ -165,9 +165,9 @@
     "timeNote": "시간은 TimeSlot, 버튼은 RowActionSlot에 둬요. 글 길이가 달라도, 버튼이 없어도 시간과 버튼이 같은 자리에 서요.",
     "timeLabel": "시간 칸 예시",
     "answer": "답하기",
-    "timeSeconds": "<1 min",
-    "timeMinutes": "12 min",
-    "timeHours": "1 hr 3 min",
+    "timeSeconds": "1분 미만",
+    "timeMinutes": "12분",
+    "timeHours": "1시간 3분",
     "timeDate": "11월 17일"
   },
   "tabs": {
@@ -182,11 +182,14 @@
     "panelRunning": "지금 러너에서 도는 런이에요.",
     "panelQueued": "capacity를 기다리는 런이 없어요.",
     "sheetLabel": "런 패널 보기",
-    "sheetPr": "PR",
-    "sheetNone": "없음",
     "sheetPrWithId": "PR #571",
     "sheetDot": "CI 실패나 충돌이 있어요",
-    "sheetRun": "런"
+    "sheetRun": "런",
+    "sheetQuestion": "질문",
+    "sheetQuestionDot": "답을 기다려요",
+    "sheetQuestionNone": "질문 없음",
+    "sheetPrNone": "PR 없음",
+    "sheetEmptyLabel": "질문과 PR이 없는 런 패널 보기"
   },
   "table": {
     "note": "행을 누르거나 위아래 화살표로 고르면 오른쪽 패널이 바뀌어요. 표가 좁아지면 에이전트, 러너 순으로 열을 접어 제목 아래 줄로 옮겨요.",
@@ -260,7 +263,7 @@
   "form": {
     "note": "라벨은 위, 도움말은 아래예요. 오류는 입력 아래 빨간 글로 보여요.",
     "hostLabel": "ssh Host",
-    "hostHint": "~/.ssh/config 의 Host 이름이에요",
+    "hostHint": "~/.ssh/config의 Host 이름이에요",
     "pathLabel": "Orca 경로",
     "pathError": "이 경로에서 orca를 찾지 못했어요",
     "agentLabel": "에이전트",
@@ -304,7 +307,7 @@
     "noParent": "상위 이슈 없음"
   },
   "tooltip": {
-    "note": "아이콘 버튼의 이름, 잘린 값의 전체, 보이는 이름에 없는 상태(Runner Issue 수 같은)를 보일 때만 써요. 보이는 글을 그대로 되풀이하지 않아요. 아이콘 버튼은 action 을 주면 Tooltip 트리거가 곧 버튼이에요(버튼 안에 버튼을 두지 않아요). 링크가 트리거면 render 로 넘겨요. 키가 묶인 동작은 shortcut 으로 키를 함께 보여요(맥은 ⌘, 그 밖은 Ctrl). shortcut 은 키를 묶지 않아서 키가 실제로 동작하는 곳에만 줘요(레일은 데스크톱 앱 안에서만).",
+    "note": "아이콘 버튼의 이름, 잘린 값의 전체, 보이는 이름에 없는 상태(Runner Issue 수 같은)를 보일 때만 써요. 보이는 글을 그대로 되풀이하지 않아요. 아이콘 버튼은 action을 주면 Tooltip 트리거가 곧 버튼이에요(버튼 안에 버튼을 두지 않아요). 링크가 트리거면 render로 넘겨요. 키가 묶인 동작은 shortcut으로 키를 함께 보여요(맥은 ⌘, 그 밖은 Ctrl). shortcut은 키를 묶지 않아서 키가 실제로 동작하는 곳에만 줘요(레일은 데스크톱 앱 안에서만).",
     "trigger": "capacity 2/3",
     "content": "동시에 런 3개까지 돌릴 수 있어요",
     "iconAction": "닫기",
@@ -357,9 +360,9 @@
     "waiting": "주문 목록 필터 유지",
     "queued": "헬스 체크 엔드포인트 추가",
     "sectionTitle": "In progress",
-    "runningTime": "25 min",
-    "waitingTime": "3 min",
-    "queuedTime": "<1 min"
+    "runningTime": "25분",
+    "waitingTime": "3분",
+    "queuedTime": "1분 미만"
   },
   "sections": {
     "note": "제목 역할로 구역의 무게를 골라요. 오른쪽에 링크를 둘 수 있어요.",
@@ -395,7 +398,7 @@
   "signals": {
     "title": "PR #12",
     "detail": "Open",
-    "meta": "5 min ago",
+    "meta": "5분 전",
     "metaLabel": "마지막으로 읽은 때",
     "ci": "CI",
     "ciValue": "7개 중 2개 실패",
@@ -413,15 +416,15 @@
     "factAgentValue": "Claude Code",
     "factWorked": "일한 시간",
     "factWorkedValue": "시작 전",
-    "commits": "커밋 3개 · 마지막 5 min ago",
+    "commits": "커밋 3개 · 마지막 5분 전",
     "commitNewTab": "새 탭에서 열려요",
     "commitFix": "Fix lint",
     "commitLong": "Rename the client option to keep it consistent with the rest of the checkout module",
     "commitAdd": "Add retry",
-    "commitTimeRecent": "5 min ago",
-    "commitTimeMiddle": "30 min ago",
-    "commitTimeOld": "1 hr ago",
-    "commitsFailedSummary": "커밋 12개 · 마지막 2 hr ago",
+    "commitTimeRecent": "5분 전",
+    "commitTimeMiddle": "30분 전",
+    "commitTimeOld": "1시간 전",
+    "commitsFailedSummary": "커밋 12개 · 마지막 2시간 전",
     "commitsFailed": "커밋을 불러오지 못했어요",
     "commitsRetry": "다시 시도"
   },
@@ -434,7 +437,7 @@
     "loadGpu": "GPU",
     "loadNone": "없음",
     "panelTitle": "공급자 사용량",
-    "panelMeta": "3 min ago",
+    "panelMeta": "3분 전",
     "panelMetaLabel": "마지막으로 읽은 때",
     "panelRow": "PanelRows는 Row의 안쪽 여백만큼 밖으로 내어 글자를 블록 제목 선에 맞춰요.",
     "listTitle": "관계",
@@ -445,7 +448,7 @@
     "listRow": "시계 adapter 하나로 합치기",
     "listRowDone": "세션 정리 타이머",
     "listRowWaiting": "재시도 정책 정리",
-    "listRowMeta": "선행 티켓을 기다려요 · 45 min",
+    "listRowMeta": "선행 티켓을 기다려요 · 45분",
     "columnsLead": "ResponsiveColumns 행",
     "columnsUsage": "사용량",
     "panelBody": "UsageMeter는 이름과 %를 한 줄에 두고 막대를 아래에 둬요. PanelSection은 블록 제목 줄 끝에 숫자·시각을 둬요."
@@ -474,7 +477,7 @@
     "step2": "다시 확인을 눌러요",
     "recheck": "다시 확인",
     "offlineTitle": "runner-c가 Offline이에요",
-    "offlineBody": "10 min 동안 응답이 없어요."
+    "offlineBody": "10분 동안 응답이 없어요."
   },
   "statTile": {
     "note": "큰 숫자와 뜻, 앞 기간과 비교한 줄이에요. 좋아지면 초록, 나빠지면 빨강이에요.",
@@ -484,7 +487,7 @@
     "failedDetail": "앞 7일보다 2개 늘었어요",
     "wait": "사람을 기다린 시간",
     "waitDetail": "앞 7일과 같아요",
-    "waitValue": "12 min"
+    "waitValue": "12분"
   },
   "brand": {
     "note": "제품 기호와 반장 마스코트예요. 레일에는 취구가 노란 브랜드판을 쓰고, 마스코트는 빈 상태·로딩·404에만 둬요. 마스코트는 장식이라 화면 읽기 프로그램이 건너뛰어요.",
@@ -500,7 +503,7 @@
   },
   "blocks": {
     "shell": {
-      "note": "AppFrame은 왼쪽 아이콘 레일과 본문이에요. 화면은 ScreenLayout 맨 위에 PageHeader 한 줄 머리(제목·요약·행동)를 두고, 레일 맨 아래에 제품 기호를 둬요. 데스크톱 앱에서는 레일 위 56px을 창 신호등 자리로 비우고 머리 줄과 함께 창을 끄는 자리로 써요.",
+      "note": "AppFrame은 왼쪽 아이콘 레일과 본문이에요. 화면은 ScreenLayout 맨 위에 PageHeader 한 줄 머리(제목·행동, 위치를 알리는 화면만 부제)를 두고, 레일 맨 아래에 제품 기호를 둬요. 데스크톱 앱에서는 레일 위 56px을 창 신호등 자리로 비우고 머리 줄과 함께 창을 끄는 자리로 써요.",
       "web": "웹 브라우저",
       "desktop": "데스크톱 앱(신호등 자리)",
       "pending": "화면 이동이 150ms를 넘으면 본문 맨 위에 진행 줄이 지나가요.",
@@ -509,9 +512,8 @@
       "noticeNote": "서버에 5초 넘게 닿지 않으면 본문 맨 위 전체 폭에 빨간 띠(FrameNotice)가 떠요.",
       "noticeDemo": "끊김 띠 보기",
       "noticeMessage": "서버에 닿지 않아요. 다시 연결하는 중이에요.",
-      "noticeAside": "3 min ago",
+      "noticeAside": "3분 전",
       "noticeAction": "다시 읽기",
-      "summary": "런 12개 중 2개가 처리할 일이에요.",
       "action": "런 맡기기",
       "brand": "Ganger",
       "workspace": "Acme",
@@ -532,7 +534,7 @@
       "problemTone": "저장하지 못했어요. 다시 해 볼 수 있어요."
     },
     "chips": {
-      "note": "Chip은 짧은 표시예요. 지울 수 있는 조건은 RemovableChip으로 두고, 지우기 이름을 함께 줘요.",
+      "note": "Chip은 짧은 표시예요. 새 탭으로 여는 근거 링크는 LinkChip이고 전체 주소를 title로 남겨요. 지울 수 있는 조건은 RemovableChip으로 두고, 지우기 이름을 함께 줘요.",
       "required": "필수",
       "optional": "선택",
       "runner": "러너: runner-a",
@@ -561,8 +563,6 @@
       "answerLabel": "답",
       "pick": "답을 하나 골라 주세요",
       "empty": "답을 써 주세요",
-      "sendNote": "보낸 답은 바로 에이전트에게 전해져요",
-      "shortcut": "⌘ Enter로 보낼 수 있어요",
       "send": "보내기",
       "sending": "보내는 중…",
       "failed": "답을 보내지 못했어요. 다시 보내 주세요.",
@@ -575,20 +575,43 @@
       "memoryPlus": "바로 끝나요",
       "memoryMinus": "다시 켜면 비어요",
       "refLink": "https://example.com/acme/pull/412",
+      "refLinkName": "example.com/…/412",
       "refPath": "packages/db/src/cache.ts",
+      "checkHeadline": "PR #412 화면을 확인해 주세요",
+      "checkRest": "판정 통과 · 필수 CI 통과",
+      "checkChecks": "확인할 것",
+      "checkSearch": "검색 결과",
+      "checkLoading": "탭 이동 로딩",
+      "checkRiskLabel": "위험",
+      "checkRisk": "되돌리기 쉬워요 · 설정 화면만 · PR revert",
       "reasons": "이유",
       "effects": "선택지별 영향",
       "refs": "근거",
-      "source": "에이전트가 쓴 원문",
       "recommended": "추천",
-      "noteLabel": "덧붙일 말",
-      "notePlaceholder": "덧붙일 말 (선택)",
-      "preselected": "추천을 미리 골라 뒀어요 · ⌘ Enter로 보낼 수 있어요",
       "sentSending": "보냈어요 · 러너에 전하는 중",
       "sentDelivered": "전달됐어요 · 에이전트가 이어서 일해요",
-      "sourceBody": "헬스 체크 캐시를 SQLite에 둘까요, 메모리에 둘까요?\n\nWhy:\n- 헬스 체크가 틱마다 같은 조회를 3번 돌려요\n\nEffects:\n- SQLite: 다시 켜도 남아요 / 마이그레이션이 하나 늘어요\n- 메모리: 바로 끝나요 / 다시 켜면 비어요\n\nRefs: https://example.com/acme/pull/412, packages/db/src/cache.ts",
       "sentDetail": "“SQLite” — 오늘 안에 끝내 주세요",
-      "sentDeliveredDetail": "“SQLite”"
+      "sentDeliveredDetail": "“SQLite”",
+      "historyTitle": "지난 질문",
+      "historyCount": "3개",
+      "historyAnswer": "답",
+      "historyPicked": "고른 답",
+      "historyMore": "{count}개 더 보기",
+      "historyTimeLabel": "처리한 때",
+      "historyKindQuestion": "질문",
+      "historyKindCheck": "Human Check",
+      "historyKindPermission": "Permission",
+      "historyQuestion": "테스트 샤드를 4개로 나눌까요, 지금처럼 2개로 둘까요?",
+      "historyQuestionAnswer": "4개로 나누기",
+      "historyQuestionOther": "2개 그대로",
+      "historyPermission": "rm -rf .turbo && pnpm build",
+      "historyPermissionAnswer": "거절함",
+      "historyPermissionReason": "거절 이유 — “캐시는 지우지 말고 빌드만 다시 해 주세요”",
+      "historyCheck": "미리보기에서 로그인 화면을 확인해 주세요",
+      "historyCheckAnswer": "확인했어요",
+      "historyTime1": "18분 전",
+      "historyTime2": "33분 전",
+      "historyTime3": "41분 전"
     },
     "qrCode": {
       "note": "기기 연결처럼 다른 기기가 읽을 값은 QrCode예요. 어두운 화면에서도 밝은 바탕을 유지해 카메라가 읽어요.",
@@ -677,13 +700,18 @@
       "title": "ACME-11 재시도 간격 바꾸기",
       "detail": "재시도 간격을 바꿀까요?",
       "meta": "runner-a · Claude Code",
-      "time": "12 min",
+      "time": "12분",
       "action": "답하기",
       "checkKey": "ACME-12",
       "checkTag": "Human Check",
       "checkTitle": "결제 화면 확인",
       "checkAction": "확인하기",
       "plainTitle": "ACME-10 결제 실패 재시도",
+      "endedKey": "ACME-7",
+      "endedTitle": "관리자 환불 권한 분리",
+      "endedStatus": "Succeeded",
+      "endedMeta": "PR #7",
+      "endedTime": "1시간 전",
       "blockedKey": "ACME-15",
       "blockedTitle": "알림 묶기",
       "blockedMeta": "선행 티켓 ACME-13이 취소됐어요",
@@ -699,7 +727,7 @@
       "prMore": "+1",
       "menuLabel": "ACME-10 런 메뉴",
       "pause": "멈추기",
-      "subheading": "처리할 일 없이 끝났어요",
+      "subheading": "확인해 주세요",
       "cancel": "취소하기"
     },
     "sheet": {
@@ -708,7 +736,7 @@
       "close": "닫기"
     },
     "icons": {
-      "note": "버튼과 표시에 쓰는 아이콘이에요. 이름이 필요하면 VisuallyHidden으로 줘요.",
+      "note": "버튼과 표시에 쓰는 아이콘이에요. Lucide(ISC 라이선스)에서만 골라 써요. 이름이 필요하면 VisuallyHidden으로 줘요.",
       "hidden": "확인, 닫기, 펼치기"
     },
     "settingsRows": {
@@ -719,7 +747,7 @@
       "change": "바꾸기",
       "minutes": "최대 실행 시간",
       "info": "최대 실행 시간 도움말",
-      "infoContent": "런이 이 시간을 넘기면 멈추고 Failed 로 끝내요.",
+      "infoContent": "런이 이 시간을 넘기면 멈추고 Failed로 끝내요.",
       "sleep": "서버가 도는 동안 맥이 잠들지 않게",
       "sleepDetail": "뚜껑을 닫으면 그래도 잠들어요",
       "saved": "저장했어요",

@@ -3,34 +3,47 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
 import type { ReactNode } from "react";
+import Activity from "lucide-react-native/icons/activity";
+import Check from "lucide-react-native/icons/check";
+import Clock from "lucide-react-native/icons/clock";
+import ScanLine from "lucide-react-native/icons/scan-line";
+import Server from "lucide-react-native/icons/server";
+import Settings from "lucide-react-native/icons/settings";
 import { createRoot } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  ActionList,
   BrandMascot,
-  Button,
   DEFAULT_MASCOT_ART,
+  RESTING_MASCOT_PATHS,
+  RestingMascot,
+  Wordmark,
+} from "./brand";
+import {
+  ActionList,
+  AnswerDock,
+  BackButton,
+  Button,
   Card,
   CardFooter,
   CardInfo,
   Chip,
   ChoiceChips,
   ExternalLink,
+  FoldedBand,
   FoldedText,
   IconButton,
   LinkButton,
   LinkTile,
+  PickerButton,
   PressableRow,
   RadioRow,
   RaisedBox,
+  SegmentedControl,
   SplitButton,
   StepList,
   TextButton,
-  Wordmark,
-  RESTING_MASCOT_PATHS,
-  RestingMascot,
   Sheet,
   StatusPill,
   SwitchRow,
@@ -40,6 +53,7 @@ import {
   buttonColorsOf,
   pillColorsOf,
 } from "./components";
+import { ICONS } from "./icons";
 import { Platform } from "react-native";
 
 import { KeptScreen } from "../kept-screen";
@@ -233,6 +247,112 @@ describe("IconButton", () => {
     expect(settings.querySelector('[data-testid="problem-dot"]')).toBeNull();
     press(runners);
     expect(onPress).toHaveBeenCalledOnce();
+  });
+});
+
+function drawnIcons(host: ParentNode): Array<string | null> {
+  return [...host.querySelectorAll("svg")].map((svg) => {
+    expect(svg.getAttribute("aria-hidden")).toBe("true");
+    const name = [...svg.classList].find((item) => item.startsWith("lucide-"));
+    return name === undefined ? null : name.slice("lucide-".length);
+  });
+}
+
+describe("Lucide 아이콘(GAN-34)", () => {
+  it("이름마다 대응표의 Lucide 컴포넌트를 고른다", () => {
+    expect(ICONS).toEqual({
+      runners: Server,
+      settings: Settings,
+      queued: Clock,
+      running: Activity,
+      done: Check,
+      qr: ScanLine,
+    });
+  });
+
+  it("아이콘 버튼의 설정과 Runners는 톱니와 서버다", () => {
+    const host = mount(
+      <>
+        <IconButton icon="settings" accessibilityLabel="설정" onPress={() => {}} />
+        <IconButton icon="runners" accessibilityLabel="Runners" onPress={() => {}} />
+      </>,
+    );
+    expect(drawnIcons(host)).toEqual(["settings", "server"]);
+  });
+
+  it("Queued·Running·Done 탭은 시계·활동·체크다", () => {
+    const tab = { todoCount: 0, todoLabel: "" };
+    const host = mount(
+      <TabBar
+        label="런 상태"
+        value="queued"
+        onChange={() => {}}
+        options={[
+          {
+            ...tab,
+            value: "queued",
+            label: "Queued",
+            icon: "queued",
+            accessibilityLabel: "Queued",
+          },
+          {
+            ...tab,
+            value: "running",
+            label: "Running",
+            icon: "running",
+            accessibilityLabel: "Running",
+          },
+          { ...tab, value: "done", label: "Done", icon: "done", accessibilityLabel: "Done" },
+        ]}
+      />,
+    );
+    expect(drawnIcons(host)).toEqual(["clock", "activity", "check"]);
+  });
+
+  it("바깥 링크·뒤로·QR·펼침·다음도 Lucide 아이콘이다", () => {
+    const onPress = () => {};
+    const icons = (node: ReactNode) => drawnIcons(mount(node));
+    expect(
+      icons(<ExternalLink label="PR #7" accessibilityLabel="열기" onPress={onPress} />),
+    ).toEqual(["external-link"]);
+    expect(icons(<LinkButton label="열기" onPress={onPress} />)).toEqual(["external-link"]);
+    expect(icons(<BackButton label="뒤로" onPress={onPress} />)).toEqual(["chevron-left"]);
+    expect(icons(<Button label="QR 읽기" icon="qr" />)).toEqual(["scan-line"]);
+    expect(
+      icons(<PickerButton label="acme" accessibilityLabel="acme" onPress={onPress} />),
+    ).toEqual(["chevron-down"]);
+    expect(
+      icons(
+        <SplitButton
+          label="합치기"
+          groupLabel="합치기"
+          menuLabel="더 보기"
+          onPress={onPress}
+          onMenuPress={onPress}
+        />,
+      ),
+    ).toEqual(["chevron-down"]);
+    expect(
+      icons(<ActionList items={[{ key: "a", label: "보기", chevron: true, onPress }]} />),
+    ).toEqual(["chevron-right"]);
+  });
+
+  it("작은 기호의 선은 크기와 상관없이 화면에서 전과 같은 굵기다", () => {
+    const strokeOf = (node: ReactNode) =>
+      Number(mount(node).querySelector("svg path")?.getAttribute("stroke-width"));
+    const onPress = () => {};
+    expect((strokeOf(<LinkButton label="열기" onPress={onPress} />) * size.menuIcon) / 24).toBe(
+      1.875,
+    );
+    expect(
+      (strokeOf(<PickerButton label="acme" accessibilityLabel="acme" onPress={onPress} />) *
+        size.chevron) /
+        24,
+    ).toBe(1.5);
+    expect(strokeOf(<BackButton label="뒤로" onPress={onPress} />)).toBe(2);
+    expect(
+      strokeOf(<IconButton icon="settings" accessibilityLabel="설정" onPress={onPress} />),
+    ).toBe(1.8);
   });
 });
 
@@ -703,6 +823,56 @@ describe("LinkTile과 ActionList", () => {
   });
 });
 
+describe("SegmentedControl", () => {
+  it("글자 탭 묶음이고 고른 탭을 알리며, 점은 이름과 함께 읽힌다", () => {
+    const onChange = vi.fn<(value: string) => void>();
+    mount(
+      <SegmentedControl
+        label="런 패널 보기"
+        options={[
+          { value: "run", label: "런" },
+          {
+            value: "question",
+            label: "질문",
+            dot: { tone: "check", label: "Human Check를 기다려요" },
+          },
+          { value: "pr", label: "PR" },
+        ]}
+        value="run"
+        onChange={onChange}
+      />,
+    );
+    const tabs = [...document.body.querySelectorAll('[role="tab"]')];
+    expect(tabs.map((tab) => tab.getAttribute("aria-label"))).toEqual([
+      "런",
+      "질문, Human Check를 기다려요",
+      "PR",
+    ]);
+    expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
+    expect(document.body.querySelector('[data-testid="segment-dot-check"]')).not.toBeNull();
+    press(tabs[2] ?? null);
+    expect(onChange).toHaveBeenCalledWith("pr");
+  });
+});
+
+describe("답 카드와 접힌 띠", () => {
+  it("확인 버튼은 청록 면에 어두운 글자다", () => {
+    expect(buttonColorsOf("confirm")).toEqual({ surface: colors.check, tone: "onAccent" });
+  });
+
+  it("접힌 띠는 이름과 펼치기를 함께 읽는 버튼이다", () => {
+    const onPress = vi.fn<() => void>();
+    mount(
+      <AnswerDock>
+        <FoldedBand label="Human Check를 기다려요" actionLabel="펼치기" onPress={onPress} />
+      </AnswerDock>,
+    );
+    const band = document.body.querySelector('[aria-label="Human Check를 기다려요, 펼치기"]');
+    press(band);
+    expect(onPress).toHaveBeenCalledOnce();
+  });
+});
+
 describe("Sheet 머리와 키보드", () => {
   it("iOS에서는 키보드가 오르기 시작할 때(keyboardWillShow) 바로 맞춘다", () => {
     const os = Platform.OS;
@@ -727,26 +897,30 @@ describe("Sheet 머리와 키보드", () => {
     }
   });
 
-  it("closeButton이면 제목 줄에 닫기 버튼을 두고, eyebrow를 제목 위에 둔다", () => {
+  it("닫기 버튼 없이 eyebrow를 제목 위에, header를 제목 아래에 두고 바깥을 누르면 닫는다", () => {
     const onClose = vi.fn<() => void>();
     mount(
       <Sheet
         visible
-        closeButton
-        title="질문에 답하기"
+        title="결제 재시도"
         eyebrow="ACME-1"
+        header="런 질문 PR"
         closeLabel="닫기"
         onClose={onClose}
       >
         내용
       </Sheet>,
     );
+    const sheet = document.body.querySelector('[data-testid="sheet"]');
+    expect(sheet?.querySelector('[aria-label="닫기"]')).toBeNull();
+    expect(sheet?.textContent).not.toContain("✕");
     const closers = document.body.querySelectorAll('[aria-label="닫기"]');
-    expect(closers).toHaveLength(2);
-    press(closers[1] ?? null);
+    expect(closers).toHaveLength(1);
+    press(closers[0] ?? null);
     expect(onClose).toHaveBeenCalledOnce();
-    const text = document.body.textContent ?? "";
-    expect(text.indexOf("ACME-1")).toBeLessThan(text.indexOf("질문에 답하기"));
+    const text = sheet?.textContent ?? "";
+    expect(text.indexOf("ACME-1")).toBeLessThan(text.indexOf("결제 재시도"));
+    expect(text.indexOf("결제 재시도")).toBeLessThan(text.indexOf("런 질문 PR"));
   });
 
   it("닫기를 주지 않으면 뒤 배경을 버튼으로 두지 않아 시트 안의 행동만 남긴다", () => {

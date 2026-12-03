@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { workspaceSearch } from "../shell/all-view";
 
 export const BACK_ORIGINS = [
   "dashboard",
@@ -62,11 +63,15 @@ export function originOfHistoryState(
 
 export const RUN_ANSWER_HASH = "answer";
 
-export function ticketRunTarget(runId: string, ws: string | undefined, place?: "answer") {
+export function ticketRunTarget(
+  runId: string,
+  search: { ws?: string | undefined; in?: string | undefined },
+  place?: "answer",
+) {
   return {
     to: "/runs/$runId" as const,
     params: { runId },
-    search: { ws },
+    search: workspaceSearch(search),
     state: backState("tickets"),
     ...(place === "answer" ? { hash: RUN_ANSWER_HASH } : {}),
   };

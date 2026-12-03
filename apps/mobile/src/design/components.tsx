@@ -1,9 +1,11 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { ComponentRef, ReactElement, ReactNode, Ref } from "react";
 import {
   ActivityIndicator,
+  Animated,
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   RefreshControl,
@@ -13,18 +15,18 @@ import {
   TextInput,
   View,
 } from "react-native";
-import type { RefreshControlProps } from "react-native";
+import type { GestureResponderHandlers, RefreshControlProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle, Path } from "react-native-svg";
+import type { BlockerChipState } from "@ganger/core/blockers";
 
+import { BrandMark } from "./brand";
+import type { BrandMarkName } from "./brand";
+import { BackIcon, ExpandIcon, ExternalIcon, NamedIcon, NextIcon } from "./icons";
+import type { IconName } from "./icons";
 import { useKeyboardVisible } from "./keyboard";
 import { Text, toneColorOf } from "./text";
 import type { TextTone } from "./text";
-import { brandArt, colors, fontFamily, fontSize, lineHeight, radius, size, space } from "./tokens";
-import { WORDMARK } from "./wordmark";
-
-const MASCOT_BODY = "M20 58a30 30 0 0 1 60 0v8a14 14 0 0 1-14 14H34a14 14 0 0 1-14-14z";
-const MASCOT_BRIM = "M16 46h56a10 10 0 0 1 10 10H26a10 10 0 0 1-10-10z";
+import { colors, fontFamily, fontSize, lineHeight, radius, size, space } from "./tokens";
 
 export function Card({
   emphasis = "none",
@@ -102,7 +104,7 @@ export function CardFooter({ children }: { children: ReactNode }) {
   );
 }
 
-export type ButtonVariant = "primary" | "secondary" | "danger" | "answer" | "check";
+export type ButtonVariant = "primary" | "secondary" | "danger" | "answer" | "check" | "confirm";
 
 export const ScreenShown = createContext(true);
 
@@ -112,6 +114,7 @@ const buttonColors: Record<ButtonVariant, { surface: string; tone: TextTone }> =
   danger: { surface: colors.bgControl, tone: "problem" },
   answer: { surface: colors.answerSoft, tone: "answer" },
   check: { surface: colors.checkSoft, tone: "check" },
+  confirm: { surface: colors.check, tone: "onAccent" },
 };
 
 export function buttonColorsOf(variant: ButtonVariant): { surface: string; tone: TextTone } {
@@ -133,7 +136,7 @@ export function Button({
   variant?: ButtonVariant;
   compact?: boolean;
   large?: boolean;
-  icon?: "qr";
+  icon?: Extract<IconName, "qr">;
   issueCount?: number;
   accessibilityLabel?: string;
   disabled?: boolean;
@@ -156,7 +159,14 @@ export function Button({
         disabled ? styles.disabled : null,
       ]}
     >
-      {icon === undefined ? null : <QrFrameIcon color={toneColorOf(buttonColors[variant].tone)} />}
+      {icon === undefined ? null : (
+        <NamedIcon
+          name={icon}
+          color={toneColorOf(buttonColors[variant].tone)}
+          iconSize={size.buttonIcon}
+          strokeWidth={2}
+        />
+      )}
       <Text
         variant={compact ? "meta" : "title"}
         tone={buttonColors[variant].tone}
@@ -509,68 +519,6 @@ export function StepList({ label, steps }: { label: string; steps: ReadonlyArray
   );
 }
 
-export const DEFAULT_MASCOT_ART = {
-  body: MASCOT_BODY,
-  brim: MASCOT_BRIM,
-  wink: "M57 66.5q5-5 10 0",
-  eye: { cx: 38, cy: 66, r: 4.3 },
-} as const;
-
-export function BrandMascot() {
-  return (
-    <View testID="mascot-default" aria-hidden>
-      <Svg width={size.brandMascot} height={size.brandMascot} viewBox="0 0 100 100">
-        <Path d={DEFAULT_MASCOT_ART.body} fill={brandArt.body} />
-        <Path d={DEFAULT_MASCOT_ART.brim} fill={brandArt.brim} />
-        <Circle
-          cx={DEFAULT_MASCOT_ART.eye.cx}
-          cy={DEFAULT_MASCOT_ART.eye.cy}
-          r={DEFAULT_MASCOT_ART.eye.r}
-          fill={brandArt.eye}
-        />
-        <Path
-          d={DEFAULT_MASCOT_ART.wink}
-          fill="none"
-          stroke={brandArt.eye}
-          strokeWidth={3.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
-    </View>
-  );
-}
-
-export function Wordmark({ label }: { label: string }) {
-  const width = (size.wordmarkHeight * WORDMARK.width) / WORDMARK.height;
-  return (
-    <View testID="wordmark" accessible role="img" aria-label={label}>
-      <Svg
-        width={width}
-        height={size.wordmarkHeight}
-        viewBox={`0 0 ${WORDMARK.width} ${WORDMARK.height}`}
-      >
-        <Path d={WORDMARK.path} fill={colors.textPrimary} />
-      </Svg>
-    </View>
-  );
-}
-
-function QrFrameIcon({ color }: { color: string }) {
-  return (
-    <Svg width={size.buttonIcon} height={size.buttonIcon} viewBox="0 0 24 24" aria-hidden>
-      <Path
-        d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3M8 12h8"
-        fill="none"
-        stroke={color}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
 export function FoldedText({
   label,
   text,
@@ -674,16 +622,7 @@ export function BackButton({ label, onPress }: { label: string; onPress: () => v
       onPress={onPress}
       style={({ pressed }) => [styles.backButton, pressed ? styles.pressed : null]}
     >
-      <Svg width={size.backIcon} height={size.backIcon} viewBox="0 0 24 24" aria-hidden>
-        <Path
-          d="M15 5l-7 7 7 7"
-          fill="none"
-          stroke={colors.textSecondary}
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
+      <BackIcon color={colors.textSecondary} iconSize={size.backIcon} />
     </Pressable>
   );
 }
@@ -747,6 +686,55 @@ export function Chip({
   );
 }
 
+const blockerDot: Record<BlockerChipState, PillStatus> = {
+  waiting: "queued",
+  active: "running",
+  done: "succeeded",
+  canceled: "failed",
+  stuck: "failed",
+};
+
+export function BlockerChip({
+  state,
+  ticketKey,
+  stateName,
+}: {
+  state: BlockerChipState;
+  ticketKey: string;
+  stateName: string;
+}) {
+  const problem = state === "canceled" || state === "stuck";
+  const done = state === "done";
+  return (
+    <View
+      testID={`blocker-chip-${state}`}
+      accessibilityLabel={`${ticketKey} ${stateName}`}
+      style={[styles.chip, problem ? { backgroundColor: colors.problemSoft } : null]}
+    >
+      <View
+        style={[
+          styles.dot,
+          { backgroundColor: pillColors[blockerDot[state]].dot },
+          done ? styles.dotDone : null,
+        ]}
+      />
+      <Text
+        variant="small"
+        tone={problem ? "problem" : done ? "tertiary" : "secondary"}
+        strikethrough={done}
+        numberOfLines={1}
+      >
+        {ticketKey}
+      </Text>
+      {problem ? (
+        <Text variant="small" tone="problem" numberOfLines={1}>
+          {stateName}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 const CHOICE_CHIP_HIT_SLOP = {
   top: (size.touchTarget - size.choiceChip) / 2,
   bottom: (size.touchTarget - size.choiceChip) / 2,
@@ -788,34 +776,8 @@ export function ExternalLink({
       <Text variant="title" tone="accent" weight="semibold" numberOfLines={1}>
         {label}
       </Text>
-      <Svg width={size.linkIcon} height={size.linkIcon} viewBox="0 0 12 12" aria-hidden>
-        <Path
-          d="M4 2h6v6M10 2L3 9"
-          fill="none"
-          stroke={colors.accentText}
-          strokeWidth={1.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
+      <ExternalIcon color={colors.accentText} iconSize={size.linkIcon} strokePx={1.5} />
     </Pressable>
-  );
-}
-
-const EXTERNAL_GLYPH_PATH = "M4 2h6v6M10 2L3 9";
-
-function ExternalGlyph({ color, iconSize }: { color: string; iconSize: number }) {
-  return (
-    <Svg width={iconSize} height={iconSize} viewBox="0 0 12 12" aria-hidden>
-      <Path
-        d={EXTERNAL_GLYPH_PATH}
-        fill="none"
-        stroke={color}
-        strokeWidth={1.25}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
   );
 }
 
@@ -845,38 +807,11 @@ export function LinkButton({
         disabled ? styles.disabled : null,
       ]}
     >
-      <ExternalGlyph color={colors.textSecondary} iconSize={size.menuIcon} />
+      <ExternalIcon color={colors.textSecondary} iconSize={size.menuIcon} strokePx={1.875} />
       <Text variant="control" numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
-  );
-}
-
-export type IconName = "runners" | "settings" | "queued" | "running" | "done";
-
-const ICON_PATHS: Record<IconName, string> = {
-  runners:
-    "M5 4h14a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 13h14a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z",
-  settings:
-    "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1",
-  queued: "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM12 8v4l3 2",
-  running: "M3 12h4l3-7 4 14 3-7h4",
-  done: "M5 12l5 5L19 7",
-};
-
-function Icon({ name, color, iconSize }: { name: IconName; color: string; iconSize: number }) {
-  return (
-    <Svg width={iconSize} height={iconSize} viewBox="0 0 24 24" aria-hidden>
-      <Path
-        d={ICON_PATHS[name]}
-        fill="none"
-        stroke={color}
-        strokeWidth={1.8}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
   );
 }
 
@@ -898,7 +833,7 @@ export function IconButton({
       onPress={onPress}
       style={({ pressed }) => [styles.iconButton, pressed ? styles.pressed : null]}
     >
-      <Icon name={icon} color={colors.textSecondary} iconSize={size.iconButtonIcon} />
+      <NamedIcon name={icon} color={colors.textSecondary} iconSize={size.iconButtonIcon} />
       {problemDot ? <View testID="problem-dot" style={styles.problemDot} /> : null}
     </Pressable>
   );
@@ -923,16 +858,7 @@ export function PickerButton({
       <Text variant="title" weight="semibold" numberOfLines={1}>
         {label}
       </Text>
-      <Svg width={size.chevron} height={size.chevron} viewBox="0 0 12 12" aria-hidden>
-        <Path
-          d="M2.5 4.5L6 8l3.5-3.5"
-          fill="none"
-          stroke={colors.textSecondary}
-          strokeWidth={1.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
+      <ExpandIcon color={colors.textSecondary} iconSize={size.chevron} />
     </Pressable>
   );
 }
@@ -1022,7 +948,7 @@ export function TabBar<Value extends string>({
             style={({ pressed }) => [styles.tabItem, pressed ? styles.pressed : null]}
           >
             <View style={styles.tabIcon}>
-              <Icon name={option.icon} color={toneColorOf(tone)} iconSize={size.tabIcon} />
+              <NamedIcon name={option.icon} color={toneColorOf(tone)} iconSize={size.tabIcon} />
               {option.todoCount === 0 ? null : (
                 <View style={styles.tabBadge}>
                   <TodoBadge count={option.todoCount} label={option.todoLabel} />
@@ -1040,34 +966,6 @@ export function TabBar<Value extends string>({
         );
       })}
     </View>
-  );
-}
-
-export type BrandMarkName = "linear" | "github";
-
-const BRAND_MARKS: Record<BrandMarkName, { viewBox: string; path: string }> = {
-  linear: {
-    viewBox: "0 0 100 100",
-    path: "M1.2 61.5c-.2-1 1-1.6 1.7-.9l36.5 36.5c.7.7.1 1.9-.9 1.7C20 94.7 5.3 80 1.2 61.5ZM0 46.9c0 .3.1.6.3.8l52 52c.2.2.5.3.8.3 2.4-.1 4.7-.4 7-.9.8-.2 1.1-1.2.5-1.8L2.7 39.4c-.6-.6-1.6-.3-1.8.5-.5 2.3-.8 4.6-.9 7Zm4.2-17.2c-.2.4-.1.9.2 1.2l64.7 64.7c.3.3.8.4 1.2.2 1.8-.8 3.5-1.7 5.1-2.7.5-.3.6-1.1.2-1.5L8.4 24.4c-.4-.4-1.2-.3-1.5.2-1 1.6-1.9 3.3-2.7 5.1Zm8.5-11.6c-.4-.4-.4-1 0-1.4C21.8 6.4 35.2 0 50.1 0 77.7 0 100 22.3 100 49.9c0 14.9-6.4 28.3-16.7 37.4-.4.4-1 .4-1.4 0L12.7 18.1Z",
-  },
-  github: {
-    viewBox: "0 0 16 16",
-    path: "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z",
-  },
-};
-
-export function BrandMark({ name }: { name: BrandMarkName }) {
-  const mark = BRAND_MARKS[name];
-  return (
-    <Svg
-      testID={`brand-mark-${name}`}
-      width={size.brandMark}
-      height={size.brandMark}
-      viewBox={mark.viewBox}
-      aria-hidden
-    >
-      <Path d={mark.path} fill={colors.textPrimary} />
-    </Svg>
   );
 }
 
@@ -1150,16 +1048,7 @@ export function ActionList({ items }: { items: ReadonlyArray<ListItem> }) {
             </Text>
           </View>
           {item.chevron === true ? (
-            <Svg width={size.chevron} height={size.chevron} viewBox="0 0 12 12" aria-hidden>
-              <Path
-                d="M4.5 2.5L8 6l-3.5 3.5"
-                fill="none"
-                stroke={colors.textTertiary}
-                strokeWidth={1.5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
+            <NextIcon color={colors.textTertiary} iconSize={size.chevron} />
           ) : null}
         </Pressable>
       ))}
@@ -1218,21 +1107,10 @@ export function SplitButton({
               pressed && !disabled ? styles.pressed : null,
             ]}
           >
-            <Svg
-              width={size.splitMenuIcon}
-              height={size.splitMenuIcon}
-              viewBox="0 0 12 12"
-              aria-hidden
-            >
-              <Path
-                d="M2.5 4.5L6 8l3.5-3.5"
-                fill="none"
-                stroke={disabled ? colors.textDisabled : colors.textOnAccent}
-                strokeWidth={1.5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
+            <ExpandIcon
+              color={disabled ? colors.textDisabled : colors.textOnAccent}
+              iconSize={size.splitMenuIcon}
+            />
           </Pressable>
         </>
       )}
@@ -1348,8 +1226,38 @@ export function SwitchRow({
 }
 
 type SheetClose =
-  | { closeLabel: string; onClose: () => void; closeButton?: boolean }
-  | { closeLabel?: never; onClose?: never; closeButton?: never };
+  | { closeLabel: string; onClose: () => void }
+  | { closeLabel?: never; onClose?: never };
+
+const SHEET_SWIPE_CLOSE_DISTANCE = size.listRow * 2;
+const SHEET_SWIPE_CLOSE_VELOCITY = 0.5;
+
+function useSwipeDown(onClose: (() => void) | undefined) {
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+  const [offset] = useState(() => new Animated.Value(0));
+  const [panHandlers, setPanHandlers] = useState<GestureResponderHandlers>({});
+  useEffect(() => {
+    const settle = () => Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start();
+    const responder = PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gesture) =>
+        close.current !== undefined && gesture.dy > space.s2 && gesture.dy > Math.abs(gesture.dx),
+      onPanResponderMove: (_, gesture) => offset.setValue(Math.max(0, gesture.dy)),
+      onPanResponderRelease: (_, gesture) => {
+        const onSwipeClose = close.current;
+        const closing =
+          gesture.dy > SHEET_SWIPE_CLOSE_DISTANCE || gesture.vy > SHEET_SWIPE_CLOSE_VELOCITY;
+        if (closing && onSwipeClose !== undefined) onSwipeClose();
+        settle();
+      },
+      onPanResponderTerminate: settle,
+    });
+    setPanHandlers(responder.panHandlers);
+  }, [offset]);
+  return { offset, panHandlers };
+}
 
 export function Sheet({
   visible,
@@ -1358,7 +1266,7 @@ export function Sheet({
   onClose,
   onDismiss,
   eyebrow,
-  closeButton = false,
+  header,
   fill = false,
   composed = false,
   children,
@@ -1367,6 +1275,7 @@ export function Sheet({
   title: string;
   onDismiss?: () => void;
   eyebrow?: ReactNode;
+  header?: ReactNode;
   fill?: boolean;
   composed?: boolean;
   children: ReactNode;
@@ -1374,6 +1283,10 @@ export function Sheet({
   const insets = useSafeAreaInsets();
   const screenShown = useContext(ScreenShown);
   const keyboard = useKeyboardVisible();
+  const swipe = useSwipeDown(onClose);
+  useEffect(() => {
+    if (visible) swipe.offset.setValue(0);
+  }, [visible, swipe.offset]);
   return (
     <Modal
       visible={visible && screenShown}
@@ -1396,33 +1309,176 @@ export function Sheet({
             style={styles.sheetBackdrop}
           />
         )}
-        <View
+        <Animated.View
           testID="sheet"
           accessibilityViewIsModal
           style={[
             styles.sheet,
             fill ? [styles.sheetFill, { marginTop: insets.top + space.s2 }] : null,
             { paddingBottom: keyboard ? space.s2 : insets.bottom + space.s4 },
+            { transform: [{ translateY: swipe.offset }] },
           ]}
         >
-          <View style={styles.sheetHandle} />
-          <View style={styles.sheetHead}>
+          <View testID="sheet-head" style={styles.sheetHead} {...swipe.panHandlers}>
+            <View style={styles.sheetHandle} />
             {eyebrow === undefined ? null : eyebrow}
-            <View style={styles.sheetTitleRow}>
-              <View style={styles.sheetTitle}>
-                <Text variant="panel" heading>
-                  {title}
-                </Text>
-              </View>
-              {closeButton && onClose !== undefined ? (
-                <TextButton label={closeLabel} onPress={onClose} />
-              ) : null}
-            </View>
+            <Text variant="panel" heading>
+              {title}
+            </Text>
+            {header === undefined ? null : header}
           </View>
           {composed ? children : <SheetBody>{children}</SheetBody>}
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+export type SegmentDot = "answer" | "check";
+
+export interface SegmentOption<Value extends string> {
+  value: Value;
+  label: string;
+  dot?: { tone: SegmentDot; label: string } | null;
+}
+
+const SEGMENT_HIT_SLOP = (size.touchTarget - size.segmentItem) / 2;
+
+export function SegmentedControl<Value extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: ReadonlyArray<SegmentOption<Value>>;
+  value: Value;
+  onChange: (next: Value) => void;
+}) {
+  return (
+    <View
+      testID="segmented"
+      accessibilityRole="tablist"
+      accessibilityLabel={label}
+      style={styles.segment}
+    >
+      {options.map((option) => {
+        const selected = option.value === value;
+        const dot = option.dot ?? null;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="tab"
+            accessibilityLabel={dot === null ? option.label : `${option.label}, ${dot.label}`}
+            aria-selected={selected}
+            hitSlop={{ top: SEGMENT_HIT_SLOP, bottom: SEGMENT_HIT_SLOP }}
+            onPress={() => onChange(option.value)}
+            style={({ pressed }) => [
+              styles.segmentItem,
+              selected ? styles.segmentItemSelected : null,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <Text
+              variant="meta"
+              tone={selected ? "primary" : "secondary"}
+              weight="semibold"
+              numberOfLines={1}
+            >
+              {option.label}
+            </Text>
+            {dot === null ? null : (
+              <View
+                testID={`segment-dot-${dot.tone}`}
+                style={[styles.segmentDot, { backgroundColor: colors[dot.tone] }]}
+              />
+            )}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function AnswerDock({ children }: { children: ReactNode }) {
+  return (
+    <View testID="answer-dock" style={styles.dock}>
+      {children}
+    </View>
+  );
+}
+
+export function FoldedBand({
+  label,
+  actionLabel,
+  onPress,
+}: {
+  label: string;
+  actionLabel: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      testID="folded-band"
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${actionLabel}`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.foldedBand, pressed ? styles.pressed : null]}
+    >
+      <View style={styles.foldedBandLabel}>
+        <Text variant="body" tone="primary" numberOfLines={1}>
+          {label}
+        </Text>
+      </View>
+      <Text variant="meta" tone="secondary">
+        {actionLabel}
+      </Text>
+    </Pressable>
+  );
+}
+
+export interface FactItem {
+  key: string;
+  label: string;
+  value: string;
+  empty?: boolean;
+}
+
+export function FactCells({ items }: { items: ReadonlyArray<FactItem> }) {
+  if (items.length === 0) return null;
+  return (
+    <View testID="fact-cells" style={styles.factCells}>
+      {items.map((item) => (
+        <View
+          key={item.key}
+          accessible
+          accessibilityLabel={`${item.label}, ${item.value}`}
+          style={styles.factCell}
+        >
+          <Text variant="small">{item.label}</Text>
+          <Text
+            variant="body"
+            tone={item.empty === true ? "tertiary" : "primary"}
+            numberOfLines={1}
+          >
+            {item.value}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function DefinitionRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <View testID="definition-row" style={styles.definitionRow}>
+      <View style={styles.definitionLabel}>
+        <Text variant="body" tone="tertiary">
+          {label}
+        </Text>
+      </View>
+      <View style={styles.definitionValue}>{children}</View>
+    </View>
   );
 }
 
@@ -1463,49 +1519,6 @@ export function SheetSendRow({ note, children }: { note: string; children: React
         <Text variant="small">{note}</Text>
       </View>
       {children}
-    </View>
-  );
-}
-
-export const RESTING_MASCOT_PATHS = {
-  body: MASCOT_BODY,
-  brim: MASCOT_BRIM,
-  eyes: "M33 66q5 4 10 0M57 66q5 4 10 0",
-  snoreLarge: "M79 30h7l-7 8h7",
-  snoreSmall: "M89 17h5l-5 6h5",
-} as const;
-
-export function RestingMascot() {
-  return (
-    <View testID="mascot-resting" aria-hidden>
-      <Svg width={size.mascot} height={size.mascot} viewBox="0 0 100 100">
-        <Path d={RESTING_MASCOT_PATHS.body} fill={brandArt.body} />
-        <Path d={RESTING_MASCOT_PATHS.brim} fill={brandArt.brim} />
-        <Path
-          d={RESTING_MASCOT_PATHS.eyes}
-          fill="none"
-          stroke={brandArt.eye}
-          strokeWidth={3.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <Path
-          d={RESTING_MASCOT_PATHS.snoreLarge}
-          fill="none"
-          stroke={brandArt.snore}
-          strokeWidth={2.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <Path
-          d={RESTING_MASCOT_PATHS.snoreSmall}
-          fill="none"
-          stroke={brandArt.snore}
-          strokeWidth={2.2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
     </View>
   );
 }
@@ -1722,6 +1735,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   dot: { width: size.dot, height: size.dot, borderRadius: radius.full },
+  dotDone: { opacity: 0.5 },
   switchRow: {
     minHeight: size.touchTarget,
     flexDirection: "row",
@@ -1853,9 +1867,7 @@ const styles = StyleSheet.create({
     borderTopColor: colors.borderDefault,
   },
   listLabel: { flex: 1 },
-  sheetHead: { gap: space.s1 },
-  sheetTitleRow: { flexDirection: "row", alignItems: "center", gap: space.s2 },
-  sheetTitle: { flex: 1 },
+  sheetHead: { gap: space.s1, paddingTop: space.s2, marginTop: -space.s2 },
   sheetFill: { flexGrow: 1, maxHeight: undefined },
   sheetContentFill: { flexGrow: 1 },
   sendRow: { flexDirection: "row", alignItems: "center", gap: space.s3 },
@@ -1880,8 +1892,62 @@ const styles = StyleSheet.create({
     paddingTop: space.s2,
     gap: space.s3,
   },
+  segment: {
+    flexDirection: "row",
+    padding: space.px2,
+    borderRadius: radius.segmentOuter,
+    backgroundColor: colors.bgControl,
+  },
+  segmentItem: {
+    flex: 1,
+    minHeight: size.segmentItem,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space.px6,
+    borderRadius: radius.segmentInner,
+  },
+  segmentItemSelected: { backgroundColor: colors.bgSelected },
+  segmentDot: { width: size.segmentDot, height: size.segmentDot, borderRadius: radius.full },
+  dock: {
+    gap: space.s2,
+    marginHorizontal: -space.s4,
+    paddingHorizontal: space.s4,
+    paddingTop: space.s3,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderDefault,
+  },
+  foldedBand: {
+    minHeight: size.touchTarget,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.s2,
+    paddingHorizontal: space.s3,
+    borderRadius: radius.button,
+    backgroundColor: colors.bgControl,
+  },
+  foldedBandLabel: { flex: 1 },
+  factCells: { flexDirection: "row", gap: space.s2 },
+  factCell: {
+    flex: 1,
+    gap: space.px2,
+    paddingHorizontal: space.s3,
+    paddingVertical: space.s2,
+    borderRadius: radius.card,
+    backgroundColor: colors.bgControl,
+  },
+  definitionRow: {
+    flexDirection: "row",
+    gap: space.s3,
+    paddingVertical: space.s2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle,
+  },
+  definitionLabel: { width: size.definitionLabel },
+  definitionValue: { flex: 1, gap: space.s1, alignItems: "flex-start" },
   sheetHandle: {
     alignSelf: "center",
+    marginBottom: space.s2,
     width: size.sheetHandleWidth,
     height: size.sheetHandleHeight,
     borderRadius: radius.full,

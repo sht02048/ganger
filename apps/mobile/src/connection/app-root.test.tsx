@@ -326,7 +326,7 @@ describe("디스크 캐시(M56)", () => {
     expect(host.textContent).toContain("ACME-138");
     expect(band()).toBeNull();
     await advance(OUTAGE_REVEAL.delayMs);
-    expect(band()?.textContent).toBe("서버에 닿지 않아요마지막으로 읽음 · 5 min ago다시 읽기");
+    expect(band()?.textContent).toBe("서버에 닿지 않아요마지막으로 읽음 · 5분 전다시 읽기");
     const answer = document.body.querySelector('[aria-label^="답하기"]');
     expect(answer?.getAttribute("aria-disabled")).toBe("true");
   });
@@ -697,7 +697,7 @@ describe("서버에 닿지 않을 때(M31)", () => {
     expect(byLabel("답하기")?.getAttribute("aria-disabled")).not.toBe("true");
     server.state.mode = "offline";
     await advance(3 * 60_000);
-    expect(band()?.textContent).toContain("마지막으로 읽음 · 3 min ago");
+    expect(band()?.textContent).toContain("마지막으로 읽음 · 3분 전");
     expect(host.textContent).toContain("ACME-138");
     expect(byLabel("답하기")?.getAttribute("aria-disabled")).toBe("true");
     await press("답하기");
@@ -735,7 +735,7 @@ describe("끊김 띠와 바로 다시 읽기(GAN-7)", () => {
     const [reason, lastRead] = [...(text?.children ?? [])];
     expect(reason?.textContent).toBe("서버에 닿지 않아요");
     expect(getComputedStyle(reason ?? document.body).fontFamily).toBe(fontFamily.semibold);
-    expect(lastRead?.textContent).toBe("마지막으로 읽음 · 3 min ago");
+    expect(lastRead?.textContent).toBe("마지막으로 읽음 · 3분 전");
     expect(button?.getAttribute("aria-label")).toBe("다시 읽기");
   });
 
@@ -758,7 +758,7 @@ describe("끊김 띠와 바로 다시 읽기(GAN-7)", () => {
     const time = host.querySelector('[data-testid="card-footer"]')?.firstElementChild
       ?.firstElementChild;
     const before = time?.textContent;
-    expect(before).toMatch(/\d+ min/);
+    expect(before).toMatch(/\d+분/);
     await advance(5 * 60_000);
     expect(time?.textContent).toBe(before);
     expect(getComputedStyle(time ?? document.body).color).toBe(cssColor(colors.textTertiary));

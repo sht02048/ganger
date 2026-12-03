@@ -4,16 +4,18 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { InputHistoryItem, QuestionHistoryItem } from "@ganger/app/home/input-history";
 import type { HomePage, HomeRun, InputWait } from "@ganger/app/home/model";
 import { DEFAULT_TIME_ZONE } from "@ganger/app/time-zone";
 import homeJson from "../../messages/ko/home.json" with { type: "json" };
 import questionJson from "../../messages/ko/question.json" with { type: "json" };
 import { appMessages, defaultLocale } from "../i18n";
 import { MutationRejectedError } from "../query/mutation-error";
-import { toQuestionId, toRunId, toTicketKey } from "@ganger/core";
+import { toPermissionRequestId, toQuestionId, toRunId, toTicketKey } from "@ganger/core";
 import { HomeScreen } from "./home-screen";
 import type { HomeScreenProps } from "./home-screen";
 import { homeMessages } from "./messages";
+import type { InputHistoryLoader } from "./sheet-input-history";
 
 const toast = vi.hoisted(() => vi.fn<(message: string) => void>());
 
@@ -163,6 +165,7 @@ function draw(page: HomePage, actions: Partial<HomeScreenProps> = {}) {
           onControl={() => Promise.resolve("requested")}
           onMerge={() => Promise.resolve({ ok: true as const, replayed: false })}
           onLoadCommits={() => Promise.resolve([])}
+          onLoadInputHistory={() => Promise.resolve([])}
           onClearTodo={resolved}
           {...actions}
         />
@@ -359,6 +362,16 @@ describe("Dashboard 패널 보내기(티켓 0193)", () => {
     expect(dialog()).toBeNull();
     expect(toast.mock.calls).toEqual([[fill(message)]]);
     expect(document.activeElement).toBe(cardButton(runId));
+  });
+
+  it("Human Check 폼에는 비워 둬도 된다는 줄과 다시 Running이 된다는 줄이 없다", async () => {
+    const page = withInput(loadSeededPage(), checkInput);
+    draw(page);
+    await openSheet(targetRun(page).id);
+    const form = dialog()?.querySelector("[data-human-check]");
+    expect(form?.textContent).toContain(questionJson.humanCheck.noteLabel);
+    expect(form?.textContent).not.toContain("비워 둬도 돼요");
+    expect(form?.textContent).not.toContain("다시 Running이 돼요");
   });
 
   it("Permission 거절을 보내면 패널을 닫고 결과를 알린다", async () => {
@@ -578,14 +591,26 @@ function tabs(): HTMLElement[] {
   return [...(dialog()?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
 }
 
-function selectedTab(): string | undefined {
-  return tabs().find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
+function tabName(tab: HTMLElement): string | null {
+  return tab.getAttribute("aria-label");
+}
+
+function selectedTab(): string | null | undefined {
+  const tab = tabs().find((candidate) => candidate.getAttribute("aria-selected") === "true");
+  return tab === undefined ? undefined : tabName(tab);
 }
 
 function tabNamed(prefix: string): HTMLElement {
-  const tab = tabs().find((candidate) => candidate.textContent.startsWith(prefix));
+  const tab = tabs().find((candidate) => tabName(candidate)?.startsWith(prefix) === true);
   if (tab === undefined) throw new Error(`no tab ${prefix}`);
   return tab;
+}
+
+function panelOf(tab: HTMLElement): HTMLElement {
+  const id = tab.getAttribute("aria-controls");
+  const panel = id === null ? null : document.getElementById(id);
+  if (panel === null) throw new Error(`no panel for ${tabName(tab)}`);
+  return panel;
 }
 
 const failingPr: HomeRun["pullRequest"] = {
@@ -621,22 +646,34 @@ function withEndedPr(page: HomePage, pullRequest: HomeRun["pullRequest"]): HomeP
 
 const sheet = homeJson.sheet;
 
-describe("Dashboard 패널 탭(티켓 0199)", () => {
-  it("「런」과 「PR」 탭을 두고, PR 이 없으면 「PR」 옆에 흐린 없음을 단다", async () => {
+const waitingName = `${sheet.tabs.question} · ${sheet.questionDot.answer}`;
+
+describe("Dashboard 패널 아이콘 탭(티켓 0199, GAN-17)", () => {
+  it("「런」·「질문」·「PR」을 아이콘만으로 그리고 이름은 aria-label 로 읽는다", async () => {
     const page = withInput(loadSeededPage(), checkInput);
     draw(page);
     await openSheet(targetRun(page).id);
     expect(dialog()?.querySelector('[role="tablist"]')?.getAttribute("aria-label")).toBe(
       sheet.tabs.label,
     );
-    expect(tabs().map((tab) => tab.textContent)).toEqual([
+    expect(tabs().map(tabName)).toEqual([
       sheet.tabs.run,
-      `${sheet.tabs.pr} ${sheet.tabs.prNone}`,
+      `${sheet.tabs.question} · ${sheet.questionDot.check}`,
+      sheet.tabs.prNone,
     ]);
-    expect(selectedTab()).toBe(sheet.tabs.run);
+    for (const tab of tabs()) {
+      expect(tab.textContent).toBe("");
+      expect(tab.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    }
+    expect(selectedTab()).toBe(`${sheet.tabs.question} · ${sheet.questionDot.check}`);
+    expect(
+      tabNamed(sheet.tabs.question).querySelector("[data-tab-dot]")?.getAttribute("data-tab-dot"),
+    ).toBe("check");
+    expect(tabNamed(sheet.tabs.prNone).hasAttribute("data-dim")).toBe(true);
+    expect(tabNamed(sheet.tabs.question).hasAttribute("data-dim")).toBe(false);
   });
 
-  it("Queued 런은 「PR」 탭이 없다", async () => {
+  it("Queued 런은 「질문」·「PR」 탭이 없다", async () => {
     const page: HomePage = {
       ...loadSeededPage(),
       queued: [
@@ -645,37 +682,107 @@ describe("Dashboard 패널 탭(티켓 0199)", () => {
     };
     draw(page);
     await openSummary("run-queued");
-    expect(tabs().map((tab) => tab.textContent)).toEqual([sheet.tabs.run]);
+    expect(tabs().map(tabName)).toEqual([sheet.tabs.run]);
   });
 
-  it("answer 모드는 「런」 탭 맨 위에 폼을 보이고, 카드 본문으로 연 summary 모드는 폼 없이 기다리는 일을 줄로 보인다", async () => {
+  it("answer 모드는 「질문」 탭에 폼을 보이고, 「런」 탭에는 러너·티켓·기록만 남는다", async () => {
     const page = withInput(loadSeededPage(), questionInput);
     draw(page);
     const runId = targetRun(page).id;
     await openSheet(runId);
-    expect(dialog()?.querySelector('input[type="radio"]')).not.toBeNull();
+    expect(selectedTab()).toBe(waitingName);
+    expect(panelOf(tabNamed(sheet.tabs.question)).querySelector('input[type="radio"]')).not.toBe(
+      null,
+    );
+    const runPanel = panelOf(tabNamed(sheet.tabs.run));
+    expect(runPanel.querySelector('input[type="radio"]')).toBeNull();
+    expect(runPanel.textContent).toContain("runner-1");
+    expect(runPanel.textContent).toContain(sheet.ticket);
+    expect(runPanel.textContent).toContain(sheet.record);
     await press(dialogButton(sheet.close));
 
     await openSummary(runId);
-    expect(dialog()?.querySelector('input[type="radio"]')).toBeNull();
-    expect(dialog()?.textContent).toContain(sheet.waitingFor.question);
+    expect(selectedTab()).toBe(sheet.tabs.run);
+    expect(panelOf(tabNamed(sheet.tabs.run)).textContent).toContain(sheet.waitingFor.question);
     expect(dialog()?.textContent).toContain(sheet.worked);
   });
 
-  it("Permission 은 따로 여는 버튼이 없어 summary 모드에서도 거절 폼을 보인다", async () => {
+  it("Permission 거절 폼은 「질문」 탭에 있고 summary 모드로 열어도 점으로 알린다", async () => {
     const page = withInput(loadSeededPage(), permissionInput);
     draw(page);
     await openSummary(targetRun(page).id);
-    expect(dialogButton(homeJson.permission.send)).toBeDefined();
+    expect(selectedTab()).toBe(sheet.tabs.run);
+    const question = tabNamed(waitingName);
+    expect(question.querySelector("[data-tab-dot]")?.getAttribute("data-tab-dot")).toBe("answer");
+    expect(panelOf(tabNamed(sheet.tabs.run)).textContent).toContain(sheet.waitingFor.permission);
+    await press(question);
+    expect(panelOf(question).textContent).toContain(homeJson.permission.send);
+    expect(panelOf(tabNamed(sheet.tabs.run)).textContent).not.toContain(homeJson.permission.send);
   });
 
-  it("끝난 런의 PR 에 CI 실패가 있으면 「PR」 탭으로 열고 탭 이름에 번호와 빨간 점 이름을 단다", async () => {
+  it("입력이 한 번도 없던 런은 「질문」 탭을 흐리게 두고, 열면 빈 안내를 보인다", async () => {
+    const running: HomeRun = { ...baseRun("run-running", "ACME-50"), state: "running" };
+    draw({ ...loadSeededPage(), running: [running] });
+    await openSummary("run-running");
+    const question = tabNamed(sheet.tabs.questionNone);
+    expect(question.hasAttribute("data-dim")).toBe(true);
+    expect(question.querySelector("[data-tab-dot]")).toBeNull();
+    await press(question);
+    expect(selectedTab()).toBe(sheet.tabs.questionNone);
+    expect(panelOf(question).textContent).toContain(sheet.question.none);
+    expect(panelOf(question).textContent).toContain(sheet.question.noneYet);
+    await press(dialogButton(sheet.close));
+
+    await openSummary("run-ended");
+    await press(tabNamed(sheet.tabs.questionNone));
+    expect(panelOf(tabNamed(sheet.tabs.questionNone)).textContent).toBe(sheet.question.noneEnded);
+  });
+
+  it("입력이 있었던 런은 「질문」 탭을 흐리게 두지 않는다", async () => {
+    const running: HomeRun = {
+      ...baseRun("run-running", "ACME-50"),
+      state: "running",
+      hadInput: true,
+    };
+    draw({ ...loadSeededPage(), running: [running] });
+    await openSummary("run-running");
+    const question = tabNamed(sheet.tabs.question);
+    expect(tabName(question)).toBe(sheet.tabs.question);
+    expect(question.hasAttribute("data-dim")).toBe(false);
+  });
+
+  it("「런」 탭을 보는 중에 새 질문이 오면 탭은 그대로 두고 「질문」 탭에 점만 켠다", async () => {
+    const page = loadSeededPage();
+    draw(page);
+    await openSummary(targetRun(page).id);
+    expect(selectedTab()).toBe(sheet.tabs.run);
+    expect(tabNamed(sheet.tabs.question).querySelector("[data-tab-dot]")).toBeNull();
+    draw(withInput(page, questionInput));
+    await settle();
+    expect(selectedTab()).toBe(sheet.tabs.run);
+    const question = tabNamed(waitingName);
+    expect(question.querySelector("[data-tab-dot]")?.getAttribute("data-tab-dot")).toBe("answer");
+  });
+
+  it("답을 보내면 「질문」 탭의 점이 꺼진다", async () => {
+    const page = withInput(loadSeededPage(), questionInput);
+    draw(page);
+    await openSheet(targetRun(page).id);
+    await sendQuestion();
+    draw(withInput(page, { ...questionInput, answered: true }));
+    await settle();
+    expect(tabName(tabNamed(sheet.tabs.question))).toBe(sheet.tabs.question);
+    expect(tabNamed(sheet.tabs.question).querySelector("[data-tab-dot]")).toBeNull();
+  });
+
+  it("끝난 런의 PR 에 CI 실패가 있으면 「PR」 탭으로 열고 이름에 번호와 빨간 점 이름을 단다", async () => {
     draw(withEndedPr(loadSeededPage(), failingPr));
     await openSummary("run-ended");
     const pr = tabNamed("PR #42");
     expect(pr.getAttribute("aria-selected")).toBe("true");
     expect(pr.querySelector("[data-tab-dot]")?.getAttribute("data-tab-dot")).toBe("problem");
-    expect(pr.textContent).toBe(`PR #42 ${sheet.prDot.problem}`);
+    expect(tabName(pr)).toBe(`PR #42 · ${sheet.prDot.problem}`);
+    expect(pr.hasAttribute("data-dim")).toBe(false);
     expect(dialog()?.textContent).toContain("lint");
   });
 
@@ -690,10 +797,10 @@ describe("Dashboard 패널 탭(티켓 0199)", () => {
     expect(selectedTab()).toBe(sheet.tabs.run);
     await press(dialogButton(sheet.close));
     await openSummary("run-ended");
-    expect(selectedTab()).toBe(`PR #42 ${sheet.prDot.problem}`);
+    expect(selectedTab()).toBe(`PR #42 · ${sheet.prDot.problem}`);
   });
 
-  it("「PR」 탭에 다녀와도 「런」 탭에 쓰던 답이 남는다", async () => {
+  it("「PR」 탭에 다녀와도 「질문」 탭에 쓰던 답이 남는다", async () => {
     const page = withInput(loadSeededPage(), { ...questionInput, choices: [] });
     draw(page);
     await openSheet(targetRun(page).id);
@@ -704,8 +811,8 @@ describe("Dashboard 패널 탭(티켓 0199)", () => {
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
       await Promise.resolve();
     });
-    await press(tabNamed(sheet.tabs.pr));
-    await press(tabNamed(sheet.tabs.run));
+    await press(tabNamed(sheet.tabs.prNone));
+    await press(tabNamed(sheet.tabs.question));
     expect(dialog()?.querySelector("textarea")?.value).toBe("지수 백오프로 바꿔 주세요");
   });
 });
@@ -793,7 +900,7 @@ describe("Dashboard 답하기 창의 구조 질문(결정 먼저)", () => {
     "- 티켓대로 머지: 바로 머지 / 잠그지 않은 빌드에 선택기가 보여요",
     "- 스위치를 더해 고치기: 리뷰 지적이 풀려요 / 스위치 작업과 다시 리뷰",
     "",
-    "Refs: https://github.com/acme/app/pull/918, AGENTS.md, ADR 0010",
+    "Refs: https://github.com/acme/app/pull/952, https://github.com/acme/app/actions/runs/46588678160, AGENTS.md, ADR 0010",
   ].join("\n");
   const structuredInput: InputWait = {
     kind: "question",
@@ -825,9 +932,9 @@ describe("Dashboard 답하기 창의 구조 질문(결정 먼저)", () => {
     return [...form.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
   }
 
-  function note(form: HTMLElement): HTMLTextAreaElement {
+  function answerBox(form: HTMLElement): HTMLTextAreaElement {
     const textarea = form.querySelector<HTMLTextAreaElement>("textarea");
-    if (textarea === null) throw new Error("no note");
+    if (textarea === null) throw new Error("no answer box");
     return textarea;
   }
 
@@ -871,62 +978,69 @@ describe("Dashboard 답하기 창의 구조 질문(결정 먼저)", () => {
     expect(answers).toEqual(["티켓대로 머지 (추천)"]);
   });
 
-  it("덧붙일 말 칸은 처음부터 보이고, 선택지와 덧붙인 말을 함께 보낸다", async () => {
+  it("덧붙일 말 칸 없이, 다른 선택지를 고르면 그 options 원문만 보낸다", async () => {
     const { answers, onAnswer } = recorder();
     const form = await openStructured(onAnswer);
-    expect(note(form).getAttribute("aria-label")).toBe(questionJson.structure.noteLabel);
+    expect(form.querySelector("textarea")).toBeNull();
     const second = radios(form)[1];
     if (second === undefined) throw new Error("no second");
     await press(second);
-    await write(note(form), "  다시 리뷰도 부탁해요 ");
+    expect(form.querySelector("textarea")).toBeNull();
     await press(dialogButton(questionJson.send));
-    expect(answers).toEqual(["스위치를 더해 고치기\n\n다시 리뷰도 부탁해요"]);
+    expect(answers).toEqual(["스위치를 더해 고치기"]);
   });
 
-  it("직접 쓰기는 마지막 카드이고, 쓴 글을 그대로 보내며 빈 글로는 보내지 않는다", async () => {
+  it("직접 쓰기는 마지막 카드이고, 고르면 입력칸이 열려 쓴 글을 그대로 보내며 빈 글로는 보내지 않는다", async () => {
     const { answers, onAnswer } = recorder();
     const form = await openStructured(onAnswer);
     const other = radios(form).at(-1);
     if (other === undefined) throw new Error("no other");
     await press(other);
+    expect(answerBox(form).getAttribute("aria-label")).toBe(questionJson.otherLabel);
     await press(dialogButton(questionJson.send));
     expect(answers).toEqual([]);
     expect(form.querySelector('[role="alert"]')?.textContent).toBe(questionJson.empty);
-    await write(note(form), "제 생각은 달라요");
+    await write(answerBox(form), "제 생각은 달라요");
     await press(dialogButton(questionJson.send));
     expect(answers).toEqual(["제 생각은 달라요"]);
   });
 
-  it("근거의 http 링크만 새 탭 링크이고 경로와 ADR 번호는 글자다", async () => {
+  it("근거 링크는 짧은 이름의 새 탭 칩으로 보내기 단추와 같은 줄에 두고, 경로와 ADR 번호는 글자다", async () => {
     const form = await openStructured();
     const refs = form.querySelector(`ul[aria-label="${questionJson.structure.refs}"]`);
     const items = [...(refs?.querySelectorAll("li") ?? [])];
     expect(items.map((item) => item.textContent)).toEqual([
-      "https://github.com/acme/app/pull/918",
+      "PR #952",
+      questionJson.structure.refName.ciRun,
       "AGENTS.md",
       "ADR 0010",
     ]);
-    const link = items[0]?.querySelector("a");
-    expect(link?.getAttribute("href")).toBe("https://github.com/acme/app/pull/918");
-    expect(link?.target).toBe("_blank");
-    expect(link?.rel).toContain("noreferrer");
-    expect(items[1]?.querySelector("a")).toBeNull();
+    const pull = items[0]?.querySelector("a");
+    expect(pull?.getAttribute("href")).toBe("https://github.com/acme/app/pull/952");
+    expect(pull?.title).toBe("https://github.com/acme/app/pull/952");
+    expect(pull?.target).toBe("_blank");
+    expect(pull?.rel).toContain("noreferrer");
+    const run = items[1]?.querySelector("a");
+    expect(run?.getAttribute("href")).toBe("https://github.com/acme/app/actions/runs/46588678160");
+    expect(run?.target).toBe("_blank");
     expect(items[2]?.querySelector("a")).toBeNull();
+    expect(items[3]?.querySelector("a")).toBeNull();
+    expect(refs?.parentElement).toBe(dialogButton(questionJson.send).parentElement);
   });
 
-  it("에이전트가 쓴 원문은 접혀 있고 펼치면 원문 전체가 보인다", async () => {
+  it("에이전트가 쓴 원문 접기와 바닥 안내 글이 없다", async () => {
     const form = await openStructured();
-    const details = form.querySelector<HTMLDetailsElement>("[data-question-source] details");
-    expect(details?.open).toBe(false);
-    expect(details?.querySelector("summary")?.textContent).toBe(questionJson.structure.source);
-    expect(details?.querySelector("p")?.textContent).toBe(body);
+    expect(form.querySelector("details")).toBeNull();
+    expect(form.textContent).not.toContain("Why:");
+    expect(form.textContent).not.toContain("⌘ Enter");
+    expect(form.textContent).not.toContain(questionJson.pick);
   });
 
   it("⌘ Enter 로 보낼 수 있다", async () => {
     const { answers, onAnswer } = recorder();
     const form = await openStructured(onAnswer);
     await act(async () => {
-      note(form).dispatchEvent(
+      radios(form)[0]?.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
       );
       await Promise.resolve();
@@ -943,8 +1057,8 @@ describe("Dashboard 답하기 창의 구조 질문(결정 먼저)", () => {
     const form = dialog()?.querySelector<HTMLFormElement>("form[data-question]");
     if (form === null || form === undefined) throw new Error("no form");
     expect(radios(form)).toHaveLength(0);
-    expect(note(form).getAttribute("aria-label")).toBe(questionJson.answerLabel);
-    await write(note(form), "다음 주에 할게요");
+    expect(answerBox(form).getAttribute("aria-label")).toBe(questionJson.answerLabel);
+    await write(answerBox(form), "다음 주에 할게요");
     await press(dialogButton(questionJson.send));
     expect(answers).toEqual(["다음 주에 할게요"]);
   });
@@ -974,12 +1088,299 @@ describe("Dashboard 답하기 창의 구조 질문(결정 먼저)", () => {
     draw(page);
     await openSheet(targetRun(page).id);
     const form = dialog()?.querySelector<HTMLFormElement>("form[data-question]");
-    expect(form?.querySelector("[data-question-source]")).toBeNull();
+    expect(form?.querySelector("details")).toBeNull();
     expect(form?.textContent).toContain("지수 백오프 (추천)");
     expect(
       [...(form?.querySelectorAll<HTMLInputElement>('input[type="radio"]') ?? [])].some(
         (radio) => radio.checked,
       ),
     ).toBe(false);
+  });
+});
+
+const history = homeJson.sheet.history;
+const HISTORY_NOW = Date.parse("2026-11-30T01:00:00.000Z");
+
+function handled(minutes: number) {
+  return {
+    handledAt: new Date(HISTORY_NOW - minutes * 60_000).toISOString(),
+    handledAgoMs: minutes * 60_000,
+  };
+}
+
+function pastQuestion(
+  id: string,
+  minutes: number,
+  over: Partial<Omit<QuestionHistoryItem, "kind" | "id">> = {},
+): InputHistoryItem {
+  return {
+    kind: "question",
+    id: toQuestionId(id),
+    ...handled(minutes),
+    title: `질문 ${id}`,
+    choices: ["4개로 나누기", "2개 그대로"],
+    picked: "4개로 나누기",
+    written: null,
+    note: null,
+    ...over,
+  };
+}
+
+const pastCheck: InputHistoryItem = {
+  kind: "human-check",
+  id: toQuestionId("hc-1"),
+  ...handled(41),
+  title: "미리보기에서 로그인 화면을 확인해 주세요",
+  body: "미리보기에서 로그인 화면을 확인해 주세요",
+  decision: "confirmed",
+  answer: "확인했어요",
+  note: null,
+};
+
+const pastDenied: InputHistoryItem = {
+  kind: "permission",
+  id: toPermissionRequestId("p-1"),
+  ...handled(33),
+  detail: "rm -rf .turbo && pnpm build",
+  outcome: "denied",
+  denyReason: "캐시는 지우지 말고 빌드만 다시 해 주세요",
+};
+
+const pastAllowed: InputHistoryItem = {
+  kind: "permission",
+  id: toPermissionRequestId("p-2"),
+  ...handled(70),
+  detail: "gh run rerun 46588678160",
+  outcome: "allowed-on-runner",
+  denyReason: null,
+};
+
+function historyEntries(): HTMLElement[] {
+  return [...(dialog()?.querySelectorAll<HTMLElement>("[data-input-history-entry]") ?? [])];
+}
+
+function entryRow(index: number): HTMLElement {
+  const row = historyEntries()[index]?.querySelector<HTMLElement>("button[aria-expanded]");
+  if (row === undefined || row === null) throw new Error(`no history row ${index}`);
+  return row;
+}
+
+describe("「질문」 탭의 지난 질문·확인·권한 목록(GAN-19)", () => {
+  it("「질문」 탭을 열 때 한 번 불러와 최근 순으로 그리고, 줄마다 종류 아이콘 이름이 있다", async () => {
+    const load = vi.fn<InputHistoryLoader>(() =>
+      Promise.resolve([pastQuestion("q-0", 18), pastDenied, pastCheck]),
+    );
+    const page = withInput(loadSeededPage(), questionInput);
+    draw(page, { onLoadInputHistory: load });
+    const runId = targetRun(page).id;
+    await openSummary(runId);
+    expect(load).not.toHaveBeenCalled();
+    await press(tabNamed(sheet.tabs.question));
+    expect(load.mock.calls).toEqual([[runId]]);
+    const panel = panelOf(tabNamed(sheet.tabs.question));
+    expect(panel.querySelector("hr")).not.toBeNull();
+    expect(panel.textContent).toContain(`${history.title}${history.count.replace("{count}", "3")}`);
+    expect(historyEntries().map((entry) => entry.getAttribute("data-input-history-entry"))).toEqual(
+      ["question", "permission", "human-check"],
+    );
+    expect(
+      historyEntries().map((entry) =>
+        entry.querySelector('[role="img"]')?.getAttribute("aria-label"),
+      ),
+    ).toEqual([history.kind.question, history.kind.permission, history.kind.humanCheck]);
+    expect(
+      historyEntries().map((entry) => entry.querySelector("time")?.getAttribute("title")),
+    ).toEqual([history.handledLabel, history.handledLabel, history.handledLabel]);
+    expect(historyEntries()[0]?.textContent).toContain(`${history.answer} 4개로 나누기`);
+    expect(historyEntries()[1]?.textContent).toContain(
+      `${history.answer} ${history.permission.denied}`,
+    );
+    expect(historyEntries()[2]?.textContent).toContain(
+      `${history.answer} ${history.decision.confirmed}`,
+    );
+    for (const index of [0, 1, 2])
+      expect(entryRow(index).getAttribute("aria-expanded")).toBe("false");
+
+    draw(page, { onLoadInputHistory: load });
+    await settle();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("7개면 5개와 「2개 더 보기」를 보이고, 누르면 7개를 모두 보인다", async () => {
+    const items = [1, 2, 3, 4, 5, 6, 7].map((n) => pastQuestion(`h-${n}`, n * 10));
+    const page = withInput(loadSeededPage(), questionInput);
+    draw(page, { onLoadInputHistory: () => Promise.resolve(items) });
+    await openSheet(targetRun(page).id);
+    expect(historyEntries()).toHaveLength(5);
+    const more = dialogButton(history.more.replace("{count}", "2"));
+    await press(more);
+    expect(historyEntries()).toHaveLength(7);
+    expect(historyEntries().at(-1)?.textContent).toContain("질문 h-7");
+  });
+
+  it("직접 쓴 답 줄을 펼치면 쓴 글을, Permission 줄을 펼치면 명령과 거절 이유를 보인다", async () => {
+    const written = pastQuestion("q-w", 18, {
+      title: "러너 라벨을 바꿔도 될까요?",
+      choices: ["바꾸기", "그대로 두기"],
+      picked: null,
+      written: "workflow 쪽 runs-on 만 맞춰 주세요",
+    });
+    const running: HomeRun = {
+      ...baseRun("run-running", "ACME-50"),
+      state: "running",
+      hadInput: true,
+    };
+    draw(
+      { ...loadSeededPage(), running: [running] },
+      { onLoadInputHistory: () => Promise.resolve([written, pastDenied, pastAllowed]) },
+    );
+    await openSummary("run-running");
+    await press(tabNamed(sheet.tabs.question));
+    const panel = panelOf(tabNamed(sheet.tabs.question));
+    expect(panel.querySelector("hr")).toBeNull();
+    expect(panel.querySelector("form")).toBeNull();
+    expect(panel.textContent).not.toContain(sheet.question.noneWaiting);
+    expect(historyEntries()[0]?.textContent).toContain(`${history.answer} ${history.written}`);
+    expect(historyEntries()[2]?.textContent).toContain(
+      `${history.answer} ${history.permission.allowedOnRunner}`,
+    );
+
+    const writtenLine = history.writtenLine.replace("{text}", "workflow 쪽 runs-on 만 맞춰 주세요");
+    expect(panel.textContent).not.toContain(writtenLine);
+    await press(entryRow(0));
+    expect(entryRow(0).getAttribute("aria-expanded")).toBe("true");
+    const picked = historyEntries()[0]?.querySelectorAll("[data-picked]");
+    expect([...(picked ?? [])].map((line) => line.textContent)).toEqual([
+      `${history.picked} ${writtenLine}`,
+    ]);
+    expect(historyEntries()[0]?.textContent).toContain("바꾸기");
+    expect(historyEntries()[0]?.textContent).toContain("그대로 두기");
+
+    const reasonLine = history.denyReasonLine.replace(
+      "{text}",
+      "캐시는 지우지 말고 빌드만 다시 해 주세요",
+    );
+    expect(panel.textContent).not.toContain(reasonLine);
+    await press(entryRow(1));
+    expect(historyEntries()[1]?.querySelector("pre")?.textContent).toBe(
+      "rm -rf .turbo && pnpm build",
+    );
+    expect(historyEntries()[1]?.textContent).toContain(reasonLine);
+  });
+
+  it("보낸 답은 맨 위 보낸 줄에 남고, 다음 질문이 오면 지난 목록 첫 줄로 내려간다", async () => {
+    const older = pastQuestion("q-0", 30);
+    const answered = pastQuestion("q-1", 1, {
+      title: "재시도 간격을 바꿀까요?",
+      picked: "지수 백오프",
+    });
+    let stored: InputHistoryItem[] = [older];
+    const load = vi.fn<InputHistoryLoader>(() => Promise.resolve(stored));
+    const page = withInput(loadSeededPage(), questionInput);
+    const runId = targetRun(page).id;
+    draw(page, { onLoadInputHistory: load });
+    await openSheet(runId);
+    await sendQuestion();
+    stored = [answered, older];
+    const delivered: HomePage = {
+      ...withoutRun(page),
+      running: [
+        {
+          ...baseRun(runId, KEY),
+          state: "running",
+          lastAnswer: {
+            questionId: toQuestionId("q-1"),
+            text: "지수 백오프",
+            sentAt: "2026-11-30T00:59:00.000Z",
+          },
+        },
+      ],
+    };
+    draw(delivered, { onLoadInputHistory: load });
+    await settle();
+    const sent = () => dialog()?.querySelector<HTMLElement>("[data-question-sent]");
+    expect(sent()?.getAttribute("data-question-sent")).toBe("delivered");
+    expect(historyEntries().map((entry) => entry.textContent)).toEqual([
+      expect.stringContaining("질문 q-0"),
+    ]);
+    const list = dialog()?.querySelector("[data-input-history]");
+    expect(
+      (sent()?.compareDocumentPosition(list ?? document.body) ?? 0) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const next: InputWait = { ...questionInput, questionId: "q-2", body: "로그를 남길까요?" };
+    draw(withInput(page, next), { onLoadInputHistory: load });
+    await settle();
+    expect(sent()).toBeNull();
+    expect(dialog()?.querySelector("form[data-question]")).not.toBeNull();
+    expect(historyEntries().map((entry) => entry.textContent)).toEqual([
+      expect.stringContaining("재시도 간격을 바꿀까요?"),
+      expect.stringContaining("질문 q-0"),
+    ]);
+  });
+
+  function runningWithInput(): HomePage {
+    const running: HomeRun = {
+      ...baseRun("run-running", "ACME-50"),
+      state: "running",
+      hadInput: true,
+    };
+    return { ...loadSeededPage(), running: [running] };
+  }
+
+  it("Human Check 줄은 고친 결정을 답으로 보이고, 펼치면 요청 글과 함께 보낸 말을 보인다", async () => {
+    const check: InputHistoryItem = {
+      ...pastCheck,
+      decision: "changes-requested",
+      answer: "고쳐 주세요",
+      note: "로그인 버튼이 안 보여요",
+    };
+    draw(runningWithInput(), { onLoadInputHistory: () => Promise.resolve([check]) });
+    await openSummary("run-running");
+    await press(tabNamed(sheet.tabs.question));
+    expect(historyEntries()[0]?.textContent).toContain(
+      `${history.answer} ${history.decision.changesRequested}`,
+    );
+    await press(entryRow(0));
+    expect(historyEntries()[0]?.textContent).toContain("미리보기에서 로그인 화면을 확인해 주세요");
+    expect(historyEntries()[0]?.textContent).toContain(
+      history.noteLine.replace("{text}", "로그인 버튼이 안 보여요"),
+    );
+  });
+
+  it("기다리는 입력도 지난 기록도 없으면 1번 일감의 빈 안내를 보인다", async () => {
+    draw(runningWithInput(), { onLoadInputHistory: () => Promise.resolve([]) });
+    await openSummary("run-running");
+    await press(tabNamed(sheet.tabs.question));
+    const panel = panelOf(tabNamed(sheet.tabs.question));
+    expect(panel.textContent).toBe(sheet.question.noneWaiting);
+    expect(panel.querySelector("[data-input-history]")).toBeNull();
+  });
+
+  it("불러오지 못하면 안내와 다시 시도를 보이고, 다시 시도하면 목록을 그린다", async () => {
+    let fail = true;
+    const load = vi.fn<InputHistoryLoader>(() =>
+      fail ? Promise.reject(new Error("offline")) : Promise.resolve([pastDenied]),
+    );
+    draw(runningWithInput(), { onLoadInputHistory: load });
+    await openSummary("run-running");
+    await press(tabNamed(sheet.tabs.question));
+    const panel = panelOf(tabNamed(sheet.tabs.question));
+    expect(panel.querySelector('[role="status"]')?.textContent).toBe(history.failed);
+    fail = false;
+    await press(dialogButton(history.retry));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(historyEntries()).toHaveLength(1);
+    expect(panel.textContent).not.toContain(history.failed);
+  });
+
+  it("지금 Permission 과 id 가 같은 지난 질문은 목록에서 빼지 않는다", async () => {
+    const page = withInput(loadSeededPage(), { ...permissionInput, promptId: "same-id" });
+    draw(page, { onLoadInputHistory: () => Promise.resolve([pastQuestion("same-id", 5)]) });
+    await openSummary(targetRun(page).id);
+    await press(tabNamed(sheet.tabs.question));
+    expect(panelOf(tabNamed(sheet.tabs.question)).textContent).toContain(homeJson.permission.send);
+    expect(historyEntries()).toHaveLength(1);
   });
 });

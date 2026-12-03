@@ -113,6 +113,10 @@ export const size = {
   linkTile: 64,
   listRow: 48,
   chevron: 12,
+  segmentItem: 32,
+  segmentDot: 7,
+  definitionLabel: 92,
+  cancelSlot: 96,
 } as const;
 
 export const fontFamily = {

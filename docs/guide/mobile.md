@@ -160,7 +160,7 @@ If you connected a development build before you set the first three values, disc
 
 ## Preview build (no Mac needed)
 
-A preview build has its JavaScript inside the app, so it does not need the Metro dev server or your Mac after you install it. It uses the same settings as a release: push notifications go through the APNs production environment (`aps-environment` `production`), the app accepts only HTTPS, and it never connects to a dev server by itself. It installs only on the iPhones you registered, like a development build.
+A preview build has its JavaScript inside the app, so it does not need the Metro dev server or your Mac after you install it. It uses the same settings as a release: push notifications go through the APNs production environment (`aps-environment` `production`), the app accepts only HTTPS, and it never connects to a dev server by itself. It installs only on the iPhones you registered, like a development build. It takes JavaScript updates published to the `preview` channel ([Ship a change with EAS Update](mobile-app-store.md#ship-a-change-with-eas-update)).
 
 Do steps 1 to 5 first. Step 3 copies the four values to the EAS `preview` environment too; if you set them before preview builds existed, run step 3 again so `eas env:list --environment preview` lists them.
 

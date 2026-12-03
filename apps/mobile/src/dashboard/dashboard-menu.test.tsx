@@ -10,7 +10,7 @@ import { demoRunPort } from "../runs/run-port";
 import type { RunPort } from "../runs/run-port";
 import type { MobileSnapshot } from "../screen-model";
 import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "./dashboard-screen";
-import type { ColumnKey } from "./model";
+import type { ColumnKey, DashboardRun } from "./model";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -27,6 +27,7 @@ async function showDashboard(
   column: ColumnKey,
   port: RunPort,
   snapshot: MobileSnapshot = busySnapshot(NOW),
+  todoOnly = false,
 ) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -45,7 +46,7 @@ async function showDashboard(
       >
         <DashboardScreen
           snapshot={current}
-          view={{ ...INITIAL_DASHBOARD_VIEW, column }}
+          view={{ ...INITIAL_DASHBOARD_VIEW, column, todoOnly }}
           onViewChange={() => undefined}
           onOpenRunners={() => undefined}
           onOpenSettings={() => undefined}
@@ -89,6 +90,19 @@ async function finishSlideOut(inside: Element | null) {
   });
 }
 
+async function finishSlideIn(inside: Element | null) {
+  await act(async () => {
+    for (let layer = inside?.parentElement ?? null; layer !== null; layer = layer.parentElement) {
+      layer.dispatchEvent(new Event("webkitAnimationEnd", { bubbles: true }));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+const selectedTab = () =>
+  document.body
+    .querySelector('[data-testid="segmented"] [role="tab"][aria-selected="true"]')
+    ?.getAttribute("aria-label");
 const openCard = (key: string) => click(`[role="button"][aria-label^="${key} "]`);
 const choose = (label: string) => click(`[data-testid="sheet"] [aria-label="${label}"]`);
 const inSheet = (label: string) =>
@@ -99,7 +113,7 @@ const sheetLabels = () =>
   );
 
 describe("카드를 누르면 나오는 시트", () => {
-  it("진행 중인 런은 키·상태·제목, Linear·PR 타일, 런 상세 보기, 따로 둔 런 취소, 닫기를 보인다", async () => {
+  it("진행 중인 런은 키·상태·제목, Linear·PR 타일, 런 상세 보기, 따로 둔 런 취소를 보이고 닫기 버튼은 없다", async () => {
     await showDashboard("running", demoRunPort);
     await openCard("ACME-150");
     const sheet = document.body.querySelector('[data-testid="sheet"]');
@@ -114,9 +128,26 @@ describe("카드를 누르면 나오는 시트", () => {
       "PR #212 GitHub에서 열기",
       "런 상세 보기",
       "런 취소",
-      "닫기",
     ]);
-    await choose("닫기");
+    expect(sheet?.textContent).not.toContain("닫기");
+    expect(sheet?.textContent).not.toContain("✕");
+  });
+
+  it("바깥을 누르면 닫힌다", async () => {
+    await showDashboard("running", demoRunPort);
+    await openCard("ACME-150");
+    await click('[role="button"][aria-label="닫기"]');
+    expect(document.body.querySelector('[data-testid="sheet"]')).toBeNull();
+  });
+
+  it("뒤로 가면 닫힌다", async () => {
+    await showDashboard("running", demoRunPort);
+    await openCard("ACME-150");
+    await finishSlideIn(document.body.querySelector('[data-testid="sheet"]'));
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape" }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
     expect(document.body.querySelector('[data-testid="sheet"]')).toBeNull();
   });
 
@@ -142,24 +173,83 @@ describe("카드를 누르면 나오는 시트", () => {
     expect(inSheet("런 취소")).toBeNull();
   });
 
-  it("런 상세 보기는 런 상세 시트를 연다", async () => {
+  it("런 상세 보기는 런 시트의 「런」 탭을 연다", async () => {
     await showDashboard("running", demoRunPort);
     await openCard("ACME-150");
     await choose("런 상세 보기");
     expect(document.body.querySelector('[data-testid="link-tile-linear"]')).toBeNull();
-    expect(document.body.textContent).toContain("요약");
-    expect(inSheet("런 취소")).toBeNull();
+    expect(selectedTab()).toBe("런");
+    expect(document.body.textContent).toContain("에이전트 결과");
   });
 
-  it("카드의 주 버튼은 시트를 열지 않고 바로 그 일을 한다", async () => {
+  it("카드의 주 버튼은 카드 시트를 열지 않고 런 시트의 「질문」 탭을 연다", async () => {
     await showDashboard("running", demoRunPort);
-    const answer = document.body.querySelector('[role="button"][aria-label="답하기"]');
-    await act(async () => {
-      answer?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(document.body.textContent).toContain("질문에 답하기");
+    await click('[role="button"][aria-label="답하기"]');
+    expect(selectedTab()).toBe("질문, 답을 기다려요");
+    expect(document.body.textContent).toContain("보내면 되돌릴 수 없어요");
     expect(document.body.querySelector('[data-testid="link-tile-linear"]')).toBeNull();
+  });
+
+  it("확인하기는 「질문」 탭의 Human Check 답 카드를 연다", async () => {
+    await showDashboard("running", demoRunPort);
+    await click('[role="button"][aria-label="확인하기"]');
+    expect(selectedTab()).toBe("질문, Human Check를 기다려요");
+    expect(document.body.querySelector('[data-testid="answer-dock"]')).not.toBeNull();
+  });
+
+  it("Done 탭 전체 보기는 소제목 없이 끝난 줄을 Failed To do 카드 아래에 알약과 함께 보인다", async () => {
+    await showDashboard("done", demoRunPort);
+    const text = document.body.textContent ?? "";
+    expect(text).not.toContain("처리할 일 없이 끝났어요");
+    const todo = text.indexOf("ACME-119");
+    expect(todo).toBeGreaterThanOrEqual(0);
+    for (const settled of ["ACME-115", "ACME-117", "ACME-112"])
+      expect(text.indexOf(settled)).toBeGreaterThan(todo);
+    const pills = [...text.matchAll(/Succeeded|Failed|Canceled/g)].map((match) => match[0]);
+    expect(pills).toEqual(expect.arrayContaining(["Succeeded", "Failed", "Canceled"]));
+  });
+
+  it("Done 탭 처리할 일만 보기는 끝난 줄을 보이지 않는다", async () => {
+    await showDashboard("done", demoRunPort, busySnapshot(NOW), true);
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("ACME-119");
+    for (const settled of ["ACME-115", "ACME-117", "ACME-112"]) expect(text).not.toContain(settled);
+  });
+
+  it("실패한 런의 런 상세는 「런」 탭을, PR 문제로 끝났으면 「PR」 탭을 연다", async () => {
+    await showDashboard("done", demoRunPort);
+    await click('[role="button"][aria-label="런 상세"]');
+    expect(selectedTab()).toBe("런");
+    cleanups.splice(0).forEach((cleanup) => cleanup());
+
+    const busy = busySnapshot(NOW);
+    const withCiFailure: MobileSnapshot = {
+      ...busy,
+      dashboardFor: (workspaceId) => {
+        const board = busy.dashboardFor(workspaceId);
+        if (board === null) return null;
+        const failed = (run: DashboardRun): DashboardRun =>
+          run.state === "ended" && run.todoTag === "failed"
+            ? {
+                ...run,
+                prState: "open",
+                pullRequest: {
+                  displayId: "#97",
+                  url: "https://example.com/acme/pay/pull/97",
+                  problems: [{ kind: "ci-failed" }],
+                },
+              }
+            : run;
+        const { done } = board.columns;
+        return {
+          ...board,
+          columns: { ...board.columns, done: { ...done, todo: done.todo.map(failed) } },
+        };
+      },
+    };
+    await showDashboard("done", demoRunPort, withCiFailure);
+    await click('[role="button"][aria-label="런 상세"]');
+    expect(selectedTab()).toBe("PR");
   });
 
   it("iOS에서는 시트가 다 닫힌 뒤 고른 일을 해 다음 시트가 뜨게 한다", async () => {

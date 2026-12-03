@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderWithMessages } from "../testing/render";
-import { addRunDecisionCases, now, seedStatsDatabase } from "../testing/stats-seed";
+import { addRunDecisionCases, commerce, labs, now, seedStatsDatabase } from "../testing/stats-seed";
+import type { WorkspacePick } from "../shell/workspace-picker";
 import { loadStatsPage } from "@ganger/app/stats/load";
 import { statsMessages } from "./messages";
 import type { StatsDimension, StatsPage, StatsPeriodDays } from "@ganger/app/stats/model";
@@ -14,19 +15,16 @@ function render(
     dimension?: StatsDimension;
     runsHref?: (dimension: StatsDimension, key: string, days: StatsPeriodDays) => string;
     failedRunsHref?: (days: StatsPeriodDays) => string;
+    allView?: WorkspacePick;
   } = {},
 ) {
   return renderWithMessages(
     <StatsScreen
       page={page}
-      workspaces={[
-        { id: "ws-commerce", name: "Acme Commerce" },
-        { id: "ws-labs", name: "Acme Labs" },
-      ]}
+      {...(options.allView === undefined ? {} : { allView: options.allView })}
       dimension={options.dimension ?? "runner"}
       onDimensionChange={noop}
       onPeriodChange={noop}
-      onPickWorkspace={noop}
       {...(options.runsHref === undefined ? {} : { runsHref: options.runsHref })}
       {...(options.failedRunsHref === undefined ? {} : { failedRunsHref: options.failedRunsHref })}
     />,
@@ -75,11 +73,12 @@ function breakdownRows(html: string): string[][] {
 }
 
 describe("Stats 화면(0072)", () => {
-  it("한 줄 머리에 화면 이름 제목과 결론 요약을 두고, 그 아래에 Workspace·기간을 둔다(0113)", () => {
+  it("한 줄 머리에 화면 이름 제목만 두고, 그 아래에 Workspace·기간을 둔다(0113, GAN-29)", () => {
     const html = render(seeded());
     const header = between(html, "<header", "</header>");
     expect(header).toMatch(/<h1[^>]*>Stats<\/h1>/);
-    expect(text(header)).toContain("끝난 런 9개 중 56%가 Succeeded예요.");
+    expect(header).not.toContain("<p");
+    expect(text(header)).not.toContain("Succeeded예요");
     expect(text(html)).toContain("Acme Commerce · 11월 4일–11월 17일");
     expect(text(html)).not.toContain("Stats · Acme Commerce");
   });
@@ -95,7 +94,7 @@ describe("Stats 화면(0072)", () => {
     expect(tiles(render(seeded()))).toEqual([
       "성공률 56% 앞 14일보다 44%p 내렸어요",
       "PR 병합 3 이 기간에 끝난 런 중 PR이 병합된 런 수예요",
-      "리드 타임 중앙값 22 min 느린 10%는 2 hr 1 min 넘게 걸렸어요",
+      "리드 타임 중앙값 22분 느린 10%는 2시간 1분 넘게 걸렸어요",
       "끝난 런 9",
     ]);
   });
@@ -105,7 +104,6 @@ describe("Stats 화면(0072)", () => {
     expect(fourteen).toMatch(/data-trend="worse"[^>]*>앞 14일보다 44%p 내렸어요/);
     const seven = render(seeded(7));
     expect(seven).toMatch(/data-trend="better"[^>]*>앞 7일보다 7%p 올랐어요/);
-    expect(text(seven)).toContain("끝난 런 7개 중 57%가 Succeeded예요");
   });
 
   it("앞 기간에 비율을 낼 런이 없으면 비교할 런이 없다고 말한다", () => {
@@ -186,8 +184,8 @@ describe("Stats 화면(0072)", () => {
       "러너 트래커 프로젝트 에이전트",
     );
     expect(breakdownRows(html)).toEqual([
-      ["runner-a", "5", "80%", "22 min", ""],
-      ["runner-b", "4", "25%", "18 min", ""],
+      ["runner-a", "5", "80%", "22분", ""],
+      ["runner-b", "4", "25%", "18분", ""],
     ]);
     expect(breakdownRows(render(seeded(), { dimension: "agent" })).map((r) => r[0])).toEqual([
       "Claude Code",
@@ -249,13 +247,11 @@ describe("Stats 화면(0072)", () => {
     expect(html).not.toContain('role="option"');
   });
 
-  it("기간에 끝난 런이 없으면 제목과 구역이 그렇다고 말한다", () => {
+  it("기간에 끝난 런이 없으면 구역이 그렇다고 말하고 머리에는 문장이 없다", () => {
     const html = render(
       loadStatsPage(seedStatsDatabase(), undefined, new Date("2027-01-01T00:00:00Z"), "UTC", 14),
     );
-    expect(text(between(html, "<header", "</header>"))).toContain(
-      "최근 14일 동안 끝난 런이 없어요.",
-    );
+    expect(text(between(html, "<header", "</header>"))).not.toContain("끝난 런이 없어요");
     expect(text(html)).toContain("이 기간에 Failed 런이 없어요.");
     expect(text(html)).toContain("최근 14일 동안 끝난 런이 없어요. 런이 끝나면 여기에 보여요.");
     expect(html).not.toContain('role="img"');
@@ -266,10 +262,39 @@ describe("Stats 화면(0072)", () => {
     expect(render(seeded())).not.toContain('data-variant="primary"');
   });
 
-  it("전체 보기에서는 Workspace 를 고르라고 안내한다", () => {
-    const html = text(render(loadStatsPage(seedStatsDatabase(), "all", now, "UTC", 14)));
-    expect(html).toContain("통계는 Workspace마다 봐요.");
-    expect(html).toContain("Acme Labs 보기");
+  describe("전체 보기의 Workspace 탭(GAN-31)", () => {
+    const twoWorkspaces = [
+      { id: commerce, name: "Acme Commerce" },
+      { id: labs, name: "Acme Labs" },
+    ];
+    const pick = (overrides: Partial<WorkspacePick> = {}): WorkspacePick => ({
+      workspaces: twoWorkspaces,
+      workspaceId: commerce,
+      todo: {},
+      onPick: noop,
+      ...overrides,
+    });
+    const commercePage = () => loadStatsPage(seedStatsDatabase(), commerce, now, "UTC", 14);
+
+    it("h1 Stats 바로 옆에 Workspace 고르기 탭 묶음을 두고 고른 Workspace 의 통계를 보인다", () => {
+      const html = render(commercePage(), { allView: pick() });
+      const header = between(html, "<header", "</header>");
+      expect(header).toMatch(
+        /<h1[^>]*>Stats<\/h1><div[^>]*>(<div[^>]*>)?<div aria-label="Workspace 고르기"[^>]*role="tablist"/,
+      );
+      const selected = /<button[^>]*aria-selected="true"[^>]*>([\s\S]*?)<\/button>/.exec(header);
+      expect(text(selected?.[1] ?? "")).toContain("Acme Commerce");
+      expect(tiles(html)).toEqual(tiles(render(commercePage())));
+      expect(text(html)).toContain("Acme Commerce");
+      expect(text(html)).not.toContain("통계는 Workspace마다 봐요");
+    });
+
+    it("단일 Workspace 에서는 탭 묶음이 없다", () => {
+      expect(render(commercePage())).not.toContain("Workspace 고르기");
+      expect(
+        render(commercePage(), { allView: pick({ workspaces: [twoWorkspaces[0]!] }) }),
+      ).not.toContain("Workspace 고르기");
+    });
   });
 
   describe("Canceled(Q82.9·Q82.18)", () => {
@@ -279,11 +304,8 @@ describe("Stats 화면(0072)", () => {
       return loadStatsPage(db, undefined, now, "UTC", 14);
     };
 
-    it("제목은 Canceled 를 뺀 수로 말하고 뺐다는 설명은 끝난 런 카드가 맡는다", () => {
+    it("Canceled 를 뺐다는 설명은 끝난 런 카드가 맡는다", () => {
       const html = render(page());
-      expect(text(between(html, "<header", "</header>"))).toContain(
-        "끝난 런 11개 중 45%가 Succeeded예요.",
-      );
       expect(html).not.toContain("Canceled를 뺀");
       expect(tiles(html)[3]).toBe("끝난 런 13 Canceled 2개를 빼고 11개로 비율을 내요");
       expect(html).toContain('title="11월 17일: Succeeded 1 · Failed 2 · Canceled 2"');
@@ -291,7 +313,7 @@ describe("Stats 화면(0072)", () => {
 
     it("나눠 보기 끝난 런은 Canceled 를 세고 성공률은 Canceled 를 빼고 낸다", () => {
       const rows = breakdownRows(render(page(), { dimension: "agent" }));
-      expect(rows.find((r) => r[0] === "gemini")).toEqual(["gemini", "2", "0%", "11 min", ""]);
+      expect(rows.find((r) => r[0] === "gemini")).toEqual(["gemini", "2", "0%", "11분", ""]);
     });
   });
 });

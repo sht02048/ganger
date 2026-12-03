@@ -363,7 +363,7 @@ describe("Settings 폼과 도움말(브라우저, 0119 리뷰 후속)", () => {
     await openSettings(page, "/settings/general");
     const tip = page.getByRole("button", { name: "최대 실행 시간 도움말" });
     await tip.click();
-    await page.getByRole("tooltip").getByText("Failed 로 끝내요", { exact: false }).waitFor();
+    await page.getByRole("tooltip").getByText("Failed로 끝내요", { exact: false }).waitFor();
     await tip.click();
     await expect.poll(() => page.getByRole("tooltip").filter({ visible: true }).count()).toBe(0);
   });

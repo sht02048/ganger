@@ -1,6 +1,26 @@
 import { QuestionForm } from "@ganger/ui";
 import { readQuestion } from "@ganger/app/question";
+import type { QuestionRefName } from "@ganger/app/question";
 import { useTranslations } from "use-intl";
+
+export function refNameText(
+  name: QuestionRefName,
+  t: ReturnType<typeof useTranslations<"question">>,
+): string {
+  switch (name.kind) {
+    case "pull-request":
+      return t("structure.refName.pullRequest", { number: name.number });
+    case "issue":
+      return t("structure.refName.issue", { number: name.number });
+    case "ci-run":
+      return t("structure.refName.ciRun");
+    case "commit":
+      return t("structure.refName.commit", { sha: name.sha });
+    case "link":
+    case "text":
+      return name.text;
+  }
+}
 
 export function QuestionAnswer({
   body,
@@ -23,17 +43,15 @@ export function QuestionAnswer({
         : {
             structure: {
               reasons: structure.reasons,
-              refs: structure.refs,
-              source: structure.source,
+              refs: structure.refs.map((ref) => ({
+                text: refNameText(ref.name, t),
+                href: ref.href,
+              })),
               labels: {
                 reasons: t("structure.reasons"),
                 effects: t("structure.effects"),
                 refs: t("structure.refs"),
-                source: t("structure.source"),
                 recommended: t("structure.recommended"),
-                noteLabel: t("structure.noteLabel"),
-                notePlaceholder: t("structure.notePlaceholder"),
-                preselected: t("structure.preselected"),
               },
             },
           })}
@@ -44,8 +62,6 @@ export function QuestionAnswer({
         answerLabel: t("answerLabel"),
         pick: t("pick"),
         empty: t("empty"),
-        note: t("note"),
-        shortcut: t("shortcut"),
         send: t("send"),
         sending: t("sending"),
         failed: t("failed"),

@@ -5,8 +5,16 @@ import {
   Button,
   FrameNotice,
   ChevronRightIcon,
+  EditIcon,
   ExternalIcon,
+  FlatViewIcon,
+  GroupedViewIcon,
   InfoIcon,
+  PlusIcon,
+  PullRequestIcon,
+  QuestionIcon,
+  RunIcon,
+  UnknownIcon,
   InfoTip,
   Input,
   SectionNav,
@@ -57,6 +65,8 @@ import {
   NoticeLayout,
   NumberedList,
   BulletList,
+  LinkChip,
+  HumanCheckBrief,
   OUTCOME_TONES,
   OutcomeBar,
   OutcomeSwatch,
@@ -65,6 +75,9 @@ import {
   PickerPopover,
   QuestionForm,
   QuestionSent,
+  InputHistory,
+  HumanCheckIcon,
+  PermissionIcon,
   RadioGroup,
   RadioOption,
   RailBrand,
@@ -94,6 +107,7 @@ import {
 import { size, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
+import { LabeledTime } from "../format/labeled-time";
 
 export const blockSectionIds = [
   "shell",
@@ -222,7 +236,6 @@ function ShellPreview({ titleBarHidden }: { titleBarHidden: boolean }) {
               header={
                 <PageHeader
                   title={t("shell.pageTitle")}
-                  subtitle={t("shell.summary")}
                   actions={<Button variant="primary">{t("shell.action")}</Button>}
                 />
               }
@@ -295,6 +308,9 @@ export function BlockSections() {
                 <VisuallyHidden>{t("chips.youLabel")}</VisuallyHidden>
                 <span aria-hidden>{t("chips.remoteLogin")}</span>
               </Chip>
+              <LinkChip href={t("question.refLink")} title={t("question.refLink")}>
+                {t("question.refLinkName")}
+              </LinkChip>
             </span>
             <span {...stylex.props(styles.row)}>
               {chips.map((chip) => (
@@ -358,8 +374,6 @@ export function BlockSections() {
                   answerLabel: t("question.answerLabel"),
                   pick: t("question.pick"),
                   empty: t("question.empty"),
-                  note: t("question.sendNote"),
-                  shortcut: t("question.shortcut"),
                   send: t("question.send"),
                   sending: t("question.sending"),
                   failed: t("question.failed"),
@@ -393,19 +407,14 @@ export function BlockSections() {
                 structure={{
                   reasons: [t("question.reason")],
                   refs: [
-                    { text: t("question.refLink"), href: t("question.refLink") },
+                    { text: t("question.refLinkName"), href: t("question.refLink") },
                     { text: t("question.refPath"), href: null },
                   ],
-                  source: t("question.sourceBody"),
                   labels: {
                     reasons: t("question.reasons"),
                     effects: t("question.effects"),
                     refs: t("question.refs"),
-                    source: t("question.source"),
                     recommended: t("question.recommended"),
-                    noteLabel: t("question.noteLabel"),
-                    notePlaceholder: t("question.notePlaceholder"),
-                    preselected: t("question.preselected"),
                   },
                 }}
                 labels={{
@@ -415,8 +424,6 @@ export function BlockSections() {
                   answerLabel: t("question.answerLabel"),
                   pick: t("question.pick"),
                   empty: t("question.empty"),
-                  note: t("question.sendNote"),
-                  shortcut: t("question.shortcut"),
                   send: t("question.send"),
                   sending: t("question.sending"),
                   failed: t("question.failed"),
@@ -438,6 +445,83 @@ export function BlockSections() {
                   sending: t("question.sentSending"),
                   delivered: t("question.sentDelivered"),
                 }}
+              />
+              <HumanCheckBrief
+                headline={t("question.checkHeadline")}
+                rest={[t("question.checkRest")]}
+                checks={[t("question.checkSearch"), t("question.checkLoading")]}
+                risk={[t("question.checkRisk")]}
+                refs={[{ text: t("question.refLinkName"), href: t("question.refLink") }]}
+                labels={{
+                  checks: t("question.checkChecks"),
+                  risk: t("question.checkRiskLabel"),
+                  refs: t("question.refs"),
+                }}
+              />
+              <InputHistory
+                divided
+                visible={2}
+                labels={{
+                  title: t("question.historyTitle"),
+                  count: t("question.historyCount"),
+                  answer: t("question.historyAnswer"),
+                  picked: t("question.historyPicked"),
+                  more: (hidden) => t("question.historyMore", { count: hidden }),
+                }}
+                entries={[
+                  {
+                    id: "q-1",
+                    kind: "question",
+                    kindLabel: t("question.historyKindQuestion"),
+                    title: t("question.historyQuestion"),
+                    time: (
+                      <LabeledTime
+                        dateTime="2026-11-24T00:00:00.000Z"
+                        label={t("question.historyTimeLabel")}
+                      >
+                        {t("question.historyTime1")}
+                      </LabeledTime>
+                    ),
+                    answer: t("question.historyQuestionAnswer"),
+                    lines: [
+                      { text: t("question.historyQuestionAnswer"), picked: true },
+                      { text: t("question.historyQuestionOther") },
+                    ],
+                  },
+                  {
+                    id: "p-1",
+                    kind: "permission",
+                    kindLabel: t("question.historyKindPermission"),
+                    title: t("question.historyPermission"),
+                    time: (
+                      <LabeledTime
+                        dateTime="2026-11-24T00:00:00.000Z"
+                        label={t("question.historyTimeLabel")}
+                      >
+                        {t("question.historyTime2")}
+                      </LabeledTime>
+                    ),
+                    answer: t("question.historyPermissionAnswer"),
+                    request: { text: t("question.historyPermission"), code: true },
+                    lines: [{ text: t("question.historyPermissionReason"), picked: true }],
+                  },
+                  {
+                    id: "hc-1",
+                    kind: "human-check",
+                    kindLabel: t("question.historyKindCheck"),
+                    title: t("question.historyCheck"),
+                    time: (
+                      <LabeledTime
+                        dateTime="2026-11-24T00:00:00.000Z"
+                        label={t("question.historyTimeLabel")}
+                      >
+                        {t("question.historyTime3")}
+                      </LabeledTime>
+                    ),
+                    answer: t("question.historyCheckAnswer"),
+                    request: { text: t("question.historyCheck"), code: false },
+                  },
+                ]}
               />
             </div>
           </Demo>
@@ -801,6 +885,16 @@ export function BlockSections() {
                     onOpen={() => setSheetOpen(true)}
                   />
                 </li>
+                <li>
+                  <KanbanCard
+                    ticketKey={t("kanban.endedKey")}
+                    title={t("kanban.endedTitle")}
+                    status={<StatusPill status="succeeded">{t("kanban.endedStatus")}</StatusPill>}
+                    meta={t("kanban.endedMeta")}
+                    time={t("kanban.endedTime")}
+                    onOpen={() => setSheetOpen(true)}
+                  />
+                </li>
               </KanbanCards>
               <KanbanSubheading>{t("kanban.subheading")}</KanbanSubheading>
               <div>
@@ -927,6 +1021,17 @@ export function BlockSections() {
               <ChevronRightIcon />
               <InfoIcon />
               <ExternalIcon />
+              <EditIcon />
+              <UnknownIcon />
+              <PlusIcon />
+              <MoreIcon />
+              <GroupedViewIcon />
+              <FlatViewIcon />
+              <RunIcon />
+              <QuestionIcon />
+              <PullRequestIcon />
+              <HumanCheckIcon />
+              <PermissionIcon />
               <VisuallyHidden>{t("icons.hidden")}</VisuallyHidden>
             </span>
           </Demo>

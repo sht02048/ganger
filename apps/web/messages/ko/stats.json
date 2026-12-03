@@ -1,22 +1,12 @@
 {
   "documentTitle": "Stats · Ganger",
   "title": "Stats",
-  "summary": "끝난 런을 결과로 나눠 보고, PR 병합 수는 따로 세요.",
   "meta": "{workspace} · {from}–{to}",
-  "headline": {
-    "rated": "끝난 런 {runs}개 중 {percent}%가 Succeeded예요.",
-    "onlyCanceled": "끝난 런 {runs}개가 모두 Canceled예요.",
-    "empty": "최근 {days}일 동안 끝난 런이 없어요."
-  },
   "period": {
     "label": "기간",
     "option": "{days}일"
   },
   "noWorkspace": "아직 Workspace가 없어요. Workspace를 만들면 통계가 보여요.",
-  "allWorkspaces": {
-    "body": "통계는 Workspace마다 봐요. Workspace를 고르면 그 Workspace의 통계가 보여요.",
-    "pick": "{name} 보기"
-  },
   "notApplicable": "—",
   "percent": "{percent}%",
   "figures": {

@@ -1,15 +1,6 @@
 {
   "documentTitle": "Runs · Ganger",
   "title": "Runs",
-  "situation": {
-    "disconnected": "러너와 끊긴 런이 {count}개 있어요.",
-    "runningAndWaiting": "지금 {running}개가 돌고, {waiting}개가 답을 기다려요.",
-    "running": "지금 {count}개가 돌아요.",
-    "waiting": "지금 {count}개가 답을 기다려요.",
-    "queued": "{count}개는 시작을 기다려요.",
-    "settling": "답을 전하거나 취소하는 중인 런이 {count}개 있어요.",
-    "none": "지금 도는 런이 없어요."
-  },
   "word": {
     "running": "도는 중",
     "question": "답을 기다려요",
@@ -93,10 +84,6 @@
   "metaSeparator": " · ",
   "cancelling": "취소 중",
   "noWorkspace": "아직 Workspace가 없어요. Workspace를 만들면 런이 보여요.",
-  "allWorkspaces": {
-    "body": "전체에서는 모든 Workspace의 처리할 일만 모아 봐요. 런은 Workspace를 골라야 보여요.",
-    "pick": "{name} 보기"
-  },
   "panel": {
     "label": "고른 런",
     "where": "{key} · {project}",

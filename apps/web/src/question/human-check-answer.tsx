@@ -1,10 +1,15 @@
 import * as stylex from "@stylexjs/stylex";
-import { Actions, Button, Field, Text, Textarea, TextLink } from "@ganger/ui";
+import { Actions, Button, Field, HumanCheckBrief, Text, Textarea, TextLink } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import type { HumanCheckDecision } from "@ganger/app/home/actions";
-import { HUMAN_CHECK_NOTE_MAX, isHumanCheckNoteTooLong } from "@ganger/app/question";
+import {
+  HUMAN_CHECK_NOTE_MAX,
+  isHumanCheckNoteTooLong,
+  readHumanCheck,
+} from "@ganger/app/question";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
+import { refNameText } from "./question-answer";
 
 const URL_PATTERN = /https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&*+,;=%()]+/g;
 const TRAILING_PUNCTUATION = ".,;:!?*";
@@ -48,18 +53,43 @@ export function bodyParts(body: string): BodyPart[] {
   return parts;
 }
 
+function Linked({ text }: { text: string }) {
+  return bodyParts(text).map((part, index) =>
+    part.kind === "link" ? (
+      <TextLink key={index} href={part.value} external>
+        {part.value}
+      </TextLink>
+    ) : (
+      part.value
+    ),
+  );
+}
+
+function linked(texts: ReadonlyArray<string>) {
+  return texts.map((text, index) => <Linked key={index} text={text} />);
+}
+
 export function HumanCheckRequest({ body }: { body: string }) {
+  const t = useTranslations("question");
+  const structure = readHumanCheck(body);
+  if (structure !== null)
+    return (
+      <HumanCheckBrief
+        headline={structure.headline}
+        rest={linked(structure.rest)}
+        checks={linked(structure.checks)}
+        risk={linked(structure.risk)}
+        refs={structure.refs.map((ref) => ({ text: refNameText(ref.name, t), href: ref.href }))}
+        labels={{
+          checks: t("humanCheck.checks"),
+          risk: t("humanCheck.risk"),
+          refs: t("structure.refs"),
+        }}
+      />
+    );
   return (
     <Text variant="body" as="p" wrap="pre">
-      {bodyParts(body).map((part, index) =>
-        part.kind === "link" ? (
-          <TextLink key={index} href={part.value} external>
-            {part.value}
-          </TextLink>
-        ) : (
-          part.value
-        ),
-      )}
+      <Linked text={body} />
     </Text>
   );
 }
@@ -95,7 +125,6 @@ export function HumanCheckAnswer({
       <HumanCheckRequest body={body} />
       <Field
         label={t("noteLabel")}
-        description={t("noteHelp")}
         error={tooLong ? t("noteTooLong", { max: HUMAN_CHECK_NOTE_MAX }) : undefined}
       >
         <Textarea name="note" value={note} onValueChange={setNote} />
@@ -124,11 +153,7 @@ export function HumanCheckAnswer({
         <Text variant="ui" tone="problem" as="p" role="alert">
           {t("failed")}
         </Text>
-      ) : (
-        <Text variant="meta" as="p">
-          {t("after")}
-        </Text>
-      )}
+      ) : null}
     </div>
   );
 }

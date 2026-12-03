@@ -191,7 +191,7 @@ describe("연결 상자(0240)", () => {
     draw(install(ADDRESS), actions);
     const box = document.getElementById("connection-conn-acme");
     expect(box?.textContent).toContain(settings.connections.status.unreachable);
-    expect(box?.textContent).toContain("3 min ago");
+    expect(box?.textContent).toContain("3분 전");
 
     await act(async () => {
       buttonLabelled("Acme 연결 다시 확인").click();
@@ -223,7 +223,7 @@ describe("연결 상자(0240)", () => {
     const key = document.querySelector<HTMLInputElement>('input[name="value"]');
     expect(key?.value).toBe("");
     expect(key?.type).toBe("password");
-    expect(box?.textContent).toContain("지금 키 ••••7f2c 를 바꿔요");
+    expect(box?.textContent).toContain("지금 키 ••••7f2c를 바꿔요");
     expect(box?.textContent?.match(/API 키/g)).toHaveLength(1);
     type("value", "lin_api_new");
     await submit("value");
@@ -319,7 +319,7 @@ describe("연결 더하기 Sheet(0240)", () => {
     });
     expect(checkTrackerKey).toHaveBeenCalledWith({ apiKey: "lin_api_globex_a91d" });
     expect(saveConnection).not.toHaveBeenCalled();
-    expect(dialog.textContent).toContain("Linear 워크스페이스 Globex 의 Kim 계정으로 확인했어요");
+    expect(dialog.textContent).toContain("Linear 워크스페이스 Globex의 Kim 계정으로 확인했어요");
     expect(dialog.textContent).toContain("••••a91d");
     expect(document.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe("Globex");
     expect(dialog.textContent).toContain(settings.connections.nameFilled);

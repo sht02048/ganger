@@ -243,15 +243,15 @@ _Avoid_: Aborted, Stopped, 취소(상태 이름으로. 취소 버튼과 "취소 
 ### To do
 
 **To do**:
-운영자가 손을 대야 끝나는 런의 목록. Dashboard에서는 따로 칸을 두지 않고 칸반 카드 위 꼬리표로 보인다(Question·Permission·Human Check·Disconnected는 Running 칸, Failed는 Done 칸 맨 위, 티켓 0100·0163). Human Check는 Running 칸 맨 위에 "확인해 주세요"로 따로 묶는다(티켓 0148). 종류는 Question, Permission, Human Check, Failed, Disconnected다. Succeeded는 PR이 열려 있거나 없어도 올리지 않는다(티켓 0145). 러너 문제(Runner Issue)는 넣지 않는다. 종류 이름은 화면에서도 영어 용어 그대로 쓰고, 왜 손대야 하는지는 설명 문장(한국어)으로 쓴다(ADR 0010). 꼬리표는 종류 이름(상태 이름 글자)을 그대로 쓰는 알약이다. Dashboard 머리의 요약 문장은 종류를 하는 일로 모아 말한다(확인할 일, 답할 질문, 멈춘 런). 이 말은 종류를 모아 부르는 화면 문장이라 종류 이름을 대신하지 않는다(ADR 0010 0100 갱신). 티켓마다 최신 런만 보인다. Canceled는 올리지 않는다. Failed는 운영자 결정 목록(Q14~Q21)에는 없었지만 지금처럼 To do에 올린다(스펙 7번, Q82.9). 다만 To do에서 치운 Failed 런은 올리지 않는다(아래 To do에서 치움). 문장 안에서 To do를 한국어로 말할 때는 처리할 일로 쓴다(아래 Tickets 필터).
+운영자가 손을 대야 끝나는 런의 목록. Dashboard에서는 따로 칸을 두지 않고 칸반 카드 위 꼬리표로 보인다(Question·Permission·Human Check·Disconnected는 Running 칸, Failed는 Done 칸 맨 위, 티켓 0100·0163). Human Check는 Running 칸 맨 위에 "확인해 주세요"로 따로 묶는다(티켓 0148). 종류는 Question, Permission, Human Check, Failed, Disconnected다. Succeeded는 PR이 열려 있거나 없어도 올리지 않는다(티켓 0145). 러너 문제(Runner Issue)는 넣지 않는다. 종류 이름은 화면에서도 영어 용어 그대로 쓰고, 왜 손대야 하는지는 설명 문장(한국어)으로 쓴다(ADR 0010). 꼬리표는 종류 이름(상태 이름 글자)을 그대로 쓰는 알약이다. 티켓마다 최신 런만 보인다. Canceled는 올리지 않는다. Failed는 운영자 결정 목록(Q14~Q21)에는 없었지만 지금처럼 To do에 올린다(스펙 7번, Q82.9). 다만 To do에서 치운 Failed 런은 올리지 않는다(아래 To do에서 치움). 문장 안에서 To do를 한국어로 말할 때는 처리할 일로 쓴다(아래 Tickets 필터).
 _Avoid_: 손댈 일(티켓 0059 전의 이름이다), Attention, Inbox, 할 일
 
 **To do에서 치움**:
-Failed 런을 결과는 그대로 둔 채 To do에서 빼는 일(티켓 0235). 둘이다. 그 런의 PR이 병합되면 저절로 치우고(PR 병합으로 치움), 운영자가 Dashboard 런 패널·모바일 카드를 누르면 나오는 시트의 "확인했어요"나 MCP `clear_todo`로 치운다(확인했어요로 치움). 결과는 Failed로 남고([ADR 0022](docs/adr/0022-run-outcome-from-agent-report.md)) Done 칸의 처리할 일 없이 끝난 묶음에 보이며, PR 병합으로 치운 런은 "PR #n 병합됨"을 함께 보인다. Dashboard·레일·모바일 배지, 알림 수, Tickets 처리할 일, 런 단위 처리할 일에서 함께 빠지고, 열린 Failed 알림 사건은 해결된다. 다시 맡기기와 이어서 맡기기는 그대로 할 수 있다(웹은 Tickets와 Run 상세, 모바일은 Done 줄을 누르면 나오는 시트의 다시 맡기기). Disconnected와 Waiting for Input은 런이 아직 러너 자리를 잡고 있어 치우지 않는다.
+Failed 런을 결과는 그대로 둔 채 To do에서 빼는 일(티켓 0235). 둘이다. 그 런의 PR이 병합되면 저절로 치우고(PR 병합으로 치움), 운영자가 Dashboard 런 패널·모바일 카드를 누르면 나오는 시트의 "확인했어요"나 MCP `clear_todo`로 치운다(확인했어요로 치움). 결과는 Failed로 남고([ADR 0022](docs/adr/0022-run-outcome-from-agent-report.md)) Done 칸의 끝난 카드로 보이며, PR 병합으로 치운 런은 "PR #n 병합됨"을 함께 보인다. Dashboard·레일·모바일 배지, 알림 수, Tickets 처리할 일, 런 단위 처리할 일에서 함께 빠지고, 열린 Failed 알림 사건은 해결된다. 다시 맡기기와 이어서 맡기기는 그대로 할 수 있다(웹은 Tickets와 Run 상세, 모바일은 Done 줄을 누르면 나오는 시트의 다시 맡기기). Disconnected와 Waiting for Input은 런이 아직 러너 자리를 잡고 있어 치우지 않는다.
 _Avoid_: 무시, 숨기기, 보관(런이 사라진 것처럼 들린다)
 
 **Question**:
-Waiting for Input 런 중 에이전트가 오케스트레이션으로 운영자에게 질문했고 아직 답하지 않은 To do. Dashboard에서는 카드의 "답하기"나 카드를 눌러 여는 오른쪽 패널에서 답한다(티켓 0100). 답 선택지는 하나를 고르는 라디오 항목이고 모두 같은 모양이며, 고른 뒤 "보내기"를 눌러야 보낸다(ADR 0010 6번). 운영자가 답하면 오케스트레이터가 ssh로 에이전트에게 답을 보낸다.
+Waiting for Input 런 중 에이전트가 오케스트레이션으로 운영자에게 질문했고 아직 답하지 않은 To do. Dashboard에서는 카드의 "답하기"나 카드를 눌러 여는 오른쪽 패널에서 답한다(티켓 0100). 패널에서는 Question·Human Check·Permission 거절을 모두 「질문」 탭에서 받는다(Linear GAN-17). 「질문」은 탭 이름이고 종류 이름이 아니다. 답 선택지는 하나를 고르는 라디오 항목이고 모두 같은 모양이며, 고른 뒤 "보내기"를 눌러야 보낸다(ADR 0010 6번). 운영자가 답하면 오케스트레이터가 ssh로 에이전트에게 답을 보낸다.
 _Avoid_: 질문(종류 이름으로. 설명 문장의 "에이전트가 질문했어요"는 괜찮다), 에이전트 질문
 
 **Permission**:
@@ -305,7 +305,7 @@ _Avoid_: 할당 전(필터 이름으로. 표의 마지막 런 열에서 런이 �
 **처리할 일**:
 두 단위로 쓴다.
 
-- **티켓 단위**: 마지막 런이 To do인 티켓. 낱말 정의는 To do를 따른다. Tickets 필터, Dashboard 머리의 요약 문장("처리할 일은 {list}예요.")과 보기 버튼("처리할 일만")에서 To do를 가리키는 한국어 낱말이다. 구역 이름은 영어 To do로 쓴다(ADR 0010 2번).
+- **티켓 단위**: 마지막 런이 To do인 티켓. 낱말 정의는 To do를 따른다. Tickets 필터와 Dashboard 보기 버튼("처리할 일만")에서 To do를 가리키는 한국어 낱말이다. 구역 이름은 영어 To do로 쓴다(ADR 0010 2번).
 - **런 단위**: 그 런에서 사람이 할 다음 일. Run 상세와 Runs 패널의 처리할 일 띠가 보인다(티켓 0174). To do 종류에 더해 PR CI 실패, PR 충돌, 남긴 워크트리, 멈춰 둔 런, 멈춘 기다림, 무엇을 기다리는지 아직 읽지 못한 Waiting for Input도 든다. 그래서 Succeeded 런도 런 단위 처리할 일이 있을 수 있다. 같은 티켓에 더 새로운 런이 있는 끝난 런에는 없다.
 
 _Avoid_: 손댈 일, 할 일

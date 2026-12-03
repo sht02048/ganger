@@ -16,6 +16,7 @@ import {
   toRunnerKind,
   toRunnerProjectId,
   toTicketKey,
+  toTrackerProjectId,
   toTrackerStateId,
   toWorktreeRef,
 } from "@ganger/core";
@@ -38,6 +39,7 @@ import {
   saveWorkspace,
   saveWorkspaceTrackerProject,
   toCodeHostConnectionId,
+  toWorkspaceId,
   updateRunRecords,
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
@@ -47,6 +49,7 @@ import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFailed } from "vitest";
 import home from "../../apps/web/messages/ko/home.json" with { type: "json" };
 import questionJson from "../../apps/web/messages/ko/question.json" with { type: "json" };
+import shellJson from "../../apps/web/messages/ko/shell.json" with { type: "json" };
 import { connection, fakeKind, trackerProject, workspaceId } from "./browser/fixtures.js";
 import { startWebServer } from "./web-server.js";
 
@@ -60,6 +63,9 @@ const runnerId = toRunnerId("runner-a");
 const runnerProject = toRunnerProjectId("fake:acme/web");
 const agent = toAgentId("claude");
 const encryptionKey = new Uint8Array(32).fill(7);
+const opsWorkspace = toWorkspaceId("ws-ops");
+const opsProject = toTrackerProjectId("tp-ops");
+const opsKey = "OPS-1";
 
 let dir: string;
 let db: Database;
@@ -179,7 +185,7 @@ describe("Done 칸 머리 링크(브라우저, 0186)", () => {
     }
   });
 
-  it("처리할 일 없이 끝난 카드는 5장만 보이고, 숨은 카드를 패널로 열면 그 카드도 보인다", async () => {
+  it("끝난 카드는 5장만 보이고, 숨은 카드를 패널로 열면 그 카드도 보인다", async () => {
     await openHome(page);
     expect(await settledCards(page).count()).toBe(5);
     const shown = await settledCards(page).allInnerTexts();
@@ -250,6 +256,17 @@ describe("알림에서 Dashboard 열기(브라우저, 0103)", () => {
     expect(await focusedSoon(page.getByRole("dialog").getByRole("radio", { name: "SQLite" }))).toBe(
       true,
     );
+  });
+
+  it("Permission 거절을 기다리는 런은 「질문」 탭으로 연다(GAN-25)", async () => {
+    await page.goto(`/?ws=${workspaceId}&run=${runIds.get("ACME-2")}`);
+    await hydrated(page);
+    const panel = page.getByRole("dialog");
+    await panel.getByText(home.permission.allowOnRunner).waitFor();
+    const question = panel.getByRole("tab", {
+      name: new RegExp(`^${home.sheet.tabs.question}`),
+    });
+    expect(await question.getAttribute("aria-selected")).toBe("true");
   });
 });
 
@@ -345,7 +362,7 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
     await openHome(page);
     await card(page, "ACME-6").getByRole("button", { name: home.card.answer }).click();
     const panel = page.getByRole("dialog");
-    const input = panel.getByLabel(questionJson.answerLabel);
+    const input = panel.getByLabel(questionJson.answerLabel, { exact: true });
     expect(await focusedSoon(input)).toBe(true);
     expect(await panel.getByRole("radio").count()).toBe(0);
     await page.keyboard.press("ControlOrMeta+Enter");
@@ -439,6 +456,7 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
     await openHome(page);
     await cardButton(page, "ACME-5").click();
     const panel = page.getByRole("dialog");
+    await panel.getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.question}`) }).click();
     await panel.getByText(home.permission.allowOnRunner).waitFor();
     await panel.getByText("rm -rf build").waitFor();
     await panel.getByLabel(home.permission.reasonLabel).fill("Keep the build folder.");
@@ -459,7 +477,9 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
       .click();
     await cardButton(page, "ACME-40").click();
     const panel = page.getByRole("dialog");
-    await panel.getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.pr}`) }).click();
+    await panel
+      .getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.prWithId.replace(" {pr}", "")}`) })
+      .click();
     await panel.getByText("#40 Retry failed payments").waitFor();
     await panel.getByText("acme/wt-ACME-40 → develop").waitFor();
     const toggle = panel.getByRole("button", { name: /^커밋 3개 · 마지막 / });
@@ -504,7 +524,9 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
     const panel = page.getByRole("dialog");
     await panel.getByText(home.sheet.agentResult).waitFor();
     await panel.getByRole("tab", { name: home.sheet.tabs.run, selected: true }).waitFor();
-    await panel.getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.pr}`) }).click();
+    await panel
+      .getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.prWithId.replace(" {pr}", "")}`) })
+      .click();
     await panel.getByText(home.sheet.pr.noneEnded).waitFor();
     await panel.getByRole("tab", { name: home.sheet.tabs.run }).click();
     const retry = await panel.getByRole("link", { name: home.sheet.retry }).getAttribute("href");
@@ -650,6 +672,15 @@ describe("Dashboard 칸반 배치(브라우저, 0100)", () => {
       await page.getByRole("region", { name }).waitFor();
     await page.getByRole("region", { name: home.section.runners }).waitFor();
     expect(await card(page, "ACME-1").getByText(/Acme/).count()).toBeGreaterThan(0);
+  });
+
+  it("모든 Workspace 보기 Dashboard 에는 Workspace 고르기 탭 묶음이 없고 여러 Workspace 카드를 함께 보인다(GAN-31)", async () => {
+    await page.goto("/?ws=all");
+    await hydrated(page);
+    await card(page, "ACME-1").waitFor();
+    await card(page, opsKey).waitFor();
+    expect(await page.getByRole("tablist", { name: shellJson.workspace.pick }).count()).toBe(0);
+    expect(new URL(page.url()).searchParams.get("in")).toBeNull();
   });
 
   it("글쓰기 칸 글자 크기는 폭이 아니라 포인터로 바뀐다(정밀 14px, 터치 16px)", async () => {
@@ -891,6 +922,23 @@ function seed(db: Database): void {
   recordPermissionWaits(db, permissionRun, [
     { id: toPermissionRequestId("p-1"), detail: "git push --force", requestedAt: new Date() },
   ]);
+
+  saveWorkspace(db, { id: opsWorkspace, name: "Ops" }, new Date(Date.now() + 60_000));
+  saveWorkspaceTrackerProject(db, {
+    workspaceId: opsWorkspace,
+    connection,
+    projectId: opsProject,
+    name: "Ops",
+    inProgressStateId: toTrackerStateId("in-progress"),
+  });
+  saveMapping(db, { connection, trackerProject: opsProject, runnerProject, agent });
+  ok(
+    changeRunState(db, startRun(toTicketKey(opsKey), opsProject), {
+      to: "ended",
+      agentResult: "reported-success",
+      prState: "merged",
+    }),
+  );
 }
 
 const longCommitHeadline =
@@ -906,10 +954,10 @@ function prCommit(oid: string, headline: string, minutesAgo: number) {
   };
 }
 
-function startRun(key: TicketKey): RunId {
+function startRun(key: TicketKey, project = trackerProject): RunId {
   const assigned = assignRun(db, {
     ticket: { connection, key },
-    trackerProject,
+    trackerProject: project,
     runnerProject,
     agent,
     runnerId,

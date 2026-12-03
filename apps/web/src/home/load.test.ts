@@ -229,6 +229,7 @@ describe("loadHomePage", () => {
     expect(runOf(loadHomePage(db, "ws-commerce", now, "UTC").attention, "ACME-11")).toMatchObject({
       state: "waiting-for-input",
       input: null,
+      hadInput: false,
     });
 
     recordRunQuestions(db, runId, [
@@ -247,6 +248,7 @@ describe("loadHomePage", () => {
         choices: ["A", "B"],
         answered: false,
       },
+      hadInput: true,
     });
 
     answerRunQuestion(db, { runId, questionId: toQuestionId("q-1"), answer: "A" }, minutes(101));
@@ -286,6 +288,7 @@ describe("loadHomePage", () => {
     resolvePermissionWaits(db, runId, [], minutes(102));
     expect(runOf(loadHomePage(db, "ws-commerce", now, "UTC").attention, "ACME-11")).toMatchObject({
       input: null,
+      hadInput: true,
     });
   });
 

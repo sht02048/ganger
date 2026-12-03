@@ -26,8 +26,9 @@ import { mergeRunPullRequest } from "../home/merge-pr.js";
 import type { MergePrContext } from "../home/merge-pr.js";
 import { prProblemsOf } from "../home/model.js";
 import { mergeViewOf } from "../pr-signals-view.js";
+import { availableRunControl } from "../run-control-view.js";
 import type { ServerGitHub } from "../pr-read-diagnosis.js";
-import { paragraphsOf, readQuestion } from "../question.js";
+import { paragraphsOf, readHumanCheck, readQuestion } from "../question.js";
 import {
   answerOnceInput,
   cancelRunOnce,
@@ -199,13 +200,26 @@ function toRunInput(input: PendingInput): V1RunInput | null {
                   minus: choice.minus ?? null,
                 })),
                 after,
-                refs: structure.refs,
+                refs: structure.refs.map(({ text, href }) => ({ text, href })),
                 source: structure.source,
               },
             }),
       };
     }
-    case "human-check":
+    case "human-check": {
+      const structure = readHumanCheck(input.body);
+      return {
+        ...input,
+        ...(structure === null
+          ? {}
+          : {
+              structure: {
+                ...structure,
+                refs: structure.refs.map(({ text, href }) => ({ text, href })),
+              },
+            }),
+      };
+    }
     case "permission":
       return input;
     case "unknown":
@@ -282,6 +296,9 @@ export function toV1RunDetail(
             sentAt: lastAnswer.sentAt?.toISOString() ?? null,
           },
     nextActions: { retry, continue: continueOfferOf(run) },
+    executionMs: run.executionMs,
+    trackerProject: run.trackerProject,
+    availableControl: availableRunControl(run.status.state, run.cancelPending, run.control),
   });
 }
 

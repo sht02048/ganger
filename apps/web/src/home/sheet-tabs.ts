@@ -1,8 +1,15 @@
 import type { HomePullRequest, HomeRun } from "@ganger/app/home/model";
+import {
+  initialSheetTab as sharedInitialTab,
+  opensAnswer as sharedOpensAnswer,
+  questionTabDot as sharedQuestionDot,
+  sheetTabs as sharedSheetTabs,
+} from "@ganger/app/sheet-tabs";
+import type { QuestionTabDot, SheetTab } from "@ganger/app/sheet-tabs";
 import type { PrDotState } from "@ganger/ui";
 import type { SheetMode } from "./run-card";
 
-export type SheetTab = "run" | "pr";
+export type { QuestionTabDot, SheetTab };
 
 export type PrDotReason = "problem" | "ok" | "pending" | "behind" | "merged" | "closed";
 
@@ -15,6 +22,24 @@ export function showsPrTab(run: HomeRun): boolean {
   return run.state !== "queued";
 }
 
+export function sheetTabs(run: HomeRun): SheetTab[] {
+  return sharedSheetTabs(run.state);
+}
+
+export function hadInput(run: HomeRun): boolean {
+  if (run.hadInput === true) return true;
+  if (run.state === "waiting-for-input" && run.input !== null) return true;
+  return (run.lastAnswer ?? null) !== null;
+}
+
+export function questionTabDot(run: HomeRun): QuestionTabDot | null {
+  return run.state === "waiting-for-input" ? sharedQuestionDot(run.input) : null;
+}
+
+export function opensAnswer(run: HomeRun): boolean {
+  return run.state === "waiting-for-input" && sharedOpensAnswer(run.input);
+}
+
 export function prCiFailed(pr: HomePullRequest): boolean {
   return pr.signals?.ciFailed ?? false;
 }
@@ -24,14 +49,8 @@ export function prHasProblem(pr: HomePullRequest | null): boolean {
   return prCiFailed(pr) || pr.signals?.conflict === true;
 }
 
-function hasTodo(run: HomeRun): boolean {
-  return run.state === "waiting-for-input" || run.state === "paused";
-}
-
 export function initialSheetTab(run: HomeRun, mode: SheetMode): SheetTab {
-  if (mode === "answer" || hasTodo(run)) return "run";
-  if (run.state === "ended" && prHasProblem(run.pullRequest)) return "pr";
-  return "run";
+  return sharedInitialTab(run.state, mode, prHasProblem(run.pullRequest));
 }
 
 export function prTabDot(pr: HomePullRequest): PrTabDot | null {

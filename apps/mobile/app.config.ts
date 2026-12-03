@@ -132,6 +132,23 @@ export function withPush(
   };
 }
 
+export const UPDATES_HOST = "https://u.expo.dev";
+
+export function withUpdates(
+  config: AppConfigShape,
+  variant: BuildVariant,
+  projectId: string | null,
+): AppConfigShape {
+  if (variant === "development" || projectId === null) {
+    return { ...config, updates: { enabled: false } };
+  }
+  return {
+    ...config,
+    updates: { url: `${UPDATES_HOST}/${projectId}` },
+    runtimeVersion: { policy: "fingerprint" },
+  };
+}
+
 export function buildVariantOf(value: string | undefined): BuildVariant {
   return value === "development" ? "development" : "release";
 }
@@ -187,8 +204,13 @@ export default function appConfig({
     );
   }
   const versioned = { ...config, version: appVersionOf(rootPackageVersion(projectRoot)) };
-  return withPrivacyPolicy(
-    withPush(withBuildVariant(versioned, variant), variant, pushBuildEnv(process.env)),
-    privacyPolicyUrlOf(process.env),
+  const pushEnv = pushBuildEnv(process.env);
+  return withUpdates(
+    withPrivacyPolicy(
+      withPush(withBuildVariant(versioned, variant), variant, pushEnv),
+      privacyPolicyUrlOf(process.env),
+    ),
+    variant,
+    pushEnv.projectId,
   );
 }

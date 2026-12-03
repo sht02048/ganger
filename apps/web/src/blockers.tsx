@@ -1,22 +1,9 @@
 import * as stylex from "@stylexjs/stylex";
 import { BlockerChip, BlockerChips, blockerDotStyles, Text } from "@ganger/ui";
-import type { BlockerChipState } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
+import { blockerChipState } from "@ganger/core/blockers";
 import { useTranslations } from "use-intl";
 import type { BlockerView } from "@ganger/app/runs/model";
-
-export function blockerChipState(stateCategory: string): BlockerChipState {
-  switch (stateCategory) {
-    case "completed":
-      return "done";
-    case "canceled":
-      return "canceled";
-    case "started":
-      return "active";
-    default:
-      return "waiting";
-  }
-}
 
 export function BlockerChipList({
   blockers,

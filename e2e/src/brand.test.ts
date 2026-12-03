@@ -179,6 +179,25 @@ describe("브랜드(티켓 0077)", () => {
     );
   }, 120_000);
 
+  it("레일 메뉴 여섯 개는 Lucide 아이콘을 그린다(GAN-33)", async () => {
+    await page.goto("/");
+    const rail = page.locator("aside").first();
+    for (const [screen, icon] of [
+      ["dashboard", "layout-grid"],
+      ["tickets", "list"],
+      ["runs", "activity"],
+      ["runners", "server"],
+      ["stats", "chart-column"],
+      ["settings", "settings"],
+    ] as const) {
+      const link = rail.getByRole("link", { name: new RegExp(`^${shell.nav[screen]}(,|$)`) });
+      await expect
+        .poll(() => link.locator(`svg.lucide-${icon}[aria-hidden="true"]`).count())
+        .toBe(1);
+      expect(await link.locator("svg").count()).toBe(1);
+    }
+  }, 120_000);
+
   it("없는 주소는 걱정하는 반장과 안내를 보이고, 반장은 화면 읽기에서 숨는다", async () => {
     await page.goto("/no-such-screen");
     await expect.poll(() => page.getByText(notFound.title).count()).toBe(1);

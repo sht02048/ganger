@@ -73,11 +73,12 @@ export interface PageHeaderProps {
   title: ReactNode;
   titleId?: string;
   subtitle?: ReactNode;
+  beside?: ReactNode;
   lead?: ReactNode;
   actions?: ReactNode;
 }
 
-export function PageHeader({ title, titleId, subtitle, lead, actions }: PageHeaderProps) {
+export function PageHeader({ title, titleId, subtitle, beside, lead, actions }: PageHeaderProps) {
   const titleBarHidden = useTitleBarHidden();
   return (
     <header {...(titleBarHidden ? windowRegion("drag") : {})} {...stylex.props(styles.pageHead)}>
@@ -86,13 +87,18 @@ export function PageHeader({ title, titleId, subtitle, lead, actions }: PageHead
           {lead}
         </div>
       )}
-      <div {...stylex.props(styles.pageHeading)}>
+      <div {...stylex.props(styles.pageHeading, beside !== undefined && styles.pageHeadingBeside)}>
         <h1
           {...(titleId === undefined ? {} : { id: titleId, tabIndex: -1 })}
           {...stylex.props(styles.pageTitle, titleId !== undefined && focusStyles.ring)}
         >
           {title}
         </h1>
+        {beside === undefined ? null : (
+          <div {...windowRegion("no-drag")} {...stylex.props(styles.pageBeside)}>
+            {beside}
+          </div>
+        )}
         {subtitle === undefined ? null : (
           <p {...windowRegion("no-drag")} {...stylex.props(styles.pageSub)}>
             {subtitle}
@@ -281,6 +287,8 @@ const styles = stylex.create({
     flexBasis: size.pageHeadingMinWidth,
     minWidth: 0,
   },
+  pageHeadingBeside: { alignItems: "center", minHeight: FIRST_LINE },
+  pageBeside: { display: "flex", alignItems: "center", minWidth: 0, maxWidth: "100%" },
   pageTitle: {
     display: "flex",
     alignItems: "center",

@@ -160,6 +160,7 @@ describe("Dashboard mutation(브라우저, 0126)", () => {
 
     await card(page, "ACME-1").getByRole("button", { name: home.card.answer }).click();
     const panel = page.getByRole("dialog");
+    await historyRead(serverCalls);
     await panel.getByRole("radio", { name: "SQLite" }).check();
     await panel.getByRole("button", { name: questionJson.send }).click();
     await panel.locator("[data-question-sent]").waitFor();
@@ -167,7 +168,11 @@ describe("Dashboard mutation(브라우저, 0126)", () => {
     await page.waitForTimeout(SETTLE_MS);
 
     expect(serverCalls[0]).toBe("answerQuestion");
-    expect(serverCalls.slice(1).toSorted()).toEqual(["getHomePage", "getShell"]);
+    expect(serverCalls.slice(1).toSorted()).toEqual([
+      "getHomePage",
+      "getRunInputHistory",
+      "getShell",
+    ]);
   });
 
   it("거절은 Dashboard query와 처리할 일 수가 든 셸만 다시 읽고 루트는 다시 읽지 않는다", async (context) => {
@@ -177,6 +182,8 @@ describe("Dashboard mutation(브라우저, 0126)", () => {
 
     await cardButton(page, "ACME-2").click();
     const panel = page.getByRole("dialog");
+    await panel.getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.question}`) }).click();
+    await historyRead(serverCalls);
     await panel.getByLabel(home.permission.reasonLabel).fill("Not now.");
     await panel.getByRole("button", { name: home.permission.send }).click();
     await panel.waitFor({ state: "hidden" });
@@ -263,6 +270,7 @@ describe("답하기·거절의 거절 이유(브라우저, 0126)", () => {
 
     await card(page, "ACME-7").getByRole("button", { name: home.card.answer }).click();
     const panel = page.getByRole("dialog");
+    await historyRead(serverCalls);
     await panel.getByRole("radio", { name: "Yes" }).check();
 
     await panel.getByRole("button", { name: questionJson.send }).click();
@@ -281,6 +289,7 @@ describe("답하기·거절의 거절 이유(브라우저, 0126)", () => {
 
     await cardButton(page, "ACME-8").click();
     const panel = page.getByRole("dialog");
+    await panel.getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.question}`) }).click();
     await panel.getByLabel(home.permission.reasonLabel).fill("Not now.");
     serverCalls.length = 0;
     await panel.getByRole("button", { name: home.permission.send }).click();
@@ -435,12 +444,12 @@ describe("시간 글자(브라우저, 0126)", () => {
     assign(toTicketKey("ACME-60"), oneTickBeforeNextMinute);
     await openDashboard(page);
     const queued = card(page.getByRole("region", { name: home.column.queued }), "ACME-60");
-    expect(await queued.innerText()).toContain("<1 min");
+    expect(await queued.innerText()).toContain("1분 미만");
     serverCalls.length = 0;
 
     await expect
       .poll(() => queued.innerText(), { timeout: TIME_TEXT_TICK_MS * 2 })
-      .toMatch(/(^|\s)1 min$/);
+      .toMatch(/(^|\s)1분$/);
 
     expect(serverCalls).toEqual([]);
   });
@@ -458,7 +467,7 @@ describe("끊김 띠(브라우저, GAN-6)", () => {
     const titleBox = await page.getByRole("heading", { level: 1, name: home.title }).boundingBox();
     expect(bandBox !== null && titleBox !== null && bandBox.y < titleBox.y).toBe(true);
     expect(await band.getByRole("alert").innerText()).toBe(shell.freshness.unreachable);
-    expect(await band.locator("[data-last-read]").innerText()).toBe("Just now");
+    expect(await band.locator("[data-last-read]").innerText()).toBe("방금");
 
     await page.unroute(`**${STREAM_PATH}**`);
     await band.getByRole("button", { name: shell.freshness.readAgain }).click();
@@ -654,6 +663,11 @@ function endedOnlyForOneTimeZone(now: Date): Date {
   const middle = differing[Math.floor(differing.length / 2)];
   if (middle === undefined) throw new Error("no time that only one time zone counts as Done");
   return middle;
+}
+
+async function historyRead(serverCalls: string[]): Promise<void> {
+  await expect.poll(() => countOf(serverCalls, "getRunInputHistory")).toBe(1);
+  serverCalls.length = 0;
 }
 
 function countOf(serverCalls: ReadonlyArray<string>, name: string): number {

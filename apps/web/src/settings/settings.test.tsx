@@ -648,7 +648,7 @@ describe("Settings 저장하고 다시 열기", () => {
     };
     const connections = renderPage("connections", page, none);
     expect(textOf(connections)).toContain(
-      "연결하지 않았어요. 이 서버 기계에서 gh auth login 을 하거나 토큰을 붙여 넣어 주세요",
+      "연결하지 않았어요. 이 서버 기계에서 gh auth login을 하거나 토큰을 붙여 넣어 주세요",
     );
     expect(connections).toMatch(
       /<button[^>]*aria-label="GitHub 계정 보기"[^>]*>계정 보기<\/button>/,
@@ -1252,9 +1252,9 @@ describe("러너 확인", () => {
     const html = renderRunnerCheck(later);
     const checkedLabel = settingsJson.runners.check.checkedLabel;
     expect(labeledTimesOf(html)).toContainEqual(
-      expect.objectContaining({ title: checkedLabel, hidden: checkedLabel, visible: "24 min ago" }),
+      expect.objectContaining({ title: checkedLabel, hidden: checkedLabel, visible: "24분 전" }),
     );
-    expect(textOf(html)).not.toContain("24 min ago 확인");
+    expect(textOf(html)).not.toContain("24분 전 확인");
   });
 
   it("GitHub 인증이 깨진 결과는 실패와 해결 방법을 보인다", async () => {

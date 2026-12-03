@@ -6,6 +6,7 @@
 
 - **에이전트는 Human Check를 Orca 오케스트레이션의 `decision_gate` 메시지로 보낸다.** 질문(`ask`)과 다른 메시지 종류다. 통신 규약(`ASK_GUIDE`)에 "사람이 확인해야 끝나는 일은 `decision_gate`로 무엇을 확인할지와 링크를 보내고 답을 기다린다"를 더한다(0148).
 - **Ganger는 이를 Waiting for Input의 셋째 종류 Human Check로 읽는다.** Question·Permission과 나란하다. To do와 알림 사건에서 Question과 따로 묶고("확인해 주세요", 청록), 답은 "확인했어요" / "고쳐 주세요"와 함께 보낼 말(선택)이다. 답하면 런은 Running으로 돌아간다. Ganger는 머지하지 않는다.
+- **본문은 한 줄 제목 뒤에 영어 라벨 `Check:` `Risk:` `Refs:` 칸으로 쓴다(GAN-24).** 질문의 `Why:` `Effects:` `Refs:`와 같은 라벨 찾기와 근거 이름 규칙으로 화면이 제목·확인할 것·위험·근거 칩으로 나눠 보이고, 라벨이 없는 옛 본문은 줄글로 보인다. DB에는 원문만 둔다.
 - **무엇을 Human Check로 요청할지는 Ganger가 정하지 않는다.** 프로젝트 규칙이나 Workspace 앞뒤 지시(0146)가 정한다. 통신 규약은 보내는 법만 담는다(스펙 0006 C0).
 
 ## 되돌리기 어려운 이유

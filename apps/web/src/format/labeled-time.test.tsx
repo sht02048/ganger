@@ -6,7 +6,7 @@ import { LabeledTime } from "./labeled-time";
 describe("뜻을 단 시간(티켓 0216)", () => {
   const html = renderWithMessages(
     <LabeledTime dateTime="2026-11-24T00:00:00.000Z" label="마지막으로 읽은 때">
-      1 min ago
+      1분 전
     </LabeledTime>,
   );
 
@@ -16,14 +16,14 @@ describe("뜻을 단 시간(티켓 0216)", () => {
         dateTime: "2026-11-24T00:00:00.000Z",
         title: "마지막으로 읽은 때",
         hidden: "마지막으로 읽은 때",
-        visible: "1 min ago",
+        visible: "1분 전",
       },
     ]);
   });
 
   it("스크린 리더는 뜻을 시간 앞에 읽는다", () => {
     const spoken = html.replace(/<[^>]+>/g, "");
-    expect(spoken).toBe("마지막으로 읽은 때 1 min ago");
+    expect(spoken).toBe("마지막으로 읽은 때 1분 전");
   });
 
   it("뜻은 화면에서 감추는 스타일의 span 에 둔다", () => {

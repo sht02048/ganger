@@ -9,6 +9,7 @@ import {
   KanbanSubheading,
   MotionList,
   MotionScope,
+  NoticeLayout,
   PageHeader,
   ProblemCallout,
   Row,
@@ -36,17 +37,16 @@ import {
   freeCapacity,
   limitedRunners,
   loadHighRunners,
-  readyAgainInMs,
   runnerIssues,
   todoGroupOf,
-  todoGroups,
 } from "@ganger/app/home/model";
 import { cardTag, RunCard } from "./run-card";
 import type { SheetMode } from "./run-card";
 import { RunSheet } from "./run-sheet";
 import type { CommitsLoader, MergeHandler } from "./sheet-pr-tab";
+import type { InputHistoryLoader } from "./sheet-input-history";
 import type { ClearTodoHandler, SheetSentHandler, SheetTarget } from "./run-sheet";
-import { initialSheetTab } from "./sheet-tabs";
+import { initialSheetTab, opensAnswer } from "./sheet-tabs";
 import type { SheetTab } from "./sheet-tabs";
 import { href } from "./run-text";
 
@@ -91,6 +91,7 @@ export interface HomeScreenProps {
   onControl: (input: ControlInput) => Promise<RunControlOutcome>;
   onMerge: MergeHandler;
   onLoadCommits: CommitsLoader;
+  onLoadInputHistory: InputHistoryLoader;
   onClearTodo: ClearTodoHandler;
   openRunId?: RunId | undefined;
   onOpenRunShown?: () => void;
@@ -126,6 +127,7 @@ export function HomeScreen({
   onControl,
   onMerge,
   onLoadCommits,
+  onLoadInputHistory,
   onClearTodo,
   openRunId,
   onOpenRunShown = () => {},
@@ -203,8 +205,10 @@ export function HomeScreen({
   }, [openRunId, page, onOpenRunShown]);
   if (page.workspace.kind === "none") {
     return (
-      <ScreenLayout header={<PageHeader title={t("title")} subtitle={t("noWorkspace")} />}>
-        {null}
+      <ScreenLayout header={<PageHeader title={t("title")} />}>
+        <NoticeLayout>
+          <Text variant="body">{t("noWorkspace")}</Text>
+        </NoticeLayout>
       </ScreenLayout>
     );
   }
@@ -276,7 +280,6 @@ export function HomeScreen({
       header={
         <PageHeader
           title={all ? `${t("title")} · ${t("allWorkspaces")}` : t("title")}
-          subtitle={<DashboardSummary page={page} />}
           actions={
             <SegmentedTabs<DashboardView>
               value={view}
@@ -408,6 +411,7 @@ export function HomeScreen({
           onControl={host.onControl}
           onMerge={onMerge}
           onLoadCommits={onLoadCommits}
+          onLoadInputHistory={onLoadInputHistory}
           onClearTodo={onClearTodo}
         />
       </div>
@@ -448,47 +452,6 @@ function boardColumnOf(board: ReturnType<typeof dashboardBoard>, sheetRun: HomeR
   if (board.running.todo.some(isSheetRun) || board.running.rest.some(isSheetRun)) return "running";
   if (sheetRun.state === "queued") return "queued";
   return sheetRun.state === "ended" ? "done" : "running";
-}
-
-function opensAnswer(run: HomeRun): boolean {
-  return (
-    run.state === "waiting-for-input" &&
-    (run.input?.kind === "question" || run.input?.kind === "human-check") &&
-    !run.input.answered
-  );
-}
-
-function DashboardSummary({ page }: { page: HomePage }) {
-  const t = useTranslations("home");
-  const { duration } = useTime();
-  const groups = todoGroups(page.attention);
-  const total = page.attention.length;
-  const inProgress = page.running.length + page.queued.length;
-  const limited = limitedRunners(page.runners);
-  const readyTimes = limited.flatMap((runner) => {
-    const ms = readyAgainInMs(runner);
-    return ms === null ? [] : [ms];
-  });
-  const limitSentence =
-    limited.length === 0
-      ? null
-      : readyTimes.length === 0
-        ? t("summary.limitUnknown", { count: limited.length })
-        : t("summary.limit", {
-            count: limited.length,
-            duration: duration(Math.min(...readyTimes)),
-          });
-  const work =
-    total === 0
-      ? inProgress === 0
-        ? t("summary.idle")
-        : t("summary.inProgress", { count: inProgress })
-      : t("summary.sentence", {
-          list: groups
-            .map((group) => t(`summary.${group.kind}`, { count: group.runs.length }))
-            .join(t("summary.separator")),
-        });
-  return limitSentence === null ? work : t("summary.withLimit", { work, limit: limitSentence });
 }
 
 function CardList({
@@ -591,13 +554,11 @@ function AnimatedCards({
 }
 
 function SettledCards({ runs, host }: { runs: HomeRun[]; host: CardHost }) {
-  const t = useTranslations("home.board");
   const first = runs.slice(0, SETTLED_VISIBLE);
   const revealed = runs.slice(SETTLED_VISIBLE).find((run) => run.id === host.sheetRunId);
   const visible = revealed === undefined ? first : [...first, revealed];
   return (
     <div data-settled={runs.length === 0 ? undefined : ""} {...stylex.props(styles.settled)}>
-      {runs.length === 0 ? null : <KanbanSubheading>{t("settled")}</KanbanSubheading>}
       <AnimatedCards
         runs={visible}
         tagged={() => false}

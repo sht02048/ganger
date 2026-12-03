@@ -2,29 +2,29 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AccessibilityInfo, Platform, ScrollView, StyleSheet, View } from "react-native";
 
+import { RestingMascot } from "../design/brand";
 import {
   Button,
   Chip,
   ChoiceChips,
   IconButton,
   PickerButton,
-  RestingMascot,
   Sheet,
   TabBar,
   usePullRefresh,
 } from "../design/components";
-import type { IconName } from "../design/components";
+import type { IconName } from "../design/icons";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
 import { dashboardSummary } from "../format";
 import { t } from "../i18n";
-import { sheetKindFor } from "../notifications/push-data";
 import { demoRunPort } from "../runs/run-port";
 import type { RunPort } from "../runs/run-port";
 import { useOpenLink } from "../runs/link-opening";
 import { openTicket } from "../runs/open-link";
 import { RunSheets, outcomeMessage, prOpenMessage, ticketOpenMessage } from "../runs/run-sheets";
 import type { OpenRunSheet } from "../runs/run-sheets";
+import { openedTabFor, sheetTabFor } from "../runs/sheet-tab";
 import type { MobileSnapshot } from "../screen-model";
 import {
   ALL_WORKSPACES,
@@ -211,16 +211,11 @@ function ColumnBody({
         <>
           {list(board.done.todo)}
           {todoOnly ? null : list(board.done.unknownState)}
-          {todoOnly || board.done.settled.length === 0 ? null : (
-            <View>
-              <Text variant="meta" tone="secondary" heading>
-                {t("dashboard.settledGroup")}
-              </Text>
-              {board.done.settled.map((run) => (
+          {todoOnly
+            ? null
+            : board.done.settled.map((run) => (
                 <SettledItem key={run.id} run={run} showWorkspace={showWorkspace} onOpen={onOpen} />
               ))}
-            </View>
-          )}
         </>
       );
   }
@@ -252,7 +247,7 @@ export function DashboardScreen({
   port?: RunPort;
   onRetry?: () => void;
   onRefresh?: () => Promise<void>;
-  openRun?: { id: string; action: boolean } | null;
+  openRun?: { id: string } | null;
   openRunSettled?: boolean;
   onOpenRunHandled?: () => void;
   demo?: boolean;
@@ -260,7 +255,7 @@ export function DashboardScreen({
   const [picking, setPicking] = useState(false);
   const refreshControl = usePullRefresh(onRefresh);
   const [sheet, setSheet] = useState<OpenRunSheet | null>(null);
-  const previewedOpenRun = useRef<{ id: string; action: boolean } | null>(null);
+  const previewedOpenRun = useRef<{ id: string } | null>(null);
   const [noticeSheet, setNoticeSheet] = useState<OpenRunSheet | null>(null);
   const [resumingRunIds, setResumingRunIds] = useState<ReadonlySet<string>>(new Set());
   const [confirmingRunIds, setConfirmingRunIds] = useState<ReadonlySet<string>>(new Set());
@@ -358,7 +353,7 @@ export function DashboardScreen({
   const [card, setCard] = useState<{ run: DashboardRun; open: boolean } | null>(null);
   const chosenFromCard = useRef<{ run: DashboardRun; action: CardSheetAction } | null>(null);
   const actOnCard = (run: DashboardRun, action: CardSheetAction) => {
-    if (action === "detail") setSheet({ kind: "detail", run });
+    if (action === "detail") setSheet({ kind: "run", run, tab: sheetTabFor(run, "summary") });
     else void runMenu(run, action);
   };
   const openCard: RunOpenHandler = (run) => setCard({ run, open: true });
@@ -380,8 +375,22 @@ export function DashboardScreen({
     if (chosen !== null) actOnCard(chosen.run, chosen.action);
   };
   const runAction = (run: DashboardRun, action: RunCardAction) => {
-    if (action === "resume") void resume(run);
-    else setSheet({ kind: action, run });
+    switch (action) {
+      case "resume":
+        void resume(run);
+        return;
+      case "retry":
+        setSheet({ kind: "retry", run });
+        return;
+      case "answer":
+      case "human-check":
+      case "deny":
+        setSheet({ kind: "run", run, tab: sheetTabFor(run, "answer") });
+        return;
+      case "detail":
+        setSheet({ kind: "run", run, tab: sheetTabFor(run, "summary") });
+        return;
+    }
   };
   const { workspaceId, todoOnly } = view;
   const dashboard = useMemo(() => snapshot.dashboardFor(workspaceId), [snapshot, workspaceId]);
@@ -404,21 +413,21 @@ export function DashboardScreen({
     const run = runsOf(dashboard).find((candidate) => candidate.id === openRun.id);
     if (!openRunSettled && run === undefined) return;
     const hasCachedDetail = run !== undefined && (port.cachedDetail?.(run) ?? null) !== null;
-    const waitingForActions = openRun.action && actionsDisabled && hasCachedDetail;
-    if ((!openRunSettled && openRun.action) || waitingForActions) {
+    const waitingForActions = actionsDisabled && hasCachedDetail;
+    if (!openRunSettled || waitingForActions) {
       if (run === undefined || !hasCachedDetail || previewedOpenRun.current === openRun) return;
       previewedOpenRun.current = openRun;
-      setSheet({ kind: "detail", run });
+      setSheet({ kind: "run", run, tab: "run" });
       return;
     }
     const previewed = previewedOpenRun.current === openRun;
     previewedOpenRun.current = null;
     if (run !== undefined) {
-      const kind = sheetKindFor(run, openRun.action);
+      const tab = openedTabFor(run);
       setSheet((current) => {
-        if (!previewed) return { kind, run };
-        if (kind === "detail" || current === null || current.kind === "notice") return current;
-        return current.run.id === run.id ? { kind, run } : current;
+        if (!previewed) return { kind: "run", run, tab };
+        if (current?.kind !== "run" || current.run.id !== run.id) return current;
+        return current.tab === tab ? current : { kind: "run", run, tab };
       });
     }
     onOpenRunHandled?.();

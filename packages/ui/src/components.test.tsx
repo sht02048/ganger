@@ -81,6 +81,10 @@ import {
   Tab,
   TabPanel,
   prDotTone,
+  tabDotTone,
+  RunIcon,
+  QuestionIcon,
+  PullRequestIcon,
   FactCell,
   FactCells,
   Table,
@@ -116,9 +120,59 @@ import {
   type StatusTone,
   type TextVariant,
 } from "./index";
+import * as icons from "./components/icons";
 import * as stylex from "@stylexjs/stylex";
 
 const noop = () => {};
+const svgClasses = (html: string) => /<svg[^>]* class="([^"]*)"/.exec(html)?.[1]?.split(" ") ?? [];
+
+describe("아이콘(GAN-33)", () => {
+  it.each([
+    ["ChevronDownIcon", icons.ChevronDownIcon, "chevron-down"],
+    ["ChevronRightIcon", icons.ChevronRightIcon, "chevron-right"],
+    ["MinusIcon", icons.MinusIcon, "minus"],
+    ["CheckIcon", icons.CheckIcon, "check"],
+    ["CloseIcon", icons.CloseIcon, "x"],
+    ["InfoIcon", icons.InfoIcon, "info"],
+    ["ExternalIcon", icons.ExternalIcon, "external-link"],
+    ["EditIcon", icons.EditIcon, "pencil"],
+    ["UnknownIcon", icons.UnknownIcon, "circle-question-mark"],
+    ["PlusIcon", icons.PlusIcon, "plus"],
+    ["MoreIcon", icons.MoreIcon, "ellipsis"],
+    ["RunIcon", icons.RunIcon, "play"],
+    ["QuestionIcon", icons.QuestionIcon, "message-circle-question-mark"],
+    ["PullRequestIcon", icons.PullRequestIcon, "git-pull-request"],
+    ["HumanCheckIcon", icons.HumanCheckIcon, "circle-check"],
+    ["PermissionIcon", icons.PermissionIcon, "shield"],
+    ["GroupedViewIcon", icons.GroupedViewIcon, "list-tree"],
+    ["FlatViewIcon", icons.FlatViewIcon, "align-justify"],
+    ["AlertIcon", icons.AlertIcon, "circle-alert"],
+  ] as const)("%s 은 화면 읽기에서 숨은 Lucide 아이콘을 그린다", (_, Icon, name) => {
+    const html = renderToString(<Icon />);
+    expect(svgClasses(html)).toContain(`lucide-${name}`);
+    expect(html).toMatch(/^<svg[^>]*aria-hidden="true"/);
+  });
+
+  it("공용 아이콘을 빠짐없이 확인한다", () => {
+    expect(Object.keys(icons)).toHaveLength(19);
+  });
+
+  it("16px 격자였던 아이콘은 화면에서 1.5px 선이고 24px 격자였던 아이콘은 선 2 다", () => {
+    for (const html of [renderToString(<icons.CheckIcon />), renderToString(<icons.InfoIcon />)]) {
+      const width = Number(/ width="([^"]+)"/.exec(html)?.[1]);
+      const stroke = Number(/stroke-width="([^"]+)"/.exec(html)?.[1]);
+      expect((stroke * width) / 24).toBeCloseTo(1.5);
+    }
+    expect(renderToString(<icons.RunIcon />)).toContain('stroke-width="2"');
+  });
+
+  it("size 를 받는 아이콘은 그 크기로 그린다", () => {
+    for (const Icon of [icons.QuestionIcon, icons.HumanCheckIcon, icons.PermissionIcon]) {
+      expect(renderToString(<Icon size={12} />)).toContain('width="12" height="12"');
+      expect(renderToString(<Icon />)).toContain('width="16" height="16"');
+    }
+  });
+});
 
 describe("PinnedToast(티켓 0083)", () => {
   it("제목으로 이름 붙은 구역이고, 본문과 행동을 그리며, 화면 읽기 알림 칸은 마운트 뒤에 채운다", () => {
@@ -418,6 +472,33 @@ describe("서버 렌더", () => {
     ).toEqual(["problem", "progress", "idle", "merged", "idle"]);
   });
 
+  it("아이콘 탭은 aria-label 로 이름을 갖고 아이콘 svg 는 aria-hidden 이다(GAN-17)", () => {
+    const html = renderToString(
+      <Tabs value="run" onValueChange={noop} label="런 패널 보기" variant="icons">
+        <Tab value="run" icon={{ glyph: <RunIcon />, label: "런" }} />
+        <Tab
+          value="question"
+          icon={{ glyph: <QuestionIcon />, label: "질문" }}
+          dot={{ state: "answer", label: "답을 기다려요" }}
+        />
+        <Tab value="pr" icon={{ glyph: <PullRequestIcon />, label: "PR 없음", dim: true }} />
+      </Tabs>,
+    );
+    const tabs = html.match(/<button[^>]*role="tab"[^>]*>.*?<\/button>/g) ?? [];
+    expect(tabs).toHaveLength(3);
+    const [run = "", question = "", pr = ""] = tabs;
+    expect(run).toContain('aria-label="런"');
+    expect(question).toContain('aria-label="질문 · 답을 기다려요"');
+    expect(pr).toContain('aria-label="PR 없음"');
+    for (const tab of tabs) expect(tab).toMatch(/<svg[^>]*aria-hidden="true"/);
+    expect(question).toContain('data-tab-dot="answer"');
+    expect(pr).toContain("data-dim");
+    expect(run).not.toContain("data-dim");
+    expect(tabDotTone("answer")).toBe("answer");
+    expect(tabDotTone("check")).toBe("check");
+    expect(tabDotTone("problem")).toBe("problem");
+  });
+
   it("TabPanel keepMounted 는 고르지 않은 패널도 그려 둔다(티켓 0199)", () => {
     const html = (keepMounted: boolean) =>
       renderToString(
@@ -484,14 +565,14 @@ describe("서버 렌더", () => {
 
   it("TimeSlot 은 시간 글을 같은 폭 칸에 두고, dateTime 을 주면 time 요소다(티켓 0091)", () => {
     const classOf = (html: string) => /class="([^"]*)"/.exec(html)?.[1] ?? "";
-    const short = renderToString(<TimeSlot>{"<1 min"}</TimeSlot>);
-    const long = renderToString(<TimeSlot>1 hr 3 min</TimeSlot>);
+    const short = renderToString(<TimeSlot>{"1분 미만"}</TimeSlot>);
+    const long = renderToString(<TimeSlot>1시간 3분</TimeSlot>);
     expect(short).toMatch(/^<span data-slot="time"/);
     expect(classOf(short)).toBe(classOf(long));
     const time = renderToString(<TimeSlot dateTime="2026-11-17T09:00:00.000Z">11월 17일</TimeSlot>);
     expect(time).toMatch(/^<time dateTime="2026-11-17T09:00:00.000Z" data-slot="time"/);
     expect(classOf(time)).toBe(classOf(short));
-    expect(renderToString(<TimeSlot>12345 days</TimeSlot>)).toContain(">12345 days<");
+    expect(renderToString(<TimeSlot>12345일</TimeSlot>)).toContain(">12345일<");
   });
 
   it("RowActionSlot 은 버튼이 없어도 같은 폭 칸을 남긴다(티켓 0091)", () => {
@@ -753,13 +834,13 @@ describe("서버 렌더", () => {
         <KanbanCards>
           <li>카드</li>
         </KanbanCards>
-        <KanbanSubheading>처리할 일 없이 끝났어요</KanbanSubheading>
+        <KanbanSubheading>확인해 주세요</KanbanSubheading>
       </KanbanColumn>,
     );
     expect(html).toMatch(/^<section aria-label="Running"/);
     expect(html).toMatch(/<h2[^>]*>Running<\/h2><span[^>]*>3<\/span>/);
     expect(html).toMatch(/<ul[^>]*><li>카드<\/li><\/ul>/);
-    expect(html).toMatch(/<p[^>]*>처리할 일 없이 끝났어요<\/p>/);
+    expect(html).toMatch(/<p[^>]*>확인해 주세요<\/p>/);
   });
 
   it("KanbanColumn headLink 는 제목과 개수를 접근 이름 있는 링크로 감싸고 없으면 링크가 없다(티켓 0186)", () => {
@@ -819,7 +900,7 @@ describe("서버 렌더", () => {
         title="ACME-1"
         detail="질문"
         meta="runner-a"
-        time="12 min"
+        time="12분"
         action={<Button>답하기</Button>}
         selected
         onOpen={noop}
@@ -829,7 +910,7 @@ describe("서버 렌더", () => {
     const open = html.slice(html.indexOf("<button"), html.indexOf("</button>") + 9);
     expect(open).toContain("Question");
     expect(open).toContain("ACME-1");
-    expect(open).toContain("12 min");
+    expect(open).toContain("12분");
     expect(open).not.toContain("답하기");
     expect(html.indexOf("답하기")).toBeGreaterThan(html.indexOf("</button>"));
     const named = /aria-labelledby="([^"]+)" aria-describedby="([^"]+)"/.exec(html);
@@ -861,7 +942,7 @@ describe("서버 렌더", () => {
         stuck
         meta="선행 티켓이 취소됐어요"
         metaTone="problem"
-        time="2 hr"
+        time="2시간"
         onOpen={noop}
       />,
     );
@@ -878,6 +959,36 @@ describe("서버 렌더", () => {
     const calm = renderToString(<KanbanCard ticketKey="ACME-15" title="알림 묶기" onOpen={noop} />);
     const classOfButton = (rendered: string) => /<button[^>]*class="([^"]*)"/.exec(rendered)?.[1];
     expect(classOfButton(html)).not.toBe(classOfButton(calm));
+  });
+
+  it("KanbanCard status 는 아래 줄 왼쪽 글자 앞에 두고, 꼬리표 자리는 비운다", () => {
+    const html = renderToString(
+      <KanbanCard
+        ticketKey="ACME-7"
+        title="환불 권한 분리"
+        status={<StatusPill status="succeeded">Succeeded</StatusPill>}
+        meta="PR #7"
+        time="1시간 전"
+        onOpen={noop}
+      />,
+    );
+    const footId = /aria-describedby="([^"]+)"/.exec(html)?.[1] ?? "";
+    const foot = html.slice(html.indexOf(`id="${footId}"`));
+    expect(foot.indexOf('data-status="succeeded"')).toBeGreaterThan(0);
+    expect(foot.indexOf('data-status="succeeded"')).toBeLessThan(foot.indexOf("PR #7"));
+    expect(foot.indexOf("PR #7")).toBeLessThan(foot.indexOf("1시간 전"));
+    expect(html.indexOf('data-status="succeeded"')).toBeGreaterThan(html.indexOf("환불 권한 분리"));
+
+    const onlyStatus = renderToString(
+      <KanbanCard
+        ticketKey="ACME-1"
+        title="영수증"
+        status={<StatusPill status="canceled">Canceled</StatusPill>}
+        onOpen={noop}
+      />,
+    );
+    expect(/aria-describedby="([^"]+)"/.exec(onlyStatus)?.[1]?.split(" ")).toHaveLength(1);
+    expect(onlyStatus).toContain('data-status="canceled"');
   });
 
   it("KanbanCard 키 있는 카드의 알약 줄과 제목 사이는 px6 이다(티켓 0189)", () => {
@@ -968,7 +1079,7 @@ describe("서버 렌더", () => {
       <KanbanCard
         title="ACME-1"
         meta="runner-a"
-        time="24 min"
+        time="24분"
         menu={
           <Menu variant="icon" label="ACME-1 런 메뉴" trigger={<MoreIcon />}>
             <MenuItem value="pause">멈추기</MenuItem>
@@ -983,7 +1094,7 @@ describe("서버 렌더", () => {
     const trigger = /<button[^>]*aria-label="ACME-1 런 메뉴"[^>]*>/.exec(html.slice(openEnd));
     expect(trigger).not.toBeNull();
     expect(trigger?.[0]).toContain('aria-haspopup="menu"');
-    expect(html.slice(openEnd)).not.toContain('d="M4 6l4 4 4-4"');
+    expect(html.slice(openEnd)).not.toContain("lucide-chevron-down");
 
     const plain = renderToString(<KanbanCard title="ACME-1" detail="설명" onOpen={noop} />);
     const problem = renderToString(
@@ -1402,9 +1513,22 @@ describe("새 컴포넌트(티켓 0073)", () => {
     expect(plain.indexOf("상태")).toBeLessThan(plain.indexOf("제목"));
   });
 
+  it.each([
+    ["ci-failed", "x"],
+    ["conflict", "arrow-right-left"],
+    ["behind", "arrow-down"],
+  ] as const)("PrChip %s 은 Lucide %s 를 그린다(GAN-33)", (kind, name) => {
+    expect(svgClasses(renderToString(<PrChip kind={kind}>칩</PrChip>))).toContain(`lucide-${name}`);
+  });
+
   it("SignalRow 는 이름·값을 dt·dd 로 두고 톤마다 아이콘 모양이 다르다", () => {
-    const tones = ["pass", "problem", "warning", "neutral"] as const;
-    const paths = tones.map((tone) => {
+    const tones = [
+      ["pass", "check"],
+      ["problem", "x"],
+      ["warning", "circle-alert"],
+      ["neutral", "minus"],
+    ] as const;
+    for (const [tone, name] of tones) {
       const html = renderToString(
         <SignalList>
           <SignalRow label="CI" tone={tone} action={<a href="/x">보기</a>}>
@@ -1416,15 +1540,14 @@ describe("새 컴포넌트(티켓 0073)", () => {
       expect(html).toContain(`data-signal-tone="${tone}"`);
       expect(html).toMatch(/<dt[^>]*>CI<\/dt><dd/);
       expect(html).toContain(">보기</a>");
-      return /<path[^>]* d="([^"]+)"/.exec(html)?.[1] ?? /d="([^"]+)"/.exec(html)?.[1];
-    });
-    expect(new Set(paths).size).toBe(tones.length);
+      expect(svgClasses(html)).toContain(`lucide-${name}`);
+    }
   });
 
   it("CommitHistory 는 접힌 한 줄만 그리고 커밋 목록은 펼치기 전까지 두지 않는다(티켓 0200)", () => {
     const html = renderToString(
       <CommitHistory
-        summary="커밋 2개 · 마지막 5 min ago"
+        summary="커밋 2개 · 마지막 5분 전"
         newTabLabel="새 탭"
         commits={[
           {
@@ -1432,15 +1555,15 @@ describe("새 컴포넌트(티켓 0073)", () => {
             headline: "Fix",
             sha: "bbbbbbb",
             author: "kim",
-            time: "5 min ago",
+            time: "5분 전",
             href: "https://example.com/b",
           },
-          { id: "a", headline: "Add", sha: "aaaaaaa", author: null, time: "1 hr ago", href: null },
+          { id: "a", headline: "Add", sha: "aaaaaaa", author: null, time: "1시간 전", href: null },
         ]}
       />,
     );
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain("커밋 2개 · 마지막 5 min ago");
+    expect(html).toContain("커밋 2개 · 마지막 5분 전");
     expect(html).not.toContain("<ol");
     expect(html).not.toContain("bbbbbbb");
   });
@@ -1830,7 +1953,7 @@ describe("설정 한 페이지 부품(티켓 0119)", () => {
       />,
     );
     expect(html).toMatch(/<div id="runners-row"[^>]*><a href="\/runners"[^>]*>/);
-    expect(html).toContain('<path d="M6 4l4 4-4 4"');
+    expect(html).toContain("lucide-chevron-right");
   });
 
   it("SectionNav 는 이름 있는 nav 안에 구역 링크를 두고 첫 구역을 지금 위치로, 문제 구역에 점과 읽을 글을 붙인다", () => {

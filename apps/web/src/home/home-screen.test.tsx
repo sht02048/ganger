@@ -38,6 +38,7 @@ function render(page: HomePage, stale = false) {
       onControl={reject}
       onMerge={reject}
       onLoadCommits={reject}
+      onLoadInputHistory={reject}
       onClearTodo={reject}
     />,
     homeMessages,
@@ -55,6 +56,7 @@ function renderView(page: HomePage, view: DashboardView) {
       onControl={reject}
       onMerge={reject}
       onLoadCommits={reject}
+      onLoadInputHistory={reject}
       onClearTodo={reject}
     />,
     homeMessages,
@@ -110,6 +112,11 @@ function actionsOf(html: string) {
 
 function tagsOf(html: string): Array<string | null> {
   return rows(html).map((li) => /^<li[^>]*data-tag="([^"]+)"/.exec(li)?.[1] ?? null);
+}
+
+function settledOf(done: string): string {
+  const start = done.indexOf("data-settled");
+  return start < 0 ? "" : done.slice(done.lastIndexOf("<div", start));
 }
 
 function rows(html: string): string[] {
@@ -172,44 +179,42 @@ const question: Extract<InputWait, { kind: "question" }> = {
   answered: false,
 };
 
-describe("Dashboard 한 줄 머리(ADR 0010 8번, 0113 갱신)", () => {
+describe("Dashboard 한 줄 머리(ADR 0010 8번, 0113·GAN-29 갱신)", () => {
   const header = (html: string) => html.slice(html.indexOf("<header"), html.indexOf("</header>"));
 
-  it("제목은 화면 이름 Dashboard 이고, 그 옆 요약 한 줄이 처리할 일을 묶음별로 말한다", () => {
-    const html = render(seededPage());
+  it("제목은 화면 이름 Dashboard 이고, 처리할 일이 있어도 요약 문장이 없다", () => {
+    const page = seededPage();
+    expect(page.attention.length).toBeGreaterThan(0);
+    const html = render(page);
     expect(header(html)).toMatch(/<h1[^>]*>Dashboard<\/h1>/);
-    expect(text(header(html))).toContain("처리할 일은 답할 질문 1개, 멈춘 런 6개예요.");
-    expect(text(header(html))).not.toContain("확인할 PR");
+    expect(header(html)).not.toContain("<p");
+    expect(text(header(html))).not.toContain("처리할 일은");
     expect(html.match(/<h1/g)).toHaveLength(1);
   });
 
-  it("보기(모두 / 처리할 일만)는 머리 줄 오른쪽 행동이다", () => {
-    expect(header(render(seededPage()))).toContain(`aria-label="${homeJson.view.label}"`);
+  it("보기(모두 / 처리할 일만 N)는 머리 줄 오른쪽 행동이다", () => {
+    const page = seededPage();
+    const head = header(render(page));
+    expect(head).toContain(`aria-label="${homeJson.view.label}"`);
+    expect(text(head)).toContain(homeJson.view.todo);
+    expect(text(head)).toContain(String(page.attention.length));
   });
 
-  it("요약 문장에서 0인 묶음은 뺀다", () => {
+  it("To do 가 0이어도 머리에 요약 문장이 없다", () => {
     const page = seededPage();
-    const html = render({
-      ...page,
-      attention: page.attention.filter((item) => item.run.ticketKey === "ACME-2"),
-    });
-    expect(text(header(html))).toContain("처리할 일은 멈춘 런 1개예요.");
-    expect(text(header(html))).not.toContain("답할 질문");
-  });
-
-  it("To do 가 0이면 처리할 일이 없다고 하고 In progress 수를 요약한다", () => {
-    const page = seededPage();
-    const empty = { ...page, attention: [] };
-    expect(text(header(render(empty)))).toContain(
-      `처리할 일은 없고, 진행 중인 런이 ${page.running.length + page.queued.length}개 있어요.`,
-    );
-    expect(text(header(render({ ...empty, running: [], queued: [] })))).toContain(
-      homeJson.summary.idle,
-    );
+    const html = render({ ...page, attention: [], running: [], queued: [] });
+    expect(header(html)).not.toContain("<p");
+    expect(text(header(html))).not.toMatch(/처리할 일(은|도)|진행 중인 런/);
   });
 
   it("모든 Workspace 보기는 제목에 모든 Workspace 를 붙인다", () => {
     expect(render(seededPage("all"))).toMatch(/<h1[^>]*>Dashboard · 모든 Workspace<\/h1>/);
+  });
+
+  it("Workspace 가 없으면 안내 문장을 머리가 아니라 본문에 둔다", () => {
+    const html = render({ ...seededPage(), workspace: { kind: "none" } });
+    expect(header(html)).not.toContain(homeJson.noWorkspace);
+    expect(text(html.slice(html.indexOf("</header>")))).toContain(homeJson.noWorkspace);
   });
 });
 
@@ -230,7 +235,7 @@ describe("Dashboard 칸반(티켓 0100)", () => {
     expect(rows(queued)).toHaveLength(page.queued.length);
     expect(pillsOf(queued)).toEqual([]);
     expect(text(row(queued, "ACME-14"))).toContain(homeJson.card.queuedAnyOffline);
-    expect(text(row(queued, "ACME-14"))).toMatch(/(<1 min|\d+ (min|hr|days?))$/);
+    expect(text(row(queued, "ACME-14"))).toMatch(/(1분 미만|\d+(분|시간|일))$/);
   });
 
   it("Running 칸은 꼬리표 카드(Question·Permission·Disconnected)를 맨 위에, 그 아래 Running 런을 둔다", () => {
@@ -254,7 +259,7 @@ describe("Dashboard 칸반(티켓 0100)", () => {
     const running = section(render(withInput(seededPage(), question)), "Running");
     const card = row(running, "ACME-11");
     expect(text(card)).not.toContain(question.body);
-    expect(text(card)).toContain("25 min");
+    expect(text(card)).toContain("25분");
     expect(actionsOf(card)).toEqual([{ variant: "answer", label: homeJson.card.answer }]);
     expect(card).not.toContain('type="radio"');
   });
@@ -297,9 +302,7 @@ describe("Dashboard 칸반(티켓 0100)", () => {
           : item,
       ),
     });
-    expect(text(row(section(html, "Running"), "ACME-12"))).toContain(
-      "runner-a에 7 min 닿지 않아요",
-    );
+    expect(text(row(section(html, "Running"), "ACME-12"))).toContain("runner-a에 7분 닿지 않아요");
   });
 
   it("Done 칸은 꼬리표 카드(Failed)를 앞 4장만 보이고 N개 더 보기를 둔다. Succeeded 런은 PR 이 열려 있어도 꼬리표가 없다 (0145)", () => {
@@ -312,37 +315,69 @@ describe("Dashboard 칸반(티켓 0100)", () => {
     expect(done).not.toContain('data-tag="human-check"');
     const succeeded = row(done, "ACME-7");
     expect(succeeded).not.toContain("data-tag=");
-    expect(text(succeeded)).toContain("Succeeded · PR #7");
-    expect(text(succeeded)).toContain("1 hr ago");
+    expect(pillsOf(succeeded)).toEqual([{ status: "succeeded", label: "Succeeded" }]);
+    expect(text(succeeded)).toContain("Succeeded PR #7 1시간 전");
+    expect(text(succeeded)).not.toContain("Succeeded · ");
   });
 
-  it("처리할 일 없이 끝난 카드는 소제목 아래에 꼬리표 없이 상태 이름과 함께 모은다", () => {
+  it("끝난 카드는 소제목 없이 꼬리표 카드 뒤에 모으고, 결과를 아래 줄 상태 알약으로 보인다", () => {
     const done = section(render(seededPage()), "Done");
-    const subheading = done.indexOf(homeJson.board.settled);
-    expect(subheading).toBeGreaterThan(0);
+    expect(done).not.toContain("처리할 일 없이 끝났어요");
+    expect(done).not.toContain("<p");
+    const settled = done.indexOf("data-settled");
+    expect(settled).toBeGreaterThan(0);
     const merged = row(done, "ACME-1");
-    expect(done.indexOf(merged)).toBeGreaterThan(subheading);
+    expect(done.indexOf(merged)).toBeGreaterThan(settled);
     expect(merged).not.toContain("data-tag=");
-    expect(text(merged)).toContain("Succeeded");
+    expect(pillsOf(merged)).toEqual([{ status: "succeeded", label: "Succeeded" }]);
     for (const tagged of ["ACME-6", "ACME-5"])
-      expect(done.indexOf(row(done, tagged))).toBeLessThan(subheading);
+      expect(done.indexOf(row(done, tagged))).toBeLessThan(done.indexOf(merged));
   });
 
-  it("PR 이 병합돼 To do 에서 빠진 Failed 카드는 소제목 아래에서 Failed 와 PR 병합됨을 함께 보인다(0235)", () => {
+  it("Canceled 로 끝난 카드는 Canceled 상태 알약을 보인다", () => {
+    const page = seededPage();
+    const merged = page.endedRecently.find((run) => run.ticketKey === "ACME-1");
+    if (merged === undefined) throw new Error("no ACME-1");
+    const canceled = {
+      ...merged,
+      id: toRunId("run-canceled"),
+      ticketKey: toTicketKey("ACME-90"),
+      summary: "canceled" as const,
+    };
+    const done = section(
+      render({ ...page, endedRecently: [canceled, ...page.endedRecently] }),
+      "Done",
+    );
+    const card = row(done, "ACME-90");
+    expect(card).not.toContain("data-tag=");
+    expect(pillsOf(card)).toEqual([{ status: "canceled", label: "Canceled" }]);
+    expect(text(card)).toContain("Canceled");
+  });
+
+  it("모든 Workspace 보기에서 끝난 카드 아래 줄은 알약, PR 줄 · Workspace 이름 순이다", () => {
+    const page = seededPage();
+    const done = section(render({ ...page, workspace: { kind: "all" } }), "Done");
+    const card = row(done, "ACME-7");
+    expect(pillsOf(card)).toEqual([{ status: "succeeded", label: "Succeeded" }]);
+    const workspace = page.endedRecently.find((run) => run.ticketKey === "ACME-7")?.workspace.name;
+    expect(text(card)).toContain(`Succeeded PR #7 · ${workspace ?? ""} 1시간 전`);
+  });
+
+  it("PR 이 병합돼 To do 에서 빠진 Failed 카드는 꼬리표 없이 Failed 알약과 PR 병합됨을 함께 보인다(0235)", () => {
     const { db, ids } = seedDatabase();
     const failed = ids.get("ACME-2");
     if (failed === undefined) throw new Error("ACME-2 missing");
     updateRunRecords(db, failed, { laterPrState: { state: "merged", at: minutes(115) } });
     const done = section(render(loadHomePage(db, "ws-commerce", now, "UTC")), "Done");
     const card = row(done, "ACME-2");
-    expect(done.indexOf(card)).toBeGreaterThan(done.indexOf(homeJson.board.settled));
+    expect(done.indexOf(card)).toBeGreaterThan(done.indexOf("data-settled"));
     expect(card).not.toContain("data-tag=");
-    expect(text(card)).toContain(
-      `Failed · ${homeJson.card.pullRequestMerged.replace("{pr}", "#2")}`,
-    );
+    expect(pillsOf(card)).toEqual([{ status: "failed", label: "Failed" }]);
+    expect(text(card)).toContain(`Failed ${homeJson.card.pullRequestMerged.replace("{pr}", "#2")}`);
+    expect(text(card)).not.toContain("Failed · ");
   });
 
-  it("처리할 일 없이 끝난 카드가 5장을 넘으면 5장만 보이고 더 보기나 Runs 링크를 두지 않는다 (0186)", () => {
+  it("끝난 카드가 5장을 넘으면 5장만 보이고 더 보기나 Runs 링크를 두지 않는다 (0186)", () => {
     const page = seededPage();
     const merged = page.endedRecently.find((run) => run.ticketKey === "ACME-1");
     if (merged === undefined) throw new Error("no ACME-1");
@@ -355,7 +390,7 @@ describe("Dashboard 칸반(티켓 0100)", () => {
       render({ ...page, endedRecently: [...page.endedRecently, ...extra] }),
       "Done",
     );
-    const settled = done.slice(done.indexOf(homeJson.board.settled));
+    const settled = settledOf(done);
     expect(SETTLED_VISIBLE).toBe(5);
     expect(rows(settled)).toHaveLength(SETTLED_VISIBLE);
     expect(settled).not.toContain("Runs에서 모두 보기");
@@ -437,7 +472,7 @@ describe("Dashboard 칸반(티켓 0100)", () => {
     expect(rows(section(html, "Queued"))).toEqual([]);
     expect(text(section(html, "Queued"))).toContain(homeJson.columnEmpty.todo);
     expect(tagsOf(section(html, "Running"))).toEqual(["waiting-for-input", "disconnected"]);
-    expect(html).not.toContain(homeJson.board.settled);
+    expect(html).not.toContain("data-settled");
     expect(rows(section(html, "Running")).every((card) => card.includes("data-tag="))).toBe(true);
   });
 
@@ -774,7 +809,7 @@ describe("모든 Workspace 보기(0066)", () => {
 });
 
 describe("질문 레이어", () => {
-  it("질문, 선택지 라디오, 마지막 직접 쓰기를 보이고 고르기 전에는 고르라고 안내한다", () => {
+  it("질문, 선택지 라디오, 마지막 직접 쓰기를 보이고 바닥 안내 글은 두지 않는다", () => {
     const html = renderForm(question);
     expect(html).toMatch(/<p[^>]*>재시도 간격을 바꿀까요\?<\/p>/);
     const labelledBy = /role="radiogroup" aria-labelledby="([^"]+)"/.exec(html)?.[1];
@@ -783,7 +818,7 @@ describe("질문 레이어", () => {
     expect(radios.map((m) => m[1])).toEqual([...question.choices, questionJson.other]);
     expect(html).not.toContain("checked");
     expect(html).toMatch(/<button[^>]*data-variant="primary"[^>]*>보내기<\/button>/);
-    expect(text(html)).toContain(questionJson.pick);
+    expect(text(html)).not.toContain(questionJson.pick);
     expect(html).not.toContain("<textarea");
   });
 
@@ -828,7 +863,7 @@ describe("질문 레이어: 선택지 없이 온 질문(0116)", () => {
     expect(html).toMatch(/<p[^>]*>테스트를 건너뛸까요\?<\/p>/);
     expect(html).toContain("<textarea");
     expect(text(html)).toContain(questionJson.answerLabel);
-    expect(text(html)).toContain(questionJson.shortcut);
+    expect(text(html)).not.toContain("⌘ Enter");
   });
 
   it("답한 카드는 선택지를 뺀 질문만 두 줄 요약으로 보인다", () => {
@@ -856,7 +891,7 @@ describe("Runners", () => {
 
     expect([...html.matchAll(/<section aria-labelledby/g)]).toHaveLength(1);
     expect(html).toMatch(/<h3[^>]*>러너 1대에 문제가 있어요<\/h3>/);
-    expect(text(html)).toContain("Offline이에요: runner-b(2 hr)");
+    expect(text(html)).toContain("Offline이에요: runner-b(2시간)");
     expect(html).toMatch(
       /<a href="\/runners\?ws=ws-commerce" data-variant="secondary"[^>]*>Runners에서 고치기<\/a>/,
     );
@@ -1173,14 +1208,14 @@ describe("Runners 공급자 사용량(0086)", () => {
     const runners = section(html, "Runners");
     expect(text(runners)).toContain("러너 1대에 문제가 있어요");
     expect(text(runners)).toContain(
-      "Claude 5시간 한도에 닿았어요: runner-c · 1 hr 12 min 뒤 한도가 풀리면 다시 런을 받아요",
+      "Claude 5시간 한도에 닿았어요: runner-c · 1시간 12분 뒤 한도가 풀리면 다시 런을 받아요",
     );
-    expect(text(html)).toContain(
-      "한도에 닿은 러너 1대는 1 hr 12 min 뒤 한도가 풀리면 다시 런을 받아요.",
+    expect(text(html.slice(html.indexOf("<header"), html.indexOf("</header>")))).not.toContain(
+      "한도",
     );
   });
 
-  it("한도에 닿은 러너가 없으면 문제 상자와 머리 문장에 한도 이야기가 없다", () => {
+  it("한도에 닿은 러너가 없으면 문제 상자에 한도 이야기가 없다", () => {
     const html = render({
       ...seededPage(),
       runners: { list: [{ ...base, id: "r-a", name: "runner-a", usage: null }] },
@@ -1388,7 +1423,7 @@ describe("Dashboard 멈추기·재개(0118)", () => {
     expect(actionClasses(paused, "secondary").slot).not.toBe("");
     expect(paused).not.toContain('data-variant="check"');
     expect(paused).not.toContain(homeJson.card.menu.replace("{key}", "ACME-10"));
-    expect(text(paused)).toContain("20 min");
+    expect(text(paused)).toContain("20분");
     expect(text(paused)).toContain(domain.pauseSource.operator);
   });
 

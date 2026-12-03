@@ -150,21 +150,21 @@ describe("hasNoRuns", () => {
 
 describe("시간 표기(ADR 0010)", () => {
   it.each([
-    [30_000, "<1 min"],
-    [25 * MINUTE, "25 min"],
-    [63 * MINUTE, "1 hr 3 min"],
-    [2 * HOUR, "2 hr"],
-    [DAY, "1 day"],
-    [2 * DAY + HOUR, "2 days"],
+    [30_000, "1분 미만"],
+    [25 * MINUTE, "25분"],
+    [63 * MINUTE, "1시간 3분"],
+    [2 * HOUR, "2시간"],
+    [DAY, "1일"],
+    [2 * DAY + HOUR, "2일"],
   ])("경과 %d ms는 %s", (ms, text) => {
     expect(formatDuration(ms)).toBe(text);
   });
 
   it("지난 일은 상대 시간이고 하루가 넘으면 날짜다", () => {
     const at = new Date(2026, 10, 20, 9, 0, 0).toISOString();
-    expect(formatAgo(at, 10_000)).toBe("Just now");
-    expect(formatAgo(at, 25 * MINUTE)).toBe("25 min ago");
-    expect(formatAgo(at, 3 * HOUR)).toBe("3 hr ago");
+    expect(formatAgo(at, 10_000)).toBe("방금");
+    expect(formatAgo(at, 25 * MINUTE)).toBe("25분 전");
+    expect(formatAgo(at, 3 * HOUR)).toBe("3시간 전");
     expect(formatAgo(at, 2 * DAY)).toBe("11월 20일");
   });
 });
@@ -183,7 +183,7 @@ describe("Queued 이유", () => {
     [{ kind: "assignment-blocked" }, "러너의 GitHub 인증이 깨져 기다리는 중"],
     [
       { kind: "usage-limit", provider: "Claude", resetsInMs: 42 * MINUTE },
-      "모든 러너가 Claude 한도에 닿아 42 min 뒤 풀려요",
+      "모든 러너가 Claude 한도에 닿아 42분 뒤 풀려요",
     ],
     [{ kind: "blockers-waiting", blockers: [], finished: [] }, "선행 티켓을 기다려요"],
     [
@@ -224,7 +224,7 @@ describe("머리 요약", () => {
 
   it("처리할 일을 웹과 같은 순서로 말하고 한도 문장을 잇는다", () => {
     expect(dashboardSummary(busySnapshot(NOW).dashboardFor(ALL_WORKSPACES))).toBe(
-      "처리할 일은 확인할 일 1개, 답할 질문 2개, 멈춘 런 2개예요. 한도에 닿은 러너 1대는 42 min 뒤 한도가 풀리면 다시 런을 받아요.",
+      "처리할 일은 확인할 일 1개, 답할 질문 2개, 멈춘 런 2개예요. 한도에 닿은 러너 1대는 42분 뒤 한도가 풀리면 다시 런을 받아요.",
     );
   });
 

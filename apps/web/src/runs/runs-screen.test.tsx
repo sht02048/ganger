@@ -11,28 +11,35 @@ import domain from "../../messages/ko/domain.json" with { type: "json" };
 import runsJson from "../../messages/ko/runs.json" with { type: "json" };
 import { labeledTimesOf } from "../testing/labeled-times";
 import { renderWithMessages } from "../testing/render";
-import { addTitledRun, labs, minutes, now, offlineQueuedKey, seedDatabase } from "../testing/seed";
+import {
+  activeCases,
+  addTitledRun,
+  commerce,
+  endedCases,
+  labs,
+  minutes,
+  now,
+  offlineQueuedKey,
+  seedDatabase,
+} from "../testing/seed";
 import { loadRunsBoard } from "@ganger/app/runs/board-load";
 import type { BoardRun, RunsBoardPage } from "@ganger/app/runs/board";
 import { runsMessages } from "./messages";
 import { RunPanelBody } from "./run-panel";
 import { RunsScreen } from "./runs-screen";
+import type { WorkspacePick } from "../shell/workspace-picker";
 
 const noop = () => {};
 
-function render(page: RunsBoardPage, options: { runnerId?: string } = {}) {
+function render(page: RunsBoardPage, options: { runnerId?: string; allView?: WorkspacePick } = {}) {
   return renderWithMessages(
     <RunsScreen
       page={page}
-      workspaces={[
-        { id: "ws-commerce", name: "Acme Commerce" },
-        { id: "ws-labs", name: "Acme Labs" },
-      ]}
+      {...(options.allView === undefined ? {} : { allView: options.allView })}
       selectedId={undefined}
       runnerId={options.runnerId}
       onSelect={noop}
       onOpen={noop}
-      onPickWorkspace={noop}
       onOpenRunnerRuns={noop}
       onShowMoreEnded={noop}
       runHref={(id) => `/runs/${id}`}
@@ -127,14 +134,25 @@ describe("끝난 런 표의 PR 번호 링크(0184)", () => {
   });
 });
 
+describe("Runs 머리(GAN-29)", () => {
+  it("도는 런·끊긴 런이 있어도 머리는 제목뿐이고 상황 문장이 없다", () => {
+    const { db } = seedDatabase();
+    const page = loadRunsBoard(db, undefined, now);
+    expect(page.active.some((run) => run.state === "disconnected")).toBe(true);
+    expect(page.active.some((run) => run.state === "running")).toBe(true);
+    const header = /<header[^]*?<\/header>/.exec(render(page))?.[0] ?? "";
+    expect(header).toMatch(/<h1[^>]*>Runs<\/h1>/);
+    expect(header).not.toContain("<p");
+    for (const sentence of ["러너와 끊긴 런이", "지금 1개가 돌고", "시작을 기다려요"])
+      expect(textOf(header)).not.toContain(sentence);
+  });
+});
+
 describe("Runs 두 구역(0173)", () => {
-  it("상황 문장과 지금·끝난 런 구역을 보이고 묶음 탭·상태 칩은 없다", () => {
+  it("지금·끝난 런 구역을 보이고 묶음 탭·상태 칩은 없다", () => {
     const { db } = seedDatabase();
     const html = render(loadRunsBoard(db, undefined, now));
     const text = textOf(html);
-    expect(text).toContain("러너와 끊긴 런이 1개 있어요.");
-    expect(text).toContain("지금 1개가 돌고, 1개가 답을 기다려요.");
-    expect(text).toContain("2개는 시작을 기다려요.");
     expect(text).toContain(runsJson.now.title);
     expect(text).toContain(runsJson.endedRuns.title);
     expect(html).not.toContain("묶음으로 거르기");
@@ -195,7 +213,7 @@ describe("Runs 두 구역(0173)", () => {
       ],
     });
     expect(textOf(html)).toContain(runsJson.now.noRuns);
-    expect(textOf(html)).toContain(runsJson.situation.none);
+    expect(textOf(html)).not.toContain("지금 도는 런이 없어요.");
     expect(html).not.toContain("빈 자리");
   });
 
@@ -273,13 +291,45 @@ describe("Runs 두 구역(0173)", () => {
     expect(render(page)).toContain(`>${runsJson.endedRuns.loadMore}<`);
     expect(render({ ...page, moreEnded: false })).not.toContain(runsJson.endedRuns.loadMore);
   });
+});
 
-  it("전체에서는 Workspace 를 고르라고 보인다", () => {
+describe("전체 보기의 Workspace 탭(GAN-31)", () => {
+  const twoWorkspaces = [
+    { id: commerce, name: "Acme Commerce" },
+    { id: labs, name: "Acme Labs" },
+  ];
+  const pick = (overrides: Partial<WorkspacePick> = {}): WorkspacePick => ({
+    workspaces: twoWorkspaces,
+    workspaceId: commerce,
+    todo: {},
+    onPick: noop,
+    ...overrides,
+  });
+  const header = (html: string) => /<header[^]*?<\/header>/.exec(html)?.[0] ?? "";
+
+  it("h1 Runs 바로 옆에 Workspace 고르기 탭 묶음을 두고 고른 Workspace 의 지금·끝난 런을 보인다", () => {
     const { db } = seedDatabase();
-    const html = render(loadRunsBoard(db, "all", now));
-    expect(html).toContain(runsJson.allWorkspaces.body);
-    expect(html).toContain("Acme Labs");
-    expect(html).not.toContain('role="option"');
+    const html = render(loadRunsBoard(db, commerce, now), { allView: pick() });
+    expect(header(html)).toMatch(
+      /<h1[^>]*>Runs<\/h1><div[^>]*>(<div[^>]*>)?<div aria-label="Workspace 고르기"[^>]*role="tablist"/,
+    );
+    const selected = /<button[^>]*aria-selected="true"[^>]*>([\s\S]*?)<\/button>/.exec(
+      header(html),
+    );
+    expect(textOf(selected?.[1] ?? "")).toContain("Acme Commerce");
+    expect(html).toContain(activeCases[0].key);
+    expect(html).toContain(endedCases[0]?.key);
+    expect(textOf(html)).not.toContain("런은 Workspace를 골라야 보여요");
+  });
+
+  it("단일 Workspace 에서는 탭 묶음이 없다", () => {
+    const { db } = seedDatabase();
+    expect(render(loadRunsBoard(db, commerce, now))).not.toContain("Workspace 고르기");
+    expect(
+      render(loadRunsBoard(db, commerce, now), {
+        allView: pick({ workspaces: [twoWorkspaces[0]!] }),
+      }),
+    ).not.toContain("Workspace 고르기");
   });
 });
 

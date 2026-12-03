@@ -2,14 +2,8 @@ import { deviceNameSchema, parseConnectionQr } from "@ganger/api";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
-import {
-  BrandMascot,
-  Button,
-  StepList,
-  TextButton,
-  TextField,
-  Wordmark,
-} from "../design/components";
+import { BrandMascot, Wordmark } from "../design/brand";
+import { Button, StepList, TextButton, TextField } from "../design/components";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
 import { t } from "../i18n";

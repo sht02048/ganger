@@ -52,7 +52,14 @@ export {
 } from "./components/card";
 export { Checkbox, type CheckboxProps } from "./components/checkbox";
 export { CheckboxDisclosure, type CheckboxDisclosureProps } from "./components/checkbox-disclosure";
-export { Chip, RemovableChip, type ChipProps, type RemovableChipProps } from "./components/chip";
+export {
+  Chip,
+  LinkChip,
+  RemovableChip,
+  type ChipProps,
+  type LinkChipProps,
+  type RemovableChipProps,
+} from "./components/chip";
 export { CodeBlock, type CodeBlockProps } from "./components/code-block";
 export {
   CommitHistory,
@@ -105,6 +112,16 @@ export {
   type TextareaProps,
 } from "./components/field";
 export { focusStyles } from "./components/focus";
+export {
+  INPUT_HISTORY_VISIBLE,
+  InputHistory,
+  type InputHistoryEntry,
+  type InputHistoryKind,
+  type InputHistoryLabels,
+  type InputHistoryLine,
+  type InputHistoryProps,
+  type InputHistoryRequest,
+} from "./components/input-history";
 export { GroupHeader, type GroupHeaderProps } from "./components/group-header";
 export {
   Actions,
@@ -132,9 +149,16 @@ export {
   CloseIcon,
   EditIcon,
   ExternalIcon,
+  FlatViewIcon,
+  GroupedViewIcon,
+  HumanCheckIcon,
   InfoIcon,
   MoreIcon,
+  PermissionIcon,
   PlusIcon,
+  PullRequestIcon,
+  QuestionIcon,
+  RunIcon,
   UnknownIcon,
 } from "./components/icons";
 export {
@@ -213,6 +237,11 @@ export {
   type PickerPopoverProps,
 } from "./components/picker-popover";
 export { ProblemCallout, type ProblemCalloutProps } from "./components/problem-callout";
+export {
+  HumanCheckBrief,
+  type HumanCheckBriefLabels,
+  type HumanCheckBriefProps,
+} from "./components/human-check-brief";
 export { RadioGroup, RadioOption, type RadioOptionProps } from "./components/radio";
 export {
   QuestionForm,
@@ -249,9 +278,6 @@ export {
   type PrChipProps,
 } from "./components/pr-chip";
 export {
-  FlatViewIcon,
-  GroupedViewIcon,
-  ISSUE_STATE_KINDS,
   IconToggleGroup,
   IssueGroupLabel,
   IssueGroupBody,
@@ -263,15 +289,18 @@ export {
   IssueListFrame,
   IssueListHead,
   IssueRow,
-  IssueStateIcon,
-  ProgressRing,
   type IconToggleItem,
   type IssueListMove,
   type IssueRowIndent,
   type IssueRowProps,
   type IssueRowSurface,
-  type IssueStateKind,
 } from "./components/issue-list";
+export {
+  ISSUE_STATE_KINDS,
+  IssueStateIcon,
+  ProgressRing,
+  type IssueStateKind,
+} from "./components/issue-state-icon";
 export {
   StatusDot,
   statusDotStyles,
@@ -345,8 +374,10 @@ export {
   TabPanel,
   Tabs,
   prDotTone,
+  tabDotTone,
   type PrDotState,
   type TabDot,
+  type TabDotState,
   type TabPanelProps,
   type TabProps,
   type TabsProps,

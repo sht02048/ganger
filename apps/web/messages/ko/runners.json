@@ -1,8 +1,6 @@
 {
   "documentTitle": "Runners · Ganger",
   "title": "Runners",
-  "subtitle": "{issues, plural, =0 {러너 {total}대 모두 문제가 없어요.} other {{total}대 중 #대에 문제가 있어요.}} {available, plural, =0 {지금 새 런을 받을 수 있는 러너가 없어요.} other {#대가 지금 새 런을 받을 수 있어요.}}",
-  "subtitleLoadHigh": "부하가 높아요: {names}.",
   "add": "러너 추가",
   "listLabel": "러너 목록",
   "columns": {
@@ -20,8 +18,7 @@
     "barLabel": "{runner} {name} 부하",
     "offline": "Offline이라 읽지 못했어요",
     "notRead": "아직 읽지 않았어요",
-    "unreadable": "부하를 읽지 못했어요",
-    "highName": "{name}({parts})"
+    "unreadable": "부하를 읽지 못했어요"
   },
   "usage": {
     "name": "{provider} {window}",

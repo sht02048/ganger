@@ -60,10 +60,10 @@ describe("Settings 업데이트 구역(0083)", () => {
       const html = render(view({ lastCheckedAt: at, check }));
       const label = settings.updates.checkedLabel;
       expect(labeledTimesOf(html)).toEqual([
-        { dateTime: at, title: label, hidden: label, visible: "5 min ago" },
+        { dateTime: at, title: label, hidden: label, visible: "5분 전" },
       ]);
-      expect(text(html)).toContain(`${label} 5 min ago${rest}`);
-      expect(text(html)).not.toContain("5 min ago 확인");
+      expect(text(html)).toContain(`${label} 5분 전${rest}`);
+      expect(text(html)).not.toContain("5분 전 확인");
     },
   );
 

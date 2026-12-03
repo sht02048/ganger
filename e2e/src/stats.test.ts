@@ -11,6 +11,7 @@ import {
   toRunnerKind,
   toRunnerProjectId,
   toTicketKey,
+  toTrackerProjectId,
   toTrackerStateId,
   toWorktreeRef,
 } from "@ganger/core";
@@ -29,6 +30,7 @@ import {
   saveWorkspace,
   saveWorkspaceTrackerProject,
   toCodeHostConnectionId,
+  toWorkspaceId,
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import { chromium } from "playwright-core";
@@ -37,6 +39,7 @@ import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
 import type { TestContext } from "vitest";
 import runs from "../../apps/web/messages/ko/runs.json" with { type: "json" };
+import shellJson from "../../apps/web/messages/ko/shell.json" with { type: "json" };
 import stats from "../../apps/web/messages/ko/stats.json" with { type: "json" };
 import { connection, fakeKind, trackerProject, workspaceId } from "./browser/fixtures.js";
 import { startWebServer } from "./web-server.js";
@@ -50,6 +53,8 @@ const runnerId = toRunnerId("runner-a");
 const runnerProject = toRunnerProjectId("fake:acme/web");
 const agent = toAgentId("claude");
 const encryptionKey = new Uint8Array(32).fill(7);
+const opsWorkspace = toWorkspaceId("ws-ops");
+const opsProject = toTrackerProjectId("tp-ops");
 
 let dir: string;
 let db: Database;
@@ -122,19 +127,13 @@ describe("Stats 기간(브라우저, 0072)", () => {
     expect(await ended.textContent()).toContain("2");
     expect(await table.getByRole("rowheader").count()).toBe(14);
     expect(await page.getByRole("heading", { level: 1 }).textContent()).toBe(stats.title);
-    expect(await page.locator("main header").textContent()).toContain(
-      "끝난 런 2개 중 50%가 Succeeded예요.",
-    );
+    expect(await page.locator("main header p").count()).toBe(0);
 
     const periods = page.getByRole("tablist", { name: stats.period.label });
     await periods.getByRole("tab", { name: "7일" }).click();
 
     await page.waitForURL(/days=7/);
-    await page
-      .locator("main header")
-      .getByText("끝난 런 1개 중 100%가 Succeeded예요.", { exact: true })
-      .waitFor();
-    expect(await ended.textContent()).toBe(`${stats.figures.ended}1`);
+    await expect.poll(() => ended.textContent()).toBe(`${stats.figures.ended}1`);
     expect(await successRate.textContent()).toContain("앞 7일보다 100%p 올랐어요");
     expect(await table.getByRole("rowheader").count()).toBe(7);
     expect(await periods.getByRole("tab", { name: "7일" }).getAttribute("aria-selected")).toBe(
@@ -366,6 +365,130 @@ describe("Stats 'Failed 런 보기'(브라우저, 0093)", () => {
   });
 });
 
+describe("Stats 전체 보기의 Workspace 탭(브라우저, GAN-31)", () => {
+  const tabs = (page: Page) => page.getByRole("tablist", { name: shellJson.workspace.pick });
+  const inParam = (page: Page) => () => new URL(page.url()).searchParams.get("in");
+  const switcherAll = (page: Page) =>
+    page.getByRole("button", {
+      name: shellJson.workspace.switch.replace("{workspace}", shellJson.workspace.all),
+    });
+  const endedText = (page: Page) => () =>
+    page.getByRole("group", { name: stats.figures.ended }).textContent();
+  const selectedTab = (page: Page) => () =>
+    tabs(page).getByRole("tab", { selected: true }).textContent();
+
+  async function openAll(page: Page, path = "/stats?ws=all"): Promise<void> {
+    await page.goto(path);
+    await hydrated(page);
+  }
+
+  it("기억 없이 열면 사이드바는 전체이고 첫 Workspace 탭과 그 통계가 보이며, 안내 문구가 없다", async (context) => {
+    const page = await openPage(context);
+    await openAll(page);
+    await switcherAll(page).waitFor();
+    await expect.poll(inParam(page)).toBe(workspaceId);
+    expect(
+      (await tabs(page).getByRole("tab").allInnerTexts()).map((tab) =>
+        tab.replace(/\d+$/, "").trim(),
+      ),
+    ).toEqual(["Acme", "Ops"]);
+    await expect.poll(selectedTab(page)).toMatch(/^Acme/);
+    await expect.poll(endedText(page)).toBe(`${stats.figures.ended}2`);
+    expect(await page.getByText("통계는 Workspace마다 봐요").count()).toBe(0);
+  });
+
+  it("둘째 탭을 누르면 주소에 남고, 새로고침해도 남고, 뒤로 가면 첫 탭이다", async (context) => {
+    const page = await openPage(context);
+    await openAll(page);
+    await expect.poll(inParam(page)).toBe(workspaceId);
+    await tabs(page).getByRole("tab", { name: /^Ops/ }).click();
+    await expect.poll(inParam(page)).toBe(opsWorkspace);
+    expect(new URL(page.url()).searchParams.get("ws")).toBe("all");
+    await expect.poll(endedText(page)).toBe(`${stats.figures.ended}1`);
+    await switcherAll(page).waitFor();
+
+    await page.reload();
+    await hydrated(page);
+    await expect.poll(endedText(page)).toBe(`${stats.figures.ended}1`);
+    await expect.poll(selectedTab(page)).toMatch(/^Ops/);
+
+    await page.goBack();
+    await expect.poll(inParam(page)).toBe(workspaceId);
+    await expect.poll(endedText(page)).toBe(`${stats.figures.ended}2`);
+    await switcherAll(page).waitFor();
+  });
+
+  it("고른 탭을 기억해 in 없이 다시 와도 그 탭을 열고, 없는 in 은 무시한다", async (context) => {
+    const page = await openPage(context);
+    await openAll(page, "/stats?ws=all&in=ws-gone");
+    await expect.poll(inParam(page)).toBe(workspaceId);
+
+    await tabs(page).getByRole("tab", { name: /^Ops/ }).click();
+    await expect.poll(endedText(page)).toBe(`${stats.figures.ended}1`);
+    await page.goto("/?ws=all");
+    await hydrated(page);
+    await openAll(page);
+    await expect.poll(inParam(page)).toBe(opsWorkspace);
+
+    await openAll(page, "/stats?ws=all&in=ws-gone");
+    await expect.poll(inParam(page)).toBe(opsWorkspace);
+    await expect.poll(endedText(page)).toBe(`${stats.figures.ended}1`);
+  });
+
+  it("기간과 나눠 보기를 바꿔도 같은 탭이고, Runs 로 가는 링크는 고른 Workspace 를 지킨다", async (context) => {
+    const page = await openPage(context);
+    await openAll(page, `/stats?ws=all&in=${opsWorkspace}`);
+    await page
+      .getByRole("tablist", { name: stats.period.label })
+      .getByRole("tab", { name: "7일" })
+      .click();
+    await page.waitForURL(/days=7/);
+    expect(inParam(page)()).toBe(opsWorkspace);
+    await expect.poll(selectedTab(page)).toMatch(/^Ops/);
+
+    await page
+      .getByRole("tablist", { name: stats.dimension.label })
+      .getByRole("tab", { name: stats.dimension.agent })
+      .click();
+    await page.waitForURL(/by=agent/);
+    expect(inParam(page)()).toBe(opsWorkspace);
+    await expect.poll(selectedTab(page)).toMatch(/^Ops/);
+
+    await page
+      .getByRole("tablist", { name: stats.dimension.label })
+      .getByRole("tab", { name: stats.dimension.runner })
+      .click();
+    const breakdown = page.getByRole("table", { name: "러너별 끝난 런, 성공률, 리드 타임" });
+    await breakdown
+      .getByRole("row")
+      .filter({ hasText: "runner-a" })
+      .getByRole("cell")
+      .first()
+      .click();
+    await page.waitForURL(/\/runs\?/);
+    const search = new URL(page.url()).searchParams;
+    expect(search.get("ws")).toBe("all");
+    expect(search.get("in")).toBe(opsWorkspace);
+    expect(search.get("runner")).toBe("runner-a");
+    await page.getByRole("option").first().waitFor();
+    expect(await page.getByRole("option").allTextContents()).toEqual([
+      expect.stringContaining("OPS-1"),
+    ]);
+  });
+
+  it("제목과 탭 묶음은 세로 가운데가 맞고, 사이는 12px이다", async (context) => {
+    const page = await openPage(context);
+    await openAll(page);
+    await expect.poll(endedText(page)).toBe(`${stats.figures.ended}2`);
+    const heading = await page.getByRole("heading", { level: 1, name: stats.title }).boundingBox();
+    const tablist = await tabs(page).boundingBox();
+    if (heading === null || tablist === null) throw new Error("no box");
+    const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
+    expect(Math.abs(middle(heading) - middle(tablist))).toBeLessThanOrEqual(1);
+    expect(Math.abs(tablist.x - (heading.x + heading.width) - 12)).toBeLessThanOrEqual(1);
+  });
+});
+
 async function focusByTab(page: Page, name: string): Promise<void> {
   for (let i = 0; i < 80; i += 1) {
     await page.keyboard.press("Tab");
@@ -443,6 +566,44 @@ function seed(db: Database): void {
     }),
   );
   seedEarlierFailure(db);
+  seedOpsWorkspace(db);
+}
+
+function seedOpsWorkspace(db: Database): void {
+  saveWorkspace(db, { id: opsWorkspace, name: "Ops" }, new Date(Date.now() + 60_000));
+  saveWorkspaceTrackerProject(db, {
+    workspaceId: opsWorkspace,
+    connection,
+    projectId: opsProject,
+    name: "Ops",
+    inProgressStateId: toTrackerStateId("in-progress"),
+  });
+  saveMapping(db, { connection, trackerProject: opsProject, runnerProject, agent });
+  const assigned = assignRun(db, {
+    ticket: { connection, key: toTicketKey("OPS-1") },
+    trackerProject: opsProject,
+    runnerProject,
+    agent,
+    runnerId,
+  });
+  if (!assigned.ok) throw new Error(`assign OPS-1 failed: ${assigned.reason}`);
+  ok(
+    changeRunState(db, assigned.run.id, {
+      to: "running",
+      started: {
+        worktree: toWorktreeRef("wt-ops-1"),
+        branch: "ops/wt-ops-1",
+        agentRef: toAgentRef("agent-wt-ops-1"),
+      },
+    }),
+  );
+  ok(
+    changeRunState(db, assigned.run.id, {
+      to: "ended",
+      agentResult: "reported-success",
+      prState: "merged",
+    }),
+  );
 }
 
 function seedEarlierFailure(db: Database): void {

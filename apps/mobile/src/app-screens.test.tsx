@@ -144,7 +144,8 @@ describe("Dashboard 데모", () => {
     const text = host.textContent ?? "";
     expect(byLabel(host, "런 상세")).not.toBeNull();
     expect(byLabel(host, "다시 맡기기")).not.toBeNull();
-    expect(text.indexOf("ACME-119")).toBeLessThan(text.indexOf("처리할 일 없이 끝났어요"));
+    expect(text).not.toContain("처리할 일 없이 끝났어요");
+    expect(text.indexOf("ACME-119")).toBeLessThan(text.indexOf("ACME-117"));
     expect(text).toContain("Succeeded");
     expect(text).toContain("Canceled");
     expect(text).toContain("PR #199 병합됨");
@@ -383,6 +384,7 @@ describe("데모 표시와 외부 링크(GAN-11)", () => {
     const host = mountApp();
     await settle(host.querySelector('[role="button"][aria-label^="ACME-150 "]'));
     await settle(inSheet("런 상세 보기"));
+    await settle(inSheet("PR"));
     await settle(inSheet("PR #212 GitHub에서 열기"));
     expect(openURL).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("데모 모드에서는 링크를 열지 않아요");

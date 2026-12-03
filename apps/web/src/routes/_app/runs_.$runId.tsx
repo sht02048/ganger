@@ -17,6 +17,7 @@ import { runDetailRunnerHref } from "../../runs/hrefs";
 import { runDetailQuery } from "../../runs/queries";
 import type { RunDetailPage } from "@ganger/app/run-detail/model";
 import { ScreenError } from "../../shell/screen-error";
+import { workspaceQuery, workspaceSearch } from "../../shell/all-view";
 
 const t = createTranslator({ locale: defaultLocale, messages: runMessages, namespace: "run" });
 
@@ -54,7 +55,7 @@ function RunDetailRoute() {
 }
 
 function RunDetail({ runId }: { runId: string }) {
-  const { ws } = Route.useSearch();
+  const search = Route.useSearch();
   const fetchCount = useFetchCount(runId);
   const [logPollsFrom, setLogPollsFrom] = useState(fetchCount);
   const logRequested = useCallback(() => setLogPollsFrom(fetchCount()), [fetchCount]);
@@ -75,7 +76,7 @@ function RunDetail({ runId }: { runId: string }) {
   const historyOrigin = useLocation({ select: (location) => originOfHistoryState(location.state) });
   const openAtAnswer = useLocation({ select: (location) => location.hash === RUN_ANSWER_HASH });
   const backTarget = backTargetOf(historyOrigin);
-  const search = ws === undefined ? "" : `?ws=${encodeURIComponent(ws)}`;
+  const query = workspaceQuery(workspaceSearch(search));
   return (
     <ScreenMessages messages={runMessages}>
       <RunDetailScreen
@@ -84,9 +85,9 @@ function RunDetail({ runId }: { runId: string }) {
         {...(backTarget.kind === "history"
           ? { back: { origin: backTarget.origin, go: () => router.history.back() } }
           : {})}
-        runsHref={`/runs${search}`}
-        runHref={(id) => `/runs/${encodeURIComponent(id)}${search}`}
-        runnerHref={(id) => runDetailRunnerHref(page, ws, id)}
+        runsHref={`/runs${query}`}
+        runHref={(id) => `/runs/${encodeURIComponent(id)}${query}`}
+        runnerHref={(id) => runDetailRunnerHref(page, search, id)}
         logStalled={!controlPending(page) && fetchCount() - logPollsFrom >= LOG_POLL_LIMIT}
         {...actions}
       />

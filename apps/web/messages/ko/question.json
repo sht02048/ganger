@@ -5,8 +5,6 @@
   "answerLabel": "답",
   "pick": "답을 하나 골라 주세요",
   "empty": "답을 써 주세요",
-  "note": "보낸 답은 바로 에이전트에게 전해져요",
-  "shortcut": "⌘ Enter로 보낼 수 있어요",
   "send": "보내기",
   "sending": "보내는 중…",
   "failed": "답을 보내지 못했어요. 다시 보내 주세요.",
@@ -14,11 +12,13 @@
     "reasons": "이유",
     "effects": "선택지별 영향",
     "refs": "근거",
-    "source": "에이전트가 쓴 원문",
     "recommended": "추천",
-    "noteLabel": "덧붙일 말",
-    "notePlaceholder": "덧붙일 말 (선택)",
-    "preselected": "추천을 미리 골라 뒀어요 · ⌘ Enter로 보낼 수 있어요"
+    "refName": {
+      "pullRequest": "PR #{number}",
+      "issue": "Issue #{number}",
+      "ciRun": "CI 실행 기록",
+      "commit": "커밋 {sha}"
+    }
   },
   "sent": {
     "sending": "보냈어요 · 러너에 전하는 중",
@@ -27,13 +27,13 @@
     "detailWithNote": "“{answer}” — {note}"
   },
   "humanCheck": {
+    "checks": "확인할 것",
+    "risk": "위험",
     "noteLabel": "에이전트에게 함께 보낼 말",
-    "noteHelp": "비워 둬도 돼요",
     "noteTooLong": "{max}자까지 보낼 수 있어요. 조금 줄여 주세요.",
     "confirm": "확인했어요",
     "requestChanges": "고쳐 주세요",
     "sending": "보내는 중…",
-    "after": "답을 보내면 런이 다시 Running이 돼요.",
     "failed": "답을 보내지 못했어요. 다시 보내 주세요."
   }
 }
