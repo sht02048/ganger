@@ -12,7 +12,7 @@ import homeJson from "../../messages/ko/home.json" with { type: "json" };
 import questionJson from "../../messages/ko/question.json" with { type: "json" };
 import { appMessages, defaultLocale } from "../i18n";
 import { MutationRejectedError } from "../query/mutation-error";
-import { toPermissionRequestId, toQuestionId, toRunId, toTicketKey } from "@ganger/core";
+import { toAgentId, toPermissionRequestId, toQuestionId, toRunId, toTicketKey } from "@ganger/core";
 import { HomeScreen } from "./home-screen";
 import type { HomeScreenProps } from "./home-screen";
 import { homeMessages } from "./messages";
@@ -1420,7 +1420,7 @@ describe("「런」 탭의 지나온 일(GAN-44)", () => {
         {
           kind: "started",
           runner: "runner-1",
-          agent: "claude",
+          agent: toAgentId("claude"),
           waitMs: 60_000,
           branch: "acme/acme-50",
           at: iso(2),
@@ -1473,7 +1473,7 @@ describe("「런」 탭의 지나온 일(GAN-44)", () => {
       timeline.working,
     ]);
     const text = runPanel().textContent;
-    expect(text).toContain(timeline.assignedWaited.replace("{keys}", "ACME-48"));
+    expect(text).toContain(timeline.assignedBlockers.replace("{keys}", "ACME-48"));
     expect(text).toContain(
       timeline.started.replace("{runner}", "runner-1").replace("{agent}", "Claude Code"),
     );
@@ -1542,6 +1542,37 @@ describe("「런」 탭의 지나온 일(GAN-44)", () => {
     const left = ended?.querySelector("[data-report-left]");
     expect(left?.textContent).toBe(`${timeline.left}${REPORT_LEFT}`);
     expect(dialogButton(timeline.collapse)).toBeDefined();
+  });
+
+  it("「남은 일」이 없어도 2줄을 넘치는 보고에는 「자세히」를 달고, 넘치지 않으면 달지 않는다", async () => {
+    const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(80);
+    const box = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(40);
+    const report = (text: string): PanelTimeline => ({
+      now: TIMELINE_NOW,
+      events: [
+        {
+          kind: "ended",
+          agentResult: "reported-success",
+          outcome: "succeeded",
+          report: text,
+          at: iso(30),
+        },
+      ],
+    });
+    const ended = endedRun("run-ended", "ACME-30");
+    draw(
+      { ...loadSeededPage(), endedRecently: [ended] },
+      { onLoadTimeline: () => Promise.resolve(report(REPORT_DONE)) },
+    );
+    await openSummary(ended.id);
+    expect(dialogButton(timeline.expand)).toBeDefined();
+    await press(dialogButton(sheet.close));
+    tall.mockReturnValue(40);
+    await openSummary(ended.id);
+    const toggles = [...runPanel().querySelectorAll("[data-clamped-text] button")];
+    expect(toggles).toHaveLength(0);
+    tall.mockRestore();
+    box.mockRestore();
   });
 
   it("도는 런은 꼬리에 「일하고 있어요」를 보인다", async () => {

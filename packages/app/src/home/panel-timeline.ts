@@ -1,5 +1,5 @@
 import { decideBlockerWait, summarizeRunOutcome, toRunId } from "@ganger/core";
-import type { AgentResult, RunId, SummaryOutcome, TicketKey } from "@ganger/core";
+import type { AgentId, AgentResult, RunId, SummaryOutcome, TicketKey } from "@ganger/core";
 import {
   getRunBlockerState,
   getRunWithRecords,
@@ -19,7 +19,7 @@ export type PanelTimelineEvent = { at: string } & (
   | {
       kind: "started";
       runner: string | null;
-      agent: string;
+      agent: AgentId;
       waitMs: number;
       branch: string | null;
     }

@@ -20,8 +20,6 @@ import { prCiFailed } from "./sheet-tabs";
 
 export type PanelTimelineLoader = (runId: RunId) => Promise<PanelTimeline | null>;
 
-const LONG_TEXT_CHARS = 90;
-
 export function timelineKeyOf(run: HomeRun): string {
   const pr = run.pullRequest;
   return JSON.stringify([
@@ -172,13 +170,10 @@ function useTimelineEntries(run: HomeRun, timeline: PanelTimeline | null): Event
 
   function bodyOf(event: PanelTimelineEvent): { body?: ReactNode } {
     switch (event.kind) {
-      case "assigned": {
-        if (event.blockers.length === 0) return {};
-        const keys = event.blockers.join(", ");
-        return {
-          body: t(run.state === "queued" ? "assignedWaiting" : "assignedWaited", { keys }),
-        };
-      }
+      case "assigned":
+        return event.blockers.length === 0 || run.state === "queued"
+          ? {}
+          : { body: t("assignedBlockers", { keys: event.blockers.join(", ") }) };
       case "started":
         return {
           body: (
@@ -200,11 +195,7 @@ function useTimelineEntries(run: HomeRun, timeline: PanelTimeline | null): Event
         const rest = restAfter(event.body, event.title);
         return {
           body: (
-            <ClampedText
-              labels={clampLabels}
-              expandable={rest !== "" || isLong(event.title)}
-              {...(rest === "" ? {} : { more: rest })}
-            >
+            <ClampedText labels={clampLabels} {...(rest === "" ? {} : { more: rest })}>
               {event.title}
             </ClampedText>
           ),
@@ -213,7 +204,7 @@ function useTimelineEntries(run: HomeRun, timeline: PanelTimeline | null): Event
       case "permission":
         return {
           body: (
-            <ClampedText labels={clampLabels} expandable={isLong(event.detail)}>
+            <ClampedText labels={clampLabels}>
               <Text variant="ui" mono wrap="anywhere">
                 {event.detail}
               </Text>
@@ -240,7 +231,6 @@ function useTimelineEntries(run: HomeRun, timeline: PanelTimeline | null): Event
           body: (
             <ClampedText
               labels={clampLabels}
-              expandable={left !== null || isLong(done)}
               {...(left === null
                 ? {}
                 : {
@@ -309,10 +299,6 @@ function restAfter(body: string, title: string): string {
   const text = body.trim();
   if (text === title) return "";
   return text.startsWith(title) ? text.slice(title.length).trim() : text;
-}
-
-function isLong(text: string): boolean {
-  return text.length > LONG_TEXT_CHARS || text.includes("\n");
 }
 
 function PrStateLine({ pr }: { pr: HomePullRequest }) {

@@ -1106,7 +1106,6 @@ function TimelinePreview() {
             time: t("time6"),
             body: (
               <ClampedText
-                expandable
                 labels={clamp}
                 more={
                   <Card surface="inset" padding="compact">

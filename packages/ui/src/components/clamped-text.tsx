@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { Button as SdkButton } from "@ui-sdk/react/button";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { cx } from "../cx";
 import { colors, fontSize, motion, radius, size, space } from "../tokens.stylex";
@@ -15,20 +15,39 @@ export interface ClampedTextLabels {
 export interface ClampedTextProps {
   children: ReactNode;
   more?: ReactNode;
-  expandable: boolean;
   labels: ClampedTextLabels;
 }
 
 export const CLAMPED_TEXT_LINES = 2;
 
-export function ClampedText({ children, more, expandable, labels }: ClampedTextProps) {
+function useOverflow(open: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (element === null || open) return undefined;
+    const measure = () => setOverflow(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [open]);
+  return { ref, overflow };
+}
+
+export function ClampedText({ children, more, labels }: ClampedTextProps) {
   const [open, setOpen] = useState(false);
   const moreId = useId();
-  const shown = open || !expandable;
+  const { ref, overflow } = useOverflow(open);
+  const hasMore = more !== undefined && more !== null;
+  const expandable = hasMore || overflow || open;
   return (
-    <div data-clamped-text={shown ? "open" : "closed"} {...stylex.props(styles.root)}>
-      <div {...stylex.props(styles.text, !shown && styles.clamped)}>{children}</div>
-      {shown && more !== undefined && more !== null ? (
+    <div data-clamped-text={open ? "open" : "closed"} {...stylex.props(styles.root)}>
+      <div ref={ref} {...stylex.props(styles.text, !open && styles.clamped)}>
+        {children}
+      </div>
+      {open && hasMore ? (
         <div id={moreId} {...stylex.props(styles.more)}>
           {more}
         </div>
@@ -36,7 +55,7 @@ export function ClampedText({ children, more, expandable, labels }: ClampedTextP
       {expandable ? (
         <SdkButton
           aria-expanded={open}
-          {...(open ? { "aria-controls": moreId } : {})}
+          {...(open && hasMore ? { "aria-controls": moreId } : {})}
           onClick={() => setOpen((value) => !value)}
           className={cx(styles.toggle, focusStyles.ring)}
         >

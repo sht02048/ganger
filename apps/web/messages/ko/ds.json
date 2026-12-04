@@ -809,7 +809,7 @@
       "collapse": "접기",
       "expand": "자세히",
       "assigned": "맡겼어요",
-      "assignedBody": "ACME-38 끝나기를 기다렸어요",
+      "assignedBody": "선행 티켓 ACME-38",
       "started": "runner-1에서 Claude Code로 시작했어요",
       "startedBody": "2분 기다림 · acme/acme-40",
       "question": "질문했어요",

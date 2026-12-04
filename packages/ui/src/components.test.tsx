@@ -2146,7 +2146,7 @@ describe("지나온 일 부품(GAN-44)", () => {
 
   it("ClampedText 는 접힌 채 2줄로 자르고 「자세히」 단추를 달며, 더 볼 것은 펼치기 전에 그리지 않는다", () => {
     const html = renderToString(
-      <ClampedText expandable more={<p>남은 일</p>} labels={{ expand: "자세히", collapse: "접기" }}>
+      <ClampedText more={<p>남은 일</p>} labels={{ expand: "자세히", collapse: "접기" }}>
         긴 보고
       </ClampedText>,
     );
@@ -2156,13 +2156,11 @@ describe("지나온 일 부품(GAN-44)", () => {
     expect(html).not.toContain("남은 일");
   });
 
-  it("ClampedText 는 펼칠 것이 없으면 자르지 않고 단추도 없다", () => {
+  it("ClampedText 는 더 볼 것이 없으면 넘치는지 재기 전에는 단추를 그리지 않는다", () => {
     const html = renderToString(
-      <ClampedText expandable={false} labels={{ expand: "자세히", collapse: "접기" }}>
-        짧은 보고
-      </ClampedText>,
+      <ClampedText labels={{ expand: "자세히", collapse: "접기" }}>짧은 보고</ClampedText>,
     );
-    expect(html).toContain('data-clamped-text="open"');
+    expect(html).toContain('data-clamped-text="closed"');
     expect(html).not.toContain("<button");
   });
 
