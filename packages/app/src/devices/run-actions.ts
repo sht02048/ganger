@@ -11,6 +11,7 @@ import {
 } from "@ganger/api";
 import type {
   V1ContinueOffer,
+  V1InputHistory,
   V1PrMerge,
   V1RetryOffer,
   V1RunAction,
@@ -22,6 +23,7 @@ import { toRunId } from "@ganger/core";
 import { getRunWithRecords, lastAnswersOf, worktreeTakenOverBy } from "@ganger/db";
 import type { Database, LastAnswer } from "@ganger/db";
 import { AnswerRejectedError } from "../home/actions.js";
+import { loadRunInputHistory } from "../home/input-history.js";
 import { mergeRunPullRequest } from "../home/merge-pr.js";
 import type { MergePrContext } from "../home/merge-pr.js";
 import { prProblemsOf } from "../home/model.js";
@@ -318,6 +320,11 @@ export function loadV1RunDetail(
       : mergeViewOf(stored.run, stored.records);
   const lastAnswer = lastAnswersOf(db, [stored.run.id]).get(stored.run.id) ?? null;
   return toV1RunDetail(page.run, retryOfferOf(db, stored.run, now), merge, lastAnswer);
+}
+
+export function loadV1InputHistory(db: Database, runId: string, now: Date): V1InputHistory | null {
+  const items = loadRunInputHistory(db, toRunId(runId), now);
+  return items === null ? null : { items };
 }
 
 export type V1TicketLinkReply = RunTicketLink;

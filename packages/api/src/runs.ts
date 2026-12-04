@@ -27,6 +27,12 @@ export function v1RunTicketLinkPath(runId: string): string {
   return `${v1RunPath(runId)}/ticket-link`;
 }
 
+export const INPUT_HISTORY_MIN_CONTRACT_VERSION = 8;
+
+export function v1RunInputHistoryPath(runId: string): string {
+  return `${v1RunPath(runId)}/input-history`;
+}
+
 export const V1_TEXT_MAX_LENGTH = 10_000;
 
 const requestIdSchema = z.string().min(16).max(64);
@@ -94,6 +100,48 @@ export type V1ContinueOffer = (typeof V1_CONTINUE_OFFERS)[number];
 export const runActionResponseSchema = v1ResponseSchema(z.object({ accepted: z.literal(true) }));
 
 export const ticketLinkResponseSchema = v1ResponseSchema(z.object({ url: z.url() }));
+
+export const V1_PERMISSION_OUTCOMES = ["denied", "allowed-on-runner"] as const;
+export type V1PermissionOutcome = (typeof V1_PERMISSION_OUTCOMES)[number];
+
+const handledFields = { handledAt: z.iso.datetime(), handledAgoMs: z.number() };
+
+export const inputHistoryItemSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("question"),
+    id: z.string(),
+    title: z.string(),
+    choices: z.array(z.string()),
+    picked: z.string().nullable(),
+    written: z.string().nullable(),
+    note: z.string().nullable(),
+    ...handledFields,
+  }),
+  z.object({
+    kind: z.literal("human-check"),
+    id: z.string(),
+    title: z.string(),
+    body: z.string(),
+    decision: z.enum(V1_HUMAN_CHECK_DECISIONS).nullable(),
+    answer: z.string(),
+    note: z.string().nullable(),
+    ...handledFields,
+  }),
+  z.object({
+    kind: z.literal("permission"),
+    id: z.string(),
+    detail: z.string(),
+    outcome: z.enum(V1_PERMISSION_OUTCOMES),
+    denyReason: z.string().nullable(),
+    ...handledFields,
+  }),
+]);
+export type V1InputHistoryItem = z.infer<typeof inputHistoryItemSchema>;
+
+export const inputHistorySchema = z.object({ items: z.array(inputHistoryItemSchema) });
+export type V1InputHistory = z.infer<typeof inputHistorySchema>;
+
+export const inputHistoryResponseSchema = v1ResponseSchema(inputHistorySchema);
 
 export const V1_NEXT_STEPS = [
   "pr-ci-failed",
