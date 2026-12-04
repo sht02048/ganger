@@ -156,8 +156,7 @@ function panelEventOf(entry: TimelineEntry, context: PanelContext): PanelTimelin
     case "cancel-requested":
     case "operator-message":
     case "later-pr":
-    case "continued-from":
-    case "continued-by":
+    case "continued":
     case "mcp":
     case "report":
       return null;

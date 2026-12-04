@@ -83,6 +83,7 @@ import {
   LaneAxisEvent,
   LaneCard,
   LaneChoices,
+  LaneDivider,
   LaneGap,
   LaneQuote,
   LaneSlot,
@@ -1167,6 +1168,10 @@ function ExchangeLanePreview() {
       <LaneAxisEvent title={t("paused")} time={t("time4")}>
         <LaneQuote label={t("lastOutput")}>{t("lastOutputLine")}</LaneQuote>
       </LaneAxisEvent>
+      <LaneDivider>{t("divider")}</LaneDivider>
+      <LaneCard side="operator" title={t("continued")} time={t("time5")}>
+        {t("continuedBody")}
+      </LaneCard>
       <LaneSlot side="operator">
         <Text variant="meta" as="p">
           {t("slot")}

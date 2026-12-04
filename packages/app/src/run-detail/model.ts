@@ -5,6 +5,7 @@ import type {
   PauseSource,
   PrReadError,
   PrState,
+  QuestionKind,
   RunId,
   RunnerId,
   RunState,
@@ -37,7 +38,7 @@ export type TimelineFact = { at: string } & (
   | { kind: "ended"; agentResult: AgentResult; lastLine?: string }
   | { kind: "later-pr"; state: "merged" | "closed" }
   | { kind: "pr-opened" | "merged"; displayId: string }
-  | { kind: "continued-from" | "continued-by"; runNumber: number }
+  | { kind: "continued"; body: string; answers: ContinueAnswer | null }
   | {
       kind: "mcp";
       client: string;
@@ -46,6 +47,11 @@ export type TimelineFact = { at: string } & (
       reason: string | null;
     }
 );
+
+export interface ContinueAnswer {
+  kind: QuestionKind;
+  askedAt: string;
+}
 
 export type TimelineEvent = TimelineFact & { side: TimelineSide };
 
@@ -60,6 +66,7 @@ export function timelineSideOf(kind: TimelineFact["kind"]): TimelineSide {
     case "denied":
     case "operator-message":
     case "mcp":
+    case "continued":
       return "operator";
     case "assigned":
     case "started":
@@ -75,8 +82,6 @@ export function timelineSideOf(kind: TimelineFact["kind"]): TimelineSide {
     case "later-pr":
     case "pr-opened":
     case "merged":
-    case "continued-from":
-    case "continued-by":
       return "axis";
   }
 }
@@ -162,6 +167,37 @@ export interface RunLink {
   number: number;
 }
 
+export interface ChainRun {
+  id: RunId;
+  number: number;
+  continued: boolean;
+  assignedAt: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  waitMs: number;
+  executionMs: number | null;
+  state: RunState;
+  agentResult: AgentResult | null;
+  summary: SummaryOutcome | null;
+  timeline: TimelineEvent[];
+}
+
+export interface ChainPullRequest {
+  runId: RunId;
+  displayId: string;
+  url: string;
+  ci: CiView;
+  signals: PrSignalsView | null;
+  state: PrState | null;
+}
+
+export interface RunChain {
+  runs: ChainRun[];
+  executionMs: number;
+  exchangeCount: number;
+  pullRequest: ChainPullRequest | null;
+}
+
 export interface ContinueOffer {
   sourceNumber: number;
   nextNumber: number;
@@ -213,6 +249,7 @@ export interface RunDetail {
   continuePlace: ContinuationPlace | null;
   continueOffer: ContinueOffer | null;
   lastAnswer: HomeLastAnswer | null;
+  chain: RunChain;
 }
 
 export type RunDetailPage = { kind: "found"; run: RunDetail } | { kind: "not-found" };

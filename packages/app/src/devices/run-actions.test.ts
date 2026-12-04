@@ -72,6 +72,7 @@ const detail: RunDetail = {
   continuePlace: null,
   continueOffer: null,
   lastAnswer: null,
+  chain: { runs: [], executionMs: 0, exchangeCount: 0, pullRequest: null },
 };
 
 describe("toV1RunDetail", () => {

@@ -19,6 +19,7 @@ import {
   LaneAxisEvent,
   LaneCard,
   LaneChoices,
+  LaneDivider,
   LaneGap,
   LaneQuote,
   LaneSlot,
@@ -80,6 +81,8 @@ import type { RunControl, RunnerId, SummaryOutcome } from "@ganger/core";
 import type { HumanCheckDecision } from "@ganger/app/home/actions";
 import type {
   AgentMessageDelivery,
+  ChainPullRequest,
+  ChainRun,
   CiView,
   ContinueOffer,
   LogTailView,
@@ -164,14 +167,16 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
   const removable = keptWorktree !== null && !keptWorktree.removing;
   const headRef = useRef<HTMLDivElement>(null);
   const cancelStatusRef = useRef<HTMLSpanElement>(null);
-  const continuationRef = useRef<HTMLElement>(null);
+  const continuationRef = useRef<HTMLSpanElement>(null);
   const continuedById = run.continuedBy?.id ?? null;
   const focusContinuation = useRef(false);
+  const [tab, setTab] = useState<RunDetailTab>("exchange");
   useEffect(() => {
     if (continuedById === null || !focusContinuation.current) return;
     focusContinuation.current = false;
-    focusFirst(continuationRef, headRef);
-  }, [continuedById]);
+    if (tab === "exchange") focusFirst(continuationRef, headRef);
+    else focusFirst(headRef);
+  }, [continuedById, tab]);
   const pending = [
     run.cancelPending ? t("cancelPending") : null,
     keptWorktree?.removing === true ? t("removeWorktree.pending") : null,
@@ -195,7 +200,6 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
     focusInputField(inputRef);
   }, [props.openAtAnswer, answerable]);
 
-  const [tab, setTab] = useState<RunDetailTab>("exchange");
   const focusInputAfterTab = useRef(false);
   useEffect(() => {
     if (tab !== "exchange" || !focusInputAfterTab.current) return;
@@ -312,7 +316,7 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
               focusAfter={() => focusFirst(cancelStatusRef, headRef)}
             />
           )}
-          <Continuation run={run} runHref={props.runHref} statusRef={continuationRef} />
+          <ContinuePlace run={run} />
         </div>
 
         {nextStep === "none" ? (
@@ -371,6 +375,7 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
               <TabPanel value="exchange" keepMounted>
                 <Exchange
                   run={run}
+                  continuationRef={continuationRef}
                   input={
                     waitingInput === null ? null : (
                       <div
@@ -437,7 +442,7 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
             </>
           }
         >
-          <Tab value="exchange" count={run.exchangeCount}>
+          <Tab value="exchange" count={shownExchangeCount(run)}>
             {t("tabs.exchange")}
           </Tab>
           <Tab value="brief">{t("tabs.brief")}</Tab>
@@ -452,24 +457,45 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
 const RUN_DETAIL_TABS = ["exchange", "brief", "log", "info"] as const;
 type RunDetailTab = (typeof RUN_DETAIL_TABS)[number];
 
+function isChained(run: RunDetail): boolean {
+  return run.chain.runs.length > 1;
+}
+
+function shownExchangeCount(run: RunDetail): number {
+  return isChained(run) ? run.chain.exchangeCount : run.exchangeCount;
+}
+
 function RunSummaryLine({ run }: { run: RunDetail }) {
   const t = useTranslations("run");
   const agentName = useAgentName();
   const { duration } = useTime();
+  const work = isChained(run)
+    ? [
+        t("head.runs", { count: run.chain.runs.length }),
+        t("head.workedTotal", { duration: duration(run.chain.executionMs) }),
+      ]
+    : [
+        run.executionMs === null
+          ? t("head.notStarted")
+          : t("head.worked", { duration: duration(run.executionMs) }),
+      ];
   return [
     run.runner?.name ?? t("props.noRunner"),
     agentName(run.agent),
-    run.executionMs === null
-      ? t("head.notStarted")
-      : t("head.worked", { duration: duration(run.executionMs) }),
-    t("head.exchanges", { count: run.exchangeCount }),
+    ...work,
+    t("head.exchanges", { count: shownExchangeCount(run) }),
   ].join(t("metaSeparator"));
+}
+
+function laterChainPr(run: RunDetail): ChainPullRequest | null {
+  const pr = run.chain.pullRequest;
+  return isChained(run) && pr !== null && pr.runId !== run.id ? pr : null;
 }
 
 function HeadLinks({ run }: { run: RunDetail }) {
   const t = useTranslations("run");
   const link = stylex.props(...buttonStyles("secondary"));
-  const pr = run.pullRequest;
+  const pr = laterChainPr(run) ?? run.pullRequest;
   return (
     <span {...stylex.props(styles.headLinks)}>
       <a
@@ -758,11 +784,95 @@ function ciTone(ci: CiView, ciFailed: boolean): SignalTone {
   return ci === "success" ? "pass" : "neutral";
 }
 
+function ChainPrSection({ pr, now }: { pr: ChainPullRequest; now: string }) {
+  const t = useTranslations("run.pr");
+  const domain = useTranslations("domain");
+  const { stamp } = useTime();
+  const signals = pr.signals;
+  const ciFailed = signals === null ? pr.ci === "failure" : signals.ciFailed;
+  const title = t("titleWithId", { pr: pr.displayId });
+  const state = pr.state ?? (signals === null ? null : "open");
+  return (
+    <Card label={title}>
+      <div {...stylex.props(styles.prHead)}>
+        <Text variant="subheading" as="h2">
+          {title}
+        </Text>
+        {state === null ? null : <Text variant="ui">{domain(`prState.${state}`)}</Text>}
+        <span {...stylex.props(styles.prHeadEnd)}>
+          {signals === null ? null : (
+            <Text variant="meta">
+              <LabeledTime dateTime={signals.checkedAt} label={t("readLabel")}>
+                {stamp(signals.checkedAt, now)}
+              </LabeledTime>
+            </Text>
+          )}
+          <TextLink href={pr.url} external>
+            {t("open")}
+          </TextLink>
+        </span>
+      </div>
+      <PrSignalRows pr={pr} ciFailed={ciFailed} />
+    </Card>
+  );
+}
+
+function PrSignalRows({
+  pr,
+  ciFailed,
+}: {
+  pr: { url: string; ci: CiView; signals: PrSignalsView | null };
+  ciFailed: boolean;
+}) {
+  const t = useTranslations("run.pr");
+  const root = useTranslations("run");
+  const ci = useTranslations("run.ci");
+  const signals = pr.signals;
+  return (
+    <SignalList>
+      <SignalRow
+        label={t("ci")}
+        tone={ciTone(pr.ci, ciFailed)}
+        {...(ciFailed
+          ? {
+              action: (
+                <TextLink href={prChecksUrl(pr.url)} external>
+                  {t("checksLink")}
+                </TextLink>
+              ),
+            }
+          : {})}
+      >
+        {signals === null || signals.checkTotal === null
+          ? ci(ciFailed ? "failure" : pr.ci)
+          : ciFailed
+            ? checksText(signals, signals.checkTotal, t)
+            : [ci(pr.ci), checksText(signals, signals.checkTotal, t)].join(root("metaSeparator"))}
+      </SignalRow>
+      {signals === null || signals.conflict === null ? null : (
+        <SignalRow label={t("conflict")} tone={signals.conflict ? "problem" : "pass"}>
+          {signals.conflict ? t("hasConflict") : t("noConflict")}
+        </SignalRow>
+      )}
+      {signals === null || signals.behindBy === null ? null : (
+        <SignalRow label={t("base")} tone={signals.behindBy > 0 ? "warning" : "pass"}>
+          {signals.behindBy > 0 ? t("behindBy", { count: signals.behindBy }) : t("upToDate")}
+        </SignalRow>
+      )}
+    </SignalList>
+  );
+}
+
 function PrSection({ run }: { run: RunDetail }) {
+  const laterPrOfChain = laterChainPr(run);
+  if (laterPrOfChain !== null) return <ChainPrSection pr={laterPrOfChain} now={run.now} />;
+  return <OwnPrSection run={run} />;
+}
+
+function OwnPrSection({ run }: { run: RunDetail }) {
   const t = useTranslations("run.pr");
   const root = useTranslations("run");
   const domain = useTranslations("domain");
-  const ci = useTranslations("run.ci");
   const laterPr = useTranslations("run.laterPr");
   const { ago, stamp } = useTime();
   const diagnosisText = usePrReadDiagnosisText();
@@ -828,41 +938,7 @@ function PrSection({ run }: { run: RunDetail }) {
           {diagnosisText(ended.prReadDiagnosis, "run")}
         </Text>
       )}
-      {pr === null ? null : (
-        <SignalList>
-          <SignalRow
-            label={t("ci")}
-            tone={ciTone(pr.ci, ciFailed)}
-            {...(ciFailed
-              ? {
-                  action: (
-                    <TextLink href={prChecksUrl(pr.url)} external>
-                      {t("checksLink")}
-                    </TextLink>
-                  ),
-                }
-              : {})}
-          >
-            {signals === null || signals.checkTotal === null
-              ? ci(ciFailed ? "failure" : pr.ci)
-              : ciFailed
-                ? checksText(signals, signals.checkTotal, t)
-                : [ci(pr.ci), checksText(signals, signals.checkTotal, t)].join(
-                    root("metaSeparator"),
-                  )}
-          </SignalRow>
-          {signals === null || signals.conflict === null ? null : (
-            <SignalRow label={t("conflict")} tone={signals.conflict ? "problem" : "pass"}>
-              {signals.conflict ? t("hasConflict") : t("noConflict")}
-            </SignalRow>
-          )}
-          {signals === null || signals.behindBy === null ? null : (
-            <SignalRow label={t("base")} tone={signals.behindBy > 0 ? "warning" : "pass"}>
-              {signals.behindBy > 0 ? t("behindBy", { count: signals.behindBy }) : t("upToDate")}
-            </SignalRow>
-          )}
-        </SignalList>
-      )}
+      {pr === null ? null : <PrSignalRows pr={pr} ciFailed={ciFailed} />}
     </Card>
   );
 }
@@ -1257,45 +1333,19 @@ function BlockerWaitBlock({
   );
 }
 
-function Continuation({
-  run,
-  runHref,
-  statusRef,
-}: {
-  run: RunDetail;
-  runHref: (runId: string) => string;
-  statusRef: RefObject<HTMLElement | null>;
-}) {
+function ContinuePlace({ run }: { run: RunDetail }) {
   const t = useTranslations("run.continuation");
-  const { continuedFrom, continuedBy, continuePlace } = run;
-  if (continuedFrom === null && continuedBy === null) return null;
+  if (run.continuedFrom === null) return null;
   const endedBeforeStart = run.status.state === "ended" && run.startedAt === null;
   const placeKey = endedBeforeStart
     ? "notStarted"
     : run.status.state === "queued"
       ? "pending"
-      : (continuePlace ?? "pending");
+      : (run.continuePlace ?? "pending");
   return (
-    <>
-      {continuedFrom === null ? null : (
-        <Text variant="body" as="p">
-          <TextLink href={runHref(continuedFrom.id)}>
-            {t("from", {
-              number: continuedFrom.number,
-              digit: continuedFrom.number % 10,
-            })}
-          </TextLink>{" "}
-          {t(`place.${placeKey}`)}
-        </Text>
-      )}
-      {continuedBy === null ? null : (
-        <Text variant="body" as="p" ref={statusRef} role="status" tabIndex={-1}>
-          <TextLink href={runHref(continuedBy.id)}>
-            {t("by", { number: continuedBy.number })}
-          </TextLink>
-        </Text>
-      )}
-    </>
+    <Text variant="body" as="p">
+      {t(`place.${placeKey}`)}
+    </Text>
   );
 }
 
@@ -1535,22 +1585,80 @@ function axisTone(event: TimelineEvent, summary: SummaryOutcome | null): EventTo
   return "neutral";
 }
 
+type ExchangeRow =
+  | { key: string; kind: "divider"; segment: ChainRun }
+  | {
+      key: string;
+      kind: "event";
+      event: TimelineEvent;
+      gapMs: number | null;
+      summary: SummaryOutcome | null;
+      reportFailed: boolean;
+    };
+
+function exchangeRowsOf(run: RunDetail): ExchangeRow[] {
+  const segments = isChained(run)
+    ? run.chain.runs.map((segment) => ({
+        segment,
+        timeline: segment.timeline,
+        summary: segment.summary,
+      }))
+    : [
+        {
+          segment: null,
+          timeline: run.timeline,
+          summary: run.status.state === "ended" ? run.status.summary : null,
+        },
+      ];
+  const rows: ExchangeRow[] = [];
+  let previous: TimelineEvent | null = null;
+  for (const { segment, timeline, summary } of segments) {
+    if (segment !== null) rows.push({ key: `run:${segment.id}`, kind: "divider", segment });
+    const reportFailed = timeline.some(
+      (event) => event.kind === "ended" && event.agentResult === "reported-failure",
+    );
+    for (const { key, event } of timelineRows(timeline)) {
+      rows.push({
+        key: segment === null ? key : `${segment.id}:${key}`,
+        kind: "event",
+        event,
+        gapMs: laneGapBefore(previous, event),
+        summary,
+        reportFailed,
+      });
+      previous = event;
+    }
+  }
+  return rows;
+}
+
 function Exchange({
   run,
   input,
   message,
+  continuationRef,
 }: {
   run: RunDetail;
   input: ReactNode;
   message: ReactNode;
+  continuationRef: RefObject<HTMLSpanElement | null>;
 }) {
   const t = useTranslations("run.lane");
   const agentName = useAgentName();
   const { duration } = useTime();
-  const rows = timelineRows(run.timeline);
-  const reportFailed = run.timeline.some(
-    (event) => event.kind === "ended" && event.agentResult === "reported-failure",
-  );
+  const rows = exchangeRowsOf(run);
+  const openedRef = useRef<HTMLSpanElement>(null);
+  const openedInMiddle = isChained(run) && run.chain.runs.at(-1)?.id !== run.id;
+  useEffect(() => {
+    if (!openedInMiddle) return;
+    openedRef.current?.scrollIntoView({ block: "start" });
+  }, [run.id, openedInMiddle]);
+  const dividerRef = (segment: ChainRun) =>
+    segment.id === run.continuedBy?.id
+      ? continuationRef
+      : segment.id === run.id && openedInMiddle
+        ? openedRef
+        : undefined;
   return (
     <ExchangeLane
       label={t("label")}
@@ -1558,27 +1666,30 @@ function Exchange({
       operatorLabel={t("operator")}
       footer={message}
     >
-      <MotionList
-        as="li"
-        enter="rise"
-        items={rows.map((row, index) => ({
-          ...row,
-          gapMs: laneGapBefore(rows[index - 1]?.event ?? null, row.event),
-        }))}
-        getKey={(row) => row.key}
-        resetKey={run.id}
-      >
-        {({ event, gapMs }) => (
-          <>
-            {gapMs === null ? null : <LaneGap as="div">{duration(gapMs)}</LaneGap>}
-            <LaneEvent
-              event={event}
-              now={run.now}
-              reportFailed={reportFailed}
-              summary={run.status.state === "ended" ? run.status.summary : null}
-            />
-          </>
-        )}
+      <MotionList as="li" enter="rise" items={rows} getKey={(row) => row.key} resetKey={run.id}>
+        {(row) => {
+          if (row.kind === "divider") {
+            const labelRef = dividerRef(row.segment);
+            return (
+              <LaneDivider as="div" {...(labelRef === undefined ? {} : { labelRef })}>
+                {t(row.segment.continued ? "continuedRun" : "run", {
+                  number: row.segment.number,
+                })}
+              </LaneDivider>
+            );
+          }
+          return (
+            <>
+              {row.gapMs === null ? null : <LaneGap as="div">{duration(row.gapMs)}</LaneGap>}
+              <LaneEvent
+                event={row.event}
+                now={run.now}
+                reportFailed={row.reportFailed}
+                summary={row.summary}
+              />
+            </>
+          );
+        }}
       </MotionList>
       {input === null ? null : <LaneSlot side="operator">{input}</LaneSlot>}
     </ExchangeLane>
@@ -1781,14 +1892,31 @@ function LaneEvent({
           tone={event.state === "merged" ? "merged" : "neutral"}
         />
       );
-    case "continued-from":
-    case "continued-by":
+    case "continued":
       return (
-        <LaneAxisEvent
+        <LaneCard
           as="div"
-          title={timeline(event.kind, { number: event.runNumber, digit: event.runNumber % 10 })}
+          side="operator"
+          title={t(
+            event.answers === null
+              ? "continued"
+              : event.answers.kind === "human-check"
+                ? "continuedHumanCheck"
+                : "continuedAnswer",
+          )}
           time={time}
-        />
+          {...(event.answers === null
+            ? {}
+            : {
+                meta: t("after", {
+                  duration: duration(
+                    Math.max(0, Date.parse(event.at) - Date.parse(event.answers.askedAt)),
+                  ),
+                }),
+              })}
+        >
+          <LaneText text={event.body} />
+        </LaneCard>
       );
     case "pr-opened":
     case "merged":
@@ -1995,17 +2123,35 @@ function Properties({
             </Text>
           </DefinitionItem>
         )}
-        <DefinitionItem label={t("waitedExecuted")}>
-          {[
-            duration(run.waitMs),
-            run.executionMs === null ? t("notStarted") : duration(run.executionMs),
-          ].join(separator)}
-        </DefinitionItem>
-        {run.status.state === "ended" ? (
-          <DefinitionItem label={t("result")}>
-            {domain(`agentResult.${run.status.agentResult}`)}
-          </DefinitionItem>
-        ) : null}
+        {isChained(run) ? (
+          run.chain.runs.map((segment) => (
+            <DefinitionItem key={segment.id} label={t("chainRun", { number: segment.number })}>
+              {[
+                t("chainWaited", { duration: duration(segment.waitMs) }),
+                segment.executionMs === null
+                  ? t("notStarted")
+                  : t("chainWorked", { duration: duration(segment.executionMs) }),
+                ...(segment.agentResult === null
+                  ? []
+                  : [domain(`agentResult.${segment.agentResult}`)]),
+              ].join(separator)}
+            </DefinitionItem>
+          ))
+        ) : (
+          <>
+            <DefinitionItem label={t("waitedExecuted")}>
+              {[
+                duration(run.waitMs),
+                run.executionMs === null ? t("notStarted") : duration(run.executionMs),
+              ].join(separator)}
+            </DefinitionItem>
+            {run.status.state === "ended" ? (
+              <DefinitionItem label={t("result")}>
+                {domain(`agentResult.${run.status.agentResult}`)}
+              </DefinitionItem>
+            ) : null}
+          </>
+        )}
       </DefinitionList>
     </Card>
   );
@@ -2015,11 +2161,13 @@ function OtherRuns({ run, runHref }: { run: RunDetail; runHref: (runId: string) 
   const t = useTranslations("run.otherRuns");
   const { ago } = useTime();
   const statusName = useStatusName();
-  if (run.otherRuns.length === 0) return null;
+  const chainIds = new Set<string>(run.chain.runs.map((segment) => segment.id));
+  const others = run.otherRuns.filter((other) => !chainIds.has(other.id));
+  if (others.length === 0) return null;
   return (
     <Block title={t("title")} compact>
       <ol {...stylex.props(styles.timeline)}>
-        {run.otherRuns.map((o) => {
+        {others.map((o) => {
           const status = runStatus(o);
           return (
             <li key={o.id}>

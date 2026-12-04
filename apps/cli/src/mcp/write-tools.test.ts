@@ -1051,6 +1051,86 @@ describe("MCP 이어서 맡기기(0190)", () => {
     });
   });
 
+  it("이어서 맡긴 새 런의 get_run 은 기존 필드를 그대로 두고 체인만 더한다(GAN-47)", async () => {
+    agentGone();
+    await connect();
+    const continued = await call("continue_run", {
+      runId: failed,
+      message: "테스트를 고쳐 주세요",
+    });
+    const next = toRunId(z.string().parse(continued.json["runId"]));
+
+    const shown = await call("get_run", { runId: next });
+    const fields = z.record(z.string(), z.unknown());
+    const run = fields.parse(shown.json["run"]);
+    const keys = [
+      ...Object.keys(run).filter((key) => key !== "external"),
+      ...Object.keys(fields.parse(run["external"])),
+    ];
+    expect(keys.toSorted()).toEqual(
+      [
+        "id",
+        "now",
+        "ticketKey",
+        "ticketTitle",
+        "trackerProject",
+        "workspace",
+        "branch",
+        "worktree",
+        "runner",
+        "agent",
+        "model",
+        "assignedAt",
+        "startedAt",
+        "endedAt",
+        "waitMs",
+        "executionMs",
+        "status",
+        "pullRequest",
+        "report",
+        "brief",
+        "startError",
+        "cancelPending",
+        "control",
+        "agentMessage",
+        "timeline",
+        "exchangeCount",
+        "log",
+        "otherRuns",
+        "continuedFrom",
+        "continuedBy",
+        "prHandedOver",
+        "continuePlace",
+        "continueOffer",
+        "lastAnswer",
+        "chain",
+      ].toSorted(),
+    );
+    expect(run["continuedFrom"]).toMatchObject({ id: failed });
+    expect(run["exchangeCount"]).toBe(1);
+    const chain = z
+      .object({
+        runs: z.array(
+          z.object({
+            id: z.string(),
+            continued: z.boolean(),
+            timeline: z.array(fields),
+          }),
+        ),
+      })
+      .parse(run["chain"]);
+    expect(chain.runs.map(({ id, continued }) => ({ id, continued }))).toEqual([
+      { id: failed, continued: false },
+      { id: next, continued: true },
+    ]);
+    expect(chain.runs[1]?.timeline.find((event) => event["kind"] === "continued")).toMatchObject({
+      kind: "continued",
+      side: "operator",
+      answers: null,
+      external: { body: "테스트를 고쳐 주세요" },
+    });
+  });
+
   it("말이 없거나 공백이면 런을 만들지 않는다", async () => {
     agentGone();
     await connect();

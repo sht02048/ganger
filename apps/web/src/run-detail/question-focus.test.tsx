@@ -70,6 +70,7 @@ const waiting: RunDetail = {
   continuePlace: null,
   continueOffer: null,
   lastAnswer: null,
+  chain: { runs: [], executionMs: 0, exchangeCount: 0, pullRequest: null },
 };
 
 function answered(answer: string): RunDetail {

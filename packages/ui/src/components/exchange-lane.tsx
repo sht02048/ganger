@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import {
   breakpoints,
   colors,
@@ -189,6 +189,27 @@ export function LaneGap({ as: Row = "li", children }: LaneGapProps) {
     <Row data-lane-gap="" {...stylex.props(styles.row, styles.gapRow)}>
       <Axis dot="gap" />
       <span {...stylex.props(styles.gapLabel)}>{children}</span>
+    </Row>
+  );
+}
+
+export interface LaneDividerProps {
+  as?: LaneRowElement;
+  labelRef?: Ref<HTMLSpanElement>;
+  children: ReactNode;
+}
+
+export function LaneDivider({ as: Row = "li", labelRef, children }: LaneDividerProps) {
+  return (
+    <Row data-lane-divider="" {...stylex.props(styles.dividerRow)}>
+      <span aria-hidden="true" {...stylex.props(styles.dividerLine)} />
+      <span
+        {...(labelRef === undefined ? {} : { ref: labelRef, tabIndex: -1 })}
+        {...stylex.props(styles.dividerLabel)}
+      >
+        {children}
+      </span>
+      <span aria-hidden="true" {...stylex.props(styles.dividerLine)} />
     </Row>
   );
 }
@@ -444,6 +465,29 @@ const styles = stylex.create({
     fontSize: fontSize.small,
     fontVariantNumeric: "tabular-nums",
     whiteSpace: "nowrap",
+  },
+  dividerRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: space.s3,
+    minWidth: 0,
+    paddingTop: space.s4,
+    paddingBottom: space.s1,
+  },
+  dividerLine: {
+    flexGrow: 1,
+    height: 0,
+    borderTopWidth: 1,
+    borderTopStyle: "solid",
+    borderTopColor: colors.borderSubtle,
+  },
+  dividerLabel: {
+    flexShrink: 0,
+    color: colors.textTertiary,
+    fontSize: fontSize.small,
+    fontVariantNumeric: "tabular-nums",
+    whiteSpace: "nowrap",
+    scrollMarginTop: space.s6,
   },
   slot: {
     display: "flex",
