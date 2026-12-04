@@ -1218,6 +1218,7 @@ describe("「PR」 탭", () => {
   it("닫힌 PR은 무채색 닫힘이다", async () => {
     await openDetail(prDetail({ pullRequest: pr({ state: "closed" }) }));
     expect(chips("neutral")).toEqual(["닫힘"]);
+    expect(checks()[2]).toEqual(["머지, 닫혀서 못 해요", "check-mark-none"]);
   });
 
   it("계약 1 서버처럼 상태가 없으면 상태 알약을 뺀다", async () => {

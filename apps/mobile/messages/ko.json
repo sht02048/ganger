@@ -520,11 +520,8 @@
     "notStarted": "시작 전",
     "inputUnknown": "무엇을 기다리는지 아직 읽지 못했어요",
     "waitingFor": {
-      "question": "질문에 답을 기다려요",
       "questionAnswered": "답을 보냈어요. 에이전트가 읽기를 기다려요",
-      "humanCheck": "Human Check를 기다려요",
       "humanCheckAnswered": "확인을 보냈어요. 에이전트가 읽기를 기다려요",
-      "permission": "허용을 기다려요",
       "permissionDenied": "거절을 보냈어요. 에이전트가 읽기를 기다려요"
     },
     "agentResult": "에이전트 결과",
@@ -573,7 +570,8 @@
       "mergeState": {
         "ready": "할 수 있어요",
         "blocked": "아직 못 해요",
-        "merged": "머지됐어요"
+        "merged": "머지됐어요",
+        "closed": "닫혀서 못 해요"
       },
       "openGithub": "GitHub에서 열기"
     }

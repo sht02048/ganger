@@ -1402,7 +1402,13 @@ function ciCheckOf(ci: DetailPullRequest["ci"]): Pick<CheckItem, "value" | "mark
 function prChecksOf(pr: DetailPullRequest, merged: boolean): CheckItem[] {
   const conflict = pr.problems.some((problem) => problem.kind === "conflict");
   const done = merged || pr.state === "merged";
-  const mergeState = done ? "merged" : mergeableOf(pr) === null ? "blocked" : "ready";
+  const mergeState = done
+    ? "merged"
+    : pr.state === "closed"
+      ? "closed"
+      : mergeableOf(pr) === null
+        ? "blocked"
+        : "ready";
   return [
     { key: "ci", label: t("sheet.prPage.ci"), ...ciCheckOf(pr.ci) },
     {

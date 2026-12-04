@@ -12,7 +12,6 @@ import {
   ScrollView,
   StyleSheet,
   Switch as NativeSwitch,
-  Text as NativeText,
   TextInput,
   View,
 } from "react-native";
@@ -22,7 +21,8 @@ import type { BlockerChipState } from "@ganger/core/blockers";
 
 import { BrandMark } from "./brand";
 import type { BrandMarkName } from "./brand";
-import { BackIcon, ExpandIcon, ExternalIcon, NamedIcon } from "./icons";
+import { BackIcon, CheckMarkIcon, ExpandIcon, ExternalIcon, NamedIcon } from "./icons";
+import type { CheckMark } from "./icons";
 import type { IconName } from "./icons";
 import { useKeyboardVisible } from "./keyboard";
 import { Text, toneColorOf } from "./text";
@@ -1462,8 +1462,6 @@ export function LinkCard({
   );
 }
 
-export type CheckMark = "ok" | "bad" | "none";
-
 export interface CheckItem {
   key: string;
   label: string;
@@ -1471,10 +1469,10 @@ export interface CheckItem {
   mark: CheckMark;
 }
 
-const checkMarks: Record<CheckMark, { glyph: string; color: string; surface: string }> = {
-  ok: { glyph: "✓", color: colors.progress, surface: colors.progressSoft },
-  bad: { glyph: "✕", color: colors.problem, surface: colors.problemSoft },
-  none: { glyph: "•", color: colors.textTertiary, surface: colors.idleSoft },
+const checkMarks: Record<CheckMark, { color: string; surface: string }> = {
+  ok: { color: colors.progress, surface: colors.progressSoft },
+  bad: { color: colors.problem, surface: colors.problemSoft },
+  none: { color: colors.textTertiary, surface: colors.bgSelected },
 };
 
 export function CheckList({ items }: { items: ReadonlyArray<CheckItem> }) {
@@ -1495,9 +1493,7 @@ export function CheckList({ items }: { items: ReadonlyArray<CheckItem> }) {
               testID={`check-mark-${item.mark}`}
               style={[styles.checkMark, { backgroundColor: look.surface }]}
             >
-              <NativeText style={[styles.checkGlyph, { color: look.color }]}>
-                {look.glyph}
-              </NativeText>
+              <CheckMarkIcon mark={item.mark} color={look.color} iconSize={size.checkIcon} />
             </View>
             <View style={styles.checkLabel}>
               <Text variant="body" tone="primary" numberOfLines={1}>
@@ -1883,11 +1879,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     alignItems: "center",
     justifyContent: "center",
-  },
-  checkGlyph: {
-    fontFamily: fontFamily.semibold,
-    fontSize: fontSize.small,
-    lineHeight: lineHeight.small,
   },
   checkLabel: { flex: 1 },
   sendRow: { flexDirection: "row", alignItems: "center", gap: space.s3 },

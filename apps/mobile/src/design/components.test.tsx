@@ -833,14 +833,18 @@ describe("CheckList", () => {
       "충돌, 있어요",
       "머지, 아직 못 해요",
     ]);
-    const glyph = (mark: string) => {
-      const node = host.querySelector(`[data-testid="check-mark-${mark}"]`)?.firstElementChild;
-      if (!(node instanceof HTMLElement)) throw new Error(`no glyph: ${mark}`);
-      return [node.textContent, getComputedStyle(node).color];
+    const mark = (name: string) => {
+      const node = host.querySelector(`[data-testid="check-mark-${name}"]`);
+      if (!(node instanceof HTMLElement)) throw new Error(`no mark: ${name}`);
+      return [
+        drawnIcons(node),
+        node.querySelector("svg")?.getAttribute("stroke"),
+        getComputedStyle(node).backgroundColor,
+      ];
     };
-    expect(glyph("ok")).toEqual(["✓", cssColor(colors.progress)]);
-    expect(glyph("bad")).toEqual(["✕", cssColor(colors.problem)]);
-    expect(glyph("none")).toEqual(["•", cssColor(colors.textTertiary)]);
+    expect(mark("ok")).toEqual([["check"], colors.progress, cssColor(colors.progressSoft)]);
+    expect(mark("bad")).toEqual([["x"], colors.problem, cssColor(colors.problemSoft)]);
+    expect(mark("none")).toEqual([["dot"], colors.textTertiary, cssColor(colors.bgSelected)]);
     expect(mount(<CheckList items={[]} />).querySelector('[data-testid="check-list"]')).toBeNull();
   });
 });

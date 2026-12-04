@@ -4,10 +4,12 @@ import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Clock from "lucide-react-native/icons/clock";
+import Dot from "lucide-react-native/icons/dot";
 import ExternalLink from "lucide-react-native/icons/external-link";
 import ScanLine from "lucide-react-native/icons/scan-line";
 import Server from "lucide-react-native/icons/server";
 import Settings from "lucide-react-native/icons/settings";
+import X from "lucide-react-native/icons/x";
 import type { LucideIcon } from "lucide-react-native";
 
 export type IconName = "runners" | "settings" | "queued" | "running" | "done" | "qr";
@@ -52,6 +54,15 @@ export function ExpandIcon({ color, iconSize }: IconProps) {
       absoluteStrokeWidth
     />
   );
+}
+
+export type CheckMark = "ok" | "bad" | "none";
+
+const CHECK_MARK_ICONS: Record<CheckMark, LucideIcon> = { ok: Check, bad: X, none: Dot };
+
+export function CheckMarkIcon({ mark, color, iconSize }: IconProps & { mark: CheckMark }) {
+  const Icon = CHECK_MARK_ICONS[mark];
+  return <Icon aria-hidden color={color} size={iconSize} strokeWidth={2} />;
 }
 
 export function NextIcon({ color, iconSize }: IconProps) {
