@@ -216,8 +216,8 @@ export function LaneSlot({ as: Row = "li", side, children }: LaneSlotProps) {
 }
 
 const dotTones = stylex.create({
-  agent: { backgroundColor: colors.textSecondary },
-  operator: { backgroundColor: colors.accent },
+  agent: { backgroundColor: colors.borderStrong },
+  operator: { backgroundColor: colors.textSecondary },
   neutral: { backgroundColor: colors.borderStrong },
   progress: { backgroundColor: colors.progress },
   answer: { backgroundColor: colors.answer },

@@ -2,7 +2,6 @@
   "documentTitle": "{ticket} 런 · Ganger",
   "documentTitleNotFound": "런 · Ganger",
   "metaSeparator": " · ",
-  "openInTracker": "트래커에서 열기",
   "newTab": "새 탭에서 열려요",
   "head": {
     "worked": "{duration} 일함",
@@ -282,7 +281,7 @@
     "agentModel": "에이전트·모델",
     "branch": "브랜치",
     "waitedExecuted": "기다림·일함",
-    "result": "결과",
+    "result": "에이전트 결과",
     "worktree": "워크트리",
     "notStarted": "아직 시작하지 않았어요",
     "noRunner": "아직 정하지 않았어요",

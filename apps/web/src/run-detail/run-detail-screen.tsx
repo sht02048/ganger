@@ -76,7 +76,7 @@ import { useRunNextStepText } from "../run-next-step";
 import { availableRunControl } from "@ganger/app/run-control-view";
 import type { RunControlOutcome, RunControlView } from "@ganger/app/run-control-view";
 import { CONTINUE_MESSAGE_MAX_LENGTH, toRunId } from "@ganger/core";
-import type { RunControl, RunnerId } from "@ganger/core";
+import type { RunControl, RunnerId, SummaryOutcome } from "@ganger/core";
 import type { HumanCheckDecision } from "@ganger/app/home/actions";
 import type {
   AgentMessageDelivery,
@@ -1514,12 +1514,8 @@ function isLong(text: string): boolean {
   return text.split("\n").length > LANE_CLAMP_LINES;
 }
 
-function axisTone(event: TimelineEvent): EventTone {
-  if (event.kind === "ended") {
-    return event.agentResult === "reported-success" || event.agentResult === "canceled"
-      ? "neutral"
-      : "problem";
-  }
+function axisTone(event: TimelineEvent, summary: SummaryOutcome | null): EventTone {
+  if (event.kind === "ended") return summary === "failed" ? "problem" : "neutral";
   if (event.kind === "merged") return "merged";
   if (event.kind === "disconnected" || event.kind === "unreachable") return "problem";
   return "neutral";
@@ -1561,7 +1557,12 @@ function Exchange({
         {({ event, gapMs }) => (
           <>
             {gapMs === null ? null : <LaneGap as="div">{duration(gapMs)}</LaneGap>}
-            <LaneEvent event={event} now={run.now} reportFailed={reportFailed} />
+            <LaneEvent
+              event={event}
+              now={run.now}
+              reportFailed={reportFailed}
+              summary={run.status.state === "ended" ? run.status.summary : null}
+            />
           </>
         )}
       </MotionList>
@@ -1587,10 +1588,12 @@ function LaneEvent({
   event,
   now,
   reportFailed,
+  summary,
 }: {
   event: TimelineEvent;
   now: string;
   reportFailed: boolean;
+  summary: SummaryOutcome | null;
 }) {
   const t = useTranslations("run.lane");
   const timeline = useTranslations("run.timeline");
@@ -1705,7 +1708,7 @@ function LaneEvent({
           title={timeline("ended")}
           detail={domain(`agentResult.${event.agentResult}`)}
           time={time}
-          tone={axisTone(event)}
+          tone={axisTone(event, summary)}
         >
           {event.lastOutput === undefined ? null : (
             <LaneQuote label={t("lastOutput")}>{event.lastOutput}</LaneQuote>
@@ -1714,7 +1717,12 @@ function LaneEvent({
       );
     case "paused":
       return (
-        <LaneAxisEvent as="div" title={timeline("paused")} time={time} tone={axisTone(event)}>
+        <LaneAxisEvent
+          as="div"
+          title={timeline("paused")}
+          time={time}
+          tone={axisTone(event, summary)}
+        >
           {event.lastOutput === undefined ? null : (
             <LaneQuote label={t("lastOutput")}>{event.lastOutput}</LaneQuote>
           )}
@@ -1746,7 +1754,7 @@ function LaneEvent({
           as="div"
           title={timeline(event.kind, { pr: event.displayId, digit: lastDigit(event.displayId) })}
           time={time}
-          tone={axisTone(event)}
+          tone={axisTone(event, summary)}
         />
       );
     case "assigned":
@@ -1759,7 +1767,12 @@ function LaneEvent({
     case "reconnected":
     case "cancel-requested":
       return (
-        <LaneAxisEvent as="div" title={timeline(event.kind)} time={time} tone={axisTone(event)} />
+        <LaneAxisEvent
+          as="div"
+          title={timeline(event.kind)}
+          time={time}
+          tone={axisTone(event, summary)}
+        />
       );
   }
 }

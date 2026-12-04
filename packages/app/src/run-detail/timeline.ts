@@ -170,12 +170,15 @@ function stopLineOf(run: StoredRun, records: RunRecords): StopLine {
 }
 
 const ASSISTANT_PREFIX = "[assistant]";
+const ROLE_PREFIX = /^\[[a-z]+\]/;
+const PROMPT_ONLY = /^[\s❯›>$#%]*$/u;
 
 export function lastAssistantLine(lines: ReadonlyArray<string>): string | null {
+  const transcript = lines.some((line) => ROLE_PREFIX.test(line));
   for (const line of lines.toReversed()) {
-    if (!line.startsWith(ASSISTANT_PREFIX)) continue;
-    const text = line.slice(ASSISTANT_PREFIX.length).trim();
-    if (text !== "") return text;
+    if (transcript && !line.startsWith(ASSISTANT_PREFIX)) continue;
+    const text = (transcript ? line.slice(ASSISTANT_PREFIX.length) : line).trim();
+    if (text !== "" && !PROMPT_ONLY.test(text)) return text;
   }
   return null;
 }

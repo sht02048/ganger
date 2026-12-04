@@ -23,31 +23,31 @@
 
 ### 색 `colors`
 
-| 묶음   | 토큰                                                                                          | 쓰는 곳                                                                                               |
-| ------ | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| 바탕   | `bgCanvas` < `bgSidebar` < `bgPanel` < `bgRaised`                                             | 화면 바탕 < 아이콘 레일 < 상세 패널 < 떠 있는 면(메뉴, 다이얼로그)                                    |
-|        | `bgHover`, `bgSelected`, `bgRaisedHover`                                                      | 행·항목 hover, 고른 행(무채색), 떠 있는 면 hover                                                      |
-|        | `bgInset`, `backdrop`                                                                         | 입력칸 안쪽, 다이얼로그 뒤 어둡게                                                                     |
-| 면     | `bgCard`, `bgCardHover`                                                                       | 카드(`Card`), 카드 안 행 hover                                                                        |
-|        | `bgControl`, `bgControlHover`                                                                 | 보조·위험 버튼 바탕과 그 hover                                                                        |
-| 선     | `borderSubtle`                                                                                | 구역·행 사이 선. 가장 많이 쓴다                                                                       |
-|        | `borderDefault`, `borderStrong`                                                               | 입력·버튼 테두리, 그 hover                                                                            |
-|        | `borderSelected`                                                                              | 고른 행을 두르는 1px 테두리(행이 놓이는 바탕·`bgSelected`와 3:1 이상)                                 |
-| 스위치 | `switchTrack`, `switchTrackRing`, `switchTrackDisabled`, `switchThumb`, `switchThumbDisabled` | `Switch` 꺼진 트랙·트랙 테두리(카드 위 3:1 이상)·못 쓰는 트랙·손잡이. 무채색. 켜진 트랙은 `accent`    |
-| 목차   | `navChip`                                                                                     | 좁은 폭 `SectionNav` 칩 바탕                                                                          |
-| 막대   | `meterFill`, `meterTrack`                                                                     | 상태가 아닌 막대 채움(`UsageBar` 90% 미만)과 빈 트랙. 무채색                                          |
-| QR     | `qrForeground`, `qrBackground`                                                                | `QrCode` 전용. 어두운 화면에서도 카메라가 읽게 밝은 바탕을 유지한다                                   |
-| 글자   | `textPrimary` > `textSecondary` > `textTertiary` > `textDisabled`                             | 제목·값 > 본문·설명 > ID·러너·시간·머리글 > 못 쓰는 상태                                              |
-|        | `textOnAccent`                                                                                | `accent`(노랑) 바탕 위 글자. Ink                                                                      |
-|        | `textOnProblem`                                                                               | `problem` 바탕 위 글자(Runner Issue 개수 점)                                                          |
-| 강조   | `accent`, `accentHover`                                                                       | 주 버튼 바탕, 체크박스, 탭 밑줄, 로고 취구, 레일 처리할 일 수 배지(0212)                              |
-|        | `accentText`, `accentSoft`                                                                    | 링크·레일의 지금 화면·포커스 링, 선택 영역·포커스 링 바깥                                             |
-| 상태   | `answer`, `answerSoft`, `answerSoftHover`                                                     | 보라. Question·Permission·Waiting for Input 알약. `Button answer` 바탕·hover(0198)                    |
-|        | `check`, `checkSoft`, `checkSoftHover`                                                        | 청록. 사람이 확인(Human Check, 0148). `Button variant="check"` 바탕·hover(0189). 노랑은 강조색이 쓴다 |
-|        | `problem`, `problemSoft`, `problemBorder`                                                     | 빨강. Failed·Disconnected·Runner Issue·Offline, 위험 버튼 글, 입력 오류                               |
-|        | `progress`, `progressSoft`                                                                    | 초록. Running·Online                                                                                  |
-|        | `merged`, `mergedSoft`                                                                        | 파랑. Succeeded(앞서 Merged, 0145). Stats의 Succeeded 막대                                            |
-|        | `idle`, `idleSoft`                                                                            | 회색(무채색). Queued·Paused·Canceled                                                                  |
+| 묶음   | 토큰                                                                                          | 쓰는 곳                                                                                                                          |
+| ------ | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 바탕   | `bgCanvas` < `bgSidebar` < `bgPanel` < `bgRaised`                                             | 화면 바탕 < 아이콘 레일 < 상세 패널 < 떠 있는 면(메뉴, 다이얼로그)                                                               |
+|        | `bgHover`, `bgSelected`, `bgRaisedHover`                                                      | 행·항목 hover, 고른 행(무채색), 떠 있는 면 hover                                                                                 |
+|        | `bgInset`, `backdrop`                                                                         | 입력칸 안쪽, 다이얼로그 뒤 어둡게                                                                                                |
+| 면     | `bgCard`, `bgCardHover`                                                                       | 카드(`Card`), 카드 안 행 hover                                                                                                   |
+|        | `bgControl`, `bgControlHover`                                                                 | 보조·위험 버튼 바탕과 그 hover                                                                                                   |
+| 선     | `borderSubtle`                                                                                | 구역·행 사이 선. 가장 많이 쓴다                                                                                                  |
+|        | `borderDefault`, `borderStrong`                                                               | 입력·버튼 테두리, 그 hover                                                                                                       |
+|        | `borderSelected`                                                                              | 고른 행을 두르는 1px 테두리(행이 놓이는 바탕·`bgSelected`와 3:1 이상)                                                            |
+| 스위치 | `switchTrack`, `switchTrackRing`, `switchTrackDisabled`, `switchThumb`, `switchThumbDisabled` | `Switch` 꺼진 트랙·트랙 테두리(카드 위 3:1 이상)·못 쓰는 트랙·손잡이. 무채색. 켜진 트랙은 `accent`                               |
+| 목차   | `navChip`                                                                                     | 좁은 폭 `SectionNav` 칩 바탕                                                                                                     |
+| 막대   | `meterFill`, `meterTrack`                                                                     | 상태가 아닌 막대 채움(`UsageBar` 90% 미만)과 빈 트랙. 무채색                                                                     |
+| QR     | `qrForeground`, `qrBackground`                                                                | `QrCode` 전용. 어두운 화면에서도 카메라가 읽게 밝은 바탕을 유지한다                                                              |
+| 글자   | `textPrimary` > `textSecondary` > `textTertiary` > `textDisabled`                             | 제목·값 > 본문·설명 > ID·러너·시간·머리글 > 못 쓰는 상태                                                                         |
+|        | `textOnAccent`                                                                                | `accent`(노랑) 바탕 위 글자. Ink                                                                                                 |
+|        | `textOnProblem`                                                                               | `problem` 바탕 위 글자(Runner Issue 개수 점)                                                                                     |
+| 강조   | `accent`, `accentHover`                                                                       | 주 버튼 바탕, 체크박스, 탭 밑줄, 로고 취구, 레일 처리할 일 수 배지(0212), 좁은 화면 `LaneCard` 운영자 카드의 왼쪽 강조선(GAN-46) |
+|        | `accentText`, `accentSoft`                                                                    | 링크·레일의 지금 화면·포커스 링, 선택 영역·포커스 링 바깥                                                                        |
+| 상태   | `answer`, `answerSoft`, `answerSoftHover`                                                     | 보라. Question·Permission·Waiting for Input 알약. `Button answer` 바탕·hover(0198)                                               |
+|        | `check`, `checkSoft`, `checkSoftHover`                                                        | 청록. 사람이 확인(Human Check, 0148). `Button variant="check"` 바탕·hover(0189). 노랑은 강조색이 쓴다                            |
+|        | `problem`, `problemSoft`, `problemBorder`                                                     | 빨강. Failed·Disconnected·Runner Issue·Offline, 위험 버튼 글, 입력 오류                                                          |
+|        | `progress`, `progressSoft`                                                                    | 초록. Running·Online                                                                                                             |
+|        | `merged`, `mergedSoft`                                                                        | 파랑. Succeeded(앞서 Merged, 0145). Stats의 Succeeded 막대                                                                       |
+|        | `idle`, `idleSoft`                                                                            | 회색(무채색). Queued·Paused·Canceled                                                                                             |
 
 값은 모두 OKLCH 다크 값이고 브랜드 세 색이 축이다. 바탕·선은 Ink(`bgCanvas`, `oklch(0.14 0 0)`)에서 밝기만 올린 무채색(고른 행 `bgSelected`도 무채색이다. 티켓 0091에서 노랑 기와 왼쪽 노란 막대를 뺐다. 노랑은 "고름"이 아니라 강조 하나에만 쓴다. 바탕 차이만으로는 대비가 1.2:1이라 행 전체를 `borderSelected` 1px 테두리로 둘러 모양으로도 구분한다. 테두리 대비는 bgCanvas 4.1·bgCard 3.91·bgPanel 3.97·bgHover 3.81·bgSelected 3.3이고 `tokens.test.ts`가 3:1 이상을 검사한다), 글자는 Paper(`textPrimary`, `oklch(0.97 0.003 85)`)에서 밝기만 내린 따뜻한 무채색, 강조색은 Ganger Yellow(`accent`, `oklch(0.84 0.15 75)`)다. 테스트(`tokens.test.ts`)가 OKLCH인지, 채도 있는 색이 강조색과 상태 색 다섯 뜻에만 있는지, 상태 색끼리와 상태 색·강조색 사이 색상이 40° 넘게 먼지, 회색이 무채색인지, 노랑 위 Ink 글자와 노랑 링크 글자가 WCAG AA를 넘는지 검사한다. 상태 색은 `StatusPill`·위험 버튼·입력 오류·차트(Stats의 Succeeded·Failed 막대)처럼 그 뜻을 그릴 때만 쓴다.
 
