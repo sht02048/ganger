@@ -211,6 +211,59 @@ describe("loadRunDetail", () => {
     });
   });
 
+  it("PR 열림·머지 시각이 있으면 타임라인에 PR 열림·머지 사건을 시각 순서로 담고, 머지가 있으면 이후 PR 머지 줄은 빼다", () => {
+    const { db } = seedDatabase();
+    const id = assign(db, "ACME-40", 50);
+    walk(db, id, 50, [
+      startedOn("ACME-40"),
+      { to: "ended", agentResult: "reported-success", prState: "open" },
+    ]);
+    updateRunRecords(db, id, {
+      pullRequest: {
+        id: toPullRequestId("pr-40"),
+        displayId: "#40",
+        url: "https://example.com/acme/web/pull/40",
+        ci: "success",
+        checkedAt: minutes(52),
+        openedAt: minutes(51),
+        mergedAt: minutes(60),
+      },
+      laterPrState: { state: "merged", at: minutes(70) },
+    });
+
+    expect(detail(db, id).timeline).toEqual([
+      { kind: "assigned", at: minutes(50).toISOString() },
+      { kind: "started", at: minutes(51).toISOString() },
+      { kind: "pr-opened", displayId: "#40", at: minutes(51).toISOString() },
+      { kind: "ended", agentResult: "reported-success", at: minutes(52).toISOString() },
+      { kind: "merged", displayId: "#40", at: minutes(60).toISOString() },
+    ]);
+  });
+
+  it("PR 열림·머지 시각을 모르면 그 사건을 만들지 않고 이후 PR 상태를 그대로 담는다", () => {
+    const { db } = seedDatabase();
+    const id = assign(db, "ACME-40", 50);
+    walk(db, id, 50, [
+      startedOn("ACME-40"),
+      { to: "ended", agentResult: "reported-success", prState: "open" },
+    ]);
+    updateRunRecords(db, id, {
+      pullRequest: {
+        id: toPullRequestId("pr-40"),
+        displayId: "#40",
+        url: "https://example.com/acme/web/pull/40",
+        ci: "success",
+        checkedAt: minutes(52),
+      },
+      laterPrState: { state: "merged", at: minutes(70) },
+    });
+
+    const kinds = detail(db, id).timeline.map((event) => event.kind);
+    expect(kinds).not.toContain("pr-opened");
+    expect(kinds).not.toContain("merged");
+    expect(kinds).toContain("later-pr");
+  });
+
   it("대기 시간과 실행 시간을 나눠 담는다(Q59)", () => {
     const { db, ids } = seedDatabase();
     expect(detail(db, ids.get("ACME-2"))).toMatchObject({

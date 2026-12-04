@@ -689,6 +689,41 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     expect(html).not.toMatch(/<h2[^>]*>완료 보고<\/h2>/);
   });
 
+  it("PR 열림·머지 시각이 있으면 지나온 일에 PR 열림·머지 사건을 시각 순서로 보이고, 비면 보이지 않는다", () => {
+    const { db } = seedDatabase();
+    const id = assign(db, "ACME-40", 50);
+    walk(db, id, 50, [
+      startedOn("ACME-40"),
+      { to: "ended", agentResult: "reported-success", prState: "open" },
+    ]);
+    const pullRequest = {
+      id: toPullRequestId("pr-42"),
+      displayId: "#42",
+      url: "https://example.com/acme/web/pull/42",
+      ci: "success" as const,
+      checkedAt: minutes(52),
+    };
+    const opened = "PR #42를 열었어요";
+    const merged = "PR #42 머지됐어요";
+    const timeline = () => {
+      const body = text(render(page(db, id)));
+      return body.slice(body.indexOf(runJson.timeline.title));
+    };
+
+    updateRunRecords(db, id, { pullRequest });
+    expect(timeline()).not.toContain(opened);
+    expect(timeline()).not.toContain(merged);
+
+    db.$client
+      .prepare("UPDATE runs SET pr_opened_at = ?, pr_merged_at = ?")
+      .run(minutes(51).getTime(), minutes(60).getTime());
+    const body = timeline();
+    const endedAt = body.indexOf(runJson.timeline.ended);
+    expect(body.indexOf(opened)).toBeGreaterThan(-1);
+    expect(body.indexOf(opened)).toBeLessThan(endedAt);
+    expect(body.indexOf(merged)).toBeGreaterThan(endedAt);
+  });
+
   it("런 정보는 네 줄이고 러너는 Runs 의 러너 조건으로 가며 받은 지시서는 그 안에 접혀 있다", () => {
     const { db, ids } = seedDatabase();
     const id = ids.get("ACME-10");

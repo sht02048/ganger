@@ -308,6 +308,8 @@ export const runs = sqliteTable(
     prCheckedAt: timeMs("pr_checked_at"),
     prSignals: text("pr_signals", { mode: "json" }).$type<PullRequestSignals>(),
     prSignalsReadAt: timeMs("pr_signals_read_at"),
+    prOpenedAt: timeMs("pr_opened_at"),
+    prMergedAt: timeMs("pr_merged_at"),
     laterPrState: text("later_pr_state", { enum: LATER_PR_STATES }),
     laterPrStateAt: timeMs("later_pr_state_at"),
     worktreeRemovedAt: timeMs("worktree_removed_at"),

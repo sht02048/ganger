@@ -298,6 +298,38 @@ describe("런 패널에서 PR 머지하기 (0201)", () => {
     expect(homePr(world)).toMatchObject({ state: "merged", merge: null, title: "Add login" });
   });
 
+  it("머지 뒤 다시 읽기에 성공하면 GitHub 의 머지 시각을 머지 칸에 적고 열림 시각은 그대로 둔다", async () => {
+    const world = seedMergeWorld();
+    world.codeHost.getPullRequest = () =>
+      Promise.resolve(snapshot({ state: "merged", mergedAt: minutes(119), signals: null }));
+    await world.merge({});
+    expect(getRunWithRecords(world.db, world.runId)?.records.pullRequest).toMatchObject({
+      openedAt: minutes(5),
+      mergedAt: minutes(119),
+    });
+  });
+
+  it("머지 뒤 다시 읽기에 실패해 머지를 가정하면 운영자가 머지한 시각을 적고 열림 시각을 덮지 않는다", async () => {
+    const world = seedMergeWorld();
+    world.codeHost.getPullRequest = () => Promise.reject(new Error("offline"));
+    await world.merge({});
+    expect(getRunWithRecords(world.db, world.runId)?.records.pullRequest).toMatchObject({
+      openedAt: minutes(5),
+      mergedAt: now,
+    });
+  });
+
+  it("열림 시각을 모르는 런은 머지를 가정해도 열림 시각을 지어내지 않는다", async () => {
+    const world = seedMergeWorld();
+    world.db.$client.prepare("UPDATE runs SET pr_opened_at = NULL").run();
+    world.codeHost.getPullRequest = () => Promise.reject(new Error("offline"));
+    await world.merge({});
+    expect(getRunWithRecords(world.db, world.runId)?.records.pullRequest).toMatchObject({
+      openedAt: null,
+      mergedAt: now,
+    });
+  });
+
   it("PR 이 없거나 이미 닫힌 런은 머지하지 않는다", async () => {
     const world = seedMergeWorld();
     updateRunRecords(world.db, world.runId, {
