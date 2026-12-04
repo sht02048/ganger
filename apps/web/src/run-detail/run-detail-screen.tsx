@@ -1686,12 +1686,12 @@ function LaneEvent({
           meta={t(`delivery.${deliveryKind(event.delivery)}`)}
         >
           <LaneText text={event.body} />
-          {event.delivery.status !== "failed" ? null : (
-            <Text
-              variant="meta"
-              as="p"
-              {...(event.delivery.status === "failed" ? { tone: "problem" as const } : {})}
-            >
+          {event.delivery.status === "failed" ? (
+            <Text variant="meta" as="p" tone="problem">
+              {deliveryText(event.delivery)}
+            </Text>
+          ) : event.delivery.status === "sent" || event.delivery.status === "sending" ? null : (
+            <Text variant="meta" as="p">
               {deliveryText(event.delivery)}
             </Text>
           )}

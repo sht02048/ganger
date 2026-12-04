@@ -431,7 +431,7 @@ const styles = stylex.create({
     boxShadow: `inset 0 0 0 1px ${colors.borderStrong}`,
     fontWeight: fontWeight.medium,
   },
-  choiceMark: { display: "inline-flex", color: colors.answer },
+  choiceMark: { display: "inline-flex", color: colors.textPrimary },
   gapRow: { position: "relative", minHeight: size.laneGap, alignItems: "center" },
   gapLabel: {
     position: "relative",
