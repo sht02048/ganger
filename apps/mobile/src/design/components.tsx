@@ -1607,7 +1607,7 @@ export function SentStatus({
           <View
             style={[
               styles.dot,
-              { backgroundColor: state === "delivered" ? colors.check : colors.idle },
+              { backgroundColor: state === "delivered" ? colors.progress : colors.textDisabled },
             ]}
           />
         )}
@@ -1649,7 +1649,7 @@ const styles = StyleSheet.create({
     left: 0,
     bottom: 0,
     height: size.undoLine,
-    backgroundColor: colors.textSecondary,
+    backgroundColor: colors.meterFill,
   },
   kindIcon: {
     width: size.kindIcon,
@@ -1835,6 +1835,7 @@ const styles = StyleSheet.create({
   dashText: { flex: 1 },
   tagList: { flexDirection: "row", flexWrap: "wrap", gap: space.px6 },
   tag: {
+    minHeight: size.chipRow,
     maxWidth: "100%",
     paddingHorizontal: space.s2,
     paddingVertical: space.px2,

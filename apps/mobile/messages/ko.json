@@ -588,7 +588,8 @@
       },
       "permission": {
         "denied": "거절함",
-        "allowedOnRunner": "러너에서 허용됨"
+        "allowedOnRunner": "러너에서 허용됨",
+        "handled": "처리됨"
       },
       "withNote": "{answer} — {note}",
       "writtenAnswer": "✎ {answer}",

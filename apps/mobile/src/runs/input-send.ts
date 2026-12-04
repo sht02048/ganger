@@ -35,6 +35,7 @@ export interface InputSender {
   undo: () => void;
   sendNow: (outgoing: Outgoing) => void;
   flush: () => boolean;
+  commitNow: () => void;
 }
 
 export function useInputSend(
@@ -87,8 +88,22 @@ export function useInputSend(
   const flush = () => {
     const due = release();
     if (due === null) return false;
-    void port.write(run, due.write).finally(() => busy.release());
+    void port
+      .write(run, due.write)
+      .then((outcome) => {
+        const message = outcomeMessage(due.write.action, outcome);
+        if (outcome.kind !== "sent" && message !== null) {
+          AccessibilityInfo.announceForAccessibility(message);
+        }
+      })
+      .finally(() => busy.release());
     return true;
+  };
+  const commitNow = () => {
+    const due = release();
+    if (due === null) return;
+    setPending(null);
+    deliver(due, true);
   };
   const flushOnLeave = useRef(flush);
   useEffect(() => {
@@ -106,5 +121,6 @@ export function useInputSend(
     undo,
     sendNow: (outgoing) => deliver(outgoing, false),
     flush,
+    commitNow,
   };
 }

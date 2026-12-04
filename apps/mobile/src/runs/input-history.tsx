@@ -160,7 +160,14 @@ function answerOf(item: KnownHistoryItem): { answer: string; tone: AnswerTone } 
             answer: withNote(t("sheet.history.permission.denied"), item.denyReason),
             tone: "problem",
           }
-        : { answer: t("sheet.history.permission.allowedOnRunner"), tone: "neutral" };
+        : {
+            answer: t(
+              item.outcome === "allowed-on-runner"
+                ? "sheet.history.permission.allowedOnRunner"
+                : "sheet.history.permission.handled",
+            ),
+            tone: "neutral",
+          };
   }
 }
 

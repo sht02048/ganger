@@ -416,6 +416,16 @@ describe("질문 탭 바로 답하기(GAN-38)", () => {
     expect(write).toHaveBeenCalledOnce();
   });
 
+  it("되돌리기 중에 다른 탭으로 가면 바로 한 번 보낸다", async () => {
+    const { port, write } = fakePort({ kind: "sent" }, pending);
+    await open({ kind: "run", run: questionRun, tab: "question" }, port);
+    await press(recommendedLabel);
+    await press("런");
+    expect(write).toHaveBeenCalledOnce();
+    await advance(10_000);
+    expect(write).toHaveBeenCalledOnce();
+  });
+
   it("다르게 답하기를 누르면 그 줄이 사라지고 아래에 입력칸과 취소·보내기가 나오며, 쓴 글을 되돌리기 없이 보낸다", async () => {
     const { port, write } = fakePort({ kind: "sent" }, pending);
     await open({ kind: "run", run: questionRun, tab: "question" }, port);

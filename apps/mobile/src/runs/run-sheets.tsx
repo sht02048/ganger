@@ -1099,10 +1099,7 @@ function RunSheet({
   };
   const tabs = sheetTabs(detail?.state ?? run.state);
   const shownTab = tabs.includes(tab) ? tab : "run";
-  const waiting =
-    questionDetail !== null && questionDetail.state === "waiting-for-input"
-      ? questionDetail.input !== null
-      : false;
+  const waiting = questionDetail !== null && openInputOf(questionDetail, handled) !== null;
   const history = useInputHistory(
     port,
     run,
@@ -1147,6 +1144,7 @@ function RunSheet({
       value={shownTab}
       onChange={(next) => {
         Keyboard.dismiss();
+        sender.commitNow();
         setTab(next);
       }}
     />
