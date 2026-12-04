@@ -160,7 +160,7 @@ describe("카드를 누르면 런 시트(GAN-37)", () => {
     await showDashboard("running", demoRunPort);
     await click('[role="button"][aria-label="답하기"]');
     expect(selectedTab()).toBe("질문, 답을 기다려요");
-    expect(document.body.textContent).toContain("보내면 되돌릴 수 없어요");
+    expect(document.body.textContent).toContain("다르게 답하기");
     expect(document.body.querySelector('[data-testid^="link-tile-"]')).toBeNull();
   });
 
@@ -168,7 +168,9 @@ describe("카드를 누르면 런 시트(GAN-37)", () => {
     await showDashboard("running", demoRunPort);
     await click('[role="button"][aria-label="확인하기"]');
     expect(selectedTab()).toBe("질문, Human Check를 기다려요");
-    expect(document.body.querySelector('[data-testid="answer-dock"]')).not.toBeNull();
+    expect(
+      document.body.querySelector('[data-testid="sheet-footer"] [aria-label="확인했어요"]'),
+    ).not.toBeNull();
   });
 
   it("Done 탭 전체 보기는 소제목 없이 끝난 줄을 Failed To do 카드 아래에 알약과 함께 보인다", async () => {

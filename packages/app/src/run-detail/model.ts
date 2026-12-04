@@ -29,6 +29,7 @@ export type TimelineEvent = { at: string } & (
   | { kind: "operator-message"; body: string; delivery: AgentMessageDelivery }
   | { kind: "ended"; agentResult: AgentResult }
   | { kind: "later-pr"; state: "merged" | "closed" }
+  | { kind: "pr-opened" | "merged"; displayId: string }
   | { kind: "continued-from" | "continued-by"; runNumber: number }
   | {
       kind: "mcp";

@@ -335,7 +335,7 @@ function CiRow({ pr }: { pr: HomePullRequest }) {
   );
 }
 
-function useCiText(pr: HomePullRequest, failed: boolean): string {
+export function useCiText(pr: HomePullRequest, failed: boolean): string {
   const t = useTranslations("home.sheet.pr.ciValue");
   const total = pr.signals?.checkTotal ?? null;
   if (failed) {

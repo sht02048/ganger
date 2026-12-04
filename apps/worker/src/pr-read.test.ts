@@ -9,9 +9,11 @@ import {
   DEFAULT_MAX_RUN_MS,
   getRun,
   getRunWithRecords,
+  latestChangeSeq,
   requestRunCancel,
   saveCodeHostConnection,
   toCodeHostConnectionId,
+  updateRunRecords,
 } from "@ganger/db";
 import type { StoredRun } from "@ganger/db";
 import { toCodeHostKind } from "@ganger/core";
@@ -25,7 +27,7 @@ import {
   prReadRetryDelayMs,
   pullRequestRecord,
 } from "./context.js";
-import { Harness, projectA } from "./test-fixtures.js";
+import { Harness, projectA, repoOf } from "./test-fixtures.js";
 import type { Worker } from "./worker.js";
 
 let h: Harness;
@@ -348,6 +350,113 @@ describe("다시 읽어 PR 이 없으면", () => {
     const found = ended(run);
     expect(found.run.prState).toBe("none");
     expect(found.records.pullRequest).toBeNull();
+  });
+});
+
+describe("PR 열림·머지 시각 저장", () => {
+  it("도는 중 PR 을 읽으면 열림 시각을 적고, 끝날 때 읽은 머지 시각을 적는다", async () => {
+    const { run, worker } = await startTwoOnOneSlot();
+    h.putPullRequest(current(run), "open");
+    const openedAt = h.now;
+    h.advance(MINUTE);
+    await worker.tick();
+    const running = getRunWithRecords(h.db, run.id)?.records.pullRequest;
+    expect(running).toMatchObject({ openedAt, mergedAt: null });
+
+    const repo = repoOf(current(run).runnerProject);
+    const pr = await h.codeHost.getPullRequest(repo, toPullRequestId("pr-1"));
+    if (pr === null) throw new Error("no PR");
+    h.advance(MINUTE);
+    const mergedAt = h.now;
+    h.codeHost.putPullRequest(repo, { ...pr, state: "merged", mergedAt });
+    finish(run);
+    h.advance(MINUTE);
+    await worker.tick();
+
+    expect(ended(run).records.pullRequest).toMatchObject({ openedAt, mergedAt });
+  });
+
+  it("못 읽고 끝난 런을 다시 읽으면 열림·머지 시각을 적는다", async () => {
+    const { run, worker } = await startTwoOnOneSlot();
+    const reads = codeHostFails(codeHostError({ kind: "not-found" }));
+    finish(run);
+    await worker.tick();
+    expect(ended(run).records.pullRequest).toBeNull();
+
+    reads.mockRestore();
+    h.putPullRequest(current(run), "merged");
+    const settledAt = h.now;
+    h.advance(MINUTE);
+    await worker.tick();
+
+    expect(ended(run).records.pullRequest).toMatchObject({
+      openedAt: settledAt,
+      mergedAt: settledAt,
+    });
+  });
+
+  it("연결 PR 이 바뀌면 두 시각을 새 PR 값으로 바꾸고, 같은 PR 을 다시 읽으면 열림 시각을 지킨다", () => {
+    const run = h.assign("ENG-1", projectA);
+    const first = {
+      id: toPullRequestId("7"),
+      displayId: "#7",
+      url: "https://code.example.com/acme/web/pull/7",
+      title: "ACME-7",
+      body: "",
+      state: "merged",
+      createdAt: new Date(1_000),
+      mergedAt: new Date(2_000),
+      headBranch: "feat/acme-7",
+      sourceRepo: null,
+      headCommit: "abc",
+      baseBranch: "main",
+      ci: "success",
+      signals: null,
+    };
+    const records = () => getRunWithRecords(h.db, run.id)?.records.pullRequest;
+    updateRunRecords(h.db, run.id, { pullRequest: pullRequestRecord(first, new Date(3_000)) });
+    expect(records()).toMatchObject({ openedAt: new Date(1_000), mergedAt: new Date(2_000) });
+
+    const second = { ...first, id: toPullRequestId("8"), displayId: "#8", state: "open" };
+    const reopened = { ...second, createdAt: new Date(4_000), mergedAt: null };
+    updateRunRecords(h.db, run.id, { pullRequest: pullRequestRecord(reopened, new Date(5_000)) });
+    expect(records()).toMatchObject({ openedAt: new Date(4_000), mergedAt: null });
+
+    const laterRead = { ...reopened, createdAt: new Date(9_000) };
+    updateRunRecords(h.db, run.id, { pullRequest: pullRequestRecord(laterRead, new Date(6_000)) });
+    expect(records()).toMatchObject({ openedAt: new Date(4_000), mergedAt: null });
+  });
+
+  it("시각이 바뀔 때만 런 변경을 알린다", () => {
+    const run = h.assign("ENG-1", projectA);
+    const pr = {
+      id: toPullRequestId("7"),
+      displayId: "#7",
+      url: "https://code.example.com/acme/web/pull/7",
+      title: "ACME-7",
+      body: "",
+      state: "open",
+      createdAt: new Date(1_000),
+      mergedAt: null,
+      headBranch: "feat/acme-7",
+      sourceRepo: null,
+      headCommit: "abc",
+      baseBranch: "main",
+      ci: "success",
+      signals: null,
+    };
+    const changes = () => latestChangeSeq(h.db);
+    updateRunRecords(h.db, run.id, { pullRequest: pullRequestRecord(pr, new Date(2_000)) });
+    const afterFirst = changes();
+    updateRunRecords(h.db, run.id, { pullRequest: pullRequestRecord(pr, new Date(3_000)) });
+    expect(changes()).toBe(afterFirst);
+    updateRunRecords(h.db, run.id, {
+      pullRequest: pullRequestRecord(
+        { ...pr, state: "merged", mergedAt: new Date(4_000) },
+        new Date(4_000),
+      ),
+    });
+    expect(changes()).toBeGreaterThan(afterFirst);
   });
 });
 

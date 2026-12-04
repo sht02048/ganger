@@ -802,6 +802,35 @@
       "general": "일반",
       "projects": "프로젝트",
       "connections": "연결"
+    },
+    "timeline": {
+      "title": "지나온 일",
+      "more": "{count}개 더 보기",
+      "collapse": "접기",
+      "expand": "자세히",
+      "assigned": "맡겼어요",
+      "assignedBody": "선행 티켓 ACME-38",
+      "started": "runner-1에서 Claude Code로 시작했어요",
+      "startedBody": "2분 기다림 · acme/acme-40",
+      "question": "질문했어요",
+      "questionBody": "재시도 간격을 지수 백오프로 바꿀까요?",
+      "answer": "답했어요",
+      "answerBody": "지수 백오프",
+      "pr": "PR #412을 열었어요",
+      "prBody": "CI 4개 통과 · 충돌 없어요",
+      "ended": "완료를 보고했어요",
+      "report": "재시도 간격을 지수 백오프로 바꾸고 상한을 30초로 두었어요. 시험 3개를 더했고 기존 시험도 모두 통과해요.",
+      "left": "남은 일",
+      "leftBody": "운영 문서의 재시도 설명을 고쳐야 해요.",
+      "merged": "PR #412 머지됐어요",
+      "time1": "09:12",
+      "time2": "09:14",
+      "time3": "09:20",
+      "time4": "09:31",
+      "time5": "09:48",
+      "time6": "10:05",
+      "time7": "10:06",
+      "foldItem": "줄 {n}"
     }
   }
 }

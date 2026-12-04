@@ -13,12 +13,14 @@ import {
   controlRun,
   denyPermission,
   getRunInputHistory,
+  getRunPanelTimeline,
   getRunPrCommits,
   mergePullRequest,
 } from "../server/functions";
 import type { AnswerInput, ControlInput, DenyInput, HumanCheckInput } from "./home-screen";
 import type { CommitsLoader, MergeHandler } from "./sheet-pr-tab";
 import type { InputHistoryLoader } from "./sheet-input-history";
+import type { PanelTimelineLoader } from "./sheet-timeline";
 
 async function invalidateRunWrite(queryClient: QueryClient, runId: RunId): Promise<void> {
   await Promise.all(
@@ -34,6 +36,7 @@ export interface DashboardActions {
   onMerge: MergeHandler;
   onLoadCommits: CommitsLoader;
   onLoadInputHistory: InputHistoryLoader;
+  onLoadTimeline: PanelTimelineLoader;
   onClearTodo: (runId: RunId) => Promise<void>;
 }
 
@@ -122,6 +125,7 @@ export function useDashboardActions(): DashboardActions {
     onMerge: (runId, method, expectedHead) => merge.mutateAsync({ runId, method, expectedHead }),
     onLoadCommits: (runId) => getRunPrCommits({ data: { runId } }),
     onLoadInputHistory: (runId) => getRunInputHistory({ data: { runId } }),
+    onLoadTimeline: (runId) => getRunPanelTimeline({ data: { runId } }),
     onClearTodo: async (runId) => {
       await clearTodo.mutateAsync(runId);
     },

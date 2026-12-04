@@ -185,9 +185,12 @@ async function rereadPullRequest(
     return;
   }
   if (merged === null) return;
-  updateRunRecords(context.db, runId, {
-    pullRequest: pullRequestRecord(assumedMerged(merged, at), at, operatorMerged),
-  });
+  const { openedAt: _assumedOpenedAt, ...assumed } = pullRequestRecord(
+    assumedMerged(merged, at),
+    at,
+    operatorMerged,
+  );
+  updateRunRecords(context.db, runId, { pullRequest: assumed });
 }
 
 function assumedMerged(

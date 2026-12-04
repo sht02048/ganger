@@ -6,6 +6,7 @@ import { z } from "zod";
 import { denyInput, submitDenial } from "@ganger/app/home/actions";
 import { loadRunInputHistory, runInputHistoryInput } from "@ganger/app/home/input-history";
 import { loadHomePage, loadRunPrCommits, runPrCommitsInput } from "@ganger/app/home/load";
+import { loadRunPanelTimeline, runPanelTimelineInput } from "@ganger/app/home/panel-timeline";
 import { mergePrInput, mergeRunPullRequest } from "@ganger/app/home/merge-pr";
 import {
   agentMessageInput,
@@ -78,6 +79,10 @@ export const getRunPrCommits = createServerFn({ method: "GET" })
 export const getRunInputHistory = createServerFn({ method: "GET" })
   .validator(runInputHistoryInput)
   .handler(({ data }) => loadRunInputHistory(getDatabase(), data.runId, new Date()));
+
+export const getRunPanelTimeline = createServerFn({ method: "GET" })
+  .validator(runPanelTimelineInput)
+  .handler(({ data }) => loadRunPanelTimeline(getDatabase(), data.runId, new Date()));
 
 export const answerQuestion = createServerFn({ method: "POST" })
   .validator(answerOnceInput)

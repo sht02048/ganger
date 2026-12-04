@@ -1,9 +1,19 @@
 import type { ReactNode } from "react";
-import { StyleSheet, Text as NativeText } from "react-native";
+import { Platform, StyleSheet, Text as NativeText } from "react-native";
 
 import { colors, fontFamily, fontSize, lineHeight } from "./tokens";
 
-export type TextVariant = "page" | "panel" | "title" | "body" | "control" | "meta" | "small";
+export type TextVariant =
+  | "page"
+  | "headline"
+  | "panel"
+  | "choice"
+  | "title"
+  | "body"
+  | "control"
+  | "meta"
+  | "small"
+  | "code";
 export type TextTone =
   | "primary"
   | "secondary"
@@ -35,12 +45,15 @@ export function toneColorOf(tone: TextTone): string {
 
 const variantTone: Record<TextVariant, TextTone> = {
   page: "primary",
+  headline: "primary",
   panel: "primary",
+  choice: "primary",
   title: "primary",
   body: "secondary",
   control: "primary",
   meta: "tertiary",
   small: "tertiary",
+  code: "primary",
 };
 
 export function Text({
@@ -115,6 +128,16 @@ const styles = StyleSheet.create({
   center: { textAlign: "center" },
   semibold: { fontFamily: fontFamily.semibold },
   page: { fontFamily: fontFamily.semibold, fontSize: fontSize.page, lineHeight: lineHeight.page },
+  headline: {
+    fontFamily: fontFamily.semibold,
+    fontSize: fontSize.headline,
+    lineHeight: lineHeight.headline,
+  },
+  choice: {
+    fontFamily: fontFamily.semibold,
+    fontSize: fontSize.choice,
+    lineHeight: lineHeight.choice,
+  },
   panel: {
     fontFamily: fontFamily.semibold,
     fontSize: fontSize.panel,
@@ -129,4 +152,9 @@ const styles = StyleSheet.create({
   },
   meta: { fontFamily: fontFamily.regular, fontSize: fontSize.ui, lineHeight: lineHeight.ui },
   small: { fontFamily: fontFamily.medium, fontSize: fontSize.small, lineHeight: lineHeight.small },
+  code: {
+    fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }),
+    fontSize: fontSize.ui,
+    lineHeight: lineHeight.ui,
+  },
 });

@@ -45,6 +45,7 @@ import type { SheetMode } from "./run-card";
 import { RunSheet } from "./run-sheet";
 import type { CommitsLoader, MergeHandler } from "./sheet-pr-tab";
 import type { InputHistoryLoader } from "./sheet-input-history";
+import type { PanelTimelineLoader } from "./sheet-timeline";
 import type { ClearTodoHandler, SheetSentHandler, SheetTarget } from "./run-sheet";
 import { initialSheetTab, opensAnswer } from "./sheet-tabs";
 import type { SheetTab } from "./sheet-tabs";
@@ -92,6 +93,7 @@ export interface HomeScreenProps {
   onMerge: MergeHandler;
   onLoadCommits: CommitsLoader;
   onLoadInputHistory: InputHistoryLoader;
+  onLoadTimeline: PanelTimelineLoader;
   onClearTodo: ClearTodoHandler;
   openRunId?: RunId | undefined;
   onOpenRunShown?: () => void;
@@ -128,6 +130,7 @@ export function HomeScreen({
   onMerge,
   onLoadCommits,
   onLoadInputHistory,
+  onLoadTimeline,
   onClearTodo,
   openRunId,
   onOpenRunShown = () => {},
@@ -401,7 +404,6 @@ export function HomeScreen({
             if (sentCardFocus.current !== null) sentCardFocus.current.element = element;
             return element;
           }}
-          all={all}
           tab={sheetTab}
           onTabChange={setSheetTab}
           onAnswer={onAnswer}
@@ -412,6 +414,7 @@ export function HomeScreen({
           onMerge={onMerge}
           onLoadCommits={onLoadCommits}
           onLoadInputHistory={onLoadInputHistory}
+          onLoadTimeline={onLoadTimeline}
           onClearTodo={onClearTodo}
         />
       </div>

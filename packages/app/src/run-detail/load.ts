@@ -1,13 +1,7 @@
 import { prSignalsViewOf, toCiView } from "../pr-signals-view.js";
 
 export { toCiView };
-import {
-  acceptsAgentMessage,
-  isAgentMessageFailure,
-  runDurations,
-  summarizeRunOutcome,
-  toRunId,
-} from "@ganger/core";
+import { acceptsAgentMessage, runDurations, summarizeRunOutcome, toRunId } from "@ganger/core";
 import type { PrReadError, RunId, WorktreeDisposition } from "@ganger/core";
 import {
   getLogTailRequest,
@@ -28,28 +22,17 @@ import {
   requestLogTail,
   worktreeTakenOverBy,
 } from "@ganger/db";
-import type {
-  Database,
-  RunRecords,
-  RunStateChangeRecord,
-  StoredAgentMessage,
-  StoredMcpAction,
-  StoredRun,
-  StoredPermissionWait,
-  StoredRunQuestion,
-} from "@ganger/db";
+import type { Database, RunRecords, StoredRun, StoredRunQuestion } from "@ganger/db";
 import { pendingInput } from "../home/load.js";
 import type { HomeLastAnswer } from "../home/model.js";
-import { readQuestion } from "../question.js";
 import { todoClearedOf } from "../todo-cleared.js";
 import { runControlOf, withoutPauses } from "../run-control.js";
-import { mcpActionView } from "../mcp/actions.js";
+import { deliveryOf, timelineOf } from "./timeline.js";
 import type { QueuedReason } from "../runs/model.js";
 import { diagnosePrRead } from "../pr-read-diagnosis.js";
 import type { PrReadDiagnosis, ServerGitHub } from "../pr-read-diagnosis.js";
 import { describeQueuedReason, loadQueueReasons } from "../runs/queue-reasons.js";
 import type {
-  AgentMessageDelivery,
   ContinueOffer,
   KeptWorktree,
   KeptWorktreeReason,
@@ -157,17 +140,17 @@ export function loadRunDetail(
       accepting: acceptsAgentMessage(run.state) && !cancelPending,
       latest: agentMessages.at(-1)?.delivery ?? null,
     },
-    timeline: timelineOf(
+    timeline: timelineOf({
       run,
       records,
-      listRunStateChanges(db, run.id),
+      changes: listRunStateChanges(db, run.id),
       questions,
       permissionWaits,
-      cancelRequest?.requestedAt ?? null,
-      listRunMcpActions(db, run.id),
+      cancelRequestedAt: cancelRequest?.requestedAt ?? null,
+      mcpActions: listRunMcpActions(db, run.id),
       agentMessages,
-      continuationEvents(run, continuedFrom, continuedBy, ticketRuns),
-    ),
+      continuation: continuationEvents(run, continuedFrom, continuedBy, ticketRuns),
+    }),
     log: logOf(db, run, records),
     otherRuns: otherRunsOf(db, run),
     continuedFrom,
@@ -363,132 +346,6 @@ function lastAnswerOf(questions: ReadonlyArray<StoredRunQuestion>): HomeLastAnsw
     };
   }
   return last;
-}
-
-function timelineQuestionBody(question: StoredRunQuestion): string {
-  if (question.kind !== "question" || question.answer === null) return question.body;
-  const headline = readQuestion(question.body, question.options).structure?.headline ?? "";
-  return headline === "" ? question.body : headline;
-}
-
-function timelineOf(
-  run: StoredRun,
-  records: RunRecords,
-  changes: ReadonlyArray<RunStateChangeRecord>,
-  questions: ReadonlyArray<StoredRunQuestion>,
-  permissionWaits: ReadonlyArray<StoredPermissionWait>,
-  cancelRequestedAt: Date | null,
-  mcpActions: ReadonlyArray<StoredMcpAction>,
-  agentMessages: ReadonlyArray<{ message: StoredAgentMessage; delivery: AgentMessageDelivery }>,
-  continuation: ReadonlyArray<TimelineEvent>,
-): TimelineEvent[] {
-  const events: TimelineEvent[] = [...continuation];
-  for (const { message, delivery } of agentMessages) {
-    events.push({
-      kind: "operator-message",
-      body: message.body,
-      delivery,
-      at: message.requestedAt.toISOString(),
-    });
-  }
-  for (const action of mcpActions) {
-    const view = mcpActionView(action);
-    events.push({
-      kind: "mcp",
-      client: view.client,
-      tool: view.tool,
-      outcome: view.outcome,
-      reason: view.reason,
-      at: view.at,
-    });
-  }
-  for (const change of changes) {
-    const event = changeEvent(run, change);
-    if (event !== null) events.push(event);
-  }
-  for (const question of questions) {
-    events.push({
-      kind: question.kind,
-      body: timelineQuestionBody(question),
-      at: question.askedAt.toISOString(),
-    });
-    if (question.answer !== null) {
-      events.push({
-        kind: "answer",
-        body: question.answer.text,
-        at: question.answer.answeredAt.toISOString(),
-      });
-    }
-  }
-  for (const wait of permissionWaits) {
-    events.push({ kind: "permission", body: wait.detail, at: wait.requestedAt.toISOString() });
-    if (wait.denial !== null) {
-      events.push({
-        kind: "denied",
-        body: wait.denial.reason,
-        at: wait.denial.deniedAt.toISOString(),
-      });
-    }
-  }
-  if (cancelRequestedAt !== null) {
-    events.push({ kind: "cancel-requested", at: cancelRequestedAt.toISOString() });
-  }
-  if (records.unreachableSince !== null) {
-    events.push({ kind: "unreachable", at: records.unreachableSince.toISOString() });
-  }
-  if (records.laterPrState !== null) {
-    events.push({
-      kind: "later-pr",
-      state: records.laterPrState.state,
-      at: records.laterPrState.at.toISOString(),
-    });
-  }
-  return events.toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at));
-}
-
-function deliveryOf(
-  message: StoredAgentMessage,
-  run: StoredRun,
-  records: RunRecords,
-): AgentMessageDelivery {
-  if (message.completedAt !== null) {
-    if (message.error === null) return { status: "sent" };
-    return {
-      status: "failed",
-      reason: isAgentMessageFailure(message.error) ? message.error : "unknown",
-    };
-  }
-  if (message.followUpRef !== null) return { status: "stopping-follow-up" };
-  if (message.sendStartedAt !== null) return { status: "sending" };
-  if (run.state === "paused") return { status: "after-resume" };
-  if (run.state === "disconnected") {
-    return { status: records.pausedSince === null ? "after-reconnect" : "after-resume" };
-  }
-  return { status: "sending" };
-}
-
-function changeEvent(run: StoredRun, change: RunStateChangeRecord): TimelineEvent | null {
-  const at = change.at.toISOString();
-  if (change.from === null) return { kind: "assigned", at };
-  switch (change.to) {
-    case "queued":
-      return null;
-    case "running":
-      if (change.from === "disconnected") return { kind: "reconnected", at };
-      if (change.from === "waiting-for-input") return { kind: "resumed", at };
-      if (change.from === "paused") return { kind: "unpaused", at };
-      return { kind: "started", at };
-    case "paused":
-      return change.from === "disconnected" ? { kind: "reconnected", at } : { kind: "paused", at };
-    case "waiting-for-input":
-      return change.from === "disconnected"
-        ? { kind: "reconnected", at }
-        : { kind: "waiting-for-input", at };
-    case "disconnected":
-      return { kind: "disconnected", at };
-    case "ended":
-      return run.state === "ended" ? { kind: "ended", agentResult: run.agentResult, at } : null;
-  }
 }
 
 function logOf(db: Database, run: StoredRun, records: RunRecords): LogTailView {

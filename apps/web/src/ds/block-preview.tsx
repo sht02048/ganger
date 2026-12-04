@@ -7,6 +7,8 @@ import {
   ChevronRightIcon,
   EditIcon,
   ExternalIcon,
+  ArrowUpRightIcon,
+  LinearMark,
   FlatViewIcon,
   GroupedViewIcon,
   InfoIcon,
@@ -76,6 +78,10 @@ import {
   QuestionForm,
   QuestionSent,
   InputHistory,
+  ClampedText,
+  EventList,
+  FoldedList,
+  PanelSection,
   HumanCheckIcon,
   PermissionIcon,
   RadioGroup,
@@ -523,6 +529,7 @@ export function BlockSections() {
                   },
                 ]}
               />
+              <TimelinePreview />
             </div>
           </Demo>
         </Section>
@@ -1032,12 +1039,99 @@ export function BlockSections() {
               <PullRequestIcon />
               <HumanCheckIcon />
               <PermissionIcon />
+              <ArrowUpRightIcon />
+              <LinearMark />
               <VisuallyHidden>{t("icons.hidden")}</VisuallyHidden>
             </span>
           </Demo>
         </Section>
       </div>
     </>
+  );
+}
+
+function TimelinePreview() {
+  const t = useTranslations("ds.blocks.timeline");
+  const clamp = { expand: t("expand"), collapse: t("collapse") };
+  const fold = { more: (hidden: number) => t("more", { count: hidden }), collapse: t("collapse") };
+  return (
+    <PanelSection title={t("title")}>
+      <EventList
+        labels={fold}
+        events={[
+          {
+            id: "assigned",
+            icon: "assigned",
+            tone: "idle",
+            title: t("assigned"),
+            time: t("time1"),
+            body: t("assignedBody"),
+          },
+          {
+            id: "started",
+            icon: "started",
+            tone: "progress",
+            title: t("started"),
+            time: t("time2"),
+            body: t("startedBody"),
+          },
+          {
+            id: "question",
+            icon: "question",
+            tone: "answer",
+            title: t("question"),
+            time: t("time3"),
+            body: t("questionBody"),
+          },
+          {
+            id: "answer",
+            icon: "answer",
+            tone: "answer",
+            title: t("answer"),
+            time: t("time4"),
+            body: t("answerBody"),
+          },
+          {
+            id: "pr",
+            icon: "pull-request",
+            title: t("pr"),
+            time: t("time5"),
+            body: t("prBody"),
+          },
+          {
+            id: "ended",
+            icon: "succeeded",
+            tone: "merged",
+            title: t("ended"),
+            time: t("time6"),
+            body: (
+              <ClampedText
+                labels={clamp}
+                more={
+                  <Card surface="inset" padding="compact">
+                    <Text variant="label" as="p">
+                      {t("left")}
+                    </Text>
+                    <Text variant="ui" as="p">
+                      {t("leftBody")}
+                    </Text>
+                  </Card>
+                }
+              >
+                {t("report")}
+              </ClampedText>
+            ),
+          },
+          { id: "merged", icon: "merged", tone: "merged", title: t("merged"), time: t("time7") },
+        ]}
+      />
+      <FoldedList
+        items={["1", "2", "3", "4", "5", "6", "7"]}
+        itemKey={(item) => item}
+        renderItem={(item) => <li>{t("foldItem", { n: item })}</li>}
+        labels={fold}
+      />
+    </PanelSection>
   );
 }
 

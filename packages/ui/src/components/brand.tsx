@@ -136,3 +136,14 @@ const mascotSizes = stylex.create({
   medium: { width: 88, height: 88 },
   large: { width: 128, height: 128 },
 });
+
+const LINEAR_MARK_PATH =
+  "M1.2 61.5c-.2-1 1-1.6 1.7-.9l36.5 36.5c.7.7.1 1.9-.9 1.7C20 94.7 5.3 80 1.2 61.5ZM0 46.9c0 .3.1.6.3.8l52 52c.2.2.5.3.8.3 2.4-.1 4.7-.4 7-.9.8-.2 1.1-1.2.5-1.8L2.7 39.4c-.6-.6-1.6-.3-1.8.5-.5 2.3-.8 4.6-.9 7Zm4.2-17.2c-.2.4-.1.9.2 1.2l64.7 64.7c.3.3.8.4 1.2.2 1.8-.8 3.5-1.7 5.1-2.7.5-.3.6-1.1.2-1.5L8.4 24.4c-.4-.4-1.2-.3-1.5.2-1 1.6-1.9 3.3-2.7 5.1Zm8.5-11.6c-.4-.4-.4-1 0-1.4C21.8 6.4 35.2 0 50.1 0 77.7 0 100 22.3 100 49.9c0 14.9-6.4 28.3-16.7 37.4-.4.4-1 .4-1.4 0L12.7 18.1Z";
+
+export function LinearMark({ size = 13 }: { size?: number }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 100 100" width={size} height={size}>
+      <path fill="currentColor" d={LINEAR_MARK_PATH} />
+    </svg>
+  );
+}
