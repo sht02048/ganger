@@ -72,14 +72,27 @@ function statusText({ phase, staleReason, neededUpdate }: SessionState): string 
   }
 }
 
+interface BandRetry {
+  reading: boolean;
+  onRetry: () => void;
+}
+
+function retryAction({ reading, onRetry }: BandRetry) {
+  return {
+    label: reading ? t("connection.band.reading") : t("connection.band.staleRetry"),
+    disabled: reading,
+    onPress: onRetry,
+  };
+}
+
 function StaleBand({
   fetchedAt,
   reason,
-  onRetry,
+  retry,
 }: {
   fetchedAt: number;
   reason: SessionState["staleReason"];
-  onRetry: () => void;
+  retry: BandRetry;
 }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -93,7 +106,7 @@ function StaleBand({
     <NoticeBand
       message={staleReasonText(reason)}
       detail={lastReadText(fetchedAt, now)}
-      action={{ label: t("connection.band.staleRetry"), onPress: onRetry }}
+      action={retryAction(retry)}
     />
   );
 }
@@ -101,30 +114,22 @@ function StaleBand({
 function ConnectionBand({
   state,
   workspaceId,
-  onRetry,
+  retry,
 }: {
   state: SessionState;
   workspaceId: string;
-  onRetry: () => void;
+  retry: BandRetry;
 }) {
   const fetchedAt = state.dashboards.get(workspaceId)?.fetchedAt;
   if (state.phase === "stale" && fetchedAt !== undefined) {
     return (
-      <StaleBand
-        key={fetchedAt}
-        fetchedAt={fetchedAt}
-        reason={state.staleReason}
-        onRetry={onRetry}
-      />
+      <StaleBand key={fetchedAt} fetchedAt={fetchedAt} reason={state.staleReason} retry={retry} />
     );
   }
   const message = bandText(state);
   if (message === null) return null;
   return state.phase === "stale" ? (
-    <NoticeBand
-      message={message}
-      action={{ label: t("connection.band.staleRetry"), onPress: onRetry }}
-    />
+    <NoticeBand message={message} action={retryAction(retry)} />
   ) : (
     <NoticeBand message={message} />
   );
@@ -204,7 +209,9 @@ export function LiveScreens({
   const [view, setView] = useState(INITIAL_DASHBOARD_VIEW);
   const [disconnecting, setDisconnecting] = useState(false);
   const [disconnectFailed, setDisconnectFailed] = useState(false);
+  const [forgetting, setForgetting] = useState(false);
   const [forgetFailed, setForgetFailed] = useState(false);
+  const [reading, setReading] = useState(false);
   const [foreground, setForeground] = useState(() => isForegroundAppState(AppState.currentState));
   const [openRun, setOpenRun] = useState<{ id: string; requestedAt: number } | null>(null);
   const notifications = useDeviceNotifications({
@@ -317,19 +324,24 @@ export function LiveScreens({
     setDisconnectFailed(true);
   };
   const forgetLocal = async () => {
+    setForgetting(true);
     setForgetFailed(false);
-    if (await onForgetLocal()) {
+    const forgotten = await onForgetLocal();
+    setForgetting(false);
+    if (forgotten) {
       session.stop();
       clearCache();
     } else setForgetFailed(true);
   };
+  const readAgain = async () => {
+    setReading(true);
+    await session.refresh().catch(() => undefined);
+    setReading(false);
+  };
+  const retry: BandRetry = { reading, onRetry: () => void readAgain() };
 
   const band = showsBand(state.phase) ? (
-    <ConnectionBand
-      state={state}
-      workspaceId={view.workspaceId}
-      onRetry={() => void session.refresh()}
-    />
+    <ConnectionBand state={state} workspaceId={view.workspaceId} retry={retry} />
   ) : null;
   const settings = (
     <SettingsScreen
@@ -342,11 +354,13 @@ export function LiveScreens({
         disconnectFailed,
         disconnecting,
         onDisconnect: () => void disconnect(),
+        forgetting,
         forgetFailed,
         onForgetLocal: () => void forgetLocal(),
       }}
       notifications={{
         preferences: notifications.preferences,
+        loading: notifications.preferences === null && notifications.notice !== "load-failed",
         disabled: notifications.busy || !notifications.supported,
         message: pushNoticeText(notifications.notice),
         hint: notifications.supported ? null : t("settings.pushUnsupported"),
@@ -358,11 +372,19 @@ export function LiveScreens({
 
   if (state.fetchedAt === null && state.phase !== "loading" && screen !== "settings") {
     return (
-      <View style={styles.problem}>
+      <View style={styles.problemRoot}>
         {band}
-        <Text variant="body">{t("connection.title")}</Text>
-        <Button label={t("common.retry")} onPress={() => void session.refresh()} />
-        <Button label={t("dashboard.settings")} onPress={() => setScreen("settings")} />
+        <View style={styles.problem}>
+          <Text variant="body">{t("connection.noData")}</Text>
+          {state.phase === "stale" ? null : (
+            <Button
+              label={reading ? t("connection.band.reading") : t("common.retry")}
+              disabled={reading}
+              onPress={retry.onRetry}
+            />
+          )}
+          <Button label={t("dashboard.settings")} onPress={() => setScreen("settings")} />
+        </View>
       </View>
     );
   }
@@ -401,7 +423,7 @@ export function LiveScreens({
           onRefresh={() => session.refresh()}
           {...(state.phase === "loading" || state.phase === "live"
             ? {}
-            : { onRetry: () => void session.refresh() })}
+            : { onRetry: retry.onRetry })}
         />
       </KeptScreen>
       {screen === "dashboard" ? askSheet : null}
@@ -420,5 +442,6 @@ export function LiveScreens({
 }
 
 const styles = StyleSheet.create({
+  problemRoot: { flex: 1 },
   problem: { flex: 1, padding: space.s4, gap: space.s3, justifyContent: "center" },
 });

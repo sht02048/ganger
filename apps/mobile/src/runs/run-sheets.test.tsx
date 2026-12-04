@@ -922,6 +922,13 @@ describe("취소 확인 시트", () => {
     expect(write.mock.calls[0]?.[1]).toEqual({ action: "cancel" });
   });
 
+  it("취소에 성공하면 「런을 취소했어요」를 화면 읽기로 알린다", async () => {
+    const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    await open({ kind: "cancel", run: questionRun }, fakePort().port);
+    await press("런 취소하기");
+    expect(announce).toHaveBeenCalledWith("런을 취소했어요");
+  });
+
   it("이미 끝난 런이면 그 이유를 보인다", async () => {
     await open(
       { kind: "cancel", run: questionRun },
@@ -1060,6 +1067,13 @@ describe("「런」 탭", () => {
     );
     await press("다시 맡기기");
     expect(document.body.textContent).toContain("다시 맡길까요?");
+  });
+
+  it("다시 맡기기에 성공하면 「다시 맡겼어요」를 화면 읽기로 알린다", async () => {
+    const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    await open({ kind: "retry", run: failedRun }, fakePort({ kind: "sent" }, failedDetail).port);
+    await press("다시 맡기기");
+    expect(announce).toHaveBeenCalledWith("다시 맡겼어요");
   });
 
   it("진행 중인 런은 런 취소를 두고, 누르면 취소 확인 시트를 연다", async () => {

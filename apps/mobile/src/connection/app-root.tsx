@@ -116,7 +116,7 @@ export function AppRoot({
           fetcher={fetcher}
           deviceName={deviceName}
           notice={route.notice}
-          onConnected={(connection) => void connected(connection)}
+          onConnected={connected}
           onDemo={() => setRoute({ kind: "demo" })}
         />
       );
