@@ -2141,6 +2141,16 @@ describe("주고받은 말 레인(GAN-46)", () => {
     expect(card.split("그대로 두기")).toHaveLength(2);
   });
 
+  it("구조가 있는 Human Check 카드는 제목을 먼저 보이고 전체 보기로 확인할 것까지 펼친다", () => {
+    const body =
+      "PR #46 화면을 확인해 주세요\n\nCheck: 저장 버튼 위치, 빈 상태 문구\n\nRisk: 되돌리기 쉬워요";
+    const html = withTimeline([{ kind: "human-check", side: "agent", body, at: at(1) }]);
+    const card = laneOf(html);
+    expect(text(card)).toContain("PR #46 화면을 확인해 주세요");
+    expect(card).toMatch(/aria-expanded="false"[^>]*>전체 보기/);
+    expect(card).not.toContain("저장 버튼 위치");
+  });
+
   it("바로 앞 사건과 30분 넘게 떨어진 사건 앞에만 축에 공백 길이를 둔다", () => {
     const gapsFor = (minute: number) =>
       laneItems(

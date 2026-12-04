@@ -155,7 +155,7 @@ function choicesOf(question: StoredRunQuestion): { choices: string[]; chosen: st
   return { choices: texts, chosen: texts.includes(sent) ? sent : null };
 }
 
-type StopLine = { kind: "paused" | "ended"; line: string; at: string | null } | null;
+type StopLine = { kind: "paused" | "ended"; line: string } | null;
 
 function stopLineOf(run: StoredRun, records: RunRecords): StopLine {
   const stoppedKind =
@@ -166,9 +166,7 @@ function stopLineOf(run: StoredRun, records: RunRecords): StopLine {
         : null;
   if (stoppedKind === null) return null;
   const line = lastAssistantLine(records.lastLog ?? []);
-  if (line === null) return null;
-  const at = stoppedKind === "paused" ? (records.pausedSince?.toISOString() ?? null) : null;
-  return { kind: stoppedKind, line, at };
+  return line === null ? null : { kind: stoppedKind, line };
 }
 
 const ASSISTANT_PREFIX = "[assistant]";
@@ -184,9 +182,7 @@ export function lastAssistantLine(lines: ReadonlyArray<string>): string | null {
 
 function withLastOutput(entries: TimelineEntry[], stop: StopLine): TimelineEntry[] {
   if (stop === null) return entries;
-  const index = entries.findLastIndex(
-    (entry) => entry.event.kind === stop.kind && (stop.at === null || entry.event.at === stop.at),
-  );
+  const index = entries.findLastIndex((entry) => entry.event.kind === stop.kind);
   if (index === -1) return entries;
   return entries.map((entry, i) =>
     i === index && (entry.event.kind === "paused" || entry.event.kind === "ended")

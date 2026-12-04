@@ -468,7 +468,7 @@ function RunSummaryLine({ run }: { run: RunDetail }) {
 
 function HeadLinks({ run }: { run: RunDetail }) {
   const t = useTranslations("run");
-  const link = stylex.props(...buttonStyles("secondary"), styles.headLink);
+  const link = stylex.props(...buttonStyles("secondary"));
   const pr = run.pullRequest;
   return (
     <span {...stylex.props(styles.headLinks)}>
@@ -1585,17 +1585,36 @@ function Exchange({
   );
 }
 
-function LaneText({ text }: { text: string }) {
+function LaneText({ text, full = null }: { text: string; full?: string | null }) {
   const t = useTranslations("run.lane");
+  const more =
+    full === null || full === text ? null : (
+      <Text variant="body" as="p" wrap="pre">
+        {full}
+      </Text>
+    );
   return (
     <ClampedText
       lines={LANE_CLAMP_LINES}
       long={isLong(text)}
       labels={{ expand: t("expand"), collapse: t("collapse") }}
+      {...(more === null ? {} : { more })}
     >
       {text}
     </ClampedText>
   );
+}
+
+function structuredQuestionText(body: string): { text: string; full: string | null } {
+  const headline = readQuestion(body, []).structure?.headline ?? "";
+  return headline === ""
+    ? { text: questionSummary(body, []), full: null }
+    : { text: headline, full: body };
+}
+
+function humanCheckText(body: string): { text: string; full: string | null } {
+  const headline = readHumanCheck(body)?.headline ?? "";
+  return headline === "" ? { text: body, full: null } : { text: headline, full: body };
 }
 
 function LaneEvent({
@@ -1622,7 +1641,7 @@ function LaneEvent({
     case "question":
       return (
         <LaneCard as="div" side="agent" title={t("question")} time={time}>
-          <LaneText text={questionSummary(event.body, [])} />
+          <LaneText {...structuredQuestionText(event.body)} />
           {event.choices.length === 0 ? null : (
             <LaneChoices
               label={t("choices")}
@@ -1636,7 +1655,7 @@ function LaneEvent({
     case "human-check":
       return (
         <LaneCard as="div" side="agent" title={t("human-check")} time={time}>
-          <LaneText text={readHumanCheck(event.body)?.headline || event.body} />
+          <LaneText {...humanCheckText(event.body)} />
         </LaneCard>
       );
     case "permission":
@@ -2129,5 +2148,4 @@ const styles = stylex.create({
   },
   lead: { display: "inline-flex", alignItems: "center", gap: space.s2 },
   headLinks: { display: "flex", flexWrap: "wrap", gap: space.s2 },
-  headLink: { textDecoration: "none" },
 });
