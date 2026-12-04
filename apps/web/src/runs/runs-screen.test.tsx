@@ -256,7 +256,9 @@ describe("Runs 한 목록(GAN-43)", () => {
       loadRunsBoard(db, undefined, now, { conditions: { agent: "codex" } }),
     );
     expect(textOf(conditioned)).toContain(runsJson.list.emptyWithConditions);
-    expect(textOf(render({ ...page, groups: [] }))).toContain(runsJson.list.emptyWithConditions);
+    const inView = textOf(render({ ...page, groups: [] }));
+    expect(inView).toContain(runsJson.list.emptyInView);
+    expect(inView).not.toContain(runsJson.list.emptyWithConditions);
   });
 
   it("러너 카드·자리 표시·다른 Workspace 줄·확인 필요 토글이 없다", () => {

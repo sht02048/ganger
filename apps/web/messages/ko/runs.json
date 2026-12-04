@@ -48,12 +48,9 @@
     "runner-offline": "러너가 꺼져 있어요",
     "project-missing": "러너를 다시 골라요",
     "assignment-blocked": "러너 인증이 깨졌어요",
-    "usage-limit": "사용 한도에 닿았어요",
-    "blockers-waiting": "선행 티켓을 기다려요",
-    "blockers-stuck": "선행 티켓이 막혔어요"
+    "usage-limit": "사용 한도에 닿았어요"
   },
   "list": {
-    "label": "런 목록",
     "periodLabel": "기간",
     "period": "{days, plural, =1 {오늘} other {{days}일}}",
     "periodOther": "{days}일",
@@ -62,6 +59,7 @@
     "noRunner": "러너 없음",
     "empty": "이 기간에 런이 없어요.",
     "emptyWithConditions": "이 조건에 맞는 런이 없어요. 조건을 지우면 다른 런도 보여요.",
+    "emptyInView": "이 필터에 맞는 런이 없어요.",
     "loadMore": "더 불러오기",
     "loaded": "끝난 런 {count}개를 보여요."
   },

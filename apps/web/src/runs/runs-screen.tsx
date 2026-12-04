@@ -293,10 +293,8 @@ function ListTools({
 function RunGroups({ page, drawKey = "", selectedId, onSelect, onShowMoreEnded }: RunsScreenProps) {
   const t = useTranslations("runs.list");
   const more = useRef<HTMLDivElement>(null);
-  const filtered =
-    page.conditions.some((condition) => condition.key !== "days") ||
-    page.failedOnly ||
-    page.view !== "all";
+  const conditioned =
+    page.conditions.some((condition) => condition.key !== "days") || page.failedOnly;
   const canLoadMore = page.moreEnded && onShowMoreEnded !== undefined;
   const loadMore = useRef(onShowMoreEnded);
   loadMore.current = onShowMoreEnded;
@@ -313,7 +311,15 @@ function RunGroups({ page, drawKey = "", selectedId, onSelect, onShowMoreEnded }
     return () => observer.disconnect();
   }, [canLoadMore, shownCount]);
   if (page.groups.length === 0)
-    return <TableEmpty>{filtered ? t("emptyWithConditions") : t("empty")}</TableEmpty>;
+    return (
+      <TableEmpty>
+        {conditioned
+          ? t("emptyWithConditions")
+          : page.view === "all"
+            ? t("empty")
+            : t("emptyInView")}
+      </TableEmpty>
+    );
   const resetKey = JSON.stringify([page.view, page.days, page.conditions, page.failedOnly]);
   return (
     <div {...stylex.props(styles.groups)}>
