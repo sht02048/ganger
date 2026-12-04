@@ -1,11 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getCookie } from "@tanstack/react-start/server";
-import { CONTINUE_MESSAGE_MAX_LENGTH } from "@ganger/core";
+import { CONTINUE_MESSAGE_MAX_LENGTH, toRunId } from "@ganger/core";
 import { markAllTrackersChanged } from "@ganger/db";
 import { z } from "zod";
 import { denyInput, submitDenial } from "@ganger/app/home/actions";
 import { loadRunInputHistory, runInputHistoryInput } from "@ganger/app/home/input-history";
-import { loadHomePage, loadRunPrCommits, runPrCommitsInput } from "@ganger/app/home/load";
+import {
+  loadHomePage,
+  loadPanelRun,
+  loadRunPrCommits,
+  runPrCommitsInput,
+} from "@ganger/app/home/load";
 import { loadRunPanelTimeline, runPanelTimelineInput } from "@ganger/app/home/panel-timeline";
 import { mergePrInput, mergeRunPullRequest } from "@ganger/app/home/merge-pr";
 import {
@@ -27,7 +32,7 @@ import {
 import { loadRunDetail, requestRunLogTail } from "@ganger/app/run-detail/load";
 import { loadRunnersPage } from "@ganger/app/runners/load";
 import { RUN_LIST_VIEWS, pickBoardConditions, runBoardDaysSchema } from "@ganger/app/runs/board";
-import { loadBoardRun, loadRunsBoard } from "@ganger/app/runs/board-load";
+import { loadRunsBoard } from "@ganger/app/runs/board-load";
 import { runConditionsSchema } from "@ganger/app/runs/conditions";
 import { MAX_ENDED_RUNS } from "@ganger/app/runs/model";
 import { loadShell } from "@ganger/app/shell/load";
@@ -128,11 +133,13 @@ export const getRunsPage = createServerFn({ method: "GET" })
     });
   });
 
-export const getRunsBoardRun = createServerFn({ method: "GET" })
-  .validator(z.object({ ws: z.string().optional(), runId: z.string().min(1).max(200) }))
+export const getPanelRun = createServerFn({ method: "GET" })
+  .validator(
+    z.object({ ws: z.string().optional(), runId: z.string().min(1).max(200).transform(toRunId) }),
+  )
   .handler(async ({ data }) => {
     const db = getDatabase();
-    return loadBoardRun(db, data.ws, data.runId, new Date(), await serverGitHubForDiagnosis(db));
+    return loadPanelRun(db, data.ws, data.runId, new Date(), await serverGitHubForDiagnosis(db));
   });
 
 export const getStatsPage = createServerFn({ method: "GET" })

@@ -18,6 +18,7 @@ import {
   getWorkspaceTrackerProject,
   listRunPlacements,
   listRunners,
+  listRuns,
   listRunsWithRecords,
   listTakenOverRunIds,
   listWorkspaces,
@@ -45,6 +46,7 @@ import { resolveWorkspace, runnerIssueCause } from "../shell/model.js";
 import { calendarDay, DAY_MS } from "../time-zone.js";
 import { ticketId } from "../tickets/load.js";
 import type { QueuedReason } from "../runs/model.js";
+import type { QueuedReasonCode } from "../runs/queue-reasons.js";
 import type {
   DashboardRunner,
   DoneRun,
@@ -54,7 +56,13 @@ import type {
   HomeRun,
   InputWait,
 } from "./model.js";
-import { DONE_COLUMN_DAYS, commitSummaryOf, partitionHome, todoTicketOf } from "./model.js";
+import {
+  DONE_COLUMN_DAYS,
+  commitSummaryOf,
+  needsAttention,
+  partitionHome,
+  todoTicketOf,
+} from "./model.js";
 
 function homePrStateOf(
   run: StoredRun,
@@ -114,6 +122,116 @@ export function loadHomePage(
     workspace.kind === "one" ? { workspaceId: toWorkspaceId(workspace.workspace.id) } : {},
   );
   const runs = runsWithRecords.map(({ run }) => run);
+  const toView = homeRunViewer(db, now, { runners, workspaceNames, serverGitHub }, runs);
+  const placements = listRunPlacements(db);
+
+  const today = calendarDay(now, timeZone);
+  const used = new Map<string, number>();
+  for (const placement of placements) {
+    if (placement.runnerId === null || placement.state === "queued") continue;
+    used.set(placement.runnerId, (used.get(placement.runnerId) ?? 0) + 1);
+  }
+  const dashboardRunners = [...runners.values()]
+    .map((runner): DashboardRunner => ({
+      id: runner.id,
+      name: runner.name,
+      cause: runnerIssueCause(runner),
+      offlineMs:
+        runner.online || runner.offlineSince === null
+          ? null
+          : Math.max(0, now.getTime() - runner.offlineSince.getTime()),
+      used: used.get(runner.id) ?? 0,
+      capacity: runner.capacity,
+      ...dashboardUsage(runner, now),
+      ...(includeLoad
+        ? { loadHigh: runnerLoadHigh(runnerLoadView(runner.load, runner.online, now)) }
+        : {}),
+    }))
+    .toSorted((a, b) => Number(a.cause === null) - Number(b.cause === null));
+  const endedToday = (run: StoredRun): boolean =>
+    run.state === "ended" && calendarDay(run.endedAt, timeZone) === today;
+  const firstDoneDay = today - (DONE_COLUMN_DAYS - 1) * DAY_MS;
+  const endedRecently = (run: StoredRun): boolean => {
+    if (run.state !== "ended") return false;
+    const day = calendarDay(run.endedAt, timeZone);
+    return day >= firstDoneDay && day <= today;
+  };
+  const views = runsWithRecords.map(({ run, records }) => ({
+    ticket: todoTicketOf(run.ticket),
+    run: toView(run, records),
+    endedRecently: endedRecently(run),
+  }));
+  return partitionHome({
+    workspace,
+    runs: views,
+    endedRecently: views.flatMap((view) => (view.endedRecently ? [view.run] : [])),
+    runners: { list: dashboardRunners },
+    doneToday: runs.flatMap((run): DoneRun[] =>
+      run.state === "ended" && endedToday(run)
+        ? [
+            {
+              id: run.id,
+              ticketKey: run.ticket.key,
+              ticketTitle: run.ticketTitle,
+              workspace: workspaceNames.get(run.workspaceId) ?? {
+                id: run.workspaceId,
+                name: run.workspaceId,
+              },
+              summary: summarizeRunOutcome(run).outcome,
+              endedAt: run.endedAt.toISOString(),
+              endedAgoMs: Math.max(0, now.getTime() - run.endedAt.getTime()),
+            },
+          ]
+        : [],
+    ),
+  });
+}
+
+export interface PanelRun {
+  run: HomeRun;
+  tagged: boolean;
+}
+
+export function loadPanelRun(
+  db: Database,
+  ws: string | undefined,
+  runId: RunId,
+  now: Date,
+  serverGitHub: ServerGitHub | null = null,
+): PanelRun | null {
+  const workspaces = listWorkspaces(db).map((w) => ({ id: w.id, name: w.name }));
+  const workspace = resolveWorkspace(workspaces, ws);
+  if (workspace.kind !== "one") return null;
+  const entry = getRunWithRecords(db, runId);
+  if (entry === null || entry.run.workspaceId !== workspace.workspace.id) return null;
+  const toView = homeRunViewer(
+    db,
+    now,
+    {
+      runners: new Map(listRunners(db).map((r) => [r.id, r])),
+      workspaceNames: new Map(workspaces.map((w) => [w.id, w])),
+      serverGitHub,
+    },
+    [entry.run],
+  );
+  const run = toView(entry.run, entry.records);
+  const ticketRuns = listRuns(db, { ticket: entry.run.ticket, workspaceId: entry.run.workspaceId });
+  const latest = ticketRuns.at(-1)?.id === run.id;
+  return { run, tagged: needsAttention(run) && (run.state !== "ended" || latest) };
+}
+
+interface HomeRunContext {
+  runners: ReadonlyMap<string, StoredRunner>;
+  workspaceNames: ReadonlyMap<string, { id: string; name: string }>;
+  serverGitHub: ServerGitHub | null;
+}
+
+function homeRunViewer(
+  db: Database,
+  now: Date,
+  { runners, workspaceNames, serverGitHub }: HomeRunContext,
+  runs: ReadonlyArray<StoredRun>,
+): (run: StoredRun, records: RunRecords) => HomeRun {
   const lastAnswers = lastAnswersOf(
     db,
     runs.flatMap((run) => (run.state === "queued" || run.state === "ended" ? [] : [run.id])),
@@ -122,14 +240,13 @@ export function loadHomePage(
   const askedRunIds = runIdsWithQuestions(db, startedRunIds);
   const permissionRunIds = runIdsWithPermissionWaits(db, startedRunIds);
 
-  const placements = listRunPlacements(db);
-  const queueReasons = loadQueueReasons(db, now);
+  let queueReasons: Map<RunId, QueuedReasonCode> | undefined;
   const cancelling = new Set<string>(listPendingCancelRequests(db).map((r) => r.runId));
   const takenOver = listTakenOverRunIds(db);
 
   const queuedReason = (id: RunId): QueuedReason =>
     describeQueuedReason(
-      queueReasons.get(id) ?? { kind: "behind" },
+      (queueReasons ??= loadQueueReasons(db, now)).get(id) ?? { kind: "behind" },
       (runnerId) => runners.get(runnerId)?.name ?? runnerId,
       now,
     );
@@ -147,7 +264,7 @@ export function loadHomePage(
     return name;
   };
 
-  const toView = (run: StoredRun, records: RunRecords): HomeRun => {
+  return (run: StoredRun, records: RunRecords): HomeRun => {
     const runner = run.runnerId === null ? undefined : runners.get(run.runnerId);
     const durations = runDurations({
       assignedAt: run.assignedAt,
@@ -242,67 +359,6 @@ export function loadHomePage(
         };
     }
   };
-
-  const today = calendarDay(now, timeZone);
-  const used = new Map<string, number>();
-  for (const placement of placements) {
-    if (placement.runnerId === null || placement.state === "queued") continue;
-    used.set(placement.runnerId, (used.get(placement.runnerId) ?? 0) + 1);
-  }
-  const dashboardRunners = [...runners.values()]
-    .map((runner): DashboardRunner => ({
-      id: runner.id,
-      name: runner.name,
-      cause: runnerIssueCause(runner),
-      offlineMs:
-        runner.online || runner.offlineSince === null
-          ? null
-          : Math.max(0, now.getTime() - runner.offlineSince.getTime()),
-      used: used.get(runner.id) ?? 0,
-      capacity: runner.capacity,
-      ...dashboardUsage(runner, now),
-      ...(includeLoad
-        ? { loadHigh: runnerLoadHigh(runnerLoadView(runner.load, runner.online, now)) }
-        : {}),
-    }))
-    .toSorted((a, b) => Number(a.cause === null) - Number(b.cause === null));
-  const endedToday = (run: StoredRun): boolean =>
-    run.state === "ended" && calendarDay(run.endedAt, timeZone) === today;
-  const firstDoneDay = today - (DONE_COLUMN_DAYS - 1) * DAY_MS;
-  const endedRecently = (run: StoredRun): boolean => {
-    if (run.state !== "ended") return false;
-    const day = calendarDay(run.endedAt, timeZone);
-    return day >= firstDoneDay && day <= today;
-  };
-  const views = runsWithRecords.map(({ run, records }) => ({
-    ticket: todoTicketOf(run.ticket),
-    run: toView(run, records),
-    endedRecently: endedRecently(run),
-  }));
-  return partitionHome({
-    workspace,
-    runs: views,
-    endedRecently: views.flatMap((view) => (view.endedRecently ? [view.run] : [])),
-    runners: { list: dashboardRunners },
-    doneToday: runs.flatMap((run): DoneRun[] =>
-      run.state === "ended" && endedToday(run)
-        ? [
-            {
-              id: run.id,
-              ticketKey: run.ticket.key,
-              ticketTitle: run.ticketTitle,
-              workspace: workspaceNames.get(run.workspaceId) ?? {
-                id: run.workspaceId,
-                name: run.workspaceId,
-              },
-              summary: summarizeRunOutcome(run).outcome,
-              endedAt: run.endedAt.toISOString(),
-              endedAgoMs: Math.max(0, now.getTime() - run.endedAt.getTime()),
-            },
-          ]
-        : [],
-    ),
-  });
 }
 
 function lastAnswerView(last: LastAnswer | undefined): HomeLastAnswer | null {

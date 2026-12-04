@@ -18,14 +18,21 @@ import {
   TableRow,
   TableRows,
   Text,
+  showToast,
 } from "@ganger/ui";
 import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { useTime } from "../format/time";
 import { useAgentName, useQueuedReasonText } from "../labels";
-import { RunSheet } from "./run-panel";
+import type { PanelRun } from "@ganger/app/home/load";
+import type { DashboardActions } from "../home/mutations";
+import { RunSheet, useSheetControl } from "../home/run-sheet";
+import type { SheetSentHandler } from "../home/run-sheet";
+import type { SheetMode } from "../home/run-card";
+import { initialSheetTab, opensAnswer } from "../home/sheet-tabs";
+import type { SheetTab } from "../home/sheet-tabs";
 import { runStatus, useStatusName } from "../status";
 import { workspacePickerHeader } from "../shell/workspace-picker";
 import type { WorkspacePick } from "../shell/workspace-picker";
@@ -73,7 +80,8 @@ export interface RunsScreenProps {
   page: RunsBoardPage;
   drawKey?: string;
   selectedId: string | undefined;
-  selectedRun?: BoardRun | null;
+  panelRun?: PanelRun | null | undefined;
+  panelActions: DashboardActions;
   runnerId?: string | undefined;
   onSelect: (runId: string | undefined) => void;
   onOpen: (runId: string) => void;
@@ -112,7 +120,7 @@ function NoWorkspace() {
 }
 
 function RunsBoard(props: RunsScreenProps) {
-  const { page, selectedId, selectedRun, onOpen, onClearConditions, runHref } = props;
+  const { page, onClearConditions } = props;
   const t = useTranslations("runs");
   const opener = useRef<HTMLElement | null>(null);
   const onSelect = (id: string | undefined) => {
@@ -123,10 +131,6 @@ function RunsBoard(props: RunsScreenProps) {
   const filterBar = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLDivElement>(null);
   const focusAfterClear = useRef(false);
-  const read = selectedRun?.id === selectedId ? (selectedRun ?? undefined) : undefined;
-  const listed = page.groups.flatMap((group) => group.runs).find((run) => run.id === selectedId);
-  const selected =
-    listed === undefined ? read : { ...listed, canContinue: read?.canContinue ?? false };
 
   useEffect(() => {
     if (!focusAfterClear.current) return;
@@ -165,18 +169,90 @@ function RunsBoard(props: RunsScreenProps) {
         <ListTools {...props} />
         <RunGroups {...props} onSelect={onSelect} />
       </div>
-      <RunSheet
-        run={selected ?? null}
+      <RunsRunSheet
+        {...props}
         returnFocus={() =>
           opener.current?.isConnected === true ? opener.current : heading.current
         }
-        detailHref={selected === undefined ? "" : runHref(selected.id)}
-        onOpenDetail={() => {
-          if (selected !== undefined) onOpen(selected.id);
-        }}
         onClose={() => onSelect(undefined)}
       />
     </ScreenLayout>
+  );
+}
+
+interface HeldPanel {
+  panel: PanelRun;
+  mode: SheetMode;
+  tab: SheetTab;
+  closed: boolean;
+  opening: number;
+}
+
+function RunsRunSheet({
+  selectedId,
+  panelRun,
+  panelActions: actions,
+  onOpen,
+  runHref,
+  returnFocus,
+  onClose,
+}: RunsScreenProps & { returnFocus: () => HTMLElement | null; onClose: () => void }) {
+  const t = useTranslations("home");
+  const loaded = panelRun != null && panelRun.run.id === selectedId ? panelRun : null;
+  const [held, setHeld] = useState<HeldPanel | null>(null);
+  const liveOpening = useRef<number | null>(null);
+  if (loaded !== null) {
+    if (held === null || held.closed || held.panel.run.id !== loaded.run.id) {
+      const mode: SheetMode = opensAnswer(loaded.run) ? "answer" : "summary";
+      setHeld({
+        panel: loaded,
+        mode,
+        tab: initialSheetTab(loaded.run, mode),
+        closed: false,
+        opening: (held?.opening ?? 0) + 1,
+      });
+    } else if (held.panel !== loaded) {
+      setHeld({ ...held, panel: loaded });
+    }
+  } else if (held !== null && !held.closed) {
+    setHeld({ ...held, closed: true });
+  }
+  const open = loaded !== null;
+  const opening = held?.opening ?? 0;
+  useEffect(() => {
+    liveOpening.current = open ? opening : null;
+  }, [open, opening]);
+  const onControl = useSheetControl(actions.onControl);
+  const onSent: SheetSentHandler = (run, sent) => {
+    const showing = liveOpening.current === opening;
+    if (sent === "answered" && showing) return;
+    showToast(t(`sheetSent.${sent}`, { key: run.ticketKey }));
+    if (showing) onClose();
+  };
+  return (
+    <RunSheet
+      target={
+        held === null ? null : { run: held.panel.run, tagged: held.panel.tagged, mode: held.mode }
+      }
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      finalFocus={returnFocus}
+      tab={held?.tab ?? "run"}
+      onTabChange={(tab) => setHeld((current) => (current === null ? null : { ...current, tab }))}
+      onAnswer={actions.onAnswer}
+      onHumanCheck={actions.onHumanCheck}
+      onDeny={actions.onDeny}
+      onSent={onSent}
+      onControl={onControl}
+      onMerge={actions.onMerge}
+      onLoadCommits={actions.onLoadCommits}
+      onLoadInputHistory={actions.onLoadInputHistory}
+      onLoadTimeline={actions.onLoadTimeline}
+      onClearTodo={actions.onClearTodo}
+      detailLink={{ href: (run) => runHref(run.id), onOpen: (run) => onOpen(run.id) }}
+    />
   );
 }
 

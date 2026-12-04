@@ -48,6 +48,7 @@ import type { Browser } from "playwright-core";
 import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import domain from "../../apps/web/messages/ko/domain.json" with { type: "json" };
+import homeJson from "../../apps/web/messages/ko/home.json" with { type: "json" };
 import runsJson from "../../apps/web/messages/ko/runs.json" with { type: "json" };
 import { waitForScreenQuerySettled } from "./query-settled.js";
 import { startWebServer } from "./web-server.js";
@@ -189,13 +190,11 @@ describe("끝에서 끝까지 얇은 경로", () => {
       const panel = await readRenderedPanel(assigned.id);
       expect(panel.whole).toContain(scenario.key);
       expect(panel.whole).toContain(domain.summary[scenario.summary]);
-      expect(panel.whole).toContain(domain.agentResult[scenario.agentResult]);
-      expect(panel.prSection).toContain(
-        scenario.prState === "none"
-          ? runsJson.panel.prSection.none
-          : runsJson.panel.prSection.state[scenario.prState],
-      );
-      expect(panel.whole.includes("#pr")).toBe(scenario.pr !== null);
+      const prTab =
+        scenario.pr === null
+          ? homeJson.sheet.tabs.prNone
+          : homeJson.sheet.tabs.prWithId.replace("{pr}", "#pr");
+      expect(panel.tabs.some((tab) => tab === prTab || tab.startsWith(`${prTab} · `))).toBe(true);
     });
   }
 
@@ -318,16 +317,18 @@ async function fetchRuns(): Promise<string> {
   return response.text();
 }
 
-async function readRenderedPanel(id: RunId): Promise<{ whole: string; prSection: string }> {
+async function readRenderedPanel(id: RunId): Promise<{ whole: string; tabs: string[] }> {
   const page = await browser.newPage({ baseURL: baseUrl, locale: "ko-KR" });
   page.setDefaultTimeout(30_000);
   try {
     await page.goto(`/runs?ws=${workspaceId}&view=all&sel=${id}`);
-    await waitForScreenQuerySettled(page, ["runs", "list", "run", workspaceId, id]);
+    await waitForScreenQuerySettled(page, ["runs", "list", "panel", workspaceId, id]);
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("link", { name: runsJson.panel.openDetail }).waitFor();
-    const prSection = dialog.getByRole("region", { name: /^PR/ });
-    return { whole: await dialog.innerText(), prSection: await prSection.innerText() };
+    await dialog.getByRole("link", { name: homeJson.sheet.runDetail }).waitFor();
+    const tabs = await dialog
+      .getByRole("tab")
+      .evaluateAll((found) => found.map((tab) => tab.getAttribute("aria-label") ?? ""));
+    return { whole: await dialog.innerText(), tabs };
   } finally {
     await page.close();
   }

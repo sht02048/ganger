@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { RunNextStep } from "../run-next-step.js";
 import type { WorkspaceChoice } from "../shell/model.js";
 import { STATS_PERIOD_DAYS } from "../stats/model.js";
 import { pickConditions } from "./conditions.js";
@@ -46,8 +45,6 @@ export type BoardRun = RunView & {
   runnerId: string | null;
   waitingFor: WaitingFor | null;
   handledInput: HandledInput | null;
-  nextStep: RunNextStep;
-  canContinue: boolean;
 };
 
 export interface RunnerChoice {

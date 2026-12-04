@@ -8,6 +8,7 @@ import {
   toCodeHostKind,
   toLabelId,
   toPullRequestId,
+  toQuestionId,
   toRunnerId,
   toRunnerKind,
   toRunnerProjectId,
@@ -23,6 +24,7 @@ import {
   listRuns,
   migrate,
   openDatabase,
+  recordRunQuestions,
   recordRunnerCheck,
   saveAutoAssignLabel,
   saveCodeHostConnection,
@@ -41,6 +43,8 @@ import type { Browser, Page } from "playwright-core";
 import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
 import type { TestContext } from "vitest";
+import homeJson from "../../apps/web/messages/ko/home.json" with { type: "json" };
+import questionJson from "../../apps/web/messages/ko/question.json" with { type: "json" };
 import runsJson from "../../apps/web/messages/ko/runs.json" with { type: "json" };
 import runJson from "../../apps/web/messages/ko/run.json" with { type: "json" };
 import shellJson from "../../apps/web/messages/ko/shell.json" with { type: "json" };
@@ -66,6 +70,7 @@ const runsListKey = ["runs", "list"];
 const opsWorkspace = toWorkspaceId("ws-ops");
 const opsProject = toTrackerProjectId("tp-ops");
 const opsEndedKey = "OPS-END-1";
+const askKey = "ACME-ASK";
 
 let dir: string;
 let db: Database;
@@ -123,7 +128,7 @@ describe("Runs 화면(브라우저, 0056)", () => {
       Object.assign(globalThis, { runsDocumentMarker: true });
     });
 
-    await page.getByRole("link", { name: runsJson.panel.openDetail }).click();
+    await page.getByRole("link", { name: homeJson.sheet.runDetail }).click();
     await page.waitForURL(/\/runs\/[^/?]+/);
     await page.getByRole("heading", { name: runningTitle }).first().waitFor();
 
@@ -137,7 +142,7 @@ describe("Runs 화면(브라우저, 0056)", () => {
     const listUrl = page.url();
     const opened = page.context().waitForEvent("page");
     await page
-      .getByRole("link", { name: runsJson.panel.openDetail })
+      .getByRole("link", { name: homeJson.sheet.runDetail })
       .click({ modifiers: ["ControlOrMeta"] });
     const tab = await opened;
     await tab.waitForURL(/\/runs\/[^/?]+/);
@@ -184,10 +189,10 @@ describe("Runs 화면(브라우저, 0056)", () => {
     await openRuns(page);
     await runningLine(page).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("link", { name: runsJson.panel.openDetail }).waitFor();
+    await dialog.getByRole("link", { name: homeJson.sheet.runDetail }).waitFor();
     await expect.poll(() => new URL(page.url()).searchParams.has("sel")).toBe(true);
 
-    await page.getByRole("button", { name: runsJson.panel.close }).click();
+    await page.getByRole("button", { name: homeJson.sheet.close }).click();
     await dialog.waitFor({ state: "detached" });
     await expect
       .poll(() => runningLine(page).evaluate((line) => line === document.activeElement))
@@ -197,11 +202,27 @@ describe("Runs 화면(브라우저, 0056)", () => {
     await expect.poll(() => new URL(page.url()).searchParams.has("sel")).toBe(true);
     await page.reload();
     await waitForScreenQuerySettled(page, runsListKey);
-    await dialog.getByRole("link", { name: runsJson.panel.openDetail }).waitFor();
+    await dialog.getByRole("link", { name: homeJson.sheet.runDetail }).waitFor();
 
-    await page.getByRole("button", { name: runsJson.panel.close }).click();
+    await page.getByRole("button", { name: homeJson.sheet.close }).click();
     await expect.poll(() => new URL(page.url()).searchParams.has("sel")).toBe(false);
     await page.getByRole("dialog").waitFor({ state: "detached" });
+  });
+
+  it("Runs 에서 연 패널의 질문 탭에서 답을 보내면 목록 줄 상태가 바뀐다(GAN-45)", async (context) => {
+    const page = await newPage(context, { width: 1280, height: 900 });
+    await openRuns(page);
+    const line = page.getByRole("option", { name: new RegExp(`${askKey}(\\D|$)`) });
+    await expect.poll(() => line.innerText()).toContain(runsJson.word.question);
+    await line.click();
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByRole("tab", { name: new RegExp(`^${homeJson.sheet.tabs.question}( |$)`) })
+      .click();
+    await dialog.getByRole("textbox").fill("왼쪽으로 가 주세요");
+    await dialog.getByRole("button", { name: questionJson.send, exact: true }).click();
+    await expect.poll(() => line.innerText()).toContain(runsJson.word["answer-sent"]);
+    expect(await line.innerText()).not.toContain(runsJson.word.question);
   });
 
   it("목록 줄은 클릭·Space·Enter 로 패널을 열고, 방향키만으로는 열지 않는다(0173)", async (context) => {
@@ -210,7 +231,7 @@ describe("Runs 화면(브라우저, 0056)", () => {
     const rows = page.getByRole("option", { name: /ACME-END-/ });
     const dialog = page.getByRole("dialog");
     const close = async () => {
-      await page.getByRole("button", { name: runsJson.panel.close }).click();
+      await page.getByRole("button", { name: homeJson.sheet.close }).click();
       await dialog.waitFor({ state: "detached" });
     };
 
@@ -317,7 +338,7 @@ describe("Runs 화면(브라우저, 0056)", () => {
   it("레일의 Runner Issue 점은 글자와 바탕의 대비가 4.5:1 이상이다", async (context) => {
     const page = await newPage(context, { width: 1280, height: 900 });
     await openRuns(page);
-    const dot = page.locator("[data-issues]");
+    const dot = page.locator('[data-issues][data-badge="problem"]');
     expect(await dot.textContent()).toBe("1");
 
     const ratio = await dot.evaluate((element) => {
@@ -457,12 +478,12 @@ describe("Runs 전체 보기의 Workspace 탭(브라우저, GAN-31)", () => {
     await opsRow(page).click();
     await expect.poll(() => new URL(page.url()).searchParams.get("sel")).not.toBeNull();
     expect(inParam(page)()).toBe(opsWorkspace);
-    await page.getByRole("button", { name: runsJson.panel.close }).click();
+    await page.getByRole("button", { name: homeJson.sheet.close }).click();
     await expect.poll(() => new URL(page.url()).searchParams.get("sel")).toBeNull();
     expect(inParam(page)()).toBe(opsWorkspace);
 
     await opsRow(page).click();
-    const detail = page.getByRole("link", { name: runsJson.panel.openDetail });
+    const detail = page.getByRole("link", { name: homeJson.sheet.runDetail });
     expect(new URL((await detail.getAttribute("href")) ?? "", baseUrl).searchParams.get("in")).toBe(
       opsWorkspace,
     );
@@ -636,6 +657,21 @@ function seed(db: Database): void {
       opsAt,
     ),
   );
+  const asked = assign(db, askKey, new Date(Date.now() - 60_000), "Pick a retry policy");
+  ok(
+    changeRunState(db, asked, {
+      to: "running",
+      started: {
+        worktree: toWorktreeRef("wt-acme-ask"),
+        branch: "acme/wt-acme-ask",
+        agentRef: toAgentRef("agent-wt-acme-ask"),
+      },
+    }),
+  );
+  ok(changeRunState(db, asked, { to: "waiting-for-input" }));
+  recordRunQuestions(db, asked, [
+    { id: toQuestionId("q-ask"), body: "Which policy?", options: [], askedAt: new Date() },
+  ]);
   const running = assign(db, runningKey, new Date(), runningTitle);
   ok(
     changeRunState(db, running, {

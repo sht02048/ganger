@@ -21,12 +21,13 @@ import {
   Tabs,
   Text,
   buttonStyles,
+  showToast,
   textStyles,
 } from "@ganger/ui";
 import type { PillStatus } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode, RefObject } from "react";
+import type { MouseEvent, ReactNode, RefObject } from "react";
 import { useTranslations } from "use-intl";
 import { LabeledTime } from "../format/labeled-time";
 import { useTime } from "../format/time";
@@ -35,13 +36,15 @@ import type { HomeRun, InputWait } from "@ganger/app/home/model";
 import { todoTagOf } from "@ganger/app/home/model";
 import { readQuestion, sentAnswerOf } from "@ganger/app/question";
 import { availableRunControl } from "@ganger/app/run-control-view";
+import type { RunControlOutcome } from "@ganger/app/run-control-view";
 import type { RunControl } from "@ganger/core";
 import { HumanCheckAnswer } from "../question/human-check-answer";
 import { QuestionAnswer } from "../question/question-answer";
+import { isPlainLinkClick } from "../navigation/in-app-links";
 import { runTicketHref } from "../run-ticket-href";
 import type { SheetMode } from "./run-card";
 import { RunKey, cardStatus, runHref, ticketHref, useRunText } from "./run-text";
-import type { AnswerInput, DenyInput, HumanCheckInput } from "./home-screen";
+import type { AnswerInput, ControlInput, DenyInput, HumanCheckInput } from "./home-screen";
 import { answerRejection, denyRejection } from "./rejection";
 import { PrTabContent } from "./sheet-pr-tab";
 import type { CommitsLoader, MergeHandler } from "./sheet-pr-tab";
@@ -110,6 +113,11 @@ export type ClearTodoHandler = (runId: HomeRun["id"]) => Promise<void>;
 
 export type SheetSentHandler = (run: HomeRun, sent: SheetSent) => void;
 
+export interface DetailLink {
+  href: (run: HomeRun) => string;
+  onOpen: (run: HomeRun) => void;
+}
+
 export function RunSheet({
   target,
   open,
@@ -127,6 +135,7 @@ export function RunSheet({
   onLoadInputHistory,
   onLoadTimeline,
   onClearTodo,
+  detailLink,
 }: {
   target: SheetTarget | null;
   open: boolean;
@@ -144,6 +153,7 @@ export function RunSheet({
   onLoadInputHistory: InputHistoryLoader;
   onLoadTimeline: PanelTimelineLoader;
   onClearTodo: ClearTodoHandler;
+  detailLink?: DetailLink | undefined;
 }) {
   const t = useTranslations("home.sheet");
   const loadInputHistory = useSharedInputHistoryLoader(onLoadInputHistory);
@@ -190,6 +200,7 @@ export function RunSheet({
                   onSent={onSent}
                   onControl={onControl}
                   onClearTodo={onClearTodo}
+                  detailLink={detailLink}
                 />
               </TabPanel>
               {showsMore ? (
@@ -300,6 +311,7 @@ function RunTabContent({
   onSent,
   onControl,
   onClearTodo,
+  detailLink,
 }: {
   run: HomeRun;
   tagged: boolean;
@@ -308,11 +320,12 @@ function RunTabContent({
   onSent: SheetSentHandler;
   onControl: SheetControl;
   onClearTodo: ClearTodoHandler;
+  detailLink: DetailLink | undefined;
 }) {
   return (
     <div {...stylex.props(styles.tab)}>
       <div {...stylex.props(styles.top)}>
-        <RunLinks run={run} />
+        <RunLinks run={run} detailLink={detailLink} />
         <RunSummary run={run} />
       </div>
       <RunTimeline run={run} active={active} onLoad={onLoadTimeline} />
@@ -464,7 +477,7 @@ function InputForm({
   }
 }
 
-function RunLinks({ run }: { run: HomeRun }) {
+function RunLinks({ run, detailLink }: { run: HomeRun; detailLink: DetailLink | undefined }) {
   const t = useTranslations("home.sheet");
   const link = stylex.props(...buttonStyles("secondary"), styles.link);
   return (
@@ -481,7 +494,20 @@ function RunLinks({ run }: { run: HomeRun }) {
         <span>{run.ticketKey}</span>
         <ArrowUpRightIcon />
       </a>
-      <a href={runHref(run)} data-variant="secondary" {...link}>
+      <a
+        href={detailLink?.href(run) ?? runHref(run)}
+        {...(detailLink === undefined
+          ? {}
+          : {
+              onClick: (event: MouseEvent<HTMLAnchorElement>) => {
+                if (!isPlainLinkClick(event)) return;
+                event.preventDefault();
+                detailLink.onOpen(run);
+              },
+            })}
+        data-variant="secondary"
+        {...link}
+      >
         <span>{t("runDetail")}</span>
         <ChevronRightIcon />
       </a>
@@ -578,11 +604,37 @@ function FailedActions({
   );
 }
 
-type SheetControl = (
+export type SheetControl = (
   run: HomeRun,
   control: RunControl,
   focusAfter?: () => void,
 ) => Promise<boolean>;
+
+export function useSheetControl(
+  onControl: (input: ControlInput) => Promise<RunControlOutcome>,
+  focusRun: (run: HomeRun) => void = () => {},
+): SheetControl {
+  const t = useTranslations("home");
+  return (run, control, focusAfter) => {
+    const key = run.ticketKey;
+    return onControl({ runId: run.id, control }).then(
+      (outcome) => {
+        if (focusAfter === undefined) focusRun(run);
+        else focusAfter();
+        showToast(
+          outcome === "requested"
+            ? t(`control.${control}Requested`, { key })
+            : t("control.stateChanged", { key }),
+        );
+        return true;
+      },
+      () => {
+        showToast(t(`control.${control}Rejected`, { key }));
+        return false;
+      },
+    );
+  };
+}
 
 function ControlBlock({ run, onControl }: { run: HomeRun; onControl: SheetControl }) {
   const t = useTranslations("home");
