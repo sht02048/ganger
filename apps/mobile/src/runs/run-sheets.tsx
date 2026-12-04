@@ -17,6 +17,7 @@ import { AccessibilityInfo, Keyboard, ScrollView, StyleSheet, TextInput, View } 
 import { lastReadText } from "../connection/stale-band";
 import type { DashboardRun } from "../dashboard/model";
 import { canClearTodo, statusOf, timeOf } from "../dashboard/run-card";
+import { useAnnounce } from "../design/accessibility";
 import { BrandMark } from "../design/brand";
 import {
   AnswerDock,
@@ -294,6 +295,7 @@ function ContextLine({ run }: { run: DashboardRun }) {
 }
 
 function SheetMessage({ message, tone = "problem" }: { message: string | null; tone?: TextTone }) {
+  useAnnounce(tone === "problem" ? message : null);
   if (message === null) return null;
   return (
     <Text variant="meta" tone={tone} accessibilityRole="alert">
@@ -1610,6 +1612,7 @@ function factsOf(detail: AppRunDetail): FactItem[] {
       label: t("sheet.worked"),
       value: executionMs === null ? t("sheet.notStarted") : formatDuration(executionMs),
       empty: executionMs === null,
+      tabular: true,
     });
   }
   return facts;

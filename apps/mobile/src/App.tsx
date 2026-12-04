@@ -23,13 +23,14 @@ holdNativeSplash();
 const SPLASH = createSplashGate(nativeSplash);
 const DEV_CONNECTION = bundledDevConnection();
 const FONTS_BUILT_IN = fontsBuiltIn(isLoaded);
+const ROOT_EDGES = ["top", "left", "right"] as const;
 
 export default function App() {
   return (
     <FirstPaintReady.Provider value={SPLASH.ready}>
       <FontGate builtIn={FONTS_BUILT_IN} loadFonts={loadRuntimeFonts}>
         <SafeAreaProvider>
-          <SafeAreaView style={styles.root}>
+          <SafeAreaView edges={ROOT_EDGES} style={styles.root}>
             <StatusBar style="light" />
             <AppRoot
               store={connectionStore}

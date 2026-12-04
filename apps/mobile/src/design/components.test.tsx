@@ -10,7 +10,7 @@ import ScanLine from "lucide-react-native/icons/scan-line";
 import Server from "lucide-react-native/icons/server";
 import Settings from "lucide-react-native/icons/settings";
 import { createRoot } from "react-dom/client";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaInsetsContext, SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -23,6 +23,7 @@ import {
 import {
   AnswerDock,
   BackButton,
+  BlockerChip,
   Button,
   Card,
   CardFooter,
@@ -35,10 +36,12 @@ import {
   IconButton,
   LinkButton,
   LinkCard,
+  NoticeBand,
   PickerButton,
   PressableRow,
   RadioRow,
   SegmentedControl,
+  SentStatus,
   SplitButton,
   StepList,
   TextButton,
@@ -54,11 +57,12 @@ import {
   pillColorsOf,
 } from "./components";
 import { ICONS, NextIcon } from "./icons";
-import { Platform } from "react-native";
+import { AccessibilityInfo, Platform } from "react-native";
 
 import { KeptScreen } from "../kept-screen";
 import { WORDMARK } from "./wordmark";
 import { fakeKeyboard } from "../testing/keyboard";
+import { nativePropOf } from "../testing/native-props";
 import { toneColorOf } from "./text";
 import { colors, size } from "./tokens";
 
@@ -425,11 +429,31 @@ describe("StatusPill", () => {
 });
 
 describe("SwitchRow", () => {
-  it("누르면 바뀐 값을 넘긴다", () => {
+  it("줄 전체가 스위치라 줄을 누르면 값이 바뀐다", () => {
     const onChange = vi.fn<(next: boolean) => void>();
     const host = mount(<SwitchRow label="처리할 일만" value={false} onChange={onChange} />);
+    const row = host.querySelector('[role="switch"]');
+    expect(row?.getAttribute("aria-label")).toBe("처리할 일만");
+    expect(row?.getAttribute("aria-checked")).toBe("false");
+    press(row);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("스위치 그림을 눌러도 한 번만 바뀌고, 화면 읽기에는 줄 하나만 남는다", () => {
+    const onChange = vi.fn<(next: boolean) => void>();
+    const host = mount(<SwitchRow label="처리할 일만" value onChange={onChange} />);
     press(host.querySelector('input[type="checkbox"]'));
-    expect(onChange).toHaveBeenCalledWith(true);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(false);
+    expect(host.querySelectorAll('[aria-label="처리할 일만"]')).toHaveLength(1);
+  });
+
+  it("꺼져 있으면 줄을 눌러도 바뀌지 않는다", () => {
+    const onChange = vi.fn<(next: boolean) => void>();
+    const host = mount(
+      <SwitchRow label="처리할 일만" value={false} disabled onChange={onChange} />,
+    );
+    press(host.querySelector('[role="switch"]'));
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
 
@@ -664,7 +688,7 @@ describe("LinkButton", () => {
     const link = host.querySelector('[role="link"]');
     if (!(link instanceof HTMLElement)) throw new Error("link not found");
     expect(link.getAttribute("aria-label")).toBe("Linear에서 열기");
-    expect(getComputedStyle(link).height).toBe(`${size.linkButton}px`);
+    expect(getComputedStyle(link).minHeight).toBe(`${size.linkButton}px`);
     expect(getComputedStyle(link).backgroundColor).toBe(cssColor(colors.bgControl));
     expect(link.querySelector("svg")).not.toBeNull();
     press(link);
@@ -973,5 +997,279 @@ describe("Sheet 머리와 키보드", () => {
     expect(getComputedStyle(sheet).paddingBottom).toBe("8px");
     act(() => keyboard.hide());
     expect(getComputedStyle(sheet).paddingBottom).toBe("16px");
+  });
+});
+
+function element(root: ParentNode, selector: string): HTMLElement {
+  const found = root.querySelector(selector);
+  if (!(found instanceof HTMLElement)) throw new Error(`${selector} not found`);
+  return found;
+}
+
+function reduceMotion(enabled: boolean) {
+  const listeners: Array<(next: boolean) => void> = [];
+  vi.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(enabled);
+  vi.spyOn(AccessibilityInfo, "addEventListener").mockImplementation((_, listener) => {
+    listeners.push(listener);
+    return { remove: () => undefined };
+  });
+  return {
+    change: (next: boolean) => {
+      for (const listener of listeners) listener(next);
+    },
+  };
+}
+
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+describe("Sheet 접근성과 움직임(GAN-39)", () => {
+  it("VoiceOver의 escape 동작(두 손가락 Z)으로 onClose를 부른다", () => {
+    const onClose = vi.fn<() => void>();
+    mount(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={onClose}>
+        내용
+      </Sheet>,
+    );
+    const sheet = element(document.body, '[data-testid="sheet"]');
+    expect(nativePropOf(sheet, "onAccessibilityEscape")).toBe(onClose);
+    expect(sheet.textContent).not.toContain("닫기");
+  });
+
+  it("닫기를 주지 않은 시트는 escape 동작으로 닫히지 않는다", () => {
+    mount(
+      <Sheet visible title="알림">
+        내용
+      </Sheet>,
+    );
+    const sheet = element(document.body, '[data-testid="sheet"]');
+    expect(nativePropOf(sheet, "onAccessibilityEscape")).toBeUndefined();
+  });
+
+  it("움직임 줄이기면 fade로 열고, 설정이 바뀌면 따라간다", async () => {
+    const motion = reduceMotion(true);
+    mount(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={() => {}}>
+        내용
+      </Sheet>,
+    );
+    await settle();
+    const sheet = element(document.body, '[data-testid="sheet"]');
+    expect(nativePropOf(sheet, "animationType")).toBe("fade");
+    act(() => motion.change(false));
+    expect(nativePropOf(sheet, "animationType")).toBe("slide");
+  });
+
+  it("움직임 줄이기가 꺼져 있으면 아래에서 밀어 올린다", async () => {
+    reduceMotion(false);
+    mount(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={() => {}}>
+        내용
+      </Sheet>,
+    );
+    await settle();
+    const sheet = element(document.body, '[data-testid="sheet"]');
+    expect(nativePropOf(sheet, "animationType")).toBe("slide");
+  });
+});
+
+describe("TextField(GAN-39)", () => {
+  it("returnKeyType·keyboardType·autoFocus·spellCheck·onSubmitEditing을 입력에 넘긴다", () => {
+    const onSubmitEditing = vi.fn<() => void>();
+    const host = mount(
+      <TextField
+        label="연결 코드"
+        value=""
+        onChangeText={() => {}}
+        returnKeyType="go"
+        keyboardType="number-pad"
+        autoFocus
+        spellCheck={false}
+        onSubmitEditing={onSubmitEditing}
+      />,
+    );
+    const input = element(host, "input");
+    expect(input.getAttribute("enterkeyhint")).toBe("go");
+    expect(input.getAttribute("inputmode")).toBe("numeric");
+    expect(input.getAttribute("spellcheck")).toBe("false");
+    expect(document.activeElement).toBe(input);
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(onSubmitEditing).toHaveBeenCalledOnce();
+  });
+
+  it("보이는 이름은 화면 읽기에서 숨겨 입력의 접근 이름만 읽힌다", () => {
+    const host = mount(<TextField label="연결 코드" value="" onChangeText={() => {}} />);
+    const visible = element(host, '[data-testid="text-field-label"]');
+    expect(visible.textContent).toBe("연결 코드");
+    expect(visible.getAttribute("aria-hidden")).toBe("true");
+    expect(element(host, "input").getAttribute("aria-label")).toBe("연결 코드");
+  });
+
+  it("안내 글자는 흐린(tertiary) 글자색이다", () => {
+    const host = mount(
+      <TextField label="연결 코드" value="" placeholder="ganger://" onChangeText={() => {}} />,
+    );
+    expect(nativePropOf(element(host, "input"), "placeholderTextColor")).toBe(colors.textTertiary);
+  });
+});
+
+describe("TabBar 굵기와 아래 안전 영역(GAN-39)", () => {
+  const options = [
+    {
+      value: "queued",
+      label: "Queued",
+      icon: "queued",
+      todoCount: 0,
+      todoLabel: "처리할 일 0개",
+      accessibilityLabel: "Queued",
+    },
+    {
+      value: "running",
+      label: "Running",
+      icon: "running",
+      todoCount: 0,
+      todoLabel: "처리할 일 0개",
+      accessibilityLabel: "Running",
+    },
+  ] as const;
+
+  const labelOf = (host: HTMLElement, name: string) => {
+    const found = [...host.querySelectorAll('[role="tab"] *')].find(
+      (node) => node.textContent === name && node.children.length === 0,
+    );
+    if (!(found instanceof HTMLElement)) throw new Error(`${name} not found`);
+    return found;
+  };
+
+  it("고른 탭과 안 고른 탭은 굵기가 같고 색만 다르다", () => {
+    const host = mount(
+      <TabBar label="런 상태" options={options} value="queued" onChange={() => {}} />,
+    );
+    const chosen = getComputedStyle(labelOf(host, "Queued"));
+    const other = getComputedStyle(labelOf(host, "Running"));
+    expect(chosen.fontFamily).toBe(other.fontFamily);
+    expect(chosen.fontWeight).toBe(other.fontWeight);
+    expect(chosen.color).not.toBe(other.color);
+  });
+
+  it("아래 안전 영역을 탭 막대 바탕으로 채운다", () => {
+    const host = mount(
+      <SafeAreaInsetsContext.Provider value={{ top: 47, left: 0, right: 0, bottom: 34 }}>
+        <TabBar label="런 상태" options={options} value="queued" onChange={() => {}} />
+      </SafeAreaInsetsContext.Provider>,
+    );
+    const bar = getComputedStyle(element(host, '[data-testid="tab-bar"]'));
+    expect(bar.paddingBottom).toBe("34px");
+    expect(bar.backgroundColor).toBe(cssColor(colors.bgCard));
+  });
+});
+
+describe("읽히는 묶음과 누르는 곳(GAN-39)", () => {
+  it("BlockerChip은 키와 상태 이름을 한 요소로 읽는다", () => {
+    const host = mount(<BlockerChip state="active" ticketKey="ACME-3" stateName="In Progress" />);
+    const chip = element(host, '[data-testid="blocker-chip-active"]');
+    expect(chip.getAttribute("aria-label")).toBe("ACME-3 In Progress");
+    expect(nativePropOf(chip, "accessible")).toBe(true);
+    expect(chip.textContent).not.toContain("In Progress");
+  });
+
+  it("TodoBadge는 수 대신 이름으로 읽힌다", () => {
+    const host = mount(<TodoBadge count={2} label="처리할 일 2개" />);
+    const badge = element(host, '[data-testid="todo-badge"]');
+    expect(badge.getAttribute("aria-label")).toBe("처리할 일 2개");
+    expect(nativePropOf(badge, "accessible")).toBe(true);
+  });
+
+  it("PressableRow는 최소 높이 44이고 스크롤 중 깜박이지 않게 누름을 늦춘다", () => {
+    const host = mount(
+      <PressableRow accessibilityLabel="ACME-1" onPress={() => {}}>
+        <StatusPill status="succeeded" label="Succeeded" />
+      </PressableRow>,
+    );
+    const row = element(host, '[data-testid="pressable-row"]');
+    expect(getComputedStyle(row).minHeight).toBe(`${size.touchTarget}px`);
+    expect(nativePropOf(row, "unstable_pressDelay")).toBe(100);
+  });
+
+  it("눌러서 여는 Card도 누름을 늦춘다", () => {
+    const host = mount(
+      <Card accessibilityLabel="ACME-1" onPress={() => {}}>
+        내용
+      </Card>,
+    );
+    expect(nativePropOf(element(host, '[data-testid="card-press"]'), "unstable_pressDelay")).toBe(
+      100,
+    );
+  });
+
+  it("작은 컨트롤은 높이를 고정하지 않고 최소 높이만 둔다", () => {
+    const host = mount(
+      <>
+        <ChoiceChips
+          label="보기"
+          options={[{ value: "all", label: "전체" }]}
+          value="all"
+          onChange={() => {}}
+        />
+        <SplitButton label="머지" groupLabel="머지" menuLabel="방식" onPress={() => {}} />
+        <TodoBadge count={3} label="처리할 일 3개" />
+      </>,
+    );
+    const chip = element(host, '[role="radio"]');
+    expect(getComputedStyle(chip).minHeight).toBe(`${size.choiceChip}px`);
+    const split = element(host, '[role="group"]');
+    expect(getComputedStyle(split).minHeight).toBe(`${size.touchTarget}px`);
+    expect(getComputedStyle(element(host, '[data-testid="todo-badge"]')).minHeight).toBe(
+      `${size.badge}px`,
+    );
+  });
+
+  it("고른 세그먼트 칸과 고른 선택지 줄은 밝은 테두리를 두른다", () => {
+    const host = mount(
+      <>
+        <SegmentedControl
+          label="런 시트"
+          options={[
+            { value: "run", label: "런" },
+            { value: "pr", label: "PR" },
+          ]}
+          value="run"
+          onChange={() => {}}
+        />
+        <RadioRow label="squash" selected onPress={() => {}} />
+      </>,
+    );
+    const tabs = host.querySelectorAll('[role="tab"]');
+    const radio = element(host, '[role="radio"]');
+    const border = cssColor(colors.borderSelected);
+    if (!(tabs[0] instanceof HTMLElement) || !(tabs[1] instanceof HTMLElement)) {
+      throw new Error("tabs not found");
+    }
+    expect(getComputedStyle(tabs[0]).borderTopColor).toBe(border);
+    expect(getComputedStyle(tabs[1]).borderTopColor).not.toBe(border);
+    expect(getComputedStyle(radio).borderTopColor).toBe(border);
+  });
+});
+
+describe("상태 알림(GAN-39)", () => {
+  it("NoticeBand가 나타나면 사유와 설명을 읽어 준다", () => {
+    const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    mount(<NoticeBand message="연결이 끊겼어요" detail="마지막으로 읽음 · 3분 전" />);
+    expect(announce).toHaveBeenCalledExactlyOnceWith("연결이 끊겼어요, 마지막으로 읽음 · 3분 전");
+  });
+
+  it("SentStatus는 전달됐을 때만 읽어 준다", () => {
+    const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const { rerender } = mountRerendering(
+      <SentStatus delivered={false} label="전하는 중이에요" detail="답 A" />,
+    );
+    expect(announce).not.toHaveBeenCalled();
+    rerender(<SentStatus delivered label="전달됐어요" detail="답 A" />);
+    expect(announce).toHaveBeenCalledExactlyOnceWith("전달됐어요");
   });
 });

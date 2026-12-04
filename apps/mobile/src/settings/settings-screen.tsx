@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
-import { Button, Card, LinkButton, SwitchRow } from "../design/components";
+import { Button, Card, LinkButton, SwitchRow, useBottomInset } from "../design/components";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
 import { t } from "../i18n";
@@ -228,11 +228,12 @@ export function SettingsScreen({
   privacyPolicyUrl?: string | null;
   onBack: () => void;
 }) {
+  const bottomInset = useBottomInset();
   return (
     <View style={styles.root}>
       {band}
       <ScreenHeader title={t("settings.title")} onBack={onBack} demo={demo !== undefined} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, bottomInset]}>
         {connection === undefined ? null : <ConnectionCard connection={connection} />}
         {notifications === undefined ? null : <NotificationSections {...notifications} />}
         {demo === undefined ? null : <DemoSections demo={demo} />}

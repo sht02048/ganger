@@ -253,13 +253,12 @@ describe("화면 오가기", () => {
   it("설정에서 끈 알림 종류가 다시 들어가도 꺼져 있다", () => {
     const host = mountApp();
     press(byLabel(host, "설정"));
-    const permission = () =>
-      host.querySelector<HTMLInputElement>('input[type="checkbox"][aria-label="Permission"]');
+    const permission = () => host.querySelector('[role="switch"][aria-label="Permission"]');
     press(permission());
-    expect(permission()?.checked).toBe(false);
+    expect(permission()?.getAttribute("aria-checked")).toBe("false");
     press(byLabel(host, "뒤로"));
     press(byLabel(host, "설정"));
-    expect(permission()?.checked).toBe(false);
+    expect(permission()?.getAttribute("aria-checked")).toBe("false");
   });
 });
 

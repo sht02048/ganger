@@ -53,6 +53,7 @@ export function Text({
   strikethrough = false,
   tabular = false,
   align,
+  maxFontSizeMultiplier,
   accessibilityRole,
   children,
 }: {
@@ -65,12 +66,15 @@ export function Text({
   strikethrough?: boolean;
   tabular?: boolean;
   align?: "center";
+  maxFontSizeMultiplier?: number;
   accessibilityRole?: "alert";
   children: ReactNode;
 }) {
   return (
     <NativeText
+      lineBreakStrategyIOS="hangul-word"
       {...(numberOfLines === undefined ? {} : { numberOfLines })}
+      {...(maxFontSizeMultiplier === undefined ? {} : { maxFontSizeMultiplier })}
       {...(heading ? { accessibilityRole: "header" as const } : {})}
       {...(accessibilityRole === undefined ? {} : { accessibilityRole })}
       style={[
@@ -92,6 +96,7 @@ export function TextLink({ label, onPress }: { label: string; onPress: () => voi
   return (
     <NativeText
       accessibilityRole="link"
+      lineBreakStrategyIOS="hangul-word"
       onPress={onPress}
       style={[styles.body, styles.link, { color: colors.textPrimary }]}
     >
