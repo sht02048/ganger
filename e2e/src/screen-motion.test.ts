@@ -307,7 +307,7 @@ async function openSheetOverCard(
   if (target === null) throw new Error("no card box");
   await cardButton(queued, openKey).click();
   const opened = page.getByRole("dialog");
-  await opened.getByText(openKey, { exact: true }).waitFor();
+  await opened.getByRole("heading").getByText(openKey, { exact: true }).waitFor();
   await expect.poll(() => opened.evaluate((node) => getComputedStyle(node).transform)).toBe("none");
   return { x: target.x + target.width / 2, y: target.y + target.height / 2 };
 }
@@ -550,7 +550,7 @@ describe("Dashboard 움직임(브라우저, 0153)", () => {
     const queued = column(page, home.column.queued);
     await cardButton(queued, first.key).click();
     const sheet = page.getByRole("dialog");
-    await sheet.getByText(first.key, { exact: true }).waitFor();
+    await sheet.getByRole("heading").getByText(first.key, { exact: true }).waitFor();
     await expect
       .poll(() => sheet.evaluate((node) => getComputedStyle(node).transform))
       .toBe("none");
@@ -575,7 +575,7 @@ describe("Dashboard 움직임(브라우저, 0153)", () => {
 
     await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
 
-    await sheet.getByText(second.key, { exact: true }).waitFor();
+    await sheet.getByRole("heading").getByText(second.key, { exact: true }).waitFor();
     await expect
       .poll(() => sheet.evaluate((node) => node.hasAttribute("data-ending-style")))
       .toBe(false);
@@ -592,7 +592,7 @@ describe("Dashboard 움직임(브라우저, 0153)", () => {
     await pressSecondOfDoubleClick(page);
 
     expect(await sheet.evaluate((node) => node.hasAttribute("data-ending-style"))).toBe(true);
-    expect(await sheet.getByText(second.key, { exact: true }).count()).toBe(0);
+    expect(await sheet.getByRole("heading").getByText(second.key, { exact: true }).count()).toBe(0);
     await page.evaluate(() => {
       for (const animation of document.getAnimations()) animation.finish();
     });

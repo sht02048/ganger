@@ -191,7 +191,10 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
     const card = page.locator("li[data-run]").first();
     const shownRun = (await card.getAttribute("data-run")) ?? "";
     await card.locator('button[aria-haspopup="dialog"]').first().click();
-    await page.getByRole("dialog").getByRole("link", { name: homeJson.sheet.runDetail }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("link", { name: homeJson.sheet.runDetail, exact: true })
+      .click();
     await page.waitForURL((url) => url.pathname === `/runs/${shownRun}`);
 
     await backLink(page, runJson.backTo.dashboard).click();
