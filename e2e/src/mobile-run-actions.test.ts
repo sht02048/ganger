@@ -2,10 +2,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   connectResponseSchema,
+  inputHistoryResponseSchema,
   runActionResponseSchema,
   runDetailResponseSchema,
   v1ErrorSchema,
   v1RunActionPath,
+  v1RunInputHistoryPath,
   v1RunPath,
 } from "@ganger/api";
 import type { V1RunAction } from "@ganger/api";
@@ -463,5 +465,75 @@ describe("v1 경계", () => {
     const prose = await read("PR #7 화면을 확인해 주세요 https://github.com/acme/app/pull/7");
     expect(prose).toMatchObject({ kind: "human-check" });
     expect(prose).not.toHaveProperty("structure");
+  });
+});
+
+describe("런 입력 기록 읽기(GAN-36)", () => {
+  function readHistory(runId: string, auth = true): Promise<Response> {
+    return fetch(new URL(v1RunInputHistoryPath(runId), baseUrl), {
+      headers: auth ? { authorization: `Bearer ${token}` } : {},
+    });
+  }
+
+  it("답한 질문·거절한 Permission·확인한 Human Check를 처리한 때 최신순으로 싣는다", async () => {
+    const { run, questionId } = await askedRun();
+    await accepted(run.id, "answer", { requestId: newRequestId(), questionId, answer: "A" });
+    await tickUntilRunning(run);
+
+    const promptId = h.runner(runnerId).requestPermission(worktreeOf(run), "pnpm test", h.now);
+    await worker.tick();
+    expect(stateOf(run)).toBe("waiting-for-input");
+    await accepted(run.id, "deny", { requestId: newRequestId(), promptId, reason: "안 돼요" });
+    await tickUntilRunning(run);
+
+    h.advance(1_000);
+    const checkId = h.runner(runnerId).ask(worktreeOf(run), {
+      body: "미리보기를 확인해 주세요",
+      options: [],
+      at: h.now,
+      kind: "human-check",
+    });
+    await worker.tick();
+    expect(stateOf(run)).toBe("waiting-for-input");
+    await accepted(run.id, "human-check", {
+      requestId: newRequestId(),
+      questionId: checkId,
+      decision: "confirmed",
+      note: "",
+    });
+    await tickUntilRunning(run);
+
+    const response = await readHistory(run.id);
+    expect(response.status).toBe(200);
+    const { meta, data } = inputHistoryResponseSchema.parse(await response.json());
+    expect(meta.contractVersion).toBe(8);
+    expect(data.items.map((item) => [item.kind, item.id])).toEqual([
+      ["human-check", checkId],
+      ["permission", promptId],
+      ["question", questionId],
+    ]);
+    expect(data.items).toEqual([
+      expect.objectContaining({
+        title: "미리보기를 확인해 주세요",
+        decision: "confirmed",
+        note: null,
+      }),
+      expect.objectContaining({ detail: "pnpm test", outcome: "denied", denyReason: "안 돼요" }),
+      expect.objectContaining({ choices: ["A", "B"], picked: "A", written: null }),
+    ]);
+    const times = data.items.map((item) => Date.parse(item.handledAt));
+    expect(times).toEqual(times.toSorted((a, b) => b - a));
+  });
+
+  it("없는 런은 not-found, 토큰이 없으면 invalid-token으로 거절한다", async () => {
+    expect(await refused(await readHistory("no-run"))).toEqual({
+      status: 404,
+      reason: "not-found",
+    });
+    const run = await startedRun();
+    expect(await refused(await readHistory(run.id, false))).toEqual({
+      status: 401,
+      reason: "invalid-token",
+    });
   });
 });

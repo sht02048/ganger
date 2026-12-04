@@ -22,10 +22,12 @@ import {
 } from "./runners.js";
 import {
   V1_CONTINUE_OFFERS,
+  V1_HUMAN_CHECK_DECISIONS,
   V1_MERGE_BLOCKS,
   V1_MERGE_METHODS,
   V1_NEXT_STEPS,
   V1_PR_READ_ERRORS,
+  V1_PERMISSION_OUTCOMES,
   V1_PR_STATES,
   V1_RETRY_OFFERS,
   V1_RUN_CONTROLS,
@@ -275,6 +277,45 @@ export const appRunDetailSchema = runDetailSchema.extend({
 });
 export type AppRunDetail = z.infer<typeof appRunDetailSchema>;
 export const appRunDetailResponseSchema = v1ResponseSchema(appRunDetailSchema);
+
+const handledFields = { handledAt: z.iso.datetime(), handledAgoMs: z.number() };
+
+const appInputHistoryItemSchema = z.union([
+  z.discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("question"),
+      id: z.string(),
+      title: z.string(),
+      choices: z.array(z.string()),
+      picked: z.string().nullable(),
+      written: z.string().nullable(),
+      note: z.string().nullable(),
+      ...handledFields,
+    }),
+    z.object({
+      kind: z.literal("human-check"),
+      id: z.string(),
+      title: z.string(),
+      body: z.string(),
+      decision: tolerantEnum(V1_HUMAN_CHECK_DECISIONS).nullable(),
+      answer: z.string(),
+      note: z.string().nullable(),
+      ...handledFields,
+    }),
+    z.object({
+      kind: z.literal("permission"),
+      id: z.string(),
+      detail: z.string(),
+      outcome: tolerantEnum(V1_PERMISSION_OUTCOMES),
+      denyReason: z.string().nullable(),
+      ...handledFields,
+    }),
+  ]),
+  z.object({ kind: unknownTag(["question", "human-check", "permission"]) }),
+]);
+export type AppInputHistoryItem = z.infer<typeof appInputHistoryItemSchema>;
+export const appInputHistorySchema = z.object({ items: z.array(appInputHistoryItemSchema) });
+export const appInputHistoryResponseSchema = v1ResponseSchema(appInputHistorySchema);
 
 const appUsageWindowSchema = z.object({
   kind: tolerantEnum(USAGE_WINDOW_KINDS),

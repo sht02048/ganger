@@ -9,6 +9,7 @@ import { toV1Dashboard } from "@ganger/app/devices/dashboard";
 import {
   handleV1Merge,
   handleV1RunAction,
+  loadV1InputHistory,
   loadV1RunDetail,
   loadV1TicketLink,
   parseV1RunAction,
@@ -217,6 +218,12 @@ export async function serveV1RunAction(
   return "message" in reply
     ? v1Error(reply.status, reply.reason, reply.message)
     : v1Error(reply.status, reply.reason);
+}
+
+export function serveV1InputHistory(request: Request, runId: string): Response {
+  if (requestDevice(request) === null) return v1Error(401, "invalid-token");
+  const history = loadV1InputHistory(getDatabase(), runId, new Date());
+  return history === null ? v1Error(404, "not-found") : v1Data(history);
 }
 
 export async function serveV1TicketLink(request: Request, runId: string): Promise<Response> {

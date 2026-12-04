@@ -91,6 +91,7 @@ function fakePort(outcome: RunWriteOutcome = { kind: "sent" }, detail?: AppRunDe
   const port: RunPort = {
     detail: (run) => Promise.resolve({ kind: "ok", value: detail ?? demoRunDetail(run) }),
     ticketLink: () => Promise.resolve({ kind: "ok", value: "https://tracker.example.com/ACME-1" }),
+    inputHistory: () => Promise.resolve({ kind: "demo" }),
     write,
   };
   return { port, write };
@@ -1282,6 +1283,7 @@ describe("런 상세 머지 버튼", () => {
     const port: RunPort = {
       detail: () => Promise.resolve({ kind: "ok", value: details.shift() ?? withMerge({}) }),
       ticketLink: () => Promise.resolve({ kind: "demo" }),
+      inputHistory: () => Promise.resolve({ kind: "demo" }),
       write,
     };
     await open({ kind: "run", run: failedRun, tab: "pr" }, port);
@@ -1547,6 +1549,7 @@ describe("응답을 잃은 쓰기", () => {
     const port: RunPort = {
       detail: (run) => Promise.resolve({ kind: "ok", value: demoRunDetail(run) }),
       ticketLink: () => Promise.resolve({ kind: "demo" }),
+      inputHistory: () => Promise.resolve({ kind: "demo" }),
       write,
     };
     return {
