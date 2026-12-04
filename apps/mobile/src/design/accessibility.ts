@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo } from "react-native";
 
 let lastReduceMotion = false;
@@ -36,8 +36,13 @@ export function useReduceMotion(): boolean {
   return reduced;
 }
 
-export function useAnnounce(message: string | null): void {
+export function useAnnounce(message: string | null, once: string | null = message): void {
+  const latest = useRef(message);
   useEffect(() => {
-    if (message !== null) AccessibilityInfo.announceForAccessibility(message);
-  }, [message]);
+    latest.current = message;
+  });
+  useEffect(() => {
+    const spoken = latest.current;
+    if (once !== null && spoken !== null) AccessibilityInfo.announceForAccessibility(spoken);
+  }, [once]);
 }

@@ -1429,13 +1429,20 @@ describe("읽히는 묶음과 누르는 곳(GAN-39)", () => {
 });
 
 describe("상태 알림(GAN-39)", () => {
-  it("NoticeBand가 나타나면 사유와 설명을 읽어 준다", () => {
+  it("NoticeBand는 나타날 때와 사유가 바뀔 때만 읽고, 설명 시간만 바뀌면 다시 읽지 않는다", () => {
     const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
-    mount(<NoticeBand message="연결이 끊겼어요" detail="마지막으로 읽음 · 3분 전" />);
+    const { rerender } = mountRerendering(
+      <NoticeBand message="연결이 끊겼어요" detail="마지막으로 읽음 · 3분 전" />,
+    );
     expect(announce).toHaveBeenCalledExactlyOnceWith("연결이 끊겼어요, 마지막으로 읽음 · 3분 전");
+    rerender(<NoticeBand message="연결이 끊겼어요" detail="마지막으로 읽음 · 4분 전" />);
+    expect(announce).toHaveBeenCalledOnce();
+    rerender(<NoticeBand message="Host가 거절했어요" detail="마지막으로 읽음 · 4분 전" />);
+    expect(announce).toHaveBeenLastCalledWith("Host가 거절했어요, 마지막으로 읽음 · 4분 전");
+    expect(announce).toHaveBeenCalledTimes(2);
   });
 
-  it("SentStatus는 전달됐을 때만 읽어 준다", () => {
+  it("SentStatus는 전하는 중에서 전달로 바뀔 때 읽어 준다", () => {
     const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
     const { rerender } = mountRerendering(
       <SentStatus delivered={false} label="전하는 중이에요" detail="답 A" />,
@@ -1443,5 +1450,11 @@ describe("상태 알림(GAN-39)", () => {
     expect(announce).not.toHaveBeenCalled();
     rerender(<SentStatus delivered label="전달됐어요" detail="답 A" />);
     expect(announce).toHaveBeenCalledExactlyOnceWith("전달됐어요");
+  });
+
+  it("처음부터 전달된 상태로 그리면 다시 읽지 않는다", () => {
+    const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    mount(<SentStatus delivered label="전달됐어요" detail="답 A" />);
+    expect(announce).not.toHaveBeenCalled();
   });
 });

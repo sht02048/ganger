@@ -495,7 +495,8 @@ export function SentStatus({
   label: string;
   detail: string;
 }) {
-  useAnnounce(delivered ? label : null);
+  const [deliveredAtMount] = useState(delivered);
+  useAnnounce(delivered && !deliveredAtMount ? label : null);
   return (
     <View
       testID="sent-status"
@@ -668,7 +669,7 @@ export function NoticeBand({
   detail?: string;
   action?: { label: string; onPress: () => void };
 }) {
-  useAnnounce(detail === undefined ? message : `${message}, ${detail}`);
+  useAnnounce(detail === undefined ? message : `${message}, ${detail}`, message);
   return (
     <View accessibilityRole="alert" testID="notice-band" style={styles.band}>
       <View style={styles.bandText}>
