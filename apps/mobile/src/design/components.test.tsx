@@ -21,30 +21,30 @@ import {
   Wordmark,
 } from "./brand";
 import {
-  ActionList,
   AnswerDock,
   BackButton,
   Button,
   Card,
   CardFooter,
   CardInfo,
+  CheckList,
   Chip,
   ChoiceChips,
-  ExternalLink,
   FoldedBand,
   FoldedText,
   IconButton,
   LinkButton,
-  LinkTile,
+  LinkCard,
   PickerButton,
   PressableRow,
   RadioRow,
-  RaisedBox,
   SegmentedControl,
   SplitButton,
   StepList,
   TextButton,
   Sheet,
+  SheetBody,
+  SheetEmpty,
   StatusPill,
   SwitchRow,
   TabBar,
@@ -53,7 +53,7 @@ import {
   buttonColorsOf,
   pillColorsOf,
 } from "./components";
-import { ICONS } from "./icons";
+import { ICONS, NextIcon } from "./icons";
 import { Platform } from "react-native";
 
 import { KeptScreen } from "../kept-screen";
@@ -312,9 +312,6 @@ describe("Lucide 아이콘(GAN-34)", () => {
   it("바깥 링크·뒤로·QR·펼침·다음도 Lucide 아이콘이다", () => {
     const onPress = () => {};
     const icons = (node: ReactNode) => drawnIcons(mount(node));
-    expect(
-      icons(<ExternalLink label="PR #7" accessibilityLabel="열기" onPress={onPress} />),
-    ).toEqual(["external-link"]);
     expect(icons(<LinkButton label="열기" onPress={onPress} />)).toEqual(["external-link"]);
     expect(icons(<BackButton label="뒤로" onPress={onPress} />)).toEqual(["chevron-left"]);
     expect(icons(<Button label="QR 읽기" icon="qr" />)).toEqual(["scan-line"]);
@@ -332,9 +329,9 @@ describe("Lucide 아이콘(GAN-34)", () => {
         />,
       ),
     ).toEqual(["chevron-down"]);
-    expect(
-      icons(<ActionList items={[{ key: "a", label: "보기", chevron: true, onPress }]} />),
-    ).toEqual(["chevron-right"]);
+    expect(icons(<NextIcon color={colors.textTertiary} iconSize={size.chevron} />)).toEqual([
+      "chevron-right",
+    ]);
   });
 
   it("작은 기호의 선은 크기와 상관없이 화면에서 전과 같은 굵기다", () => {
@@ -460,22 +457,6 @@ describe("Chip", () => {
   });
 });
 
-describe("ExternalLink", () => {
-  it("접근 이름을 가진 링크이고 누르면 onPress를 부른다", () => {
-    const onPress = vi.fn<() => void>();
-    const host = mount(
-      <ExternalLink label="PR #7" accessibilityLabel="PR #7 GitHub에서 열기" onPress={onPress} />,
-    );
-    const link = host.querySelector('[aria-label="PR #7 GitHub에서 열기"]');
-    expect(link?.getAttribute("role")).toBe("link");
-    expect(link?.textContent).toBe("PR #7");
-    act(() => {
-      link?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    expect(onPress).toHaveBeenCalledOnce();
-  });
-});
-
 describe("SplitButton", () => {
   const split = (props: { disabled?: boolean; menu?: boolean }) => {
     const onPress = vi.fn<() => void>();
@@ -521,13 +502,6 @@ describe("SplitButton", () => {
   });
 });
 
-describe("RaisedBox", () => {
-  it("내용을 감싼다", () => {
-    const host = mount(<RaisedBox>내용</RaisedBox>);
-    expect(host.querySelector('[data-testid="raised-box"]')?.textContent).toBe("내용");
-  });
-});
-
 describe("Sheet", () => {
   it("열려 있을 때만 내용을 보이고 바깥을 누르면 닫는다", () => {
     const onClose = vi.fn<() => void>();
@@ -539,6 +513,38 @@ describe("Sheet", () => {
     expect(document.body.textContent).toContain("시트 내용");
     press(document.body.querySelector('[aria-label="닫기"]'));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("fixed 시트는 내용과 상관없이 화면의 85% 높이이고 본문이 남은 높이를 채운다", () => {
+    mount(
+      <Sheet visible fixed composed title="런" closeLabel="닫기" onClose={() => {}}>
+        <SheetBody>
+          <SheetEmpty title="아직 PR이 없어요" detail="에이전트가 PR을 만들면 여기에 보여요" />
+        </SheetBody>
+      </Sheet>,
+    );
+    const sheet = document.body.querySelector('[data-testid="sheet"]');
+    const body = document.body.querySelector('[data-testid="sheet-body"]');
+    const empty = document.body.querySelector('[data-testid="sheet-empty"]');
+    if (!(sheet instanceof HTMLElement) || !(body instanceof HTMLElement)) {
+      throw new Error("sheet not found");
+    }
+    if (!(empty instanceof HTMLElement)) throw new Error("sheet-empty not found");
+    expect(getComputedStyle(sheet).height).toBe("85%");
+    expect(getComputedStyle(body).flexGrow).toBe("1");
+    expect(getComputedStyle(empty).justifyContent).toBe("center");
+    expect(empty.textContent).toBe("아직 PR이 없어요에이전트가 PR을 만들면 여기에 보여요");
+  });
+
+  it("fixed가 아니면 높이를 내용에 맞춘다", () => {
+    mount(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={() => {}}>
+        내용
+      </Sheet>,
+    );
+    const sheet = document.body.querySelector('[data-testid="sheet"]');
+    if (!(sheet instanceof HTMLElement)) throw new Error("sheet not found");
+    expect(getComputedStyle(sheet).height).not.toBe("85%");
   });
 
   it("닫혀 있으면 내용을 그리지 않는다", () => {
@@ -769,57 +775,73 @@ describe("PressableRow", () => {
   });
 });
 
-describe("LinkTile과 ActionList", () => {
-  it("타일은 브랜드 마크와 이름, ↗ 붙은 설명을 가진 링크다", () => {
+describe("LinkCard", () => {
+  it("브랜드 마크, 굵은 이름, 설명, 오른쪽 열기 글을 가진 링크 한 덩어리다", () => {
     const onPress = vi.fn<() => void>();
     const host = mount(
-      <LinkTile
-        mark="github"
-        title="PR #7"
-        caption="Merged"
-        accessibilityLabel="PR #7 GitHub에서 열기"
+      <LinkCard
+        mark="linear"
+        title="ACME-1"
+        caption="Linear · Payments"
+        actionLabel="열기 ↗"
+        accessibilityLabel="Linear에서 ACME-1 열기"
         onPress={onPress}
       />,
     );
-    const tile = host.querySelector('[role="link"]');
-    expect(tile?.getAttribute("aria-label")).toBe("PR #7 GitHub에서 열기");
-    expect(tile?.querySelector('[data-testid="brand-mark-github"]')).not.toBeNull();
-    expect(tile?.textContent).toBe("PR #7Merged ↗");
-    press(tile);
+    const card = host.querySelector('[role="link"]');
+    expect(card?.getAttribute("aria-label")).toBe("Linear에서 ACME-1 열기");
+    expect(card?.querySelector('[data-testid="brand-mark-linear"]')).not.toBeNull();
+    expect(card?.textContent).toBe("ACME-1Linear · Payments열기 ↗");
+    press(card);
     expect(onPress).toHaveBeenCalledOnce();
   });
 
-  it("목록 줄은 버튼이고 줄 사이에만 구분선을 두며, 항목이 없으면 그리지 않는다", () => {
+  it("꺼지면 누르지 못한다", () => {
     const onPress = vi.fn<() => void>();
     const host = mount(
-      <ActionList
+      <LinkCard
+        mark="linear"
+        title="ACME-1"
+        caption="Linear"
+        actionLabel="열기 ↗"
+        accessibilityLabel="Linear에서 ACME-1 열기"
+        disabled
+        onPress={onPress}
+      />,
+    );
+    const card = host.querySelector('[role="link"]');
+    expect(card?.getAttribute("aria-disabled")).toBe("true");
+    press(card);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe("CheckList", () => {
+  it("줄마다 표시·이름·값을 한 이름으로 읽히고, ✓ 초록·✕ 빨강·• 회색이다", () => {
+    const host = mount(
+      <CheckList
         items={[
-          { key: "a", label: "런 상세 보기", chevron: true, onPress },
-          {
-            key: "b",
-            label: "확인했어요",
-            hint: "To do에서 빼요",
-            separator: " · ",
-            onPress: () => {},
-          },
+          { key: "ci", label: "CI", value: "통과했어요", mark: "ok" },
+          { key: "conflict", label: "충돌", value: "있어요", mark: "bad" },
+          { key: "merge", label: "머지", value: "아직 못 해요", mark: "none" },
         ]}
       />,
     );
-    const rows = [...host.querySelectorAll('[role="button"]')];
+    const rows = [...host.querySelectorAll('[data-testid^="check-"][aria-label]')];
     expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
-      "런 상세 보기",
-      "확인했어요",
+      "CI, 통과했어요",
+      "충돌, 있어요",
+      "머지, 아직 못 해요",
     ]);
-    expect(rows[1]?.textContent).toBe("확인했어요 · To do에서 빼요");
-    expect(rows.map((row) => getComputedStyle(row).borderTopWidth !== "0px")).toEqual([
-      false,
-      true,
-    ]);
-    press(rows[0] ?? null);
-    expect(onPress).toHaveBeenCalledOnce();
-    expect(
-      mount(<ActionList items={[]} />).querySelector('[data-testid="action-list"]'),
-    ).toBeNull();
+    const glyph = (mark: string) => {
+      const node = host.querySelector(`[data-testid="check-mark-${mark}"]`)?.firstElementChild;
+      if (!(node instanceof HTMLElement)) throw new Error(`no glyph: ${mark}`);
+      return [node.textContent, getComputedStyle(node).color];
+    };
+    expect(glyph("ok")).toEqual(["✓", cssColor(colors.progress)]);
+    expect(glyph("bad")).toEqual(["✕", cssColor(colors.problem)]);
+    expect(glyph("none")).toEqual(["•", cssColor(colors.textTertiary)]);
+    expect(mount(<CheckList items={[]} />).querySelector('[data-testid="check-list"]')).toBeNull();
   });
 });
 

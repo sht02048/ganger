@@ -51,6 +51,8 @@ export function Text({
   heading = false,
   underline = false,
   strikethrough = false,
+  tabular = false,
+  align,
   accessibilityRole,
   children,
 }: {
@@ -61,6 +63,8 @@ export function Text({
   heading?: boolean;
   underline?: boolean;
   strikethrough?: boolean;
+  tabular?: boolean;
+  align?: "center";
   accessibilityRole?: "alert";
   children: ReactNode;
 }) {
@@ -74,6 +78,8 @@ export function Text({
         weight === "semibold" ? styles.semibold : null,
         underline ? styles.link : null,
         strikethrough ? styles.struck : null,
+        tabular ? styles.tabular : null,
+        align === "center" ? styles.center : null,
         { color: toneColor[tone ?? variantTone[variant]] },
       ]}
     >
@@ -97,6 +103,8 @@ export function TextLink({ label, onPress }: { label: string; onPress: () => voi
 const styles = StyleSheet.create({
   link: { textDecorationLine: "underline" },
   struck: { textDecorationLine: "line-through" },
+  tabular: { fontVariant: ["tabular-nums"] },
+  center: { textAlign: "center" },
   semibold: { fontFamily: fontFamily.semibold },
   page: { fontFamily: fontFamily.semibold, fontSize: fontSize.page, lineHeight: lineHeight.page },
   panel: {

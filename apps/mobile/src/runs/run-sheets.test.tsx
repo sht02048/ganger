@@ -939,7 +939,7 @@ describe("런 시트 세그먼트", () => {
 
   it("런 시트 하나에 런·질문·PR 글자 세그먼트를 두고 닫기나 ✕가 없다", async () => {
     await open({ kind: "run", run: failedRun, tab: "run" }, fakePort().port);
-    expect(tabs()).toEqual(["런", "질문", "PR"]);
+    expect(tabs()).toEqual(["런", "질문", "PR, PR에 문제가 있어요"]);
     const sheet = document.body.querySelector('[data-testid="sheet"]');
     expect(sheet?.querySelector('[aria-label="닫기"]')).toBeNull();
     expect(sheet?.textContent).not.toContain("✕");
@@ -990,12 +990,23 @@ describe("「런」 탭", () => {
     trackerProject: "Payments",
     availableControl: null,
   };
+  const order = (...testIds: string[]) => {
+    const body = document.body.querySelector('[data-testid="sheet-body"]');
+    const all = [...(body?.querySelectorAll("[data-testid]") ?? [])].map((node) =>
+      node.getAttribute("data-testid"),
+    );
+    return testIds.map((id) => all.indexOf(id));
+  };
 
-  it("러너·에이전트·일한 시간, 지금, 에이전트 결과, 티켓, 런 제어를 보이고 처리할 일·답하기·PR 상자·Run 상세 보기는 없다", async () => {
+  it("맨 위 Linear 카드, 러너·에이전트·일한 시간, 에이전트 결과, 빈 공간, 런 제어 순이고 지금·티켓 줄은 없다", async () => {
     await open(
       { kind: "run", run: failedRun, tab: "run" },
       fakePort({ kind: "sent" }, failedDetail).port,
     );
+    const card = document.body.querySelector('[data-testid="link-card-linear"]');
+    expect(card?.getAttribute("role")).toBe("link");
+    expect(card?.getAttribute("aria-label")).toBe("Linear에서 ACME-1 열기");
+    expect(card?.textContent).toBe("ACME-1Linear · Payments열기 ↗");
     const cells = document.body.querySelector('[data-testid="fact-cells"]');
     expect(cells?.textContent).toContain("러너acme-runner");
     expect(cells?.textContent).toContain("에이전트");
@@ -1003,18 +1014,20 @@ describe("「런」 탭", () => {
     const rows = [...document.body.querySelectorAll('[data-testid="definition-row"]')].map(
       (row) => row.textContent,
     );
-    expect(rows[0]).toBe("지금런이 실패했어요. 이유를 보고 다시 맡길 수 있어요.");
-    expect(rows[1]).toBe("에이전트 결과완료 보고(실패)");
-    expect(rows[2]).toContain("티켓ACME-1 · Payments");
-    expect(byLabel("Linear에서 열기")).not.toBeNull();
-    expect(byLabel("다시 맡기기")).not.toBeNull();
+    expect(rows).toEqual(["에이전트 결과완료 보고(실패)"]);
+    const positions = order("link-card-linear", "fact-cells", "definition-row", "sheet-spacer");
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    const spacer = document.body.querySelector('[data-testid="sheet-spacer"]');
+    expect(spacer?.nextElementSibling?.textContent).toContain("다시 맡기기");
     const text = document.body.textContent ?? "";
     for (const hidden of [
+      "지금",
+      "티켓",
       "처리할 일",
       "요약",
       "시험이 실패했어요",
       "PR #7",
-      "Run 상세 보기",
       "런 상세 보기",
       "타임라인",
     ]) {
@@ -1023,7 +1036,7 @@ describe("「런」 탭", () => {
     expect(byLabel("답하기")).toBeNull();
   });
 
-  it("새 필드가 없는 옛 서버 응답이면 일한 시간 칸과 프로젝트 이름을 숨긴다", async () => {
+  it("새 필드가 없는 옛 서버 응답이면 일한 시간 칸을 숨기고 카드에 Linear만 쓴다", async () => {
     const { executionMs, trackerProject, availableControl, ...older } = failedDetail;
     expect([executionMs, trackerProject, availableControl]).toEqual([
       62 * 60_000,
@@ -1034,9 +1047,9 @@ describe("「런」 탭", () => {
     const cells = document.body.querySelector('[data-testid="fact-cells"]');
     expect(cells?.textContent).toContain("러너");
     expect(cells?.textContent).not.toContain("일한 시간");
-    const ticket = [...document.body.querySelectorAll('[data-testid="definition-row"]')].at(2);
-    expect(ticket?.textContent).toContain("티켓ACME-1");
-    expect(ticket?.textContent).not.toContain("Payments");
+    expect(document.body.querySelector('[data-testid="link-card-linear"]')?.textContent).toBe(
+      "ACME-1Linear열기 ↗",
+    );
   });
 
   it("다시 맡기기는 다시 맡기기 시트를 연다", async () => {
@@ -1048,11 +1061,10 @@ describe("「런」 탭", () => {
     expect(document.body.textContent).toContain("다시 맡길까요?");
   });
 
-  it("진행 중인 런은 지금 줄과 런 취소를 두고, 누르면 취소 확인 시트를 연다", async () => {
+  it("진행 중인 런은 런 취소를 두고, 누르면 취소 확인 시트를 연다", async () => {
     await open({ kind: "run", run: checkRun, tab: "run" }, fakePort().port);
     const rows = [...document.body.querySelectorAll('[data-testid="definition-row"]')];
-    expect(rows[0]?.textContent).toBe("지금Human Check를 기다려요");
-    expect(rows[1]?.textContent).toBe("에이전트 결과아직 없어요");
+    expect(rows.map((row) => row.textContent)).toEqual(["에이전트 결과아직 없어요"]);
     await press("런 취소");
     expect(document.body.textContent).toContain("이 런을 취소할까요?");
   });
@@ -1068,31 +1080,68 @@ describe("「런」 탭", () => {
     const detail: AppRunDetail = { ...demoRunDetail(paused), availableControl: "resume" };
     const { port, write } = fakePort({ kind: "sent" }, detail);
     await open({ kind: "run", run: paused, tab: "run" }, port);
-    expect(document.body.textContent).toContain("Ganger에서 멈춤");
+    expect(document.body.textContent).not.toContain("지금");
     await press("재개하기");
     expect(write.mock.calls[0]?.[1]).toEqual({ action: "resume" });
+  });
+
+  it("런 제어는 재개·다시 맡기기·확인했어요·런 취소 순이다", async () => {
+    const failed: DashboardRun = { ...failedRun, todoCleared: null };
+    const detail: AppRunDetail = {
+      ...failedDetail,
+      state: "paused",
+      availableControl: "resume",
+    };
+    await open({ kind: "run", run: failed, tab: "run" }, fakePort({ kind: "sent" }, detail).port);
+    const spacer = document.body.querySelector('[data-testid="sheet-spacer"]');
+    const controls = [
+      ...(spacer?.nextElementSibling?.querySelectorAll('[role="button"]') ?? []),
+    ].map((button) => button.getAttribute("aria-label"));
+    expect(controls).toEqual(["재개하기", "다시 맡기기", "확인했어요", "런 취소"]);
+  });
+
+  it("To do 의 Failed 런만 확인했어요를 두고, 누르면 To do 빼기를 보낸다", async () => {
+    const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+    const failed: DashboardRun = { ...failedRun, todoCleared: null };
+    const { port, write } = fakePort({ kind: "sent" }, failedDetail);
+    await open({ kind: "run", run: failed, tab: "run" }, port);
+    await press("확인했어요");
+    expect(write.mock.calls.map(([, request]) => request)).toEqual([{ action: "clear-todo" }]);
+    expect(announce).toHaveBeenCalledWith("To do에서 뺐어요");
+    expect(byLabel("확인했어요")).toBeNull();
+    for (const unmount of mounted.splice(0)) unmount();
+    await open({ kind: "run", run: failedRun, tab: "run" }, fakePort().port);
+    expect(byLabel("확인했어요")).toBeNull();
+  });
+});
+
+describe("시트 높이", () => {
+  it("세 탭 모두 화면의 85%로 같은 높이를 쓰고 머리와 탭 줄은 스크롤 밖에 둔다", async () => {
+    await open({ kind: "run", run: failedRun, tab: "run" }, fakePort().port);
+    const heights: string[] = [];
+    for (const tab of ["런", "질문", "PR, PR에 문제가 있어요"]) {
+      await press(tab);
+      const sheet = document.body.querySelector('[data-testid="sheet"]');
+      if (!(sheet instanceof HTMLElement)) throw new Error("sheet not found");
+      heights.push(getComputedStyle(sheet).height);
+      const head = sheet.querySelector('[data-testid="sheet-head"]');
+      expect(head?.querySelector('[data-testid="segmented"]')).not.toBeNull();
+      expect(head?.closest('[data-testid="sheet-body"]')).toBeNull();
+    }
+    expect(heights).toEqual(["85%", "85%", "85%"]);
+  });
+
+  it("빈 탭의 빈 상태 문구는 남은 높이의 가운데에 둔다", async () => {
+    await open({ kind: "run", run: checkRun, tab: "pr" }, fakePort().port);
+    const empty = document.body.querySelector('[data-testid="sheet-empty"]');
+    if (!(empty instanceof HTMLElement)) throw new Error("sheet-empty not found");
+    expect(getComputedStyle(empty).justifyContent).toBe("center");
+    expect(getComputedStyle(empty).alignItems).toBe("center");
+    expect(getComputedStyle(empty).flexGrow).toBe("1");
   });
 });
 
 describe("「PR」 탭", () => {
-  it("PR 상자와 머지를 보인다", async () => {
-    const detail = demoRunDetail({
-      ...failedRun,
-      pullRequest: { ...failedRun.pullRequest!, problems: [] },
-    });
-    await open({ kind: "run", run: failedRun, tab: "pr" }, fakePort({ kind: "sent" }, detail).port);
-    expect(document.body.textContent).toContain("PR #7");
-    expect(document.body.querySelector('[aria-label="머지"]')).not.toBeNull();
-  });
-
-  it("PR이 없으면 아직 PR이 없다고 말한다", async () => {
-    await open({ kind: "run", run: checkRun, tab: "pr" }, fakePort().port);
-    expect(document.body.textContent).toContain("아직 PR이 없어요");
-    expect(document.body.textContent).toContain("에이전트가 PR을 만들면 여기에 보여요");
-  });
-});
-
-describe("런 상세 PR 상자", () => {
   const prDetail = (patch: Partial<AppRunDetail>): AppRunDetail => ({
     ...demoRunDetail(failedRun),
     ...patch,
@@ -1115,56 +1164,76 @@ describe("런 상세 PR 상자", () => {
     Array.from(document.body.querySelectorAll(`[data-testid="chip-${tone}"]`)).map(
       (chip) => chip.textContent,
     );
-  const box = () => document.body.querySelector('[data-testid="raised-box"]');
+  const checks = () =>
+    [...document.body.querySelectorAll('[data-testid^="check-"][aria-label]')].map((row) => [
+      row.getAttribute("aria-label"),
+      row.querySelector('[data-testid^="check-mark-"]')?.getAttribute("data-testid"),
+    ]);
 
-  it("PR 번호가 GitHub 링크이고 따로 열기 버튼을 두지 않는다", async () => {
+  it("PR #N 제목, 상태 알약, CI·충돌·머지 줄, 그리고 GitHub에서 열기를 둔다", async () => {
     const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     await openDetail(prDetail({ pullRequest: pr({}) }));
-    const link = byLabel("PR #7 GitHub에서 열기");
-    expect(link?.getAttribute("role")).toBe("link");
-    expect(link?.textContent).toBe("PR #7");
-    expect(document.body.textContent).not.toContain("GitHub에서 열기");
-    expect(box()?.querySelector('[role="button"]')).toBeNull();
-    await press("PR #7 GitHub에서 열기");
+    const title = document.body.querySelector('[data-testid="pr-title"]');
+    expect(title?.textContent).toBe("PR #7열림");
+    expect(chips("progress")).toEqual(["열림"]);
+    expect(checks()).toEqual([
+      ["CI, 통과했어요", "check-mark-ok"],
+      ["충돌, 없어요", "check-mark-ok"],
+      ["머지, 아직 못 해요", "check-mark-none"],
+    ]);
+    expect(byLabel("GitHub에서 열기")?.getAttribute("role")).toBe("button");
+    expect(byLabel("머지")).toBeNull();
+    await press("GitHub에서 열기");
     expect(openURL).toHaveBeenCalledWith("https://example.com/pull/7");
-    openURL.mockRestore();
   });
 
-  it("열린 PR은 무채색 Open, CI 통과는 진행 색, 충돌은 문제 칩이다", async () => {
-    await openDetail(prDetail({ pullRequest: pr({ problems: [{ kind: "conflict" }] }) }));
-    expect(chips("neutral")).toEqual(["Open"]);
-    expect(chips("progress")).toEqual(["CI 통과"]);
-    expect(chips("problem")).toEqual(["충돌"]);
-  });
-
-  it("병합된 PR은 병합 색 칩에 병합을 본 때를 붙인다", async () => {
+  it("PR 문제가 있으면 빨간 알약과 ✕ 줄로 보인다", async () => {
     await openDetail(
       prDetail({
         pullRequest: pr({
-          state: "merged",
-          stateSince: { at: "2026-11-23T00:00:00.000Z", agoMs: 3 * 60 * 60_000 },
+          ci: "failure",
+          problems: [{ kind: "ci-failed" }, { kind: "conflict" }],
         }),
       }),
     );
-    expect(chips("merged")).toEqual(["Merged · 3시간 전"]);
+    expect(chips("problem")).toEqual(["열림"]);
+    expect(checks()).toEqual([
+      ["CI, 실패했어요", "check-mark-bad"],
+      ["충돌, 있어요", "check-mark-bad"],
+      ["머지, 아직 못 해요", "check-mark-none"],
+    ]);
   });
 
-  it("닫힌 PR은 무채색 Closed다", async () => {
+  it("CI가 도는 중이면 회색 점이다", async () => {
+    await openDetail(prDetail({ pullRequest: pr({ ci: "pending" }) }));
+    expect(checks()[0]).toEqual(["CI, 도는 중", "check-mark-none"]);
+  });
+
+  it("머지된 PR은 머지됨 알약과 머지됐어요 줄이다", async () => {
+    await openDetail(prDetail({ pullRequest: pr({ state: "merged" }) }));
+    expect(chips("merged")).toEqual(["머지됨"]);
+    expect(checks()[2]).toEqual(["머지, 머지됐어요", "check-mark-ok"]);
+  });
+
+  it("닫힌 PR은 무채색 닫힘이다", async () => {
     await openDetail(prDetail({ pullRequest: pr({ state: "closed" }) }));
-    expect(chips("neutral")).toEqual(["Closed"]);
+    expect(chips("neutral")).toEqual(["닫힘"]);
   });
 
-  it("CI 실패 문제 칩이 있으면 CI 칩을 겹쳐 보이지 않는다", async () => {
-    await openDetail(
-      prDetail({ pullRequest: pr({ ci: "failure", problems: [{ kind: "ci-failed" }] }) }),
-    );
-    expect(chips("problem")).toEqual(["CI 실패"]);
-  });
-
-  it("계약 1 서버처럼 상태가 없으면 상태 칩을 빼고 CI 칩만 보인다", async () => {
+  it("계약 1 서버처럼 상태가 없으면 상태 알약을 뺀다", async () => {
     await openDetail(prDetail({ pullRequest: pr({ state: null }) }));
-    expect(chips("neutral")).toEqual([]);
-    expect(chips("progress")).toEqual(["CI 통과"]);
+    expect(document.body.querySelector('[data-testid="pr-title"]')?.textContent).toBe("PR #7");
+  });
+
+  it("PR 주소가 웹 주소가 아니면 GitHub에서 열기를 두지 않는다", async () => {
+    await openDetail(prDetail({ pullRequest: pr({ url: "javascript:alert(1)" }) }));
+    expect(byLabel("GitHub에서 열기")).toBeNull();
+  });
+
+  it("PR이 없으면 아직 PR이 없다고 말한다", async () => {
+    await open({ kind: "run", run: checkRun, tab: "pr" }, fakePort().port);
+    expect(document.body.textContent).toContain("아직 PR이 없어요");
+    expect(document.body.textContent).toContain("에이전트가 PR을 만들면 여기에 보여요");
   });
 
   it("PR을 읽지 못하면 PR 못 읽음 칩 다음 줄에 러너·서버 계정 진단을 보인다", async () => {
@@ -1212,6 +1281,41 @@ describe("런 상세 PR 상자", () => {
   });
 });
 
+describe("「PR」 탭 이름의 점", () => {
+  it("CI 실패나 충돌이 있으면 PR 탭 이름 옆에 빨간 점을 단다", async () => {
+    await open({ kind: "run", run: failedRun, tab: "run" }, fakePort().port);
+    expect(byLabel("PR, PR에 문제가 있어요")?.getAttribute("role")).toBe("tab");
+    expect(document.body.querySelector('[data-testid="segment-dot-problem"]')).not.toBeNull();
+  });
+
+  it("PR 문제가 없거나 머지된 PR이면 점이 없다", async () => {
+    const clean = demoRunDetail({
+      ...failedRun,
+      pullRequest: { ...failedRun.pullRequest!, problems: [{ kind: "behind", commits: 2 }] },
+    });
+    await open({ kind: "run", run: failedRun, tab: "run" }, fakePort({ kind: "sent" }, clean).port);
+    expect(document.body.querySelector('[data-testid="segment-dot-problem"]')).toBeNull();
+    for (const unmount of mounted.splice(0)) unmount();
+    const merged: AppRunDetail = {
+      ...demoRunDetail(failedRun),
+      pullRequest: {
+        displayId: "#7",
+        url: "https://example.com/pull/7",
+        ci: "failure",
+        problems: [{ kind: "ci-failed" }],
+        state: "merged",
+        stateSince: null,
+        merge: null,
+      },
+    };
+    await open(
+      { kind: "run", run: failedRun, tab: "run" },
+      fakePort({ kind: "sent" }, merged).port,
+    );
+    expect(document.body.querySelector('[data-testid="segment-dot-problem"]')).toBeNull();
+  });
+});
+
 describe("런 상세 머지 버튼", () => {
   const merge = {
     methods: ["squash", "merge"] as Array<"squash" | "merge" | "rebase">,
@@ -1250,7 +1354,6 @@ describe("런 상세 머지 버튼", () => {
     const { write, detailSpy } = await openWith(withMerge({}));
     const group = byLabel("머지");
     expect(group?.getAttribute("role")).toBe("group");
-    expect(group?.closest('[data-testid="raised-box"]')).not.toBeNull();
     expect(byLabel("머지 방식 바꾸기")).not.toBeNull();
     expect(isDisabled("Squash 머지")).toBe(false);
     await press("Squash 머지");
@@ -1263,14 +1366,25 @@ describe("런 상세 머지 버튼", () => {
     expect(detailSpy).toHaveBeenCalledTimes(2);
   });
 
-  it("머지했다는 문장은 PR 구역 안, 상자 바로 위에 보인다", async () => {
+  it("머지하면 PR 제목 바로 위에 머지했다고 말하고 머지 버튼을 치운다", async () => {
     await openWith(withMerge({}));
     await press("Squash 머지");
     const done = Array.from(document.body.querySelectorAll("div")).find(
       (node) => node.textContent === "PR을 머지했어요",
     );
-    const raised = document.body.querySelector('[data-testid="raised-box"]');
-    expect(done?.nextElementSibling).toBe(raised);
+    const title = document.body.querySelector('[data-testid="pr-title"]');
+    expect(done?.nextElementSibling).toBe(title);
+    expect(byLabel("머지")).toBeNull();
+    expect(byLabel("머지, 머지됐어요")).not.toBeNull();
+  });
+
+  it("머지 버튼은 빈 공간 아래, GitHub에서 열기 위에 둔다", async () => {
+    await openWith(withMerge({}));
+    const spacer = document.body.querySelector('[data-testid="sheet-spacer"]');
+    const merge = spacer?.nextElementSibling;
+    expect(merge?.querySelector('[aria-label="머지"]')).not.toBeNull();
+    expect(merge?.nextElementSibling?.getAttribute("aria-label")).toBe("GitHub에서 열기");
+    expect(byLabel("머지, 할 수 있어요")).not.toBeNull();
   });
 
   it("그사이 head 가 바뀌어 거절되면 런 상세를 다시 읽어 새 head 로 다시 머지할 수 있다", async () => {
@@ -1328,18 +1442,16 @@ describe("런 상세 머지 버튼", () => {
     ["rules", "보호 규칙이 머지를 막고 있어요"],
     ["draft", "Draft PR이라 머지할 수 없어요"],
     ["unknown", "GitHub이 머지를 막고 있어요"],
-  ] as const)("막힌 PR(%s)은 버튼을 끄고 이유를 보인다", async (blocked, reason) => {
-    const { write } = await openWith(withMerge({ blocked }));
-    expect(isDisabled("Squash 머지")).toBe(true);
-    expect(isDisabled("머지 방식 바꾸기")).toBe(true);
+  ] as const)("막힌 PR(%s)은 머지 버튼 없이 이유를 보인다", async (blocked, reason) => {
+    await openWith(withMerge({ blocked }));
+    expect(byLabel("머지")).toBeNull();
+    expect(byLabel("머지, 아직 못 해요")).not.toBeNull();
     expect(text()).toContain(reason);
-    await press("Squash 머지");
-    expect(write).not.toHaveBeenCalled();
   });
 
-  it("토큰에 머지 권한이 없으면 버튼을 끄고 권한 거절을 보인다", async () => {
+  it("토큰에 머지 권한이 없으면 머지 버튼 없이 권한 거절을 보인다", async () => {
     await openWith(withMerge({ noPermission: true }));
-    expect(isDisabled("Squash 머지")).toBe(true);
+    expect(byLabel("머지")).toBeNull();
     expect(text()).toContain("토큰에 머지 권한이 없어요");
   });
 
@@ -1472,20 +1584,20 @@ describe("다시 맡기기 시트", () => {
   });
 });
 
-describe("런 상세의 Linear에서 열기", () => {
+describe("런 탭의 Linear 카드", () => {
   const linear = "https://linear.app/acme/issue/ACME-1/title";
 
-  it("끝난 런 상세의 티켓 줄 아래에 링크 버튼을 두고 트래커 주소를 그대로 연다", async () => {
+  it("카드 전체가 링크이고 트래커 주소를 그대로 연다", async () => {
     const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const port: RunPort = {
       ...fakePort().port,
       ticketLink: () => Promise.resolve({ kind: "ok", value: linear }),
     };
     await open({ kind: "run", run: failedRun, tab: "run" }, port);
-    const link = byLabel("Linear에서 열기");
+    const link = byLabel("Linear에서 ACME-1 열기");
     expect(link?.getAttribute("role")).toBe("link");
-    expect(link?.getAttribute("data-testid")).toBe("link-button");
-    await press("Linear에서 열기");
+    expect(link?.getAttribute("data-testid")).toBe("link-card-linear");
+    await press("Linear에서 ACME-1 열기");
     expect(openURL).toHaveBeenCalledExactlyOnceWith(linear);
     openURL.mockRestore();
   });
@@ -1497,7 +1609,7 @@ describe("런 상세의 Linear에서 열기", () => {
       detail: () => Promise.resolve({ kind: "unavailable" }),
     };
     await open({ kind: "run", run: questionRun, tab: "run" }, port);
-    await press("Linear에서 열기");
+    await press("Linear에서 ACME-1 열기");
     expect(openURL).toHaveBeenCalledExactlyOnceWith("https://tracker.example.com/ACME-1");
     openURL.mockRestore();
   });
@@ -1508,7 +1620,7 @@ describe("런 상세의 Linear에서 열기", () => {
       { kind: "run", run: failedRun, tab: "run" },
       { ...fakePort().port, ticketLink: () => Promise.resolve({ kind: "unavailable" }) },
     );
-    await press("Linear에서 열기");
+    await press("Linear에서 ACME-1 열기");
     expect(document.body.textContent).toContain("Linear 티켓을 열지 못했어요");
     for (const unmount of mounted.splice(0)) unmount();
     await open(
@@ -1518,7 +1630,7 @@ describe("런 상세의 Linear에서 열기", () => {
         ticketLink: () => Promise.resolve({ kind: "ok", value: "linear://x" }),
       },
     );
-    await press("Linear에서 열기");
+    await press("Linear에서 ACME-1 열기");
     expect(openURL).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("Linear 티켓을 열지 못했어요");
     openURL.mockRestore();
@@ -1529,7 +1641,7 @@ describe("런 상세의 Linear에서 열기", () => {
       { kind: "run", run: failedRun, tab: "run" },
       { ...fakePort().port, ticketLink: () => Promise.resolve({ kind: "demo" }) },
     );
-    await press("Linear에서 열기");
+    await press("Linear에서 ACME-1 열기");
     expect(document.body.textContent).toContain("데모");
   });
 });

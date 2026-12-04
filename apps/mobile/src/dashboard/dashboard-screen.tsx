@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { AccessibilityInfo, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, ScrollView, StyleSheet, View } from "react-native";
 
 import { RestingMascot } from "../design/brand";
 import {
@@ -20,9 +20,7 @@ import { dashboardSummary } from "../format";
 import { t } from "../i18n";
 import { demoRunPort } from "../runs/run-port";
 import type { RunPort } from "../runs/run-port";
-import { useOpenLink } from "../runs/link-opening";
-import { openTicket } from "../runs/open-link";
-import { RunSheets, outcomeMessage, prOpenMessage, ticketOpenMessage } from "../runs/run-sheets";
+import { RunSheets, outcomeMessage } from "../runs/run-sheets";
 import type { OpenRunSheet } from "../runs/run-sheets";
 import { openedTabFor, sheetTabFor } from "../runs/sheet-tab";
 import type { MobileSnapshot } from "../screen-model";
@@ -36,10 +34,8 @@ import {
   runsOf,
 } from "./model";
 import type { Board, ColumnKey, DashboardRun, EndedRun } from "./model";
-import { RunCardSheet } from "./card-sheet";
-import type { CardSheetAction } from "./card-sheet";
 import { RunCard, SettledRow } from "./run-card";
-import type { RunCardAction, RunMenuAction } from "./run-card";
+import type { RunCardAction } from "./run-card";
 
 const COLUMNS: ReadonlyArray<ColumnKey> = ["queued", "running", "done"];
 
@@ -280,100 +276,7 @@ export function DashboardScreen({
       setNoticeSheet({ kind: "notice", title, message });
     }
   };
-  const openLink = useOpenLink();
-  const openingLinks = useRef(new Set<string>());
-  const openOnce = async (key: string, open: () => Promise<void>) => {
-    const opening = openingLinks.current;
-    if (opening.has(key)) return;
-    opening.add(key);
-    await open().finally(() => opening.delete(key));
-  };
-  const clearingRunIds = useRef(new Set<string>());
-  const clearTodo = async (run: DashboardRun) => {
-    if (clearingRunIds.current.has(run.id)) return;
-    clearingRunIds.current.add(run.id);
-    const outcome = await port
-      .write(run, { action: "clear-todo" })
-      .finally(() => clearingRunIds.current.delete(run.id));
-    if (outcome.kind === "sent") {
-      AccessibilityInfo.announceForAccessibility(t("actions.clearTodo.done"));
-      return;
-    }
-    const message = outcomeMessage("clear-todo", outcome);
-    if (message === null) return;
-    setNoticeSheet({
-      kind: "notice",
-      title:
-        outcome.kind === "demo" ? t("settings.serverDemo") : t("actions.clearTodo.failedTitle"),
-      message,
-    });
-  };
-  const runMenu = async (run: DashboardRun, action: RunMenuAction) => {
-    switch (action) {
-      case "cancel":
-        setSheet({ kind: "cancel", run });
-        return;
-      case "clear-todo":
-        await clearTodo(run);
-        return;
-      case "retry":
-        setSheet({ kind: "retry", run });
-        return;
-      case "open-pr": {
-        const url = run.pullRequest?.url;
-        if (url === undefined) return;
-        await openOnce(`${run.id}:pr`, async () => {
-          const outcome = await openLink(url);
-          if (outcome === "opened") return;
-          setNoticeSheet({
-            kind: "notice",
-            title:
-              outcome === "demo" ? t("actions.menu.demoTitle") : t("actions.menu.prFailedTitle"),
-            message: prOpenMessage(outcome),
-          });
-        });
-        return;
-      }
-      case "open-ticket":
-        await openOnce(`${run.id}:ticket`, async () => {
-          const outcome = await openTicket(port, run);
-          if (outcome === "opened") return;
-          setNoticeSheet({
-            kind: "notice",
-            title:
-              outcome === "demo"
-                ? t("actions.menu.demoTitle")
-                : t("actions.menu.ticketFailedTitle"),
-            message: ticketOpenMessage(outcome),
-          });
-        });
-        return;
-    }
-  };
-  const [card, setCard] = useState<{ run: DashboardRun; open: boolean } | null>(null);
-  const chosenFromCard = useRef<{ run: DashboardRun; action: CardSheetAction } | null>(null);
-  const actOnCard = (run: DashboardRun, action: CardSheetAction) => {
-    if (action === "detail") setSheet({ kind: "run", run, tab: sheetTabFor(run, "summary") });
-    else void runMenu(run, action);
-  };
-  const openCard: RunOpenHandler = (run) => setCard({ run, open: true });
-  const closeCard = () => {
-    if (Platform.OS === "ios") setCard((current) => current && { ...current, open: false });
-    else setCard(null);
-  };
-  const chooseOnCard = (action: CardSheetAction) => {
-    if (card === null) return;
-    closeCard();
-    const run = latestCardRun ?? card.run;
-    if (Platform.OS === "ios") chosenFromCard.current = { run, action };
-    else actOnCard(run, action);
-  };
-  const cardDismissed = () => {
-    const chosen = chosenFromCard.current;
-    chosenFromCard.current = null;
-    setCard(null);
-    if (chosen !== null) actOnCard(chosen.run, chosen.action);
-  };
+  const openCard: RunOpenHandler = (run) => setSheet({ kind: "run", run, tab: "run" });
   const runAction = (run: DashboardRun, action: RunCardAction) => {
     switch (action) {
       case "resume":
@@ -394,10 +297,6 @@ export function DashboardScreen({
   };
   const { workspaceId, todoOnly } = view;
   const dashboard = useMemo(() => snapshot.dashboardFor(workspaceId), [snapshot, workspaceId]);
-  const latestCardRun =
-    card === null || dashboard === null
-      ? null
-      : (runsOf(dashboard).find((run) => run.id === card.run.id) ?? null);
   const board = useMemo(() => (dashboard === null ? null : buildBoard(dashboard)), [dashboard]);
   const column = view.column ?? (board === null ? "running" : firstColumn(board));
   const issues = dashboard?.summary.runnerIssues ?? 0;
@@ -577,15 +476,6 @@ export function DashboardScreen({
           />
         ))}
       </Sheet>
-      {card === null ? null : (
-        <RunCardSheet
-          run={latestCardRun ?? card.run}
-          visible={card.open}
-          onChoose={chooseOnCard}
-          onClose={closeCard}
-          onDismiss={cardDismissed}
-        />
-      )}
       <RunSheets
         sheet={sheet ?? noticeSheet}
         port={port}
