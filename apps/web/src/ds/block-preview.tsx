@@ -79,6 +79,13 @@ import {
   QuestionSent,
   InputHistory,
   ClampedText,
+  ExchangeLane,
+  LaneAxisEvent,
+  LaneCard,
+  LaneChoices,
+  LaneGap,
+  LaneQuote,
+  LaneSlot,
   EventList,
   FoldedList,
   PanelSection,
@@ -530,6 +537,7 @@ export function BlockSections() {
                 ]}
               />
               <TimelinePreview />
+              <ExchangeLanePreview />
             </div>
           </Demo>
         </Section>
@@ -1132,6 +1140,39 @@ function TimelinePreview() {
         labels={fold}
       />
     </PanelSection>
+  );
+}
+
+function ExchangeLanePreview() {
+  const t = useTranslations("ds.blocks.lane");
+  const clamp = { expand: t("expand"), collapse: t("collapse") };
+  return (
+    <ExchangeLane label={t("label")} agentLabel={t("agent")} operatorLabel={t("operator")}>
+      <LaneAxisEvent title={t("started")} detail={t("startedDetail")} time={t("time1")} />
+      <LaneCard side="agent" title={t("question")} time={t("time2")}>
+        <ClampedText lines={3} long labels={clamp}>
+          {t("questionBody")}
+        </ClampedText>
+        <LaneChoices
+          label={t("choices")}
+          choices={[t("choiceA"), t("choiceB")]}
+          chosen={t("choiceA")}
+          chosenLabel={t("chosen")}
+        />
+      </LaneCard>
+      <LaneGap>{t("gap")}</LaneGap>
+      <LaneCard side="operator" title={t("answer")} time={t("time3")} meta={t("answerMeta")}>
+        {t("answerBody")}
+      </LaneCard>
+      <LaneAxisEvent title={t("paused")} time={t("time4")}>
+        <LaneQuote label={t("lastOutput")}>{t("lastOutputLine")}</LaneQuote>
+      </LaneAxisEvent>
+      <LaneSlot side="operator">
+        <Text variant="meta" as="p">
+          {t("slot")}
+        </Text>
+      </LaneSlot>
+    </ExchangeLane>
   );
 }
 

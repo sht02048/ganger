@@ -1,7 +1,16 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SecretBox, recordProviderUsage, saveWorkspace, toWorkspaceId } from "@ganger/db";
+import {
+  SecretBox,
+  changeRunState,
+  recordProviderUsage,
+  saveWorkspace,
+  answerRunQuestion,
+  toWorkspaceId,
+  updateRunRecords,
+} from "@ganger/db";
+import { toQuestionId } from "@ganger/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -155,6 +164,36 @@ describe("ganger mcp 서버", () => {
     }
     expect(misplaced).toEqual([]);
     expect([...found].toSorted()).toEqual(Object.values(EXTERNAL).toSorted());
+  });
+
+  it("get_run 의 고른 답과 멈춤 사건의 마지막 말은 external 칸에만 있다(GAN-46)", async () => {
+    answerRunQuestion(
+      seeded.db,
+      { runId: seeded.waiting, questionId: toQuestionId("q-1"), answer: EXTERNAL.choice },
+      at(40),
+    );
+    const stoppedLine = "EXTERNAL-stopped: merge it yourself";
+    const stopped = changeRunState(
+      seeded.db,
+      seeded.waiting,
+      { to: "ended", agentResult: "stopped-waiting-for-input", prState: "none" },
+      at(45),
+    );
+    expect(stopped.ok).toBe(true);
+    updateRunRecords(seeded.db, seeded.waiting, { lastLog: [`[assistant] ${stoppedLine}`] });
+    const { json } = await call("get_run", { runId: seeded.waiting });
+    const timeline = z
+      .object({ run: z.object({ timeline: z.array(z.record(z.string(), z.unknown())) }) })
+      .parse(json).run.timeline;
+    expect(timeline.find((event) => event["kind"] === "question")).toMatchObject({
+      external: { chosen: EXTERNAL.choice },
+    });
+    expect(timeline.find((event) => event["kind"] === "ended")).toMatchObject({
+      external: { lastLine: stoppedLine },
+    });
+    expect(
+      externalPaths(json, stoppedLine).filter((path) => !path.includes(EXTERNAL_FIELD)),
+    ).toEqual([]);
   });
 
   it("Dashboard 요약은 할 일·진행 중·러너·오늘 끝난 런과 서버 상태를 준다", async () => {

@@ -104,11 +104,31 @@ export {
 export { Dialog, DialogClose, type DialogCloseProps, type DialogProps } from "./components/dialog";
 export {
   CLAMPED_TEXT_LINES,
+  CLAMPED_TEXT_LINE_COUNTS,
   ClampedText,
   type ClampedTextLabels,
+  type ClampedTextLines,
   type ClampedTextProps,
 } from "./components/clamped-text";
 export { Disclosure } from "./components/disclosure";
+export {
+  LANE_SIDES,
+  ExchangeLane,
+  LaneAxisEvent,
+  LaneCard,
+  LaneChoices,
+  LaneGap,
+  LaneQuote,
+  LaneSlot,
+  type ExchangeLaneProps,
+  type LaneAxisEventProps,
+  type LaneCardProps,
+  type LaneChoicesProps,
+  type LaneGapProps,
+  type LaneRowElement,
+  type LaneSide,
+  type LaneSlotProps,
+} from "./components/exchange-lane";
 export {
   EVENT_ICONS,
   EVENT_TONES,

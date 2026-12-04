@@ -12,13 +12,18 @@ export interface ClampedTextLabels {
   collapse: string;
 }
 
+export const CLAMPED_TEXT_LINE_COUNTS = [2, 3] as const;
+export type ClampedTextLines = (typeof CLAMPED_TEXT_LINE_COUNTS)[number];
+
 export interface ClampedTextProps {
   children: ReactNode;
   more?: ReactNode;
   labels: ClampedTextLabels;
+  lines?: ClampedTextLines;
+  long?: boolean;
 }
 
-export const CLAMPED_TEXT_LINES = 2;
+export const CLAMPED_TEXT_LINES: ClampedTextLines = 2;
 
 function useOverflow(open: boolean) {
   const ref = useRef<HTMLDivElement>(null);
@@ -36,15 +41,25 @@ function useOverflow(open: boolean) {
   return { ref, overflow };
 }
 
-export function ClampedText({ children, more, labels }: ClampedTextProps) {
+export function ClampedText({
+  children,
+  more,
+  labels,
+  lines = CLAMPED_TEXT_LINES,
+  long = false,
+}: ClampedTextProps) {
   const [open, setOpen] = useState(false);
   const moreId = useId();
   const { ref, overflow } = useOverflow(open);
   const hasMore = more !== undefined && more !== null;
-  const expandable = hasMore || overflow || open;
+  const expandable = hasMore || long || overflow || open;
   return (
     <div data-clamped-text={open ? "open" : "closed"} {...stylex.props(styles.root)}>
-      <div ref={ref} {...stylex.props(styles.text, !open && styles.clamped)}>
+      <div
+        ref={ref}
+        data-clamped-lines={lines}
+        {...stylex.props(styles.text, !open && styles.clamped, !open && clampLines[lines])}
+      >
         {children}
       </div>
       {open && hasMore ? (
@@ -69,6 +84,13 @@ export function ClampedText({ children, more, labels }: ClampedTextProps) {
   );
 }
 
+const clampStyles = stylex.create({
+  two: { WebkitLineClamp: 2 },
+  three: { WebkitLineClamp: 3 },
+});
+
+const clampLines = { 2: clampStyles.two, 3: clampStyles.three } as const;
+
 const styles = stylex.create({
   root: { display: "flex", flexDirection: "column", alignItems: "flex-start", minWidth: 0 },
   text: {
@@ -81,7 +103,6 @@ const styles = stylex.create({
     display: "-webkit-box",
     overflow: "hidden",
     WebkitBoxOrient: "vertical",
-    WebkitLineClamp: CLAMPED_TEXT_LINES,
   },
   more: { width: "100%", minWidth: 0, paddingTop: space.s2 },
   toggle: {

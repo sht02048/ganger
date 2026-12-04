@@ -296,6 +296,7 @@ describe("MCP 쓰기 도구", () => {
     const event = detail.run.timeline.find((e) => e.kind === "mcp");
     expect(event).toEqual({
       kind: "mcp",
+      side: "operator",
       client: "Operator",
       tool: "answer_question",
       outcome: "done",

@@ -3,20 +3,32 @@ import * as stylex from "@stylexjs/stylex";
 import { isMcpRejectReason, isMcpRunTool } from "@ganger/app/mcp/actions";
 import {
   Actions,
+  ArrowUpRightIcon,
   BackLink,
   Button,
   Card,
+  ClampedText,
   CodeBlock,
   DefinitionItem,
   DefinitionList,
   Dialog,
   DialogClose,
-  Disclosure,
-  ExternalIconLink,
+  ExchangeLane,
   Field,
   Input,
+  LaneAxisEvent,
+  LaneCard,
+  LaneChoices,
+  LaneGap,
+  LaneQuote,
+  LaneSlot,
+  LinearMark,
   MotionList,
   PageHeader,
+  PullRequestIcon,
+  Tab,
+  TabPanel,
+  Tabs,
   ScreenLayout,
   Row,
   StatusPill,
@@ -32,9 +44,8 @@ import {
   SignalRow,
   buttonStyles,
   showToast,
-  textStyles,
 } from "@ganger/ui";
-import type { PillStatus, SignalTone } from "@ganger/ui";
+import type { EventTone, PillStatus, SignalTone } from "@ganger/ui";
 import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode, RefObject } from "react";
@@ -50,7 +61,7 @@ import { answerRejection } from "../home/rejection";
 import type { AnswerRejectReason } from "../home/rejection";
 import { HumanCheckAnswer, HumanCheckRequest } from "../question/human-check-answer";
 import { QuestionAnswer } from "../question/question-answer";
-import { readQuestion, sentAnswerOf } from "@ganger/app/question";
+import { questionSummary, readHumanCheck, readQuestion, sentAnswerOf } from "@ganger/app/question";
 import { AgentMessageForm, useDeliveryText } from "./agent-message-form";
 import type { AgentMessageOutcome, AgentMessageRequest } from "./agent-message-form";
 import { allBlockersOf, blockerReasonOf } from "@ganger/app/runs/model";
@@ -65,9 +76,10 @@ import { useRunNextStepText } from "../run-next-step";
 import { availableRunControl } from "@ganger/app/run-control-view";
 import type { RunControlOutcome, RunControlView } from "@ganger/app/run-control-view";
 import { CONTINUE_MESSAGE_MAX_LENGTH, toRunId } from "@ganger/core";
-import type { RunControl, RunnerId } from "@ganger/core";
+import type { RunControl, RunnerId, SummaryOutcome } from "@ganger/core";
 import type { HumanCheckDecision } from "@ganger/app/home/actions";
 import type {
+  AgentMessageDelivery,
   CiView,
   ContinueOffer,
   LogTailView,
@@ -171,8 +183,11 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
   const failure = useControlFailure(run.cancelPending ? null : run.control);
   const blockerWait =
     run.status.state === "queued" ? blockerReasonOf(run.status.queuedReason) : null;
-  const answerable =
-    run.status.state === "waiting-for-input" && run.status.input.kind !== "unknown";
+  const waitingInput =
+    run.status.state === "waiting-for-input" && run.status.input.kind !== "unknown"
+      ? run.status.input
+      : null;
+  const answerable = waitingInput !== null;
   const openedAtAnswer = useRef(false);
   useEffect(() => {
     if (props.openAtAnswer !== true || !answerable || openedAtAnswer.current) return;
@@ -180,37 +195,46 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
     focusInputField(inputRef);
   }, [props.openAtAnswer, answerable]);
 
+  const [tab, setTab] = useState<RunDetailTab>("exchange");
+  const focusInputAfterTab = useRef(false);
+  useEffect(() => {
+    if (tab !== "exchange" || !focusInputAfterTab.current) return;
+    focusInputAfterTab.current = false;
+    focusInputField(inputRef);
+  }, [tab]);
+  const goToInput = () => {
+    if (tab === "exchange") {
+      focusInputField(inputRef);
+      return;
+    }
+    focusInputAfterTab.current = true;
+    setTab("exchange");
+  };
+
   return (
     <ScreenLayout
       header={
         <PageHeader
           lead={
-            <BackLink
-              label={t(`backTo.${props.back?.origin ?? "runs"}`)}
-              render={(anchor) => (
-                <a
-                  href={props.runsHref}
-                  {...(props.back === undefined
-                    ? {}
-                    : { onClick: goBackOnPlainClick(props.back.go) })}
-                  {...anchor}
-                />
-              )}
-            />
+            <span {...stylex.props(styles.lead)}>
+              <BackLink
+                label={t(`backTo.${props.back?.origin ?? "runs"}`)}
+                render={(anchor) => (
+                  <a
+                    href={props.runsHref}
+                    {...(props.back === undefined
+                      ? {}
+                      : { onClick: goBackOnPlainClick(props.back.go) })}
+                    {...anchor}
+                  />
+                )}
+              />
+              <StatusPill status={status}>{statusName(status)}</StatusPill>
+            </span>
           }
           title={run.ticketTitle ?? run.ticketKey}
-          subtitle={[
-            ...(run.ticketTitle === null ? [] : [run.ticketKey]),
-            run.trackerProject,
-            ...(run.runner === null ? [] : [run.runner.name]),
-            ...(run.branch === null ? [] : [run.branch]),
-          ].join(t("metaSeparator"))}
-          actions={
-            <ExternalIconLink
-              href={runTicketHref(toRunId(run.id))}
-              label={`${t("openInTracker")} (${t("newTab")})`}
-            />
-          }
+          subtitle={<RunSummaryLine run={run} />}
+          actions={<HeadLinks run={run} />}
         />
       }
     >
@@ -218,7 +242,6 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
         <div ref={headRef} tabIndex={-1} {...stylex.props(styles.head, focusStyles.target)}>
           <div {...stylex.props(styles.stateRow)}>
             <p {...stylex.props(styles.stateLine)}>
-              <StatusPill status={status}>{statusName(status)}</StatusPill>
               <Text variant="meta">{when}</Text>
               <span {...stylex.props(failure !== null && styles.statusOwnLine)}>
                 <Text
@@ -308,7 +331,7 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
           <NextStepBand
             run={run}
             step={nextStep}
-            onGoToInput={() => focusInputField(inputRef)}
+            onGoToInput={goToInput}
             resume={
               resumeInBand ? (
                 <ControlRun
@@ -323,81 +346,159 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
           />
         )}
 
-        <div {...stylex.props(styles.columns)}>
-          <div {...stylex.props(styles.column)}>
-            {blockerWait === null ? null : (
-              <BlockerWaitBlock
-                wait={blockerWait}
-                cancelPending={run.cancelPending}
-                onStart={props.onStartWithoutWaiting}
-                focusAfter={() => focusFirst(cancelStatusRef, headRef)}
-              />
-            )}
+        {blockerWait === null ? null : (
+          <BlockerWaitBlock
+            wait={blockerWait}
+            cancelPending={run.cancelPending}
+            onStart={props.onStartWithoutWaiting}
+            focusAfter={() => focusFirst(cancelStatusRef, headRef)}
+          />
+        )}
 
-            {run.status.state === "waiting-for-input" && run.status.input.kind !== "unknown" ? (
-              <div
-                id={RUN_ANSWER_HASH}
-                ref={inputRef}
-                tabIndex={-1}
-                {...stylex.props(focusStyles.target)}
-              >
-                <InputBlock
-                  input={run.status.input}
-                  lastAnswer={run.lastAnswer}
-                  waitedMs={inputWaitedMs(run)}
-                  onAnswer={props.onAnswer}
-                  onHumanCheck={props.onHumanCheck}
-                  onDeny={props.onDeny}
-                  headRef={headRef}
+        {run.startError === null ? null : (
+          <Block title={t("startError.title")}>
+            <Text variant="body">{t("startError.body")}</Text>
+            <CodeBlock>{run.startError}</CodeBlock>
+          </Block>
+        )}
+
+        <Tabs<RunDetailTab>
+          value={tab}
+          onValueChange={setTab}
+          label={t("tabs.label")}
+          panels={
+            <>
+              <TabPanel value="exchange" keepMounted>
+                <Exchange
+                  run={run}
+                  input={
+                    waitingInput === null ? null : (
+                      <div
+                        id={RUN_ANSWER_HASH}
+                        ref={inputRef}
+                        tabIndex={-1}
+                        {...stylex.props(focusStyles.target)}
+                      >
+                        <InputBlock
+                          input={waitingInput}
+                          lastAnswer={run.lastAnswer}
+                          waitedMs={inputWaitedMs(run)}
+                          onAnswer={props.onAnswer}
+                          onHumanCheck={props.onHumanCheck}
+                          onDeny={props.onDeny}
+                          headRef={headRef}
+                        />
+                      </div>
+                    )
+                  }
+                  message={
+                    <AgentMessageForm
+                      key={run.id}
+                      view={run.agentMessage}
+                      hint={agentMessageHint(run)}
+                      onSend={props.onSendAgentMessage}
+                    />
+                  }
                 />
-              </div>
-            ) : null}
-
-            {run.status.state === "paused" && run.status.lastOutput !== null ? (
-              <Block title={t("lastOutput.title")}>
-                <Text variant="body">{t("lastOutput.body")}</Text>
-                {run.status.lastOutput.length === 0 ? (
-                  <Text variant="meta">{t("lastOutput.none")}</Text>
-                ) : (
-                  <CodeBlock scroll label={t("lastOutput.linesLabel")}>
-                    {run.status.lastOutput.join("\n")}
-                  </CodeBlock>
-                )}
-              </Block>
-            ) : null}
-
-            {run.startError === null ? null : (
-              <Block title={t("startError.title")}>
-                <Text variant="body">{t("startError.body")}</Text>
-                <CodeBlock>{run.startError}</CodeBlock>
-              </Block>
-            )}
-
-            <PrSection run={run} />
-
-            <Timeline runId={run.id} events={run.timeline} now={run.now} report={run.report} />
-
-            <AgentMessageForm
-              key={run.id}
-              view={run.agentMessage}
-              hint={agentMessageHint(run)}
-              onSend={props.onSendAgentMessage}
-            />
-          </div>
-
-          <div {...stylex.props(styles.column)}>
-            <Properties run={run} runnerHref={props.runnerHref} />
-            <LogTail
-              log={run.log}
-              now={run.now}
-              stalled={props.logStalled === true}
-              onRefresh={props.onRefreshLog}
-            />
-            <OtherRuns run={run} runHref={props.runHref} />
-          </div>
-        </div>
+              </TabPanel>
+              <TabPanel value="brief" keepMounted>
+                <SentBrief brief={run.brief} />
+              </TabPanel>
+              <TabPanel value="log" keepMounted>
+                <div {...stylex.props(styles.column)}>
+                  {run.status.state === "paused" && run.status.lastOutput !== null ? (
+                    <Block title={t("lastOutput.title")}>
+                      <Text variant="body">{t("lastOutput.body")}</Text>
+                      {run.status.lastOutput.length === 0 ? (
+                        <Text variant="meta">{t("lastOutput.none")}</Text>
+                      ) : (
+                        <CodeBlock scroll label={t("lastOutput.linesLabel")}>
+                          {run.status.lastOutput.join("\n")}
+                        </CodeBlock>
+                      )}
+                    </Block>
+                  ) : null}
+                  <LogTail
+                    active={tab === "log"}
+                    log={run.log}
+                    now={run.now}
+                    stalled={props.logStalled === true}
+                    onRefresh={props.onRefreshLog}
+                  />
+                </div>
+              </TabPanel>
+              <TabPanel value="info" keepMounted>
+                <div {...stylex.props(styles.column)}>
+                  <PrSection run={run} />
+                  <Properties run={run} runnerHref={props.runnerHref} />
+                  <OtherRuns run={run} runHref={props.runHref} />
+                </div>
+              </TabPanel>
+            </>
+          }
+        >
+          <Tab value="exchange" count={run.exchangeCount}>
+            {t("tabs.exchange")}
+          </Tab>
+          <Tab value="brief">{t("tabs.brief")}</Tab>
+          <Tab value="log">{t("tabs.log")}</Tab>
+          <Tab value="info">{t("tabs.info")}</Tab>
+        </Tabs>
       </div>
     </ScreenLayout>
+  );
+}
+
+const RUN_DETAIL_TABS = ["exchange", "brief", "log", "info"] as const;
+type RunDetailTab = (typeof RUN_DETAIL_TABS)[number];
+
+function RunSummaryLine({ run }: { run: RunDetail }) {
+  const t = useTranslations("run");
+  const agentName = useAgentName();
+  const { duration } = useTime();
+  return [
+    run.runner?.name ?? t("props.noRunner"),
+    agentName(run.agent),
+    run.executionMs === null
+      ? t("head.notStarted")
+      : t("head.worked", { duration: duration(run.executionMs) }),
+    t("head.exchanges", { count: run.exchangeCount }),
+  ].join(t("metaSeparator"));
+}
+
+function HeadLinks({ run }: { run: RunDetail }) {
+  const t = useTranslations("run");
+  const link = stylex.props(...buttonStyles("secondary"));
+  const pr = run.pullRequest;
+  return (
+    <span {...stylex.props(styles.headLinks)}>
+      <a
+        href={runTicketHref(toRunId(run.id))}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`${t("head.openTicket", { key: run.ticketKey })} (${t("newTab")})`}
+        data-variant="secondary"
+        {...link}
+      >
+        <LinearMark />
+        <span>{run.ticketKey}</span>
+        <ArrowUpRightIcon />
+      </a>
+      {pr === null ? null : (
+        <a
+          href={pr.url}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`${t("head.openPr", { pr: pr.displayId })} (${t("newTab")})`}
+          data-variant="secondary"
+          {...link}
+        >
+          <PullRequestIcon />
+          <span>{t("head.pr", { pr: pr.displayId })}</span>
+          <ArrowUpRightIcon />
+        </a>
+      )}
+    </span>
   );
 }
 
@@ -433,17 +534,24 @@ function Block({
   );
 }
 
-function SentBrief({ brief }: { brief: string }) {
+function SentBrief({ brief }: { brief: string | null }) {
   const t = useTranslations("run.brief");
+  if (brief === null) {
+    return (
+      <Text variant="meta" as="p">
+        {t("none")}
+      </Text>
+    );
+  }
   return (
-    <Disclosure flat summary={t("title")}>
+    <div {...stylex.props(styles.stack)}>
       <Text variant="meta" as="p">
         {t("body")}
       </Text>
       <CodeBlock scroll label={t("label")}>
         {brief}
       </CodeBlock>
-    </Disclosure>
+    </div>
   );
 }
 
@@ -1406,127 +1514,334 @@ function lastDigit(displayId: string): number {
   return Number.isNaN(digit) ? -1 : digit;
 }
 
-function Timeline({
-  runId,
-  events,
-  now,
-  report,
+export const LANE_GAP_MS = 30 * 60 * 1000;
+
+export function laneGapBefore(previous: TimelineEvent | null, event: TimelineEvent): number | null {
+  if (previous === null) return null;
+  const gap = Date.parse(event.at) - Date.parse(previous.at);
+  return gap > LANE_GAP_MS ? gap : null;
+}
+
+const LANE_CLAMP_LINES = 3;
+
+function isLong(text: string): boolean {
+  return text.trimEnd().split("\n").length > LANE_CLAMP_LINES;
+}
+
+function axisTone(event: TimelineEvent, summary: SummaryOutcome | null): EventTone {
+  if (event.kind === "ended") return summary === "failed" ? "problem" : "neutral";
+  if (event.kind === "merged") return "merged";
+  if (event.kind === "disconnected" || event.kind === "unreachable") return "problem";
+  return "neutral";
+}
+
+function Exchange({
+  run,
+  input,
+  message,
 }: {
-  runId: string;
-  events: ReadonlyArray<TimelineEvent>;
-  now: string;
-  report: string | null;
+  run: RunDetail;
+  input: ReactNode;
+  message: ReactNode;
 }) {
-  const t = useTranslations("run.timeline");
-  const reportText = useTranslations("run.report");
-  const domain = useTranslations("domain");
-  const laterPr = useTranslations("run.laterPr");
-  const { stamp } = useTime();
-  const deliveryText = useDeliveryText();
-  const toolName = (tool: string): string => (isMcpRunTool(tool) ? t(`mcpTool.${tool}`) : tool);
-  const eventTitle = (event: TimelineEvent): string =>
-    event.kind === "mcp"
-      ? t("mcp", { client: event.client })
-      : event.kind === "continued-from" || event.kind === "continued-by"
-        ? t(event.kind, { number: event.runNumber, digit: event.runNumber % 10 })
-        : event.kind === "pr-opened" || event.kind === "merged"
-          ? t(event.kind, { pr: event.displayId, digit: lastDigit(event.displayId) })
-          : t(event.kind);
-  const eventDetail = (event: TimelineEvent): string | null => {
-    switch (event.kind) {
-      case "mcp":
-        if (event.outcome === "done") return toolName(event.tool);
-        return isMcpRejectReason(event.reason)
-          ? t("mcpRejected", {
-              tool: toolName(event.tool),
-              reason: t(`mcpReason.${event.reason}`),
-            })
-          : t("mcpRejectedUnknown", { tool: toolName(event.tool) });
-      case "operator-message":
-        return event.delivery.status === "sent"
-          ? event.body
-          : `${event.body}\n${deliveryText(event.delivery)}`;
-      case "question":
-      case "human-check":
-      case "answer":
-      case "permission":
-        return event.body;
-      case "denied":
-        return event.body === "" ? null : event.body;
-      case "ended":
-        return domain(`agentResult.${event.agentResult}`);
-      case "later-pr":
-        return laterPr(event.state);
-      case "assigned":
-      case "started":
-      case "waiting-for-input":
-      case "resumed":
-      case "paused":
-      case "unpaused":
-      case "unreachable":
-      case "disconnected":
-      case "reconnected":
-      case "cancel-requested":
-      case "continued-from":
-      case "continued-by":
-      case "pr-opened":
-      case "merged":
-        return null;
-    }
-  };
+  const t = useTranslations("run.lane");
+  const agentName = useAgentName();
+  const { duration } = useTime();
+  const rows = timelineRows(run.timeline);
+  const reportFailed = run.timeline.some(
+    (event) => event.kind === "ended" && event.agentResult === "reported-failure",
+  );
   return (
-    <Block title={t("title")} compact>
-      <ol {...stylex.props(styles.timeline, styles.motionTimeline)}>
-        <MotionList
-          as="li"
-          enter="rise"
-          items={timelineRows(events)}
-          getKey={(row) => row.key}
-          itemGap="row"
-          resetKey={runId}
-        >
-          {({ event }) => {
-            const detail = eventDetail(event);
-            return (
-              <Row
-                trailing={
-                  <time dateTime={event.at} {...stylex.props(textStyles("meta"))}>
-                    {stamp(event.at, now)}
-                  </time>
-                }
-              >
-                <span {...stylex.props(styles.eventBody)}>
-                  <Text variant="ui" tone="strong">
-                    {eventTitle(event)}
-                  </Text>
-                  {detail === null ? null : (
-                    <Text variant="meta" wrap="pre">
-                      {detail}
-                    </Text>
-                  )}
-                  {event.kind !== "ended" ? null : report === null ? (
-                    <Text variant="meta">{reportText("none")}</Text>
-                  ) : (
-                    <CodeBlock scroll label={reportText("label")}>
-                      {report}
-                    </CodeBlock>
-                  )}
-                </span>
-              </Row>
-            );
-          }}
-        </MotionList>
-      </ol>
-    </Block>
+    <ExchangeLane
+      label={t("label")}
+      agentLabel={agentName(run.agent)}
+      operatorLabel={t("operator")}
+      footer={message}
+    >
+      <MotionList
+        as="li"
+        enter="rise"
+        items={rows.map((row, index) => ({
+          ...row,
+          gapMs: laneGapBefore(rows[index - 1]?.event ?? null, row.event),
+        }))}
+        getKey={(row) => row.key}
+        resetKey={run.id}
+      >
+        {({ event, gapMs }) => (
+          <>
+            {gapMs === null ? null : <LaneGap as="div">{duration(gapMs)}</LaneGap>}
+            <LaneEvent
+              event={event}
+              now={run.now}
+              reportFailed={reportFailed}
+              summary={run.status.state === "ended" ? run.status.summary : null}
+            />
+          </>
+        )}
+      </MotionList>
+      {input === null ? null : <LaneSlot side="operator">{input}</LaneSlot>}
+    </ExchangeLane>
   );
 }
 
+function LaneText({ text, full = null }: { text: string; full?: string | null }) {
+  const t = useTranslations("run.lane");
+  const more =
+    full === null || full === "" || full === text ? null : (
+      <Text variant="body" as="p" wrap="pre">
+        {full}
+      </Text>
+    );
+  return (
+    <ClampedText
+      lines={LANE_CLAMP_LINES}
+      long={isLong(text)}
+      labels={{ expand: t("expand"), collapse: t("collapse") }}
+      {...(more === null ? {} : { more })}
+    >
+      {text}
+    </ClampedText>
+  );
+}
+
+function afterHeadline(body: string, headline: string): string {
+  const trimmed = body.trimStart();
+  return (trimmed.startsWith(headline) ? trimmed.slice(headline.length) : trimmed).trim();
+}
+
+function structuredQuestionText(body: string): { text: string; full: string | null } {
+  const read = readQuestion(body, []);
+  const headline = read.structure?.headline ?? "";
+  if (headline !== "") return { text: headline, full: afterHeadline(body, headline) };
+  return {
+    text: questionSummary(body, []),
+    full: read.choices.length === 0 || read.after.length === 0 ? null : read.after.join("\n\n"),
+  };
+}
+
+function humanCheckText(body: string): { text: string; full: string | null } {
+  const headline = readHumanCheck(body)?.headline ?? "";
+  return headline === ""
+    ? { text: body, full: null }
+    : { text: headline, full: afterHeadline(body, headline) };
+}
+
+function LaneEvent({
+  event,
+  now,
+  reportFailed,
+  summary,
+}: {
+  event: TimelineEvent;
+  now: string;
+  reportFailed: boolean;
+  summary: SummaryOutcome | null;
+}) {
+  const t = useTranslations("run.lane");
+  const timeline = useTranslations("run.timeline");
+  const domain = useTranslations("domain");
+  const laterPr = useTranslations("run.laterPr");
+  const { stamp, duration } = useTime();
+  const deliveryText = useDeliveryText();
+  const toolName = (tool: string): string =>
+    isMcpRunTool(tool) ? timeline(`mcpTool.${tool}`) : tool;
+  const time = <time dateTime={event.at}>{stamp(event.at, now)}</time>;
+  switch (event.kind) {
+    case "question":
+      return (
+        <LaneCard as="div" side="agent" title={t("question")} time={time}>
+          <LaneText {...structuredQuestionText(event.fullBody)} />
+          {event.choices.length === 0 ? null : (
+            <LaneChoices
+              label={t("choices")}
+              choices={event.choices}
+              chosen={event.chosen}
+              chosenLabel={t("chosen")}
+            />
+          )}
+        </LaneCard>
+      );
+    case "human-check":
+      return (
+        <LaneCard as="div" side="agent" title={t("human-check")} time={time}>
+          <LaneText {...humanCheckText(event.body)} />
+        </LaneCard>
+      );
+    case "permission":
+      return (
+        <LaneCard as="div" side="agent" title={t("permission")} time={time}>
+          <LaneText text={event.body} />
+        </LaneCard>
+      );
+    case "report":
+      return (
+        <LaneCard
+          as="div"
+          side="agent"
+          title={t(reportFailed ? "reportFailure" : "report")}
+          time={time}
+        >
+          <LaneText text={event.body} />
+        </LaneCard>
+      );
+    case "answer":
+      return (
+        <LaneCard
+          as="div"
+          side="operator"
+          title={t("answer")}
+          time={time}
+          meta={t("after", {
+            duration: duration(Math.max(0, Date.parse(event.at) - Date.parse(event.askedAt))),
+          })}
+        >
+          <LaneText text={event.body} />
+        </LaneCard>
+      );
+    case "denied":
+      return (
+        <LaneCard as="div" side="operator" title={t("denied")} time={time}>
+          {event.body === "" ? null : <LaneText text={event.body} />}
+        </LaneCard>
+      );
+    case "operator-message":
+      return (
+        <LaneCard
+          as="div"
+          side="operator"
+          title={t("message")}
+          time={time}
+          meta={t(`delivery.${deliveryKind(event.delivery)}`)}
+        >
+          <LaneText text={event.body} />
+          {event.delivery.status === "failed" ? (
+            <Text variant="meta" as="p" tone="problem">
+              {deliveryText(event.delivery)}
+            </Text>
+          ) : event.delivery.status === "sent" || event.delivery.status === "sending" ? null : (
+            <Text variant="meta" as="p">
+              {deliveryText(event.delivery)}
+            </Text>
+          )}
+        </LaneCard>
+      );
+    case "mcp":
+      return (
+        <LaneCard
+          as="div"
+          side="operator"
+          title={timeline("mcp", { client: event.client })}
+          time={time}
+        >
+          {event.outcome === "done"
+            ? toolName(event.tool)
+            : isMcpRejectReason(event.reason)
+              ? timeline("mcpRejected", {
+                  tool: toolName(event.tool),
+                  reason: timeline(`mcpReason.${event.reason}`),
+                })
+              : timeline("mcpRejectedUnknown", { tool: toolName(event.tool) })}
+        </LaneCard>
+      );
+    case "ended":
+      return (
+        <LaneAxisEvent
+          as="div"
+          title={timeline("ended")}
+          detail={domain(`agentResult.${event.agentResult}`)}
+          time={time}
+          tone={axisTone(event, summary)}
+        >
+          {event.lastLine === undefined ? null : (
+            <LaneQuote label={t("lastOutput")}>{event.lastLine}</LaneQuote>
+          )}
+        </LaneAxisEvent>
+      );
+    case "paused":
+      return (
+        <LaneAxisEvent
+          as="div"
+          title={timeline("paused")}
+          time={time}
+          tone={axisTone(event, summary)}
+        >
+          {event.lastLine === undefined ? null : (
+            <LaneQuote label={t("lastOutput")}>{event.lastLine}</LaneQuote>
+          )}
+        </LaneAxisEvent>
+      );
+    case "later-pr":
+      return (
+        <LaneAxisEvent
+          as="div"
+          title={timeline("later-pr")}
+          detail={laterPr(event.state)}
+          time={time}
+          tone={event.state === "merged" ? "merged" : "neutral"}
+        />
+      );
+    case "continued-from":
+    case "continued-by":
+      return (
+        <LaneAxisEvent
+          as="div"
+          title={timeline(event.kind, { number: event.runNumber, digit: event.runNumber % 10 })}
+          time={time}
+        />
+      );
+    case "pr-opened":
+    case "merged":
+      return (
+        <LaneAxisEvent
+          as="div"
+          title={timeline(event.kind, { pr: event.displayId, digit: lastDigit(event.displayId) })}
+          time={time}
+          tone={axisTone(event, summary)}
+        />
+      );
+    case "assigned":
+    case "started":
+    case "waiting-for-input":
+    case "resumed":
+    case "unpaused":
+    case "unreachable":
+    case "disconnected":
+    case "reconnected":
+    case "cancel-requested":
+      return (
+        <LaneAxisEvent
+          as="div"
+          title={timeline(event.kind)}
+          time={time}
+          tone={axisTone(event, summary)}
+        />
+      );
+  }
+}
+
+function deliveryKind(delivery: AgentMessageDelivery): "sending" | "sent" | "failed" {
+  switch (delivery.status) {
+    case "sent":
+      return "sent";
+    case "failed":
+      return "failed";
+    case "sending":
+    case "after-resume":
+    case "after-reconnect":
+    case "stopping-follow-up":
+      return "sending";
+  }
+}
+
 function LogTail({
+  active,
   log,
   now,
   stalled,
   onRefresh,
 }: {
+  active: boolean;
   log: LogTailView;
   now: string;
   stalled: boolean;
@@ -1560,14 +1875,14 @@ function LogTail({
       break;
     case "stored":
       note = t("stored", { count: log.lines.length });
-      body = <LogLines lines={log.lines} />;
+      body = <LogLines lines={log.lines} active={active} />;
       break;
     case "done":
       note = t.rich("fetched", {
         count: log.lines.length,
         time: () => time(log.at, t("fetchedLabel")),
       });
-      body = <LogLines lines={log.lines} />;
+      body = <LogLines lines={log.lines} active={active} />;
       break;
   }
   const live = log.kind !== "none" && log.kind !== "stored";
@@ -1604,14 +1919,14 @@ function LogTail({
   );
 }
 
-function LogLines({ lines }: { lines: ReadonlyArray<string> }) {
+function LogLines({ lines, active }: { lines: ReadonlyArray<string>; active: boolean }) {
   const t = useTranslations("run.log");
   const ref = useRef<HTMLPreElement>(null);
   const text = lines.join("\n");
   useEffect(() => {
     const element = ref.current;
-    if (element !== null) element.scrollTop = element.scrollHeight;
-  }, [text]);
+    if (element !== null && active) element.scrollTop = element.scrollHeight;
+  }, [text, active]);
   if (lines.length === 0) return <Text variant="meta">{t("empty")}</Text>;
   return (
     <CodeBlock ref={ref} scroll label={t("linesLabel")}>
@@ -1646,6 +1961,7 @@ function Properties({
   const agentName = useAgentName();
   const t = useTranslations("run.props");
   const root = useTranslations("run");
+  const domain = useTranslations("domain");
   const { duration } = useTime();
   const separator = root("metaSeparator");
 
@@ -1665,12 +1981,13 @@ function Properties({
         <DefinitionItem label={t("agentModel")}>
           {[agentName(run.agent), run.model ?? t("defaultModel")].join(separator)}
         </DefinitionItem>
-        <DefinitionItem label={t("waitedExecuted")}>
-          {[
-            duration(run.waitMs),
-            run.executionMs === null ? t("notStarted") : duration(run.executionMs),
-          ].join(separator)}
-        </DefinitionItem>
+        {run.branch === null ? null : (
+          <DefinitionItem label={t("branch")}>
+            <Text variant="ui" tone="strong" mono>
+              {run.branch}
+            </Text>
+          </DefinitionItem>
+        )}
         {run.worktree === null ? null : (
           <DefinitionItem label={t("worktree")}>
             <Text variant="ui" tone="strong" mono>
@@ -1678,8 +1995,18 @@ function Properties({
             </Text>
           </DefinitionItem>
         )}
+        <DefinitionItem label={t("waitedExecuted")}>
+          {[
+            duration(run.waitMs),
+            run.executionMs === null ? t("notStarted") : duration(run.executionMs),
+          ].join(separator)}
+        </DefinitionItem>
+        {run.status.state === "ended" ? (
+          <DefinitionItem label={t("result")}>
+            {domain(`agentResult.${run.status.agentResult}`)}
+          </DefinitionItem>
+        ) : null}
       </DefinitionList>
-      {run.brief === null ? null : <SentBrief brief={run.brief} />}
     </Card>
   );
 }
@@ -1807,15 +2134,7 @@ const styles = stylex.create({
     gap: space.s3,
     marginInlineStart: "auto",
   },
-  columns: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: `minmax(0, 1fr) ${size.detailAsideWidth}`,
-      [breakpoints.detailStacked]: "minmax(0, 1fr)",
-    },
-    alignItems: "start",
-    gap: space.s6,
-  },
+
   column: { display: "flex", flexDirection: "column", gap: space.s6, minWidth: 0 },
   blockHead: {
     display: "flex",
@@ -1837,6 +2156,6 @@ const styles = stylex.create({
     padding: 0,
     listStyle: "none",
   },
-  motionTimeline: { gap: 0, marginBottom: `calc(${space.px2} * -1)` },
-  eventBody: { display: "flex", flexDirection: "column", gap: space.px2, minWidth: 0 },
+  lead: { display: "inline-flex", alignItems: "center", gap: space.s2 },
+  headLinks: { display: "flex", flexWrap: "wrap", gap: space.s2 },
 });

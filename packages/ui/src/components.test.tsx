@@ -88,6 +88,13 @@ import {
   FactCell,
   FactCells,
   ClampedText,
+  ExchangeLane,
+  LaneAxisEvent,
+  LaneCard,
+  LaneChoices,
+  LaneGap,
+  LaneQuote,
+  LaneSlot,
   EVENT_ICONS,
   EventList,
   FoldedList,
@@ -2169,6 +2176,66 @@ describe("지나온 일 부품(GAN-44)", () => {
     );
     expect(html).toContain('data-clamped-text="closed"');
     expect(html).not.toContain("<button");
+  });
+
+  it("ClampedText 는 lines 로 3줄까지 보이고, long 이면 재기 전에도 「전체 보기」 단추를 단다", () => {
+    const html = renderToString(
+      <ClampedText lines={3} long labels={{ expand: "전체 보기", collapse: "접기" }}>
+        긴 질문
+      </ClampedText>,
+    );
+    expect(html).toContain('data-clamped-lines="3"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("전체 보기");
+    const short = renderToString(
+      <ClampedText labels={{ expand: "자세히", collapse: "접기" }}>짧은 보고</ClampedText>,
+    );
+    expect(short).toContain('data-clamped-lines="2"');
+  });
+
+  it("ExchangeLane 은 에이전트 카드를 왼쪽, 운영자 카드를 오른쪽, 사건·공백·입력 자리를 가운데 축에 그린다", () => {
+    const html = renderToString(
+      <ExchangeLane
+        label="주고받은 말"
+        agentLabel="Claude Code"
+        operatorLabel="나"
+        footer={<p>에이전트에게 보내기</p>}
+      >
+        <LaneAxisEvent title="시작" detail="runner-1" time="09:14" tone="progress" />
+        <LaneCard side="agent" title="질문했어요" time="09:20">
+          돌릴까요?
+          <LaneChoices
+            label="고를 수 있던 답"
+            choices={["돌려 주세요", "멈춰 주세요"]}
+            chosen="돌려 주세요"
+            chosenLabel="고른 답"
+          />
+        </LaneCard>
+        <LaneGap>6시간 51분</LaneGap>
+        <LaneCard side="operator" title="답했어요" time="16:11" meta="6시간 51분 뒤">
+          돌려 주세요
+        </LaneCard>
+        <LaneAxisEvent title="멈춤" time="16:30" tone="problem">
+          <LaneQuote label="마지막 출력">답을 기다릴게요</LaneQuote>
+        </LaneAxisEvent>
+        <LaneSlot side="operator">
+          <p>답하기 칸</p>
+        </LaneSlot>
+      </ExchangeLane>,
+    );
+    expect(html).toContain('aria-label="주고받은 말"');
+    expect(html.match(/data-lane-side="axis"/g)).toHaveLength(2);
+    expect(html).toContain('data-lane-card="agent"');
+    expect(html).toContain('data-lane-card="operator"');
+    expect(html).toContain("data-lane-gap");
+    expect(html).toContain("6시간 51분 뒤");
+    expect(html).toContain('data-lane-tone="problem"');
+    expect(html).toContain("<blockquote");
+    expect(html).toContain('data-lane-slot="operator"');
+    expect(html.match(/data-lane-chosen/g)).toHaveLength(1);
+    expect(html.indexOf("data-lane-footer")).toBeGreaterThan(html.indexOf("</ol>"));
+    expect(html).toContain("고른 답");
+    expect(html.indexOf("Claude Code")).toBeLessThan(html.indexOf("나</span>"));
   });
 
   it("FoldedList 는 limit 을 넘으면 처음과 끝만 남기고 가운데를 「N개 더 보기」로 접는다", () => {

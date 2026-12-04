@@ -159,6 +159,7 @@ function panelEventOf(entry: TimelineEntry, context: PanelContext): PanelTimelin
     case "continued-from":
     case "continued-by":
     case "mcp":
+    case "report":
       return null;
   }
 }

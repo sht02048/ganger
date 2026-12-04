@@ -159,6 +159,7 @@ describe("Runs·Run 상세를 Query로(브라우저, 0125)", () => {
   it("로그 다시 받기 뒤에는 그 런의 상세만 다시 읽는다", async (context) => {
     const detail = await newPage(context, { stream: "blocked" });
     await open(detail, `/runs/${logRun}`, runDetailQueryKey(logRun));
+    await detail.page.getByRole("tab", { name: run.tabs.log }).click();
     await detail.page.waitForTimeout(SETTLE_MS);
     const before = detail.serverCalls.length;
 
@@ -227,6 +228,7 @@ describe("Runs·Run 상세를 Query로(브라우저, 0125)", () => {
   it("로그 받는 중 폴링 15번이 끝나도 로그가 오지 않으면 다시 요청하는 길을 보인다(가짜 시계)", async (context) => {
     const detail = await newPage(context, { stream: "blocked", clock: true });
     await open(detail, `/runs/${stalledLogRun}`, runDetailQueryKey(stalledLogRun));
+    await detail.page.getByRole("tab", { name: run.tabs.log }).click();
     await expect.poll(() => detail.page.locator("main").innerText()).toContain(run.log.pending);
     await detail.page.clock.pauseAt((await detail.page.evaluate(() => Date.now())) + 100);
 

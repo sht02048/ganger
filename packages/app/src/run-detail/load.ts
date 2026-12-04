@@ -28,6 +28,7 @@ import type { HomeLastAnswer } from "../home/model.js";
 import { todoClearedOf } from "../todo-cleared.js";
 import { runControlOf, withoutPauses } from "../run-control.js";
 import { deliveryOf, timelineOf } from "./timeline.js";
+import { exchangeCountOf } from "./model.js";
 import type { QueuedReason } from "../runs/model.js";
 import { diagnosePrRead } from "../pr-read-diagnosis.js";
 import type { PrReadDiagnosis, ServerGitHub } from "../pr-read-diagnosis.js";
@@ -43,7 +44,7 @@ import type {
   RunDetailPage,
   RunDetailStatus,
   RunLink,
-  TimelineEvent,
+  TimelineFact,
 } from "./model.js";
 
 export function loadRunDetail(
@@ -88,6 +89,18 @@ export function loadRunDetail(
     message,
     delivery: deliveryOf(message, run, records),
   }));
+
+  const timeline = timelineOf({
+    run,
+    records,
+    changes: listRunStateChanges(db, run.id),
+    questions,
+    permissionWaits,
+    cancelRequestedAt: cancelRequest?.requestedAt ?? null,
+    mcpActions: listRunMcpActions(db, run.id),
+    agentMessages,
+    continuation: continuationEvents(run, continuedFrom, continuedBy, ticketRuns),
+  });
 
   const detail: RunDetail = {
     id: run.id,
@@ -140,17 +153,8 @@ export function loadRunDetail(
       accepting: acceptsAgentMessage(run.state) && !cancelPending,
       latest: agentMessages.at(-1)?.delivery ?? null,
     },
-    timeline: timelineOf({
-      run,
-      records,
-      changes: listRunStateChanges(db, run.id),
-      questions,
-      permissionWaits,
-      cancelRequestedAt: cancelRequest?.requestedAt ?? null,
-      mcpActions: listRunMcpActions(db, run.id),
-      agentMessages,
-      continuation: continuationEvents(run, continuedFrom, continuedBy, ticketRuns),
-    }),
+    timeline,
+    exchangeCount: exchangeCountOf(timeline),
     log: logOf(db, run, records),
     otherRuns: otherRunsOf(db, run),
     continuedFrom,
@@ -206,8 +210,8 @@ function continuationEvents(
   continuedFrom: RunLink | null,
   continuedBy: RunLink | null,
   ticketRuns: ReadonlyArray<StoredRun>,
-): TimelineEvent[] {
-  const events: TimelineEvent[] = [];
+): TimelineFact[] {
+  const events: TimelineFact[] = [];
   if (continuedFrom !== null) {
     events.push({
       kind: "continued-from",
