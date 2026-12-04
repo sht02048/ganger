@@ -962,7 +962,7 @@ describe("이어서 맡긴 런 체인(GAN-47)", () => {
     });
   });
 
-  it("Permission으로 기다리다 끝난 런은 짝짓지 않는다", () => {
+  it("Permission으로 기다리다 끝난 런은 앞서 남은 답 없는 질문이 있어도 짝짓지 않는다", () => {
     const { db } = seedDatabase();
     const first = assign(db, "ACME-73", 10);
     walk(db, first, 10, [
@@ -970,6 +970,7 @@ describe("이어서 맡긴 런 체인(GAN-47)", () => {
       { to: "waiting-for-input" },
       { to: "ended", agentResult: "stopped-waiting-for-input", prState: "none" },
     ]);
+    recordRunQuestions(db, first, [{ ...HUMAN_CHECK, askedAt: minutes(11.5) }]);
     recordPermissionWaits(db, first, [
       {
         id: toPermissionRequestId("perm-73"),

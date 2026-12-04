@@ -479,9 +479,12 @@ function continueAnswerOf(db: Database, previous: StoredRun): ContinueAnswer | n
   if (last?.to !== "ended" || last.from !== "waiting-for-input") return null;
   const unanswered = listRunQuestions(db, previous.id)
     .filter((question) => question.answer === null)
-    .toSorted((a, b) => a.askedAt.getTime() - b.askedAt.getTime())
     .at(-1);
-  return unanswered === undefined
+  if (unanswered === undefined) return null;
+  const laterPermission = listRunPermissionWaits(db, previous.id).some(
+    (wait) => wait.requestedAt.getTime() > unanswered.askedAt.getTime(),
+  );
+  return laterPermission
     ? null
     : { kind: unanswered.kind, askedAt: unanswered.askedAt.toISOString() };
 }
