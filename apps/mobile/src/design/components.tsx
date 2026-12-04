@@ -410,7 +410,8 @@ export interface TagItem {
   onPress: (() => void) | null;
 }
 
-const TAG_HEIGHT = lineHeight.small + space.px2 * 2 + 2;
+const TAG_BORDER = 1;
+const TAG_HEIGHT = lineHeight.small + space.px2 * 2 + TAG_BORDER * 2;
 const TAG_HIT_SLOP = {
   top: (size.touchTarget - TAG_HEIGHT) / 2,
   bottom: (size.touchTarget - TAG_HEIGHT) / 2,
@@ -420,7 +421,14 @@ const TAG_HIT_SLOP = {
 
 export function TagList({ label, items }: { label: string; items: ReadonlyArray<TagItem> }) {
   return (
-    <View testID="tag-list" accessibilityLabel={label} style={styles.tagList}>
+    <View
+      testID="tag-list"
+      accessibilityLabel={label}
+      style={[
+        styles.tagList,
+        items.some((item) => item.onPress !== null) ? styles.tagListLinked : null,
+      ]}
+    >
       {items.map((item, index) =>
         item.onPress === null ? (
           <View key={`${index}:${item.text}`} style={styles.tag}>
@@ -1182,7 +1190,7 @@ export function SwitchRow({
       aria-disabled={disabled}
       disabled={disabled}
       onPress={() => onChange(!value)}
-      style={styles.switchRow}
+      style={({ pressed }) => [styles.switchRow, pressed && !disabled ? styles.pressed : null]}
     >
       <View style={styles.switchLabel}>
         <Text variant="body" tone="primary">
@@ -1210,21 +1218,40 @@ type SheetClose =
 const SHEET_SWIPE_CLOSE_DISTANCE = size.listRow * 2;
 const SHEET_SWIPE_CLOSE_VELOCITY = 0.5;
 
-function useSwipeDown(onClose: (() => void) | undefined) {
+function settleSheet(offset: Animated.Value) {
+  Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start();
+}
+
+function useSwipeDown(onClose: (() => void) | undefined, visible: boolean, reduceMotion: boolean) {
   const close = useRef(onClose);
+  const still = useRef(reduceMotion);
   useEffect(() => {
     close.current = onClose;
+    still.current = reduceMotion;
   });
   const [offset] = useState(() => new Animated.Value(0));
   const [panHandlers, setPanHandlers] = useState<GestureResponderHandlers>({});
+  const [swipedClosed, setSwipedClosed] = useState(0);
   useEffect(() => {
-    const settle = () => Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start();
-    const slideOut = (onSwipeClose: () => void) =>
+    if (swipedClosed > 0 && visible) settleSheet(offset);
+  }, [swipedClosed, visible, offset]);
+  useEffect(() => {
+    const settle = () => settleSheet(offset);
+    const closeBySwipe = (onSwipeClose: () => void) => {
+      onSwipeClose();
+      setSwipedClosed((count) => count + 1);
+    };
+    const slideOut = (onSwipeClose: () => void) => {
+      if (still.current) {
+        closeBySwipe(onSwipeClose);
+        return;
+      }
       Animated.timing(offset, {
         toValue: Dimensions.get("window").height,
         duration: motion.sheetSwipeOut,
         useNativeDriver: true,
-      }).start(() => onSwipeClose());
+      }).start(() => closeBySwipe(onSwipeClose));
+    };
     const responder = PanResponder.create({
       onMoveShouldSetPanResponder: (_, gesture) =>
         close.current !== undefined && gesture.dy > space.s2 && gesture.dy > Math.abs(gesture.dx),
@@ -1269,8 +1296,8 @@ export function Sheet({
   const insets = useSafeAreaInsets();
   const screenShown = useContext(ScreenShown);
   const keyboard = useKeyboardVisible();
-  const swipe = useSwipeDown(onClose);
   const reduceMotion = useReduceMotion();
+  const swipe = useSwipeDown(onClose, visible, reduceMotion);
   useEffect(() => {
     if (visible) swipe.offset.setValue(0);
   }, [visible, swipe.offset]);
@@ -1786,12 +1813,13 @@ const styles = StyleSheet.create({
   dashItem: { flexDirection: "row", gap: space.s2 },
   dashText: { flex: 1 },
   tagList: { flexDirection: "row", flexWrap: "wrap", gap: space.px6 },
+  tagListLinked: { rowGap: size.touchTarget - TAG_HEIGHT },
   tag: {
     maxWidth: "100%",
     paddingHorizontal: space.s2,
     paddingVertical: space.px2,
     borderRadius: radius.pill,
-    borderWidth: 1,
+    borderWidth: TAG_BORDER,
     borderColor: colors.borderDefault,
     backgroundColor: colors.bgControl,
   },

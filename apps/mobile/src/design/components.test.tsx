@@ -32,6 +32,7 @@ import {
   Chip,
   ChoiceChips,
   FoldedBand,
+  TagList,
   FoldedText,
   IconButton,
   LinkButton,
@@ -57,7 +58,8 @@ import {
   pillColorsOf,
 } from "./components";
 import { ICONS, NextIcon } from "./icons";
-import { AccessibilityInfo, Platform } from "react-native";
+import { AccessibilityInfo, Animated, Dimensions, PanResponder, Platform } from "react-native";
+import type { PanResponderCallbacks, PanResponderGestureState } from "react-native";
 
 import { KeptScreen } from "../kept-screen";
 import { WORDMARK } from "./wordmark";
@@ -1063,6 +1065,25 @@ describe("Sheet 접근성과 움직임(GAN-39)", () => {
     expect(nativePropOf(sheet, "animationType")).toBe("slide");
   });
 
+  it("움직임 줄이기를 한 번 읽은 뒤 여는 시트는 첫 화면부터 fade다", async () => {
+    reduceMotion(true);
+    mount(
+      <Sheet visible title="첫 시트" closeLabel="닫기" onClose={() => {}}>
+        내용
+      </Sheet>,
+    );
+    await settle();
+    mount(
+      <Sheet visible title="둘째 시트" closeLabel="닫기" onClose={() => {}}>
+        내용
+      </Sheet>,
+    );
+    const sheets = document.body.querySelectorAll('[data-testid="sheet"]');
+    const second = sheets[sheets.length - 1];
+    if (second === undefined) throw new Error("sheet not found");
+    expect(nativePropOf(second, "animationType")).toBe("fade");
+  });
+
   it("움직임 줄이기가 꺼져 있으면 아래에서 밀어 올린다", async () => {
     reduceMotion(false);
     mount(
@@ -1073,6 +1094,157 @@ describe("Sheet 접근성과 움직임(GAN-39)", () => {
     await settle();
     const sheet = element(document.body, '[data-testid="sheet"]');
     expect(nativePropOf(sheet, "animationType")).toBe("slide");
+  });
+});
+
+function swipeGesture(): {
+  release: (gesture: Partial<PanResponderGestureState>) => void;
+} {
+  let callbacks: PanResponderCallbacks = {};
+  const create = PanResponder.create.bind(PanResponder);
+  vi.spyOn(PanResponder, "create").mockImplementation((config) => {
+    callbacks = config;
+    return create(config);
+  });
+  return {
+    release: (gesture) => {
+      const state: PanResponderGestureState = {
+        stateID: 0,
+        moveX: 0,
+        moveY: 0,
+        x0: 0,
+        y0: 0,
+        dx: 0,
+        dy: 0,
+        vx: 0,
+        vy: 0,
+        numberActiveTouches: 0,
+        ...gesture,
+      };
+      const onRelease = callbacks.onPanResponderRelease;
+      if (onRelease === undefined) throw new Error("no release handler");
+      act(() => {
+        Reflect.apply(onRelease, undefined, [{}, state]);
+      });
+    },
+  };
+}
+
+function animations() {
+  const timing = vi.spyOn(Animated, "timing").mockImplementation(() => ({
+    start: (done) => done?.({ finished: true }),
+    stop: () => {},
+    reset: () => {},
+  }));
+  const spring = vi.spyOn(Animated, "spring").mockImplementation(() => ({
+    start: () => {},
+    stop: () => {},
+    reset: () => {},
+  }));
+  return { timing, spring };
+}
+
+describe("Sheet 밀어서 닫기(GAN-39)", () => {
+  it("멀리 밀면 되튀지 않고 끝까지 내린 뒤 닫는다", async () => {
+    reduceMotion(false);
+    const gesture = swipeGesture();
+    const motion = animations();
+    vi.spyOn(Dimensions, "get").mockReturnValue({
+      width: 390,
+      height: 844,
+      scale: 3,
+      fontScale: 1,
+    });
+    const onClose = vi.fn<() => void>();
+    const { rerender } = mountRerendering(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={onClose}>
+        내용
+      </Sheet>,
+    );
+    await settle();
+    onClose.mockImplementation(() =>
+      rerender(
+        <Sheet visible={false} title="Workspace" closeLabel="닫기" onClose={onClose}>
+          내용
+        </Sheet>,
+      ),
+    );
+    gesture.release({ dy: 400, vy: 1 });
+    expect(motion.timing).toHaveBeenCalledOnce();
+    expect(motion.timing.mock.calls[0]?.[1].toValue).toBe(844);
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(motion.spring).not.toHaveBeenCalled();
+  });
+
+  it("닫기를 거절하면(보내는 중) 시트를 제자리로 되돌린다", async () => {
+    reduceMotion(false);
+    const gesture = swipeGesture();
+    const motion = animations();
+    const onClose = vi.fn<() => void>();
+    mount(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={onClose}>
+        내용
+      </Sheet>,
+    );
+    await settle();
+    gesture.release({ dy: 400, vy: 1 });
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(motion.spring).toHaveBeenCalledOnce();
+    expect(motion.spring.mock.calls[0]?.[1].toValue).toBe(0);
+  });
+
+  it("조금만 밀면 닫지 않고 되돌린다", async () => {
+    reduceMotion(false);
+    const gesture = swipeGesture();
+    const motion = animations();
+    const onClose = vi.fn<() => void>();
+    mount(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={onClose}>
+        내용
+      </Sheet>,
+    );
+    await settle();
+    gesture.release({ dy: 20, vy: 0.1 });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(motion.timing).not.toHaveBeenCalled();
+    expect(motion.spring).toHaveBeenCalledOnce();
+  });
+
+  it("움직임 줄이기면 끌어내리는 움직임 없이 바로 닫는다", async () => {
+    reduceMotion(true);
+    const gesture = swipeGesture();
+    const motion = animations();
+    const onClose = vi.fn<() => void>();
+    mount(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={onClose}>
+        내용
+      </Sheet>,
+    );
+    await settle();
+    gesture.release({ dy: 400, vy: 1 });
+    expect(motion.timing).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe("TagList 누르는 곳(GAN-39)", () => {
+  it("눌리는 칩이 있으면 줄 사이를 벌려 위아래 누르는 곳 44가 옆 줄 칩과 겹치지 않는다", () => {
+    const host = mount(
+      <TagList
+        label="근거"
+        items={[
+          { text: "https://example.com/a", onPress: () => {} },
+          { text: "docs/a.md", onPress: null },
+        ]}
+      />,
+    );
+    const list = element(host, '[data-testid="tag-list"]');
+    const slop = nativePropOf(element(host, '[role="link"]'), "hitSlop");
+    if (typeof slop !== "object" || slop === null) throw new Error("no hitSlop");
+    const top: unknown = Reflect.get(slop, "top");
+    const bottom: unknown = Reflect.get(slop, "bottom");
+    if (typeof top !== "number" || typeof bottom !== "number") throw new Error("bad hitSlop");
+    expect(parseFloat(getComputedStyle(list).rowGap)).toBeGreaterThanOrEqual(top + bottom);
   });
 });
 
