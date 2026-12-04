@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { privacyPolicyUrlOf } from "./privacy-policy";
 import { INITIAL_NOTIFICATION_PREFERENCES, SettingsScreen } from "./settings-screen";
-import type { SettingsConnection } from "./settings-screen";
+import type { SettingsConnection, SettingsNotifications } from "./settings-screen";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -26,6 +26,7 @@ const connection: SettingsConnection = {
   deviceName: null,
   disconnectFailed: false,
   disconnecting: false,
+  forgetting: false,
   forgetFailed: false,
   onDisconnect: () => undefined,
   onForgetLocal: () => undefined,
@@ -38,7 +39,12 @@ const demo = {
   onPreferencesChange: () => undefined,
 };
 
-function mount(props: { mode: "live" | "demo"; privacyPolicyUrl: string | null }): HTMLElement {
+function mount(props: {
+  mode: "live" | "demo";
+  privacyPolicyUrl: string | null;
+  connection?: Partial<SettingsConnection>;
+  notifications?: SettingsNotifications;
+}): HTMLElement {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -51,7 +57,10 @@ function mount(props: { mode: "live" | "demo"; privacyPolicyUrl: string | null }
         }}
       >
         <SettingsScreen
-          {...(props.mode === "live" ? { connection } : { demo })}
+          {...(props.mode === "live"
+            ? { connection: { ...connection, ...props.connection } }
+            : { demo })}
+          {...(props.notifications === undefined ? {} : { notifications: props.notifications })}
           privacyPolicyUrl={props.privacyPolicyUrl}
           onBack={() => undefined}
         />
@@ -116,5 +125,105 @@ describe("빌드 설정의 처리방침 주소 읽기(GAN-11)", () => {
     { privacyPolicyUrl: 42 },
   ])("extra 가 %j 이면 주소가 없다고 본다", (extra) => {
     expect(privacyPolicyUrlOf(extra)).toBeNull();
+  });
+});
+
+const byLabel = (label: string) =>
+  document.body.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+
+describe("연결 끊기와 이 기기에서만 지우기 확인(GAN-40)", () => {
+  it("연결 끊기를 누르면 확인 시트를 띄우고, 확인 전에는 끊지 않는다", async () => {
+    const onDisconnect = vi.fn<() => void>();
+    mount({ mode: "live", privacyPolicyUrl: null, connection: { onDisconnect } });
+    await press(byLabel("이 기기 연결 끊기"));
+    expect(document.body.textContent).toContain("이 기기 연결을 끊을까요?");
+    expect(document.body.textContent).toContain("끊으면 Mac에서 QR을 다시 읽어야 해요");
+    expect(onDisconnect).not.toHaveBeenCalled();
+    await press(byLabel("연결 끊기"));
+    expect(onDisconnect).toHaveBeenCalledOnce();
+  });
+
+  it("확인 시트에서 닫기를 누르면 끊지 않는다", async () => {
+    const onDisconnect = vi.fn<() => void>();
+    mount({ mode: "live", privacyPolicyUrl: null, connection: { onDisconnect } });
+    await press(byLabel("이 기기 연결 끊기"));
+    const close = [...document.body.querySelectorAll('[data-testid="sheet"] [aria-label="닫기"]')];
+    await press(close.at(-1) ?? null);
+    expect(onDisconnect).not.toHaveBeenCalled();
+  });
+
+  it("끊는 중에는 라벨을 「끊는 중이에요」로 바꾸고 다시 누르지 못하게 한다", () => {
+    mount({ mode: "live", privacyPolicyUrl: null, connection: { disconnecting: true } });
+    const button = byLabel("끊는 중이에요");
+    expect(button?.getAttribute("aria-disabled")).toBe("true");
+    expect(byLabel("이 기기 연결 끊기")).toBeNull();
+  });
+
+  it("이 기기에서만 지우기도 확인을 거치고, 지우는 중에는 「지우는 중이에요」로 바꾼다", async () => {
+    const onForgetLocal = vi.fn<() => void>();
+    mount({
+      mode: "live",
+      privacyPolicyUrl: null,
+      connection: { disconnectFailed: true, onForgetLocal },
+    });
+    await press(byLabel("이 기기에서만 지우기"));
+    expect(document.body.textContent).toContain("이 기기에서만 지울까요?");
+    expect(onForgetLocal).not.toHaveBeenCalled();
+    await press(byLabel("이 기기에서 지우기"));
+    expect(onForgetLocal).toHaveBeenCalledOnce();
+  });
+
+  it("지우는 중에는 두 버튼을 다 끈다", () => {
+    mount({
+      mode: "live",
+      privacyPolicyUrl: null,
+      connection: { disconnectFailed: true, forgetting: true },
+    });
+    expect(byLabel("지우는 중이에요")?.getAttribute("aria-disabled")).toBe("true");
+    expect(byLabel("이 기기 연결 끊기")?.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("서버 주소는 고를 수 있다", () => {
+    const host = mount({ mode: "live", privacyPolicyUrl: null });
+    const server = [...host.querySelectorAll("[dir]")].find(
+      (element) => element.textContent === "https://ganger.example.com",
+    );
+    if (server === undefined) throw new Error("no server value");
+    expect(getComputedStyle(server).userSelect).not.toBe("none");
+    expect(server.className).toContain("userSelect");
+  });
+});
+
+describe("알림 설정 불러오기(GAN-40)", () => {
+  it("읽는 동안 「불러오는 중이에요」를 보인다", () => {
+    const host = mount({
+      mode: "live",
+      privacyPolicyUrl: null,
+      notifications: {
+        preferences: null,
+        loading: true,
+        disabled: true,
+        message: null,
+        onChange: () => undefined,
+      },
+    });
+    expect(host.textContent).toContain("불러오는 중이에요");
+    expect(host.querySelector('[role="switch"]')).toBeNull();
+  });
+
+  it("다 읽으면 불러오는 중 문구를 거둔다", () => {
+    const host = mount({
+      mode: "live",
+      privacyPolicyUrl: null,
+      notifications: {
+        preferences: INITIAL_NOTIFICATION_PREFERENCES,
+        loading: false,
+        disabled: false,
+        message: null,
+        onChange: () => undefined,
+      },
+    });
+    expect(host.textContent).not.toContain("불러오는 중이에요");
+    expect(host.querySelector('[role="switch"]')).not.toBeNull();
   });
 });

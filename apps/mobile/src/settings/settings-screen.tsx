@@ -3,9 +3,9 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
-import { Button, Card, LinkButton, SwitchRow, useBottomInset } from "../design/components";
+import { Button, Card, LinkButton, Sheet, SwitchRow, useBottomInset } from "../design/components";
 import { Text } from "../design/text";
-import { space } from "../design/tokens";
+import { size, space } from "../design/tokens";
 import { t } from "../i18n";
 import { openWebLink } from "../runs/open-link";
 import { ScreenHeader } from "../screen-header";
@@ -37,11 +37,19 @@ export const INITIAL_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   },
 };
 
-function InfoRow({ label, value }: { label: string; value: string }) {
+function InfoRow({
+  label,
+  value,
+  selectable = false,
+}: {
+  label: string;
+  value: string;
+  selectable?: boolean;
+}) {
   return (
     <View style={styles.infoRow}>
       <Text variant="meta">{label}</Text>
-      <Text variant="body" tone="primary">
+      <Text variant="body" tone="primary" selectable={selectable}>
         {value}
       </Text>
     </View>
@@ -55,6 +63,7 @@ export interface SettingsConnection {
   deviceName: string | null;
   disconnectFailed: boolean;
   disconnecting: boolean;
+  forgetting: boolean;
   forgetFailed: boolean;
   onDisconnect: () => void;
   onForgetLocal: () => void;
@@ -68,29 +77,73 @@ export interface SettingsDemo {
   onExit?: () => void;
 }
 
+type ConnectionConfirm = "disconnect" | "forget";
+
+function ConfirmSheet({
+  confirm,
+  visible,
+  onConfirm,
+  onClose,
+}: {
+  confirm: ConnectionConfirm;
+  visible: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const messages = confirm === "forget" ? "settings.forgetConfirm" : "settings.disconnectConfirm";
+  return (
+    <Sheet
+      visible={visible}
+      title={t(`${messages}.title`)}
+      closeLabel={t("common.close")}
+      onClose={onClose}
+    >
+      <Text variant="body">{t(`${messages}.body`)}</Text>
+      <Button variant="danger" label={t(`${messages}.confirm`)} onPress={onConfirm} />
+      <Button label={t("common.close")} onPress={onClose} />
+    </Sheet>
+  );
+}
+
 function ConnectionCard({ connection }: { connection: SettingsConnection }) {
+  const [confirm, setConfirm] = useState<ConnectionConfirm>("disconnect");
+  const [confirming, setConfirming] = useState(false);
+  const ask = (which: ConnectionConfirm) => {
+    setConfirm(which);
+    setConfirming(true);
+  };
+  const confirmed = () => {
+    setConfirming(false);
+    if (confirm === "disconnect") connection.onDisconnect();
+    else connection.onForgetLocal();
+  };
+  const busy = connection.disconnecting || connection.forgetting;
   return (
     <Card>
-      <InfoRow label={t("settings.server")} value={connection.server} />
+      <InfoRow label={t("settings.server")} value={connection.server} selectable />
       <InfoRow label={t("settings.connection")} value={connection.status} />
       {connection.deviceName === null ? null : (
         <InfoRow label={t("settings.deviceName")} value={connection.deviceName} />
       )}
       {connection.serverVersion === null ? null : (
-        <InfoRow label={t("settings.serverVersion")} value={connection.serverVersion} />
+        <InfoRow label={t("settings.serverVersion")} value={connection.serverVersion} selectable />
       )}
       <Button
-        label={t("settings.disconnect")}
+        label={connection.disconnecting ? t("settings.disconnecting") : t("settings.disconnect")}
         variant="danger"
-        disabled={connection.disconnecting}
-        onPress={connection.onDisconnect}
+        disabled={busy}
+        onPress={() => ask("disconnect")}
       />
       {connection.disconnectFailed ? (
         <>
           <Text variant="meta" tone="problem" accessibilityRole="alert">
             {t("settings.disconnectFailed")}
           </Text>
-          <Button label={t("settings.forgetLocal")} onPress={connection.onForgetLocal} />
+          <Button
+            label={connection.forgetting ? t("settings.forgetting") : t("settings.forgetLocal")}
+            disabled={busy}
+            onPress={() => ask("forget")}
+          />
           {connection.forgetFailed ? (
             <Text variant="meta" tone="problem" accessibilityRole="alert">
               {t("settings.forgetFailed")}
@@ -98,12 +151,19 @@ function ConnectionCard({ connection }: { connection: SettingsConnection }) {
           ) : null}
         </>
       ) : null}
+      <ConfirmSheet
+        confirm={confirm}
+        visible={confirming}
+        onConfirm={confirmed}
+        onClose={() => setConfirming(false)}
+      />
     </Card>
   );
 }
 
 export interface SettingsNotifications {
   preferences: NotificationPreferences | null;
+  loading?: boolean;
   disabled: boolean;
   message: string | null;
   hint?: string | null;
@@ -112,6 +172,7 @@ export interface SettingsNotifications {
 
 function NotificationSections({
   preferences,
+  loading = false,
   disabled,
   message,
   hint = null,
@@ -128,6 +189,11 @@ function NotificationSections({
             {message}
           </Text>
         )}
+        {preferences === null && loading ? (
+          <View style={styles.switchPlaceholder}>
+            <Text variant="meta">{t("settings.notificationsLoading")}</Text>
+          </View>
+        ) : null}
         {preferences === null ? null : (
           <SwitchRow
             label={t("settings.notificationsOn")}
@@ -248,4 +314,5 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { padding: space.s4, gap: space.s3 },
   infoRow: { gap: space.s1 },
+  switchPlaceholder: { minHeight: size.touchTarget, justifyContent: "center" },
 });

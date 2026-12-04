@@ -432,7 +432,12 @@ export function SettledRow({
   if (onOpen === undefined) return <View style={styles.settled}>{content}</View>;
   return (
     <PressableRow
-      accessibilityLabel={[ticketName(run), t(`status.${status}`), trailing]
+      accessibilityLabel={[
+        ticketName(run),
+        t(`status.${status}`),
+        trailing,
+        ...(run.pullRequest?.problems ?? []).map(prProblemLabel),
+      ]
         .filter((part) => part !== "")
         .join(t("card.labelSeparator"))}
       onPress={onOpen}

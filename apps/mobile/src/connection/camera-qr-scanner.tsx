@@ -1,37 +1,54 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useEffect, useRef } from "react";
-import { StyleSheet } from "react-native";
+import { Linking, StyleSheet } from "react-native";
 
-import { CameraFrame } from "../design/components";
+import { Button, CameraFrame } from "../design/components";
 import { Text } from "../design/text";
 import { t } from "../i18n";
 
-export function CameraQrScanner({ onRead }: { onRead: (text: string) => void }) {
+export function CameraQrScanner({
+  onRead,
+  onPaste,
+}: {
+  onRead: (text: string) => void;
+  onPaste: () => void;
+}) {
   const [permission, requestPermission] = useCameraPermissions();
   const read = useRef(false);
   useEffect(() => {
     if (permission?.granted === false && permission.canAskAgain) void requestPermission();
   }, [permission, requestPermission]);
-  if (permission === null) return null;
+  if (permission === null || (!permission.granted && permission.canAskAgain)) {
+    return <CameraFrame>{null}</CameraFrame>;
+  }
   if (!permission.granted) {
-    if (permission.canAskAgain) return null;
     return (
-      <Text variant="meta" tone="problem" accessibilityRole="alert">
-        {t("connection.cameraDenied")}
-      </Text>
+      <>
+        <Text variant="meta" tone="problem" accessibilityRole="alert">
+          {t("connection.cameraDenied")}
+        </Text>
+        <Button
+          label={t("connection.openSettings")}
+          onPress={() => void Linking.openSettings().catch(() => undefined)}
+        />
+        <Button label={t("connection.paste")} onPress={onPaste} />
+      </>
     );
   }
   return (
-    <CameraFrame>
-      <CameraView
-        style={StyleSheet.absoluteFill}
-        barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-        onBarcodeScanned={({ data }) => {
-          if (read.current) return;
-          read.current = true;
-          onRead(data);
-        }}
-      />
-    </CameraFrame>
+    <>
+      <Text variant="meta">{t("connection.scanning")}</Text>
+      <CameraFrame>
+        <CameraView
+          style={StyleSheet.absoluteFill}
+          barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+          onBarcodeScanned={({ data }) => {
+            if (read.current) return;
+            read.current = true;
+            onRead(data);
+          }}
+        />
+      </CameraFrame>
+    </>
   );
 }

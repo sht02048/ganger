@@ -1,14 +1,17 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ComponentRef, ReactNode } from "react";
 import { AccessibilityInfo, ScrollView, StyleSheet, View } from "react-native";
 
+import { useReduceMotion } from "../design/accessibility";
 import { RestingMascot } from "../design/brand";
 import {
+  BusyText,
   Button,
   Chip,
   ChoiceChips,
   IconButton,
   PickerButton,
+  RadioRow,
   Sheet,
   TabBar,
   useBottomInset,
@@ -33,6 +36,7 @@ import {
   firstColumn,
   hasNoRuns,
   runsOf,
+  SETTLED_VISIBLE,
 } from "./model";
 import type { Board, ColumnKey, DashboardRun, EndedRun } from "./model";
 import { RunCard, SettledRow } from "./run-card";
@@ -213,6 +217,9 @@ function ColumnBody({
             : board.done.settled.map((run) => (
                 <SettledItem key={run.id} run={run} showWorkspace={showWorkspace} onOpen={onOpen} />
               ))}
+          {todoOnly || board.done.settledTotal <= board.done.settled.length ? null : (
+            <Text variant="meta">{t("dashboard.settledLimit", { count: SETTLED_VISIBLE })}</Text>
+          )}
         </>
       );
   }
@@ -228,6 +235,7 @@ export function DashboardScreen({
   actionsDisabled = false,
   port = demoRunPort,
   onRetry,
+  retrying = false,
   onRefresh,
   openRun = null,
   openRunSettled = false,
@@ -243,6 +251,7 @@ export function DashboardScreen({
   actionsDisabled?: boolean;
   port?: RunPort;
   onRetry?: () => void;
+  retrying?: boolean;
   onRefresh?: () => Promise<void>;
   openRun?: { id: string } | null;
   openRunSettled?: boolean;
@@ -296,10 +305,17 @@ export function DashboardScreen({
         return;
     }
   };
-  const { workspaceId, todoOnly } = view;
+  const { workspaceId } = view;
   const dashboard = useMemo(() => snapshot.dashboardFor(workspaceId), [snapshot, workspaceId]);
   const board = useMemo(() => (dashboard === null ? null : buildBoard(dashboard)), [dashboard]);
   const column = view.column ?? (board === null ? "running" : firstColumn(board));
+  const todoOnly = view.todoOnly && column !== "queued";
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const reduceMotion = useReduceMotion();
+  const chooseColumn = (next: ColumnKey) => {
+    scroll.current?.scrollTo({ y: 0, animated: next === column && !reduceMotion });
+    if (next !== column) onViewChange({ ...view, column: next });
+  };
   const issues = dashboard?.summary.runnerIssues ?? 0;
   const openingColumn =
     view.column === null && dashboard !== null && board !== null && !hasNoRuns(dashboard)
@@ -372,6 +388,7 @@ export function DashboardScreen({
         />
       </View>
       <ScrollView
+        ref={scroll}
         contentContainerStyle={[styles.content, showBoard ? null : bottomInset]}
         {...(refreshControl === undefined ? {} : { refreshControl })}
       >
@@ -385,21 +402,23 @@ export function DashboardScreen({
                 {countLine(board, column)}
               </Text>
             </View>
-            <ChoiceChips<CardFilter>
-              label={t("dashboard.filter.label")}
-              options={[
-                { value: "all", label: t("dashboard.filter.all") },
-                {
-                  value: "todo",
-                  label: t("dashboard.filter.todo", { count: columnTodoCount(board, column) }),
-                  accessibilityLabel: t("dashboard.filter.todoLabel", {
-                    count: columnTodoCount(board, column),
-                  }),
-                },
-              ]}
-              value={todoOnly ? "todo" : "all"}
-              onChange={(next) => onViewChange({ ...view, todoOnly: next === "todo" })}
-            />
+            {column === "queued" ? null : (
+              <ChoiceChips<CardFilter>
+                label={t("dashboard.filter.label")}
+                options={[
+                  { value: "all", label: t("dashboard.filter.all") },
+                  {
+                    value: "todo",
+                    label: t("dashboard.filter.todo", { count: columnTodoCount(board, column) }),
+                    accessibilityLabel: t("dashboard.filter.todoLabel", {
+                      count: columnTodoCount(board, column),
+                    }),
+                  },
+                ]}
+                value={todoOnly ? "todo" : "all"}
+                onChange={(next) => onViewChange({ ...view, todoOnly: next === "todo" })}
+              />
+            )}
             <ColumnBody
               board={board}
               column={column}
@@ -418,16 +437,22 @@ export function DashboardScreen({
               <Text variant="page" heading>
                 {t("dashboard.title")}
               </Text>
-              <Text variant="meta" tone="secondary">
-                {dashboard !== null
-                  ? dashboardSummary(dashboard)
-                  : onRetry === undefined
-                    ? t("common.loading")
-                    : t("connection.noWorkspaceData")}
-              </Text>
+              {dashboard === null && onRetry === undefined ? (
+                <BusyText label={t("common.loading")} />
+              ) : (
+                <Text variant="meta" tone="secondary">
+                  {dashboard === null
+                    ? t("connection.noWorkspaceData")
+                    : dashboardSummary(dashboard)}
+                </Text>
+              )}
             </View>
             {dashboard === null && onRetry !== undefined ? (
-              <Button label={t("common.retry")} onPress={onRetry} />
+              <Button
+                label={retrying ? t("connection.band.reading") : t("common.retry")}
+                disabled={retrying}
+                onPress={onRetry}
+              />
             ) : null}
             {dashboard === null ? null : (
               <View style={styles.empty}>
@@ -457,7 +482,7 @@ export function DashboardScreen({
             };
           })}
           value={column}
-          onChange={(next) => onViewChange({ ...view, column: next })}
+          onChange={chooseColumn}
         />
       ) : null}
       <Sheet
@@ -466,17 +491,22 @@ export function DashboardScreen({
         closeLabel={t("common.close")}
         onClose={() => setPicking(false)}
       >
-        <Button
-          label={t("dashboard.allWorkspaces")}
-          onPress={() => chooseWorkspace(ALL_WORKSPACES)}
-        />
-        {snapshot.workspaces.map((workspace) => (
-          <Button
-            key={workspace.id}
-            label={workspace.name}
-            onPress={() => chooseWorkspace(workspace.id)}
-          />
-        ))}
+        <View
+          accessibilityRole="radiogroup"
+          accessibilityLabel={t("dashboard.chooseWorkspace")}
+          style={styles.workspaceList}
+        >
+          {[{ id: ALL_WORKSPACES, name: t("dashboard.allWorkspaces") }, ...snapshot.workspaces].map(
+            (workspace) => (
+              <RadioRow
+                key={workspace.id}
+                label={workspace.name}
+                selected={workspace.id === workspaceId}
+                onPress={() => chooseWorkspace(workspace.id)}
+              />
+            ),
+          )}
+        </View>
       </Sheet>
       <RunSheets
         sheet={sheet ?? noticeSheet}
@@ -500,6 +530,7 @@ const styles = StyleSheet.create({
   workspace: { flex: 1, alignItems: "flex-start" },
   content: { padding: space.s4, gap: space.s3 },
   heading: { gap: space.s1 },
+  workspaceList: { gap: space.s2 },
   columnEmpty: { paddingVertical: space.s8, alignItems: "center" },
   empty: { alignItems: "center", gap: space.s4, paddingVertical: space.s8 },
 });
