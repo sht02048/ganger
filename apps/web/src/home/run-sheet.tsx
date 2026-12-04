@@ -40,6 +40,7 @@ import type { RunControlOutcome } from "@ganger/app/run-control-view";
 import type { RunControl } from "@ganger/core";
 import { HumanCheckAnswer } from "../question/human-check-answer";
 import { QuestionAnswer } from "../question/question-answer";
+import { isPlainLinkClick } from "../navigation/in-app-links";
 import { runTicketHref } from "../run-ticket-href";
 import type { SheetMode } from "./run-card";
 import { RunKey, cardStatus, runHref, ticketHref, useRunText } from "./run-text";
@@ -499,7 +500,7 @@ function RunLinks({ run, detailLink }: { run: HomeRun; detailLink: DetailLink | 
           ? {}
           : {
               onClick: (event: MouseEvent<HTMLAnchorElement>) => {
-                if (!isPlainClick(event)) return;
+                if (!isPlainLinkClick(event)) return;
                 event.preventDefault();
                 detailLink.onOpen(run);
               },
@@ -633,10 +634,6 @@ export function useSheetControl(
       },
     );
   };
-}
-
-function isPlainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
-  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
 function ControlBlock({ run, onControl }: { run: HomeRun; onControl: SheetControl }) {

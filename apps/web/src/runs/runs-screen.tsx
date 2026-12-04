@@ -185,6 +185,7 @@ interface HeldPanel {
   mode: SheetMode;
   tab: SheetTab;
   closed: boolean;
+  opening: number;
 }
 
 function RunsRunSheet({
@@ -199,21 +200,31 @@ function RunsRunSheet({
   const t = useTranslations("home");
   const loaded = panelRun != null && panelRun.run.id === selectedId ? panelRun : null;
   const [held, setHeld] = useState<HeldPanel | null>(null);
-  if (loaded !== null && held?.panel !== loaded) {
-    const same = held !== null && !held.closed && held.panel.run.id === loaded.run.id;
-    const mode: SheetMode = same ? held.mode : opensAnswer(loaded.run) ? "answer" : "summary";
-    setHeld({
-      panel: loaded,
-      mode,
-      tab: same ? held.tab : initialSheetTab(loaded.run, mode),
-      closed: false,
-    });
+  const liveOpening = useRef<number | null>(null);
+  if (loaded !== null) {
+    if (held === null || held.closed || held.panel.run.id !== loaded.run.id) {
+      const mode: SheetMode = opensAnswer(loaded.run) ? "answer" : "summary";
+      setHeld({
+        panel: loaded,
+        mode,
+        tab: initialSheetTab(loaded.run, mode),
+        closed: false,
+        opening: (held?.opening ?? 0) + 1,
+      });
+    } else if (held.panel !== loaded) {
+      setHeld({ ...held, panel: loaded });
+    }
+  } else if (held !== null && !held.closed) {
+    setHeld({ ...held, closed: true });
   }
-  if (loaded === null && held !== null && !held.closed) setHeld({ ...held, closed: true });
   const open = loaded !== null;
+  const opening = held?.opening ?? 0;
+  useEffect(() => {
+    liveOpening.current = open ? opening : null;
+  }, [open, opening]);
   const onControl = useSheetControl(actions.onControl);
   const onSent: SheetSentHandler = (run, sent) => {
-    const showing = selectedId === run.id;
+    const showing = liveOpening.current === opening;
     if (sent === "answered" && showing) return;
     showToast(t(`sheetSent.${sent}`, { key: run.ticketKey }));
     if (showing) onClose();

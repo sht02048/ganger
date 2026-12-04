@@ -136,6 +136,14 @@ async function settle() {
   });
 }
 
+async function press(element: HTMLElement) {
+  await act(async () => {
+    element.click();
+    await Promise.resolve();
+  });
+  await settle();
+}
+
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
 
 function row(): HTMLElement {
@@ -190,5 +198,29 @@ describe("Runs 런 패널(GAN-45)", () => {
     await settle();
     expect(dialog()).toBeNull();
     expect(document.activeElement).toBe(row());
+  });
+
+  it("닫았다가 같은 줄을 다시 열면 고른 탭이 남지 않고 첫 탭부터 연다", async () => {
+    draw();
+    await press(row());
+    const tabs = () => [...(dialog()?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
+    const selected = () =>
+      tabs()
+        .find((tab) => tab.getAttribute("aria-selected") === "true")
+        ?.getAttribute("aria-label");
+    const question = tabs().find(
+      (tab) => tab.getAttribute("aria-label") === homeJson.sheet.tabs.questionNone,
+    );
+    if (question === undefined) throw new Error("no question tab");
+    await press(question);
+    expect(selected()).toBe(homeJson.sheet.tabs.questionNone);
+    const close = [...(dialog()?.querySelectorAll("button") ?? [])].find(
+      (button) => button.textContent === homeJson.sheet.close,
+    );
+    if (close === undefined) throw new Error("no close");
+    await press(close);
+    expect(dialog()).toBeNull();
+    await press(row());
+    expect(selected()).toBe(homeJson.sheet.tabs.run);
   });
 });
