@@ -77,6 +77,7 @@ let endedRun: RunId;
 let keptRun: RunId;
 let messageRun: RunId;
 let narrowMessageRun: RunId;
+let narrowQuestionRun: RunId;
 let draftRun: RunId;
 let failedSendRun: RunId;
 let typingRun: RunId;
@@ -210,7 +211,11 @@ describe("Run 상세 보내기 뒤 포커스와 안내(브라우저, 0051)", () 
     await expect
       .poll(() => input.evaluate((element) => element === document.activeElement))
       .toBe(true);
-    await page.getByText(run.timeline["operator-message"], { exact: true }).waitFor();
+    await page
+      .locator('[data-lane-card="operator"]')
+      .filter({ hasText: run.lane.message })
+      .filter({ hasText: "끝내기 전에 push 해 주세요" })
+      .waitFor();
     expect(listRunAgentMessages(db, messageRun).map((message) => message.body)).toEqual([
       "끝내기 전에 push 해 주세요",
     ]);
@@ -315,6 +320,22 @@ describe("Run 상세 보내기 뒤 포커스와 안내(브라우저, 0051)", () 
     await expect.poll(() => input.inputValue()).toBe("");
   });
 
+  it("400px 에서 질문을 기다리는 런의 주고받은 말과 답하기 칸이 가로로 넘치지 않는다(GAN-46)", async () => {
+    await page.setViewportSize({ width: 400, height: 844 });
+    await open(narrowQuestionRun);
+    await page.getByRole("region", { name: run.question.title }).waitFor();
+    const agentCard = page.locator('[data-lane-card="agent"]').last();
+    await agentCard.waitFor();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    const cardLeft = (await agentCard.boundingBox())?.x;
+    const slotLeft = (await page.locator('[data-lane-slot="operator"] > div').boundingBox())?.x;
+    expect(cardLeft).toBeDefined();
+    expect(slotLeft).toBe(cardLeft);
+  });
+
   it("400px 에서도 에이전트에게 보내기가 가로로 넘치지 않는다(0147)", async () => {
     await page.setViewportSize({ width: 400, height: 844 });
     await open(narrowMessageRun);
@@ -327,6 +348,7 @@ describe("Run 상세 보내기 뒤 포커스와 안내(브라우저, 0051)", () 
 
   it("로그를 열면 마지막 줄이 보이고 키보드로 스크롤할 수 있다", async () => {
     await open(endedRun);
+    await page.getByRole("tab", { name: run.tabs.log }).click();
     const log = page.getByRole("region", { name: run.log.linesLabel });
     await log.waitFor();
     const atBottom = await log.evaluate(
@@ -425,6 +447,16 @@ function seed(db: Database): void {
   cancelRun = startRun("ACME-13");
   messageRun = startRun("ACME-18");
   narrowMessageRun = startRun("ACME-19");
+  narrowQuestionRun = startRun("ACME-46");
+  ok(changeRunState(db, narrowQuestionRun, { to: "waiting-for-input" }));
+  recordRunQuestions(db, narrowQuestionRun, [
+    {
+      id: toQuestionId("q-46"),
+      body: "Which database should the cache use? SQLite keeps it after a restart, memory is faster but empty after a restart, and Redis needs one more service on the runner.",
+      options: ["SQLite", "Memory", "Redis"],
+      askedAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
+    },
+  ]);
   draftRun = startRun("ACME-20");
   failedSendRun = startRun("ACME-23");
   typingRun = startRun("ACME-28");

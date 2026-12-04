@@ -115,6 +115,20 @@ function problemCalloutBlocks(html: string, title: string): string[] {
   throw new Error("unclosed problem callout");
 }
 
+function panelOf(html: string, tab: "exchange" | "brief" | "log" | "info"): string {
+  const start = html.indexOf(`-panel-${tab}"`);
+  if (start === -1) throw new Error(`no ${tab} panel`);
+  const from = html.lastIndexOf("<div", start);
+  const next = html.indexOf('role="tabpanel"', start);
+  return html.slice(from, next === -1 ? undefined : html.lastIndexOf("<div", next));
+}
+
+function laneOf(html: string): string {
+  const start = html.indexOf("data-exchange-lane");
+  if (start === -1) throw new Error("no lane");
+  return html.slice(start, html.indexOf("</ol>", start));
+}
+
 function valueOf(html: string, label: string): string | undefined {
   const after = html.split(`>${label}</dt>`)[1];
   return after === undefined ? undefined : text(after.split("</dd>")[0] ?? "").trim();
@@ -150,15 +164,58 @@ describe("Run 상세의 돌아가기 (0181)", () => {
   );
 });
 
-describe("Run 상세 머리 부제(GAN-29 회귀)", () => {
-  it("메뉴 화면과 달리 머리에 키·프로젝트 부제를 그대로 둔다", () => {
+describe("Run 상세 머리(GAN-46)", () => {
+  const headerOf = (html: string) => /<header[^]*?<\/header>/.exec(html)?.[0] ?? "";
+
+  it("머리 요약 한 줄은 러너 · 에이전트 · 일한 시간 · 주고받음 N번이다", () => {
     const { db, ids } = seedDatabase();
     const run = found(db, ids.get("ACME-10"));
-    const html = render({ kind: "found", run });
-    const header = /<header[^]*?<\/header>/.exec(html)?.[0] ?? "";
-    const subtitle = /<p[^>]*>([^<]*)<\/p>/.exec(header)?.[1] ?? "";
-    expect(subtitle).toContain("ACME-10");
-    expect(subtitle).toContain(run.trackerProject);
+    const html = render({ kind: "found", run: { ...run, exchangeCount: 3 } });
+    const subtitle = /<p[^>]*>([^<]*)<\/p>/.exec(headerOf(html))?.[1] ?? "";
+    expect(subtitle.split(runJson.metaSeparator)).toEqual([
+      run.runner?.name,
+      "Claude Code",
+      expect.stringMatching(/일함$/),
+      runJson.head.exchanges.replace("{count}", "3"),
+    ]);
+  });
+
+  it("머리에 돌아가기, 상태 알약, 티켓 제목이 이 순서로 있다", () => {
+    const { db } = seedDatabase();
+    const header = headerOf(render(page(db, addTitledRun(db, "ACME-30", "결제 실패 재시도"))));
+    const back = header.indexOf(`aria-label="${runJson.backTo.runs}"`);
+    const pill = header.indexOf("data-status=");
+    const title = header.indexOf(">결제 실패 재시도</h1>");
+    expect([back, pill, title].every((at) => at > -1)).toBe(true);
+    expect(back).toBeLessThan(pill);
+    expect(pill).toBeLessThan(title);
+  });
+
+  it("머리에 Linear 키 링크와, PR 이 있으면 PR 링크를 새 탭으로 둔다", () => {
+    const { db, ids } = seedDatabase();
+    const id = ids.get("ACME-10");
+    if (id === undefined) throw new Error("no ACME-10");
+    const without = headerOf(render(page(db, id)));
+    expect(text(without)).toContain("ACME-10");
+    expect(without).not.toContain("PR #");
+    updateRunRecords(db, id, {
+      pullRequest: {
+        id: toPullRequestId("pr-10"),
+        displayId: "#10",
+        url: "https://example.com/acme/web/pull/10",
+        ci: "success",
+        checkedAt: minutes(100),
+      },
+    });
+    const header = headerOf(render(page(db, id)));
+    const prLink = header
+      .match(/<a [^>]*>/g)
+      ?.find((tag) => tag.includes('href="https://example.com/acme/web/pull/10"'));
+    expect(prLink).toContain('target="_blank"');
+    expect(prLink).toContain(
+      `aria-label="${runJson.head.openPr.replace("{pr}", "#10")} (${runJson.newTab})"`,
+    );
+    expect(text(header)).toContain(runJson.head.pr.replace("{pr}", "#10"));
   });
 });
 
@@ -293,7 +350,8 @@ describe("Run 상세의 에이전트에게 보내기 (0147)", () => {
     changeRunState(db, id, { to: "paused", source: "operator" }, minutes(901));
     sent(db, id, "끝내기 전에 PR 까지 열어 줘요");
     const html = text(render(page(db, id)));
-    expect(html).toContain(runJson.timeline["operator-message"]);
+    expect(html).toContain(runJson.lane.message);
+    expect(html).toContain(runJson.lane.delivery.sending);
     expect(html).toContain("끝내기 전에 PR 까지 열어 줘요");
     expect(html).toContain(runJson.agentMessage.delivery["after-resume"]);
   });
@@ -343,18 +401,16 @@ describe("Run 상세의 에이전트에게 보내기 (0147)", () => {
 });
 
 describe("Run 상세의 받은 지시서 (0146)", () => {
-  it("시작한 런은 받은 지시서 전체를 접은 채로 보이고, 줄바꿈을 그대로 둔다", () => {
+  it("시작한 런은 받은 지시서 탭에 지시서 전문을 줄바꿈 그대로 보인다", () => {
     const { db } = seedDatabase();
     const id = assign(db, "ACME-90", 900);
     const brief = "Read AGENTS.md first.\n\nACME-90 Fix totals\n\n## 운영자에게 물을 때\n";
     recordStartRequested(db, id, minutes(900), brief);
     walk(db, id, 900, [startedOn("ACME-90")]);
-    const html = render(page(db, id));
-    const details = html.slice(html.indexOf("<details"), html.indexOf("</details>"));
-    expect(details).not.toContain(" open");
-    expect(text(details)).toContain(runJson.brief.title);
-    expect(details).toContain(`aria-label="${runJson.brief.label}"`);
-    expect(details).toContain("Read AGENTS.md first.\n\nACME-90 Fix totals");
+    const panel = panelOf(render(page(db, id)), "brief");
+    expect(panel).toContain(`aria-label="${runJson.brief.label}"`);
+    expect(panel).toContain("Read AGENTS.md first.\n\nACME-90 Fix totals\n\n## 운영자에게 물을 때");
+    expect(panel).not.toContain("<details");
   });
 
   it("Workspace 지시를 바꿔도 이미 시작한 런의 받은 지시서는 그대로다", () => {
@@ -376,7 +432,9 @@ describe("Run 상세의 받은 지시서 (0146)", () => {
     expect(found(db, id).brief).toBeNull();
     walk(db, id, 920, [{ to: "ended", agentResult: "could-not-start", prState: "none" }]);
     expect(found(db, id).brief).toBeNull();
-    expect(render(page(db, id))).not.toContain(runJson.brief.title);
+    const panel = panelOf(render(page(db, id)), "brief");
+    expect(text(panel)).toContain(runJson.brief.none);
+    expect(panel).not.toContain(`aria-label="${runJson.brief.label}"`);
   });
 });
 
@@ -671,21 +729,35 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     );
   });
 
-  it("PR 정보는 PR 구역 한 곳에만 있고 머리에 PR 버튼이 없다", () => {
+  it("머리에 PR 링크가 있고, PR 카드는 정보 탭에 있다", () => {
     const html = endedWithPr(true, false);
-    expect(html.match(/aria-label="PR #70"/g)).toHaveLength(1);
-    expect(text(html).split("PR #70")).toHaveLength(2);
-    expect(html.split(`href="${prUrl}"`)).toHaveLength(2);
+    const header = /<header[^]*?<\/header>/.exec(html)?.[0] ?? "";
+    expect(header).toContain(`href="${prUrl}"`);
+    expect(text(header)).toContain(runJson.head.pr.replace("{pr}", "#70"));
+    const info = panelOf(html, "info");
+    expect(info.match(/aria-label="PR #70"/g)).toHaveLength(1);
+    expect(panelOf(html, "exchange")).not.toContain('aria-label="PR #70"');
   });
 
-  it("완료 보고는 지나온 일의 종료 항목 안에 있고 따로 있던 카드는 없다", () => {
-    const html = endedWithPr(false, false);
-    const body = text(html);
-    const timelineAt = body.indexOf(runJson.timeline.title);
-    const endedAt = body.indexOf(runJson.timeline.ended, timelineAt);
-    const reportAt = body.indexOf("시계 adapter를 합쳤어요.");
-    expect(timelineAt).toBeGreaterThan(-1);
-    expect(reportAt).toBeGreaterThan(endedAt);
+  it("완료 보고는 레인의 에이전트 카드이고 끝남 축 사건 앞에 있으며 따로 있던 카드는 없다", () => {
+    const { db } = seedDatabase();
+    const id = assign(db, "ACME-71", 400);
+    walk(db, id, 400, [
+      startedOn("ACME-71"),
+      {
+        to: "ended",
+        agentResult: "reported-success",
+        prState: "none",
+        reportBody: "시계 adapter를 합쳤어요.",
+      },
+    ]);
+    const html = render(page(db, id));
+    const lane = laneOf(html);
+    const reportAt = lane.indexOf("시계 adapter를 합쳤어요.");
+    const cardAt = lane.lastIndexOf('data-lane-card="agent"', reportAt);
+    expect(reportAt).toBeGreaterThan(-1);
+    expect(text(lane.slice(cardAt))).toContain(runJson.lane.report);
+    expect(lane.indexOf(">종료<")).toBeGreaterThan(reportAt);
     expect(html).not.toMatch(/<h2[^>]*>완료 보고<\/h2>/);
   });
 
@@ -705,10 +777,7 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     };
     const opened = "PR #42를 열었어요";
     const merged = "PR #42 머지됐어요";
-    const timeline = () => {
-      const body = text(render(page(db, id)));
-      return body.slice(body.indexOf(runJson.timeline.title));
-    };
+    const timeline = () => text(laneOf(render(page(db, id))));
 
     updateRunRecords(db, id, { pullRequest });
     expect(timeline()).not.toContain(opened);
@@ -724,18 +793,42 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     expect(body.indexOf(merged)).toBeGreaterThan(endedAt);
   });
 
-  it("런 정보는 네 줄이고 러너는 Runs 의 러너 조건으로 가며 받은 지시서는 그 안에 접혀 있다", () => {
-    const { db, ids } = seedDatabase();
-    const id = ids.get("ACME-10");
-    if (id === undefined) throw new Error("no ACME-10");
-    const run = { ...found(db, id), brief: "지시서 본문" };
-    const html = render({ kind: "found", run });
-    const card = html.split(`aria-label="${runJson.props.label}"`)[1]?.split("</section>")[0] ?? "";
-    expect(card.match(/<dt/g)).toHaveLength(4);
-    expect(card).toContain(`href="/runs?runner=${run.runner?.id ?? ""}"`);
-    expect(card).toContain("<details");
-    expect(card).not.toMatch(/<details[^>]* open/);
-    expect(card).toContain("지시서 본문");
+  it("정보 탭은 PR 카드, 러너·에이전트·브랜치·워크트리, 기다린 시간·일한 시간·결과, 같은 티켓의 다른 런이다", () => {
+    const html = endedWithPr(false, false);
+    const info = panelOf(html, "info");
+    const labels = [...info.matchAll(/<dt[^>]*>([^<]*)<\/dt>/g)].map((match) => match[1]);
+    expect(labels.slice(labels.indexOf(runJson.props.runner))).toEqual([
+      runJson.props.runner,
+      runJson.props.agentModel,
+      runJson.props.branch,
+      runJson.props.worktree,
+      runJson.props.waitedExecuted,
+      runJson.props.result,
+    ]);
+    expect(info.indexOf('aria-label="PR #70"')).toBeLessThan(info.indexOf(runJson.props.runner));
+    expect(valueOf(info, runJson.props.branch)).toBe("acme/acme-70");
+    expect(valueOf(info, runJson.props.result)).toBe(domain.agentResult["reported-success"]);
+    expect(info).toContain('href="/runs?runner=');
+  });
+
+  it("탭은 주고받은 말·받은 지시서·터미널 끝부분·정보 넷이고 기본은 주고받은 말이다", () => {
+    const html = endedWithPr(false, false);
+    const tabs = [...html.matchAll(/<button[^>]*role="tab"[^>]*>([^]*?)<\/button>/g)].map(
+      (match) => ({
+        selected: match[0].includes('aria-selected="true"'),
+        label: text(match[1] ?? "").trim(),
+      }),
+    );
+    expect(tabs.map((tab) => tab.label)).toEqual([
+      expect.stringContaining(runJson.tabs.exchange),
+      runJson.tabs.brief,
+      runJson.tabs.log,
+      runJson.tabs.info,
+    ]);
+    expect(tabs.filter((tab) => tab.selected).map((tab) => tab.label)).toEqual([
+      expect.stringContaining(runJson.tabs.exchange),
+    ]);
+    expect(panelOf(html, "log")).toContain(runJson.log.title);
   });
 });
 
@@ -1020,11 +1113,11 @@ describe("Run 상세 화면", () => {
     expect(valueOf(html, runJson.pr.base)).toBeUndefined();
   });
 
-  it("제목은 할당 때 저장한 티켓 제목이고, 회색 줄에 키를 함께 보인다(ADR 0010 9번, 0064)", () => {
+  it("제목은 할당 때 저장한 티켓 제목이고, 머리 링크에 키를 함께 보인다(ADR 0010 9번, 0064)", () => {
     const { db } = seedDatabase();
     const html = render(page(db, addTitledRun(db, "ACME-30", "결제 실패 재시도")));
     expect(html).toMatch(/<h1[^>]*>결제 실패 재시도<\/h1>/);
-    expect(text(html)).toContain("ACME-30 · Web");
+    expect(text(/<header[^]*?<\/header>/.exec(html)?.[0] ?? "")).toContain("ACME-30");
   });
 
   it("제목을 모르는 런은 키를 제목으로 보인다", () => {
@@ -1224,28 +1317,33 @@ describe("Run 상세 화면", () => {
     expect(onRunner).toContain(
       runJson.reason.paused.replace("{source}", domain.pauseSource.runner),
     );
-    expect(onRunner).not.toContain(runJson.lastOutput.title);
+    expect(onRunner).not.toContain(runJson.lane.lastOutput);
 
     expect(changeRunState(db, id, { to: "running" }, minutes(95))).toMatchObject({ ok: true });
     expect(
       changeRunState(db, id, { to: "paused", source: "unreported" }, minutes(100)),
     ).toMatchObject({ ok: true });
-    updateRunRecords(db, id, { lastLog: ["로그인 버튼을 고쳤어요", "❯"] });
+    updateRunRecords(db, id, {
+      lastLog: ["[assistant] 로그인 버튼을 고쳤어요", "[assistant] 시험을 돌릴게요", "❯"],
+    });
     const detail = found(db, id);
     expect(detail.status).toMatchObject({
       state: "paused",
       pauseSource: "unreported",
-      lastOutput: ["로그인 버튼을 고쳤어요", "❯"],
+      lastOutput: ["[assistant] 로그인 버튼을 고쳤어요", "[assistant] 시험을 돌릴게요", "❯"],
     });
     const html = render(page(db, id));
     expect(text(html)).toContain(
       runJson.reason.paused.replace("{source}", domain.pauseSource.unreported),
     );
-    expect(text(html)).toContain(runJson.lastOutput.title);
-    expect(text(html)).toContain("로그인 버튼을 고쳤어요");
+    const lane = laneOf(html);
+    const quote = lane.slice(lane.indexOf("data-lane-quote"));
+    expect(text(quote)).toContain(runJson.lane.lastOutput);
+    expect(text(quote)).toContain("시험을 돌릴게요");
+    expect(lane).not.toContain("로그인 버튼을 고쳤어요");
 
     updateRunRecords(db, id, { lastLog: null });
-    expect(text(render(page(db, id)))).toContain(runJson.lastOutput.none);
+    expect(laneOf(render(page(db, id)))).not.toContain("data-lane-quote");
   });
 
   it("Paused 런은 Paused 알약, 멈춘 시간, 재개하기를 보이고 실행 시간에서 멈춘 시간을 뺀다(0118)", () => {
@@ -1370,7 +1468,8 @@ describe("Run 상세 화면", () => {
 
   it("구조 질문은 Dashboard 답하기 창과 같이 결정 먼저로 보인다(GAN-4 C9)", () => {
     const { db, id } = structuredQuestionRun();
-    const html = render(page(db, id));
+    const rendered = render(page(db, id));
+    const html = rendered.slice(rendered.indexOf('data-lane-slot="operator"'));
     const body = text(html);
     const order = [
       "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
@@ -1518,25 +1617,33 @@ describe("Run 상세 화면", () => {
   it("완료 보고 본문과 같은 티켓의 다른 런을 보인다", () => {
     const { db, ids } = seedDatabase();
     const run = found(db, ids.get("ACME-1"));
-    const body = text(
-      render({
-        kind: "found",
-        run: {
-          ...run,
-          report: "PR을 열고 CI 통과를 확인했어요.",
-          otherRuns: [
-            {
-              id: "run-old",
-              assignedAt: minutes(0).toISOString(),
-              state: "ended",
-              summary: "failed",
-            },
-          ],
-        },
-      }),
-    );
+    const html = render({
+      kind: "found",
+      run: {
+        ...run,
+        timeline: [
+          ...run.timeline,
+          {
+            kind: "report",
+            side: "agent",
+            body: "PR을 열고 CI 통과를 확인했어요.",
+            at: run.endedAt ?? run.now,
+          },
+        ],
+        otherRuns: [
+          {
+            id: "run-old",
+            assignedAt: minutes(0).toISOString(),
+            state: "ended",
+            summary: "failed",
+          },
+        ],
+      },
+    });
+    const body = text(html);
     expect(body).toContain("PR을 열고 CI 통과를 확인했어요.");
     expect(body).toContain(runJson.otherRuns.title);
+    expect(text(panelOf(html, "info"))).toContain(runJson.otherRuns.title);
     expect(body).toContain(domain.summary.failed);
   });
 
@@ -1562,7 +1669,17 @@ describe("Run 상세 화면", () => {
       expect(html).toMatch(new RegExp(`<input type="radio"[^>]*>\\s*<span[^>]*>${choice}</span>`));
     }
     expect(buttons.find((b) => b.label === runJson.cancel.trigger)?.variant).toBe("danger");
-    expect(buttons.some((b) => b.variant === "other")).toBe(false);
+    const tabNames = [
+      runJson.tabs.exchange,
+      runJson.tabs.brief,
+      runJson.tabs.log,
+      runJson.tabs.info,
+    ];
+    expect(
+      buttons
+        .filter((b) => b.variant === "other")
+        .filter((b) => !tabNames.some((name) => b.label.startsWith(name))),
+    ).toEqual([]);
 
     const extra = addExtraEnded(db);
     for (const id of [...ids.values(), ...extra.values()]) {
@@ -1663,8 +1780,8 @@ describe("Run 상세 화면", () => {
           ...run,
           now: "2026-11-18T03:00:00.000Z",
           timeline: [
-            { kind: "assigned", at: "2026-11-17T23:10:00.000Z" },
-            { kind: "started", at: "2026-11-18T01:45:00.000Z" },
+            { kind: "assigned", side: "axis", at: "2026-11-17T23:10:00.000Z" },
+            { kind: "started", side: "axis", at: "2026-11-18T01:45:00.000Z" },
           ],
         },
       }),
@@ -1700,8 +1817,15 @@ describe("Run 상세 화면", () => {
     const run = found(db, id);
     expect(run.timeline.map((e) => e.kind)).toContain("mcp");
     const body = text(render({ kind: "found", run }));
-    expect(body).toContain("MCP · Operator 로그 요청");
-    expect(body).toContain("MCP · hermes 런 취소 · 하지 못했어요: 이미 끝난 런이에요");
+    const lane = laneOf(render({ kind: "found", run }));
+    const operatorCards = lane
+      .split('data-lane-card="operator"')
+      .slice(1)
+      .map((card) => text(card));
+    expect(operatorCards[0]).toContain("MCP · Operator");
+    expect(operatorCards[0]).toContain("로그 요청");
+    expect(operatorCards[1]).toContain("MCP · hermes");
+    expect(operatorCards[1]).toContain("런 취소 · 하지 못했어요: 이미 끝난 런이에요");
     expect(body.indexOf("할당")).toBeLessThan(body.indexOf("MCP · Operator"));
   });
 
@@ -1931,19 +2055,140 @@ describe("타임라인 줄 열쇠(0153)", () => {
   const later = "2026-01-01T00:01:00.000Z";
 
   it("앞에 줄이 끼어들어도 이미 있던 줄의 열쇠는 그대로다", () => {
-    const before = timelineRows([{ kind: "paused", at: later }]);
+    const before = timelineRows([{ kind: "paused", side: "axis", at: later }]);
     const after = timelineRows([
-      { kind: "unpaused", at },
-      { kind: "paused", at: later },
+      { kind: "unpaused", side: "axis", at },
+      { kind: "paused", side: "axis", at: later },
     ]);
     expect(after[1]?.key).toBe(before[0]?.key);
   });
 
   it("종류와 시각이 같은 줄도 열쇠가 겹치지 않는다", () => {
     const rows = timelineRows([
-      { kind: "paused", at },
-      { kind: "paused", at },
+      { kind: "paused", side: "axis", at },
+      { kind: "paused", side: "axis", at },
     ]);
     expect(new Set(rows.map((row) => row.key)).size).toBe(2);
+  });
+});
+
+describe("주고받은 말 레인(GAN-46)", () => {
+  const base = (): RunDetail => {
+    const { db, ids } = seedDatabase();
+    return found(db, ids.get("ACME-10"));
+  };
+  const at = (minute: number) => minutes(minute).toISOString();
+  const withTimeline = (timeline: RunDetail["timeline"]) =>
+    render({ kind: "found", run: { ...base(), timeline } });
+  const laneItems = (html: string) =>
+    [...laneOf(html).matchAll(/<(?:li|div) data-lane-(side|gap|slot)(?:="([^"]*)")?/g)].map(
+      (match) =>
+        match[1] === "gap"
+          ? "gap"
+          : match[1] === "slot"
+            ? `slot:${match[2] ?? ""}`
+            : (match[2] ?? ""),
+    );
+
+  it("에이전트 말은 왼쪽 카드, 운영자 말은 오른쪽 카드, 상태 변화와 PR 은 가운데 축에 시각 순서로 둔다", () => {
+    const html = withTimeline([
+      { kind: "started", side: "axis", at: at(10) },
+      {
+        kind: "question",
+        side: "agent",
+        body: "돌릴까요?",
+        choices: ["돌려 주세요", "멈춰 주세요"],
+        chosen: "멈춰 주세요",
+        at: at(11),
+      },
+      { kind: "answer", side: "operator", body: "멈춰 주세요", askedAt: at(11), at: at(14) },
+      { kind: "pr-opened", side: "axis", displayId: "#7", at: at(15) },
+      { kind: "report", side: "agent", body: "멈췄어요", at: at(16) },
+      { kind: "ended", side: "axis", agentResult: "reported-success", at: at(16) },
+    ]);
+    expect(laneItems(html)).toEqual(["axis", "agent", "operator", "axis", "agent", "axis"]);
+    const lane = laneOf(html);
+    expect(lane.match(/data-lane-card="agent"/g)).toHaveLength(2);
+    expect(lane.match(/data-lane-card="operator"/g)).toHaveLength(1);
+    expect(text(lane)).toContain(runJson.lane.after.replace("{duration}", "3분"));
+    const chosen = /<li data-lane-chosen[^>]*>([^]*?)<\/li>/.exec(lane)?.[1] ?? "";
+    expect(text(chosen)).toContain("멈춰 주세요");
+    expect(text(chosen)).toContain(runJson.lane.chosen);
+    expect(html).toContain(`aria-label="${runJson.lane.label}"`);
+  });
+
+  it("바로 앞 사건과 30분 넘게 떨어진 사건 앞에만 축에 공백 길이를 둔다", () => {
+    const gapsFor = (minute: number) =>
+      laneItems(
+        withTimeline([
+          { kind: "started", side: "axis", at: at(0) },
+          { kind: "permission", side: "agent", body: "Bash: ls", at: at(minute) },
+        ]),
+      );
+    expect(gapsFor(29)).toEqual(["axis", "agent"]);
+    expect(gapsFor(30)).toEqual(["axis", "agent"]);
+    expect(gapsFor(31)).toEqual(["axis", "gap", "agent"]);
+    const html = withTimeline([
+      { kind: "started", side: "axis", at: at(0) },
+      { kind: "permission", side: "agent", body: "Bash: ls", at: at(31) },
+    ]);
+    const gap = /<div data-lane-gap[^>]*>([^]*?)<\/div>/.exec(html)?.[1] ?? "";
+    expect(text(gap).trim()).toBe("31분");
+  });
+
+  it("카드는 3줄만 보이고 긴 글에는 그 자리에서 펼치는 전체 보기를 단다", () => {
+    const long = ["첫 줄", "둘째 줄", "셋째 줄", "넷째 줄"].join("\n");
+    const html = withTimeline([
+      { kind: "human-check", side: "agent", body: long, at: at(1) },
+      { kind: "denied", side: "operator", body: "짧은 이유", at: at(2) },
+    ]);
+    const [agent = "", operator = ""] = laneOf(html).split('data-lane-card="operator"');
+    expect(agent).toContain('data-clamped-lines="3"');
+    expect(agent).toMatch(/aria-expanded="false"[^>]*>전체 보기/);
+    expect(runJson.lane.expand).toBe("전체 보기");
+    expect(operator).toContain('data-clamped-lines="3"');
+    expect(operator).not.toContain(runJson.lane.expand);
+  });
+
+  it("지금 기다리는 입력 폼은 레인 맨 아래 질문 카드 밑 운영자 쪽에 있고, 에이전트에게 보내기는 그 아래에 있다", () => {
+    const { db, ids } = seedDatabase();
+    const id = ids.get("ACME-11");
+    if (id === undefined) throw new Error("no ACME-11");
+    recordRunQuestions(db, id, [
+      {
+        id: toQuestionId("q-46"),
+        body: "재시도 간격을 바꿀까요?",
+        options: ["지수 백오프", "30초 고정"],
+        askedAt: minutes(50),
+      },
+    ]);
+    const html = render(page(db, id));
+    const items = laneItems(html);
+    expect(items.at(-1)).toBe("slot:operator");
+    expect(items.at(-2)).toBe("agent");
+    const lane = laneOf(html);
+    const slot = lane.slice(lane.indexOf('data-lane-slot="operator"'));
+    expect(slot).toContain('id="answer"');
+    expect(slot).toContain(questionJson.send);
+    const laneEnd = html.indexOf("</ol>", html.indexOf("data-exchange-lane"));
+    const messageAt = html.indexOf(`>${runJson.agentMessage.title}<`);
+    expect(messageAt).toBeGreaterThan(laneEnd);
+    expect(messageAt).toBeLessThan(html.indexOf('-panel-brief"'));
+  });
+
+  it("입력을 기다리다 멈춘 런은 끝남 축 사건에 마지막 출력 한 줄만 붙인다", () => {
+    const html = withTimeline([
+      {
+        kind: "ended",
+        side: "axis",
+        agentResult: "stopped-waiting-for-input",
+        lastOutput: "답을 기다릴게요",
+        at: at(5),
+      },
+    ]);
+    const lane = laneOf(html);
+    expect(laneItems(html)).toEqual(["axis"]);
+    expect(text(lane)).toContain(domain.agentResult["stopped-waiting-for-input"]);
+    expect(lane).toMatch(/<blockquote[^>]*>답을 기다릴게요<\/blockquote>/);
   });
 });

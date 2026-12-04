@@ -292,6 +292,7 @@ describe("Runs 화면(브라우저, 0056)", () => {
     expect(await overflow(page)).toBe(0);
 
     await page.goto(`/runs/${id}`);
+    await page.getByRole("tab", { name: runJson.tabs.info }).click();
     await page.getByText(runJson.pr.hasConflict, { exact: true }).waitFor();
     await page
       .getByText(/browser-shard-with-a-long-check-name/)
