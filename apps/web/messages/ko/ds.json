@@ -831,6 +831,33 @@
       "time6": "10:05",
       "time7": "10:06",
       "foldItem": "줄 {n}"
+    },
+    "lane": {
+      "label": "주고받은 말",
+      "agent": "Claude Code",
+      "operator": "나",
+      "expand": "전체 보기",
+      "collapse": "접기",
+      "started": "시작",
+      "startedDetail": "runner-1 · 2분 기다림",
+      "question": "질문했어요",
+      "questionBody": "재시도 간격을 지수 백오프로 바꿀까요? 지금은 1초마다 다시 시도해서 공급자 한도에 자주 닿아요. 바꾸면 상한을 30초로 두고 시험 3개를 더할게요.",
+      "choices": "고를 수 있던 답",
+      "chosen": "고른 답",
+      "choiceA": "지수 백오프",
+      "choiceB": "그대로 두기",
+      "gap": "6시간 51분",
+      "answer": "답했어요",
+      "answerMeta": "6시간 51분 뒤",
+      "answerBody": "지수 백오프",
+      "paused": "멈춤",
+      "lastOutput": "마지막 출력",
+      "lastOutputLine": "답을 받으면 바로 이어서 고칠게요",
+      "slot": "지금 기다리는 입력 폼이 이 자리에 와요",
+      "time1": "09:14",
+      "time2": "09:20",
+      "time3": "16:11",
+      "time4": "16:30"
     }
   }
 }
