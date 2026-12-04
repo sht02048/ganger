@@ -228,7 +228,9 @@ describe("Run 상세의 티켓 링크 (0197)", () => {
       .match(/<a [^>]*>/g)
       ?.find((tag) => tag.includes(`href="/runs/${encodeURIComponent(id ?? "")}/ticket"`));
     expect(anchor).toContain('target="_blank"');
-    expect(anchor).toContain(`aria-label="${runJson.openInTracker} (${runJson.newTab})"`);
+    expect(anchor).toContain(
+      `aria-label="${runJson.head.openTicket.replace("{key}", "ACME-10")} (${runJson.newTab})"`,
+    );
   });
 });
 
@@ -2115,6 +2117,22 @@ describe("주고받은 말 레인(GAN-46)", () => {
     expect(text(chosen)).toContain("멈춰 주세요");
     expect(text(chosen)).toContain(runJson.lane.chosen);
     expect(html).toContain(`aria-label="${runJson.lane.label}"`);
+  });
+
+  it("본문에 선택지 목록이 든 질문은 카드 글에서 목록을 빼고 고를 수 있던 답에만 한 번 보인다", () => {
+    const html = withTimeline([
+      {
+        kind: "question",
+        side: "agent",
+        body: "어느 쪽으로 할까요?\n(A) 고치기\n(B) 그대로 두기",
+        choices: ["고치기", "그대로 두기"],
+        chosen: null,
+        at: at(1),
+      },
+    ]);
+    const card = text(laneOf(html));
+    expect(card).toContain("어느 쪽으로 할까요?");
+    expect(card.split("그대로 두기")).toHaveLength(2);
   });
 
   it("바로 앞 사건과 30분 넘게 떨어진 사건 앞에만 축에 공백 길이를 둔다", () => {

@@ -61,7 +61,7 @@ import { answerRejection } from "../home/rejection";
 import type { AnswerRejectReason } from "../home/rejection";
 import { HumanCheckAnswer, HumanCheckRequest } from "../question/human-check-answer";
 import { QuestionAnswer } from "../question/question-answer";
-import { readHumanCheck, readQuestion, sentAnswerOf } from "@ganger/app/question";
+import { questionSummary, readHumanCheck, readQuestion, sentAnswerOf } from "@ganger/app/question";
 import { AgentMessageForm, useDeliveryText } from "./agent-message-form";
 import type { AgentMessageOutcome, AgentMessageRequest } from "./agent-message-form";
 import { allBlockersOf, blockerReasonOf } from "@ganger/app/runs/model";
@@ -462,7 +462,7 @@ function HeadLinks({ run }: { run: RunDetail }) {
         href={runTicketHref(toRunId(run.id))}
         target="_blank"
         rel="noreferrer"
-        aria-label={`${t("openInTracker")} (${t("newTab")})`}
+        aria-label={`${t("head.openTicket", { key: run.ticketKey })} (${t("newTab")})`}
         data-variant="secondary"
         {...link}
       >
@@ -1522,7 +1522,6 @@ function axisTone(event: TimelineEvent): EventTone {
   }
   if (event.kind === "merged") return "merged";
   if (event.kind === "disconnected" || event.kind === "unreachable") return "problem";
-  if (event.kind === "paused" && event.lastOutput !== undefined) return "problem";
   return "neutral";
 }
 
@@ -1601,18 +1600,12 @@ function LaneEvent({
   const deliveryText = useDeliveryText();
   const toolName = (tool: string): string =>
     isMcpRunTool(tool) ? timeline(`mcpTool.${tool}`) : tool;
-  const time = (
-    <time dateTime={event.at} {...stylex.props(styles.time)}>
-      {stamp(event.at, now)}
-    </time>
-  );
+  const time = <time dateTime={event.at}>{stamp(event.at, now)}</time>;
   switch (event.kind) {
     case "question":
       return (
         <LaneCard as="div" side="agent" title={t("question")} time={time}>
-          <LaneText
-            text={readQuestion(event.body, event.choices).structure?.headline || event.body}
-          />
+          <LaneText text={questionSummary(event.body, [])} />
           {event.choices.length === 0 ? null : (
             <LaneChoices
               label={t("choices")}
@@ -2118,5 +2111,4 @@ const styles = stylex.create({
   lead: { display: "inline-flex", alignItems: "center", gap: space.s2 },
   headLinks: { display: "flex", flexWrap: "wrap", gap: space.s2 },
   headLink: { textDecoration: "none" },
-  time: { fontVariantNumeric: "tabular-nums" },
 });

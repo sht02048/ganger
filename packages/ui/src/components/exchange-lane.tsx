@@ -157,11 +157,11 @@ export interface LaneChoicesProps {
 export function LaneChoices({ label, choices, chosen, chosenLabel }: LaneChoicesProps) {
   return (
     <ul aria-label={label} {...stylex.props(styles.choices)}>
-      {choices.map((choice) => {
+      {choices.map((choice, index) => {
         const picked = choice === chosen;
         return (
           <li
-            key={choice}
+            key={`${index}:${choice}`}
             {...(picked ? { "data-lane-chosen": "" } : {})}
             {...stylex.props(styles.choice, picked && styles.choicePicked)}
           >

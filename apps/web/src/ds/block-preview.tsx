@@ -1164,7 +1164,7 @@ function ExchangeLanePreview() {
       <LaneCard side="operator" title={t("answer")} time={t("time3")} meta={t("answerMeta")}>
         {t("answerBody")}
       </LaneCard>
-      <LaneAxisEvent title={t("paused")} time={t("time4")} tone="problem">
+      <LaneAxisEvent title={t("paused")} time={t("time4")}>
         <LaneQuote label={t("lastOutput")}>{t("lastOutputLine")}</LaneQuote>
       </LaneAxisEvent>
       <LaneSlot side="operator">

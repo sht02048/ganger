@@ -9,7 +9,8 @@
     "notStarted": "시작 전",
     "exchanges": "주고받음 {count}번",
     "pr": "PR {pr}",
-    "openPr": "PR {pr} 열기"
+    "openPr": "PR {pr} 열기",
+    "openTicket": "{key} 티켓을 트래커에서 열기"
   },
   "tabs": {
     "label": "런 보기",
@@ -181,10 +182,6 @@
     "started": "시작",
     "waiting-for-input": "Waiting for Input",
     "resumed": "다시 실행",
-    "question": "Question",
-    "human-check": "Human Check",
-    "answer": "답",
-    "permission": "Permission",
     "unreachable": "ssh 실패 시작",
     "disconnected": "Disconnected",
     "reconnected": "다시 연결",
@@ -193,8 +190,6 @@
     "later-pr": "이후 PR 상태",
     "pr-opened": "PR {pr}{digit, plural, =2 {를} =4 {를} =5 {를} =9 {를} other {을}} 열었어요",
     "merged": "PR {pr} 머지됐어요",
-    "denied": "거절",
-    "operator-message": "운영자가 보냄",
     "mcp": "MCP · {client}",
     "mcpRejected": "{tool} · 하지 못했어요: {reason}",
     "mcpTool": {
