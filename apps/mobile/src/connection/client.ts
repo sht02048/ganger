@@ -2,6 +2,7 @@ import {
   V1_PATHS,
   appDashboardResponseSchema,
   appErrorSchema,
+  appInputHistoryResponseSchema,
   appNotificationEventResponseSchema,
   appRunDetailResponseSchema,
   appRunnersResponseSchema,
@@ -14,12 +15,14 @@ import {
   v1NotificationEventPath,
   v1MetaSchema,
   v1RunActionPath,
+  v1RunInputHistoryPath,
   v1RunPath,
   v1RunTicketLinkPath,
   workspacesResponseSchema,
 } from "@ganger/api";
 import type {
   AppDashboard,
+  AppInputHistoryItem,
   AppNotificationRecord,
   AppRunDetail,
   AppRunRefusal,
@@ -124,12 +127,13 @@ async function classifyForbidden(fetcher: FetchLike, server: string): Promise<V1
   }
 }
 
-async function send<Data>(
+async function sendRequest<Data>(
   fetcher: FetchLike,
   server: string,
   path: string,
   schema: z.ZodType<{ meta: V1Meta; data: Data }>,
   init: RequestInit,
+  onMeta: (meta: V1Meta) => void = () => undefined,
 ): Promise<SendResult<Data>> {
   let response: Response;
   let body: unknown;
@@ -144,6 +148,8 @@ async function send<Data>(
   if (response.status === 403) {
     return { ok: false, failure: await classifyForbidden(fetcher, server) };
   }
+  const seen = metaEnvelopeSchema.safeParse(body);
+  if (seen.success) onMeta(seen.data.meta);
   if (response.status === 404 && !appErrorSchema.safeParse(body).success) {
     return {
       ok: false,
@@ -255,7 +261,7 @@ export async function connectToServer(
   fetcher: FetchLike,
   input: { server: string; code: string; name: string },
 ): Promise<{ ok: true; result: ConnectResult } | { ok: false; failure: ConnectFailure }> {
-  const reply = await send(fetcher, input.server, V1_PATHS.connect, connectResponseSchema, {
+  const reply = await sendRequest(fetcher, input.server, V1_PATHS.connect, connectResponseSchema, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ code: input.code, name: input.name }),
@@ -285,6 +291,8 @@ export type V1RunActionBody =
 export interface V1RunsClient {
   runDetail(runId: string): Promise<V1RunResult<AppRunDetail>>;
   ticketLink(runId: string): Promise<V1RunResult<{ url: string }>>;
+  inputHistory(runId: string): Promise<V1RunResult<{ items: AppInputHistoryItem[] }>>;
+  serverContractVersion(): number | null;
   runAction(runId: string, request: V1RunActionBody): Promise<V1RunResult<{ accepted: true }>>;
 }
 
@@ -301,8 +309,17 @@ export function createV1Client(
   { server, token }: { server: string; token: string },
 ): V1Client & V1RunsClient & V1PushClient {
   const authorized = { authorization: `Bearer ${token}` };
+  let contractVersion: number | null = null;
+  const remember = (meta: V1Meta) => {
+    contractVersion = meta.contractVersion;
+  };
+  const send = <Data>(
+    path: string,
+    schema: z.ZodType<{ meta: V1Meta; data: Data }>,
+    init: RequestInit,
+  ) => sendRequest(fetcher, server, path, schema, init, remember);
   const read = async <Data>(path: string, schema: z.ZodType<{ meta: V1Meta; data: Data }>) =>
-    asV1Result(await send(fetcher, server, path, schema, { headers: authorized }));
+    asV1Result(await send(path, schema, { headers: authorized }));
   return {
     dashboard: (workspaceId, timeZone) => {
       const query = new URLSearchParams({ ws: workspaceId, timeZone });
@@ -313,7 +330,7 @@ export function createV1Client(
     thisDevice: () => read(V1_PATHS.thisDevice, thisDeviceResponseSchema),
     disconnect: async () =>
       asV1Result(
-        await send(fetcher, server, V1_PATHS.thisDevice, disconnectResponseSchema, {
+        await send(V1_PATHS.thisDevice, disconnectResponseSchema, {
           method: "DELETE",
           headers: authorized,
         }),
@@ -322,43 +339,40 @@ export function createV1Client(
       read(V1_PATHS.thisDeviceNotifications, deviceNotificationsResponseSchema),
     saveDeviceNotifications: async (request) =>
       asV1Result(
-        await send(
-          fetcher,
-          server,
-          V1_PATHS.thisDeviceNotifications,
-          deviceNotificationsResponseSchema,
-          {
-            method: "PUT",
-            headers: { ...authorized, "content-type": "application/json" },
-            body: JSON.stringify(request),
-          },
-        ),
+        await send(V1_PATHS.thisDeviceNotifications, deviceNotificationsResponseSchema, {
+          method: "PUT",
+          headers: { ...authorized, "content-type": "application/json" },
+          body: JSON.stringify(request),
+        }),
       ),
     notificationEvent: async (id) =>
       asRunResult(
-        await send(
-          fetcher,
-          server,
-          v1NotificationEventPath(id),
-          appNotificationEventResponseSchema,
-          { headers: authorized },
-        ),
+        await send(v1NotificationEventPath(id), appNotificationEventResponseSchema, {
+          headers: authorized,
+        }),
       ),
     runDetail: async (runId) =>
       asRunResult(
-        await send(fetcher, server, v1RunPath(runId), appRunDetailResponseSchema, {
+        await send(v1RunPath(runId), appRunDetailResponseSchema, {
           headers: authorized,
         }),
       ),
     ticketLink: async (runId) =>
       asRunResult(
-        await send(fetcher, server, v1RunTicketLinkPath(runId), ticketLinkResponseSchema, {
+        await send(v1RunTicketLinkPath(runId), ticketLinkResponseSchema, {
           headers: authorized,
         }),
       ),
+    inputHistory: async (runId) =>
+      asRunResult(
+        await send(v1RunInputHistoryPath(runId), appInputHistoryResponseSchema, {
+          headers: authorized,
+        }),
+      ),
+    serverContractVersion: () => contractVersion,
     runAction: async (runId, { action, body }) =>
       asRunResult(
-        await send(fetcher, server, v1RunActionPath(runId, action), runActionResponseSchema, {
+        await send(v1RunActionPath(runId, action), runActionResponseSchema, {
           method: "POST",
           headers: { ...authorized, "content-type": "application/json" },
           body: JSON.stringify(body),

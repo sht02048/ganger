@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { V1Failure, V1RunResult, V1RunsClient } from "../connection/client";
 import type { DashboardRun } from "../dashboard/model";
 import { REQUEST_ID_RETRY_WINDOW_MS, RunRequestIds } from "./request-ids";
-import { createLiveRunPort, demoRunDetail } from "./run-port";
+import { createLiveRunPort, demoInputHistory, demoRunDetail } from "./run-port";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -30,23 +30,33 @@ type ActionReply = V1RunResult<{ accepted: true }>;
 const sent: ActionReply = { ok: true, data: { accepted: true }, serverVersion: "0.4.0" };
 const lost: ActionReply = { ok: false, failure: { kind: "unreachable" } };
 
-function world(replies: ActionReply[], pause: { since: string | null } = { since: null }) {
+function world(
+  replies: ActionReply[],
+  pause: { since: string | null } = { since: null },
+  contract: { known: number | null; server: number } = { known: 8, server: 8 },
+) {
   const runAction = vi.fn<V1RunsClient["runAction"]>(() =>
     Promise.resolve(replies.shift() ?? sent),
   );
   let detailReachable = true;
+  let knownContract = contract.known;
+  const runDetail = vi.fn<V1RunsClient["runDetail"]>(() => {
+    if (!detailReachable) return Promise.resolve({ ok: false, failure: { kind: "unreachable" } });
+    knownContract = contract.server;
+    return Promise.resolve({
+      ok: true,
+      data: { ...demoRunDetail(run), pausedSince: pause.since },
+      serverVersion: "0.4.0",
+    });
+  });
+  const inputHistory = vi.fn<V1RunsClient["inputHistory"]>(() =>
+    Promise.resolve({ ok: true, data: { items: demoInputHistory(0) }, serverVersion: "0.10.0" }),
+  );
   const client: V1RunsClient = {
-    runDetail: () =>
-      Promise.resolve(
-        detailReachable
-          ? {
-              ok: true,
-              data: { ...demoRunDetail(run), pausedSince: pause.since },
-              serverVersion: "0.4.0",
-            }
-          : { ok: false, failure: { kind: "unreachable" } },
-      ),
+    runDetail,
     ticketLink: () => Promise.resolve({ ok: false, failure: { kind: "unreachable" } }),
+    inputHistory,
+    serverContractVersion: () => knownContract,
     runAction,
   };
   const session = {
@@ -58,6 +68,8 @@ function world(replies: ActionReply[], pause: { since: string | null } = { since
   return {
     port: createLiveRunPort(client, session, wait),
     runAction,
+    runDetail,
+    inputHistory,
     session,
     idOf,
     wait,
@@ -264,6 +276,57 @@ describe("v1 런 상세 읽기(GAN-25)", () => {
     expect(appRunDetailSchema.parse({ ...older, availableControl: "stop" }).availableControl).toBe(
       "unknown",
     );
+  });
+});
+
+describe("런 입력 기록 읽기(GAN-36)", () => {
+  it("계약 8 서버에서는 입력 기록 경로를 불러 항목을 돌려준다", async () => {
+    const w = world([]);
+    expect(await w.port.inputHistory(run)).toEqual({
+      kind: "ok",
+      value: demoInputHistory(0),
+    });
+    expect(w.inputHistory).toHaveBeenCalledExactlyOnceWith(run.id);
+    expect(w.runDetail).not.toHaveBeenCalled();
+  });
+
+  it("계약 7 서버에는 요청하지 않고 지원 안 함으로 돌려준다", async () => {
+    const w = world([], undefined, { known: 7, server: 7 });
+    expect(await w.port.inputHistory(run)).toEqual({ kind: "unsupported" });
+    expect(w.inputHistory).not.toHaveBeenCalled();
+    expect(w.session.noteFailure).not.toHaveBeenCalled();
+  });
+
+  it("서버 계약을 아직 모르면 런 상세를 먼저 읽어 계약을 확인한다", async () => {
+    const old = world([], undefined, { known: null, server: 7 });
+    expect(await old.port.inputHistory(run)).toEqual({ kind: "unsupported" });
+    expect(old.runDetail).toHaveBeenCalledOnce();
+    expect(old.inputHistory).not.toHaveBeenCalled();
+
+    const current = world([], undefined, { known: null, server: 8 });
+    expect((await current.port.inputHistory(run)).kind).toBe("ok");
+    expect(current.inputHistory).toHaveBeenCalledOnce();
+  });
+
+  it("데모 입력 기록은 질문·Human Check·Permission 2개씩이고 직접 쓴 답과 거절 이유를 담는다", () => {
+    const items = demoInputHistory(0);
+    expect(items.map((item) => item.kind).sort()).toEqual([
+      "human-check",
+      "human-check",
+      "permission",
+      "permission",
+      "question",
+      "question",
+    ]);
+    expect(items).toContainEqual(expect.objectContaining({ kind: "question", picked: null }));
+    expect(
+      items.some(
+        (item) =>
+          item.kind === "permission" && item.outcome === "denied" && item.denyReason !== null,
+      ),
+    ).toBe(true);
+    const times = items.map((item) => ("handledAt" in item ? Date.parse(item.handledAt) : 0));
+    expect(times).toEqual([...times].sort((a, b) => b - a));
   });
 });
 
