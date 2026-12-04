@@ -1,5 +1,5 @@
-import { summarizeRunOutcome, toRunId } from "@ganger/core";
-import type { AgentResult, RunId, SummaryOutcome } from "@ganger/core";
+import { decideBlockerWait, summarizeRunOutcome, toRunId } from "@ganger/core";
+import type { AgentResult, RunId, SummaryOutcome, TicketKey } from "@ganger/core";
 import {
   getRunBlockerState,
   getRunWithRecords,
@@ -15,7 +15,7 @@ import { timelineEntriesOf } from "../run-detail/timeline.js";
 import type { TimelineEntry } from "../run-detail/timeline.js";
 
 export type PanelTimelineEvent = { at: string } & (
-  | { kind: "assigned"; blockers: string[] }
+  | { kind: "assigned"; blockers: TicketKey[] }
   | {
       kind: "started";
       runner: string | null;
@@ -58,7 +58,7 @@ export function loadRunPanelTimeline(db: Database, runId: RunId, now: Date): Pan
   });
   const context: PanelContext = {
     run,
-    blockers: getRunBlockerState(db, run.id)?.blockers.map((blocker) => blocker.key) ?? [],
+    blockers: waitedBlockers(db, run),
     runner:
       run.runnerId === null
         ? null
@@ -76,9 +76,24 @@ export function loadRunPanelTimeline(db: Database, runId: RunId, now: Date): Pan
 
 interface PanelContext {
   run: StoredRun;
-  blockers: string[];
+  blockers: TicketKey[];
   runner: string | null;
   report: string | null;
+}
+
+function waitedBlockers(db: Database, run: StoredRun): TicketKey[] {
+  const state = getRunBlockerState(db, run.id);
+  if (state === null || state.skipped || state.startRequested) return [];
+  if (run.state !== "queued") return state.blockers.map((blocker) => blocker.key);
+  const wait = decideBlockerWait(state);
+  switch (wait.kind) {
+    case "waiting":
+    case "stuck":
+      return wait.blockers.map((blocker) => blocker.key);
+    case "none":
+    case "checking":
+      return [];
+  }
 }
 
 function panelEventOf(entry: TimelineEntry, context: PanelContext): PanelTimelineEvent | null {

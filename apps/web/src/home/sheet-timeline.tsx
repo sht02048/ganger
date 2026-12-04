@@ -76,7 +76,7 @@ function useRunTimeline(run: HomeRun, wanted: boolean, onLoad: PanelTimelineLoad
   );
   const loaded: LoadedTimeline = {
     timeline,
-    failed: failed && timeline === null,
+    failed,
     retry: () => request(key),
   };
   return loaded;
@@ -97,6 +97,12 @@ export function RunTimeline({
   return (
     <div data-run-timeline="" {...stylex.props(styles.section)}>
       <PanelSection title={t("title")}>
+        {entries === null ? null : (
+          <EventList
+            events={entries}
+            labels={{ more: (hidden) => t("more", { count: hidden }), collapse: t("collapse") }}
+          />
+        )}
         {loaded.failed ? (
           <div {...stylex.props(styles.failed)}>
             <Text variant="ui" tone="muted" role="status">
@@ -106,12 +112,7 @@ export function RunTimeline({
               {t("retry")}
             </Button>
           </div>
-        ) : entries === null ? null : (
-          <EventList
-            events={entries}
-            labels={{ more: (hidden) => t("more", { count: hidden }), collapse: t("collapse") }}
-          />
-        )}
+        ) : null}
       </PanelSection>
     </div>
   );
@@ -126,7 +127,7 @@ function useTimelineEntries(run: HomeRun, timeline: PanelTimeline | null): Event
   if (timeline === null) return null;
   const time = (at: string) => (
     <LabeledTime dateTime={at} label={t("timeLabel")}>
-      {stamp(at, timeline.now)}
+      {stamp(at, new Date())}
     </LabeledTime>
   );
   const clampLabels = { expand: t("expand"), collapse: t("collapse") };
@@ -296,7 +297,7 @@ function lookOf(event: PanelTimelineEvent): { icon: EventIcon; tone?: EventTone 
 function endedLook(outcome: SummaryOutcome): { icon: EventIcon; tone: EventTone } {
   switch (outcome) {
     case "succeeded":
-      return { icon: "succeeded", tone: "progress" };
+      return { icon: "succeeded", tone: "merged" };
     case "failed":
       return { icon: "failed", tone: "problem" };
     case "canceled":

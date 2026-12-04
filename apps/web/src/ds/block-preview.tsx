@@ -1101,7 +1101,7 @@ function TimelinePreview() {
           {
             id: "ended",
             icon: "succeeded",
-            tone: "progress",
+            tone: "merged",
             title: t("ended"),
             time: t("time6"),
             body: (

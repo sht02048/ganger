@@ -47,7 +47,7 @@ export function FoldedList<T>({
   const [open, setOpen] = useState(false);
   const [focus, setFocus] = useState<Focus>(null);
   const listRef = useRef<HTMLOListElement>(null);
-  const foldable = items.length > limit;
+  const foldable = items.length > Math.max(limit, keepHead + keepTail);
   const folded = foldable && !open;
   const hidden = folded ? items.length - keepHead - keepTail : 0;
   const head = folded ? items.slice(0, keepHead) : items;

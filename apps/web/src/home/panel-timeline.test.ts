@@ -13,6 +13,7 @@ import {
   recordPermissionWaits,
   recordRunQuestions,
   recordRunRelations,
+  skipBlockerWait,
   updateRunRecords,
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
@@ -175,6 +176,45 @@ describe("loadRunPanelTimeline(GAN-44)", () => {
       outcome: "failed",
       report: "테스트 하나를 고치지 못했어요.",
       at: minutes(52).toISOString(),
+    });
+  });
+
+  it("기다림을 건너뛴 런은 맡김에 선행 티켓 키가 없고, Queued 런은 끝나지 않은 선행 티켓만 담는다", () => {
+    const { db } = seedDatabase();
+    const skipped = assign(db, "ACME-44", 50);
+    waitOn(db, skipped, ["ACME-38"]);
+    expect(skipBlockerWait(db, skipped, minutes(51))).toMatchObject({ ok: true });
+    expect(timeline(db, skipped).events[0]).toEqual({
+      kind: "assigned",
+      blockers: [],
+      at: minutes(50).toISOString(),
+    });
+
+    const queued = assign(db, "ACME-45", 50);
+    recordRunRelations(
+      db,
+      queued,
+      {
+        priority: "none",
+        blockers: [
+          {
+            key: toTicketKey("ACME-38"),
+            title: "끝난 선행",
+            state: { id: toTrackerStateId("done"), name: "Done", category: "completed" },
+          },
+          {
+            key: toTicketKey("ACME-39"),
+            title: "도는 선행",
+            state: { id: toTrackerStateId("started"), name: "In Progress", category: "started" },
+          },
+        ],
+        inCycle: new Set(),
+      },
+      minutes(50),
+    );
+    expect(timeline(db, queued).events[0]).toMatchObject({
+      kind: "assigned",
+      blockers: ["ACME-39"],
     });
   });
 

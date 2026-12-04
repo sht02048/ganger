@@ -1416,7 +1416,7 @@ describe("「런」 탭의 지나온 일(GAN-44)", () => {
     return {
       now: TIMELINE_NOW,
       events: [
-        { kind: "assigned", blockers: ["ACME-48"], at: iso(1) },
+        { kind: "assigned", blockers: [toTicketKey("ACME-48")], at: iso(1) },
         {
           kind: "started",
           runner: "runner-1",
@@ -1590,6 +1590,23 @@ describe("「런」 탭의 지나온 일(GAN-44)", () => {
     await press(dialogButton(timeline.retry));
     expect(load).toHaveBeenCalledTimes(2);
     expect(runPanel().querySelectorAll("[data-event]").length).toBeGreaterThan(0);
+  });
+
+  it("다시 읽다 못 읽으면 지난 사건을 둔 채 안내와 「다시 시도」를 함께 보인다", async () => {
+    let fail = false;
+    const load = vi.fn<PanelTimelineLoader>(() =>
+      fail ? Promise.reject(new Error("offline")) : Promise.resolve(busyTimeline()),
+    );
+    const page = withInput(loadSeededPage(), questionInput);
+    draw(page, { onLoadTimeline: load });
+    await openSummary(targetRun(page).id);
+    fail = true;
+    draw(withInput(page, { ...questionInput, answered: true }), { onLoadTimeline: load });
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(runPanel().querySelectorAll("[data-event]").length).toBeGreaterThan(0);
+    expect(runPanel().querySelector('[role="status"]')?.textContent).toBe(timeline.failed);
+    expect(dialogButton(timeline.retry)).toBeDefined();
   });
 
   it("런이 바뀌면 다시 읽는다", async () => {
