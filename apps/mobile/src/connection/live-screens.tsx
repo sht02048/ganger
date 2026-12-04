@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 
 import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "../dashboard/dashboard-screen";
@@ -310,10 +310,15 @@ export function LiveScreens({
     [state.workspaces, state.runners, state.dashboards],
   );
 
+  const leaving = useRef(false);
+  const readingNow = useRef(false);
   const disconnect = async () => {
+    if (leaving.current) return;
+    leaving.current = true;
     setDisconnecting(true);
     setDisconnectFailed(false);
     const reply = await client.disconnect();
+    leaving.current = false;
     setDisconnecting(false);
     if (reply.ok || reply.failure.kind === "token-rejected") {
       session.stop();
@@ -324,9 +329,12 @@ export function LiveScreens({
     setDisconnectFailed(true);
   };
   const forgetLocal = async () => {
+    if (leaving.current) return;
+    leaving.current = true;
     setForgetting(true);
     setForgetFailed(false);
     const forgotten = await onForgetLocal();
+    leaving.current = false;
     setForgetting(false);
     if (forgotten) {
       session.stop();
@@ -334,8 +342,11 @@ export function LiveScreens({
     } else setForgetFailed(true);
   };
   const readAgain = async () => {
+    if (readingNow.current) return;
+    readingNow.current = true;
     setReading(true);
     await session.refresh().catch(() => undefined);
+    readingNow.current = false;
     setReading(false);
   };
   const retry: BandRetry = { reading, onRetry: () => void readAgain() };
@@ -423,7 +434,7 @@ export function LiveScreens({
           onRefresh={() => session.refresh()}
           {...(state.phase === "loading" || state.phase === "live"
             ? {}
-            : { onRetry: retry.onRetry })}
+            : { onRetry: retry.onRetry, retrying: reading })}
         />
       </KeptScreen>
       {screen === "dashboard" ? askSheet : null}

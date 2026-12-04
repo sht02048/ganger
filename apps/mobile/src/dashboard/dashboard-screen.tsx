@@ -235,6 +235,7 @@ export function DashboardScreen({
   actionsDisabled = false,
   port = demoRunPort,
   onRetry,
+  retrying = false,
   onRefresh,
   openRun = null,
   openRunSettled = false,
@@ -250,6 +251,7 @@ export function DashboardScreen({
   actionsDisabled?: boolean;
   port?: RunPort;
   onRetry?: () => void;
+  retrying?: boolean;
   onRefresh?: () => Promise<void>;
   openRun?: { id: string } | null;
   openRunSettled?: boolean;
@@ -446,7 +448,11 @@ export function DashboardScreen({
               )}
             </View>
             {dashboard === null && onRetry !== undefined ? (
-              <Button label={t("common.retry")} onPress={onRetry} />
+              <Button
+                label={retrying ? t("connection.band.reading") : t("common.retry")}
+                disabled={retrying}
+                onPress={onRetry}
+              />
             ) : null}
             {dashboard === null ? null : (
               <View style={styles.empty}>
