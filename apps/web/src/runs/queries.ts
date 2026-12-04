@@ -2,8 +2,9 @@ import { queryOptions } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 import type { RunId } from "@ganger/core";
 import type { RunBoardConditions, RunListView } from "@ganger/app/runs/board";
+import { CONTROL_POLL_MS } from "../home/query";
 import { RUNNERS_LIST_KEY } from "../runners/runners-query";
-import { getRunDetail, getRunsBoardRun, getRunsPage } from "../server/functions";
+import { getRunDetail, getPanelRun, getRunsPage } from "../server/functions";
 import { SHELL_KEY } from "../shell/shell-query";
 import { TICKET_RUNS_KEY } from "../tickets/tickets-query";
 
@@ -41,10 +42,12 @@ export function runsListQuery(params: RunsListParams, timeZone: string) {
   });
 }
 
-export function runsBoardRunQuery(ws: string | undefined, runId: string) {
+export function runPanelQuery(ws: string | undefined, runId: string) {
   return queryOptions({
-    queryKey: [...runsListKey, "run", ws ?? "", runId] as const,
-    queryFn: () => getRunsBoardRun({ data: ws === undefined ? { runId } : { ws, runId } }),
+    queryKey: [...runsListKey, "panel", ws ?? "", runId] as const,
+    queryFn: () => getPanelRun({ data: ws === undefined ? { runId } : { ws, runId } }),
+    refetchInterval: (query) =>
+      query.state.data?.run.control?.status === "pending" ? CONTROL_POLL_MS : false,
   });
 }
 

@@ -15,6 +15,8 @@ import {
 } from "@ganger/app/runs/board";
 import type { RunBoardDays, RunListView } from "@ganger/app/runs/board";
 import { runConditionsSearch } from "@ganger/app/runs/conditions";
+import { homeMessages } from "../../home/messages";
+import { useDashboardActions } from "../../home/mutations";
 import { runsMessages } from "../../runs/messages";
 import { ENDED_RUNS_PAGE_SIZE, MAX_ENDED_RUNS } from "@ganger/app/runs/model";
 import { RunsScreen } from "../../runs/runs-screen";
@@ -22,7 +24,7 @@ import type { ClearableCondition } from "../../runs/runs-screen";
 import { useFirstDrawKey } from "../../query/first-draw";
 import { loadInRequestTimeZone } from "../../query/request-time-zone";
 import { loadRouteQuery } from "../../query/route-query";
-import { runsBoardRunQuery, runsListQuery } from "../../runs/queries";
+import { runPanelQuery, runsListQuery } from "../../runs/queries";
 import { shellQuery, useShell } from "../../shell/shell-query";
 import {
   allViewRedirect,
@@ -35,6 +37,8 @@ import {
 import { ScreenError } from "../../shell/screen-error";
 
 const t = createTranslator({ locale: defaultLocale, messages: runsMessages, namespace: "runs" });
+
+const screenMessages = { ...homeMessages, ...runsMessages };
 
 export const Route = createFileRoute("/_app/runs")({
   errorComponent: ScreenError,
@@ -112,10 +116,11 @@ function RunsRoute() {
   );
   useAllViewWorkspace("runs", search, shell.workspaces, replaceIn);
   const nextEnded = (ended ?? ENDED_RUNS_PAGE_SIZE) + ENDED_RUNS_PAGE_SIZE;
-  const { data: selectedRun } = useQuery({
-    ...runsBoardRunQuery(ws, sel ?? ""),
+  const { data: panelRun } = useQuery({
+    ...runPanelQuery(ws, sel ?? ""),
     enabled: sel !== undefined,
   });
+  const panelActions = useDashboardActions();
   const narrow = (change: {
     view?: RunListView | undefined;
     days?: RunBoardDays | undefined;
@@ -128,7 +133,7 @@ function RunsRoute() {
     });
   };
   return (
-    <ScreenMessages messages={runsMessages}>
+    <ScreenMessages messages={screenMessages}>
       <RunsScreen
         page={page}
         drawKey={drawKey}
@@ -156,7 +161,8 @@ function RunsRoute() {
             }
           : {})}
         selectedId={sel}
-        selectedRun={selectedRun ?? null}
+        panelRun={panelRun ?? null}
+        panelActions={panelActions}
         runnerId={runner}
         onSelect={(id) => {
           void navigate({

@@ -28,8 +28,6 @@ const base = {
   runnerId: "a",
   waitingFor: null,
   handledInput: null,
-  nextStep: "none" as const,
-  canContinue: false,
 };
 
 function active(
