@@ -2206,7 +2206,7 @@ describe("주고받은 말 레인(GAN-46)", () => {
         kind: "ended",
         side: "axis",
         agentResult: "stopped-waiting-for-input",
-        lastOutput: "답을 기다릴게요",
+        lastLine: "답을 기다릴게요",
         at: at(5),
       },
     ]);

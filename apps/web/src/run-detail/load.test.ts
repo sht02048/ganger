@@ -771,10 +771,10 @@ describe("주고받은 말(GAN-46)", () => {
       kind: "ended",
       side: "axis",
       agentResult: "stopped-waiting-for-input",
-      lastOutput: "돌려도 될지 물어볼게요",
+      lastLine: "돌려도 될지 물어볼게요",
       at: minutes(53).toISOString(),
     });
-    expect(timeline.filter((event) => "lastOutput" in event)).toHaveLength(1);
+    expect(timeline.filter((event) => "lastLine" in event)).toHaveLength(1);
   });
 
   it("멈춤 알림에서 온 접두 없는 터미널 출력은 멈춤 사건에 붙이지 않는다", () => {
@@ -785,7 +785,7 @@ describe("주고받은 말(GAN-46)", () => {
       lastLog: ["로그인 버튼 색을 고쳤어요.", "", "- `src/login.tsx` 를 바꿨어요.", "❯"],
     });
     const run = detail(db, id);
-    expect(run.timeline.filter((event) => "lastOutput" in event)).toEqual([]);
+    expect(run.timeline.filter((event) => "lastLine" in event)).toEqual([]);
     expect(run.status).toMatchObject({
       lastOutput: ["로그인 버튼 색을 고쳤어요.", "", "- `src/login.tsx` 를 바꿨어요.", "❯"],
     });
@@ -802,7 +802,7 @@ describe("주고받은 말(GAN-46)", () => {
     ]);
     updateRunRecords(db, unreported, { lastLog: LAST_LOG });
     const paused = detail(db, unreported).timeline.filter((event) => event.kind === "paused");
-    expect(paused.map((event) => ("lastOutput" in event ? event.lastOutput : null))).toEqual([
+    expect(paused.map((event) => ("lastLine" in event ? event.lastLine : null))).toEqual([
       null,
       "돌려도 될지 물어볼게요",
     ]);
@@ -817,7 +817,7 @@ describe("주고받은 말(GAN-46)", () => {
     ]);
     updateRunRecords(db, succeeded, { lastLog: LAST_LOG });
     for (const runId of [byOperator, succeeded]) {
-      expect(detail(db, runId).timeline.filter((event) => "lastOutput" in event)).toEqual([]);
+      expect(detail(db, runId).timeline.filter((event) => "lastLine" in event)).toEqual([]);
     }
   });
 });

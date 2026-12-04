@@ -186,7 +186,7 @@ function withLastOutput(entries: TimelineEntry[], stop: StopLine): TimelineEntry
   if (index === -1) return entries;
   return entries.map((entry, i) =>
     i === index && (entry.event.kind === "paused" || entry.event.kind === "ended")
-      ? { ...entry, event: { ...entry.event, lastOutput: stop.line } }
+      ? { ...entry, event: { ...entry.event, lastLine: stop.line } }
       : entry,
   );
 }

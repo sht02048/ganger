@@ -6,7 +6,7 @@ export const EXTERNAL_KEYS: ReadonlySet<string> = new Set([
   "chosen",
   "detail",
   "lines",
-  "lastOutput",
+  "lastLine",
   "report",
   "startError",
   "hint",

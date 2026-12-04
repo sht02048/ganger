@@ -24,7 +24,7 @@ export type TimelineSide = (typeof TIMELINE_SIDES)[number];
 
 export type TimelineFact = { at: string } & (
   | { kind: "assigned" | "started" | "waiting-for-input" | "resumed" }
-  | { kind: "paused"; lastOutput?: string }
+  | { kind: "paused"; lastLine?: string }
   | { kind: "unpaused" }
   | { kind: "unreachable" | "disconnected" | "reconnected" }
   | { kind: "question"; body: string; choices: string[]; chosen: string | null }
@@ -34,7 +34,7 @@ export type TimelineFact = { at: string } & (
   | { kind: "report"; body: string }
   | { kind: "cancel-requested" }
   | { kind: "operator-message"; body: string; delivery: AgentMessageDelivery }
-  | { kind: "ended"; agentResult: AgentResult; lastOutput?: string }
+  | { kind: "ended"; agentResult: AgentResult; lastLine?: string }
   | { kind: "later-pr"; state: "merged" | "closed" }
   | { kind: "pr-opened" | "merged"; displayId: string }
   | { kind: "continued-from" | "continued-by"; runNumber: number }

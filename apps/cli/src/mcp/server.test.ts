@@ -189,7 +189,7 @@ describe("ganger mcp 서버", () => {
       external: { chosen: EXTERNAL.choice },
     });
     expect(timeline.find((event) => event["kind"] === "ended")).toMatchObject({
-      external: { lastOutput: stoppedLine },
+      external: { lastLine: stoppedLine },
     });
     expect(
       externalPaths(json, stoppedLine).filter((path) => !path.includes(EXTERNAL_FIELD)),

@@ -1724,8 +1724,8 @@ function LaneEvent({
           time={time}
           tone={axisTone(event, summary)}
         >
-          {event.lastOutput === undefined ? null : (
-            <LaneQuote label={t("lastOutput")}>{event.lastOutput}</LaneQuote>
+          {event.lastLine === undefined ? null : (
+            <LaneQuote label={t("lastOutput")}>{event.lastLine}</LaneQuote>
           )}
         </LaneAxisEvent>
       );
@@ -1737,8 +1737,8 @@ function LaneEvent({
           time={time}
           tone={axisTone(event, summary)}
         >
-          {event.lastOutput === undefined ? null : (
-            <LaneQuote label={t("lastOutput")}>{event.lastOutput}</LaneQuote>
+          {event.lastLine === undefined ? null : (
+            <LaneQuote label={t("lastOutput")}>{event.lastLine}</LaneQuote>
           )}
         </LaneAxisEvent>
       );
