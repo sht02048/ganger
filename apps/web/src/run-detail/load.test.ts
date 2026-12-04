@@ -777,20 +777,17 @@ describe("주고받은 말(GAN-46)", () => {
     expect(timeline.filter((event) => "lastOutput" in event)).toHaveLength(1);
   });
 
-  it("멈춤 알림에서 온 접두 없는 터미널 출력은 프롬프트 줄을 빼고 마지막 비어 있지 않은 줄을 붙인다", () => {
+  it("멈춤 알림에서 온 접두 없는 터미널 출력은 멈춤 사건에 붙이지 않는다", () => {
     const { db } = seedDatabase();
     const id = assign(db, "ACME-52", 50);
     walk(db, id, 50, [startedOn("ACME-52"), { to: "paused", source: "unreported" }]);
     updateRunRecords(db, id, {
-      lastLog: [
-        "로그인 버튼 색을 고쳤어요. 시험은 아직 돌리지 못했어요.",
-        "",
-        "- `src/login.tsx` 를 바꿨어요.",
-        "❯",
-      ],
+      lastLog: ["로그인 버튼 색을 고쳤어요.", "", "- `src/login.tsx` 를 바꿨어요.", "❯"],
     });
-    expect(detail(db, id).timeline.find((event) => event.kind === "paused")).toMatchObject({
-      lastOutput: "- `src/login.tsx` 를 바꿨어요.",
+    const run = detail(db, id);
+    expect(run.timeline.filter((event) => "lastOutput" in event)).toEqual([]);
+    expect(run.status).toMatchObject({
+      lastOutput: ["로그인 버튼 색을 고쳤어요.", "", "- `src/login.tsx` 를 바꿨어요.", "❯"],
     });
   });
 

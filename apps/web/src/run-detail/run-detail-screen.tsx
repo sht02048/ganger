@@ -405,13 +405,27 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
                 <SentBrief brief={run.brief} />
               </TabPanel>
               <TabPanel value="log" keepMounted>
-                <LogTail
-                  active={tab === "log"}
-                  log={run.log}
-                  now={run.now}
-                  stalled={props.logStalled === true}
-                  onRefresh={props.onRefreshLog}
-                />
+                <div {...stylex.props(styles.column)}>
+                  {run.status.state === "paused" && run.status.lastOutput !== null ? (
+                    <Block title={t("lastOutput.title")}>
+                      <Text variant="body">{t("lastOutput.body")}</Text>
+                      {run.status.lastOutput.length === 0 ? (
+                        <Text variant="meta">{t("lastOutput.none")}</Text>
+                      ) : (
+                        <CodeBlock scroll label={t("lastOutput.linesLabel")}>
+                          {run.status.lastOutput.join("\n")}
+                        </CodeBlock>
+                      )}
+                    </Block>
+                  ) : null}
+                  <LogTail
+                    active={tab === "log"}
+                    log={run.log}
+                    now={run.now}
+                    stalled={props.logStalled === true}
+                    onRefresh={props.onRefreshLog}
+                  />
+                </div>
               </TabPanel>
               <TabPanel value="info" keepMounted>
                 <div {...stylex.props(styles.column)}>
@@ -1511,7 +1525,7 @@ export function laneGapBefore(previous: TimelineEvent | null, event: TimelineEve
 const LANE_CLAMP_LINES = 3;
 
 function isLong(text: string): boolean {
-  return text.split("\n").length > LANE_CLAMP_LINES;
+  return text.trimEnd().split("\n").length > LANE_CLAMP_LINES;
 }
 
 function axisTone(event: TimelineEvent, summary: SummaryOutcome | null): EventTone {
@@ -2091,15 +2105,7 @@ const styles = stylex.create({
     gap: space.s3,
     marginInlineStart: "auto",
   },
-  columns: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: `minmax(0, 1fr) ${size.detailAsideWidth}`,
-      [breakpoints.detailStacked]: "minmax(0, 1fr)",
-    },
-    alignItems: "start",
-    gap: space.s6,
-  },
+
   column: { display: "flex", flexDirection: "column", gap: space.s6, minWidth: 0 },
   blockHead: {
     display: "flex",

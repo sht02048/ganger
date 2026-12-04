@@ -1320,6 +1320,7 @@ describe("Run 상세 화면", () => {
       runJson.reason.paused.replace("{source}", domain.pauseSource.runner),
     );
     expect(onRunner).not.toContain(runJson.lane.lastOutput);
+    expect(onRunner).not.toContain(runJson.lastOutput.title);
 
     expect(changeRunState(db, id, { to: "running" }, minutes(95))).toMatchObject({ ok: true });
     expect(
@@ -1343,9 +1344,14 @@ describe("Run 상세 화면", () => {
     expect(text(quote)).toContain(runJson.lane.lastOutput);
     expect(text(quote)).toContain("시험을 돌릴게요");
     expect(lane).not.toContain("로그인 버튼을 고쳤어요");
+    const logPanel = text(panelOf(html, "log"));
+    expect(logPanel).toContain(runJson.lastOutput.title);
+    expect(logPanel).toContain("로그인 버튼을 고쳤어요");
 
     updateRunRecords(db, id, { lastLog: null });
-    expect(laneOf(render(page(db, id)))).not.toContain("data-lane-quote");
+    const empty = render(page(db, id));
+    expect(laneOf(empty)).not.toContain("data-lane-quote");
+    expect(text(panelOf(empty, "log"))).toContain(runJson.lastOutput.none);
   });
 
   it("Paused 런은 Paused 알약, 멈춘 시간, 재개하기를 보이고 실행 시간에서 멈춘 시간을 뺀다(0118)", () => {
