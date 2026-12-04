@@ -894,6 +894,7 @@ function factsOf(detail: AppRunDetail): FactItem[] {
       label: t("sheet.worked"),
       value: executionMs === null ? t("sheet.notStarted") : formatDuration(executionMs),
       empty: executionMs === null,
+      tabular: true,
     });
   }
   return facts;

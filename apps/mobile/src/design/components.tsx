@@ -3,6 +3,7 @@ import type { ComponentRef, ReactElement, ReactNode, Ref } from "react";
 import {
   ActivityIndicator,
   Animated,
+  Dimensions,
   KeyboardAvoidingView,
   Modal,
   PanResponder,
@@ -15,10 +16,11 @@ import {
   TextInput,
   View,
 } from "react-native";
-import type { GestureResponderHandlers, RefreshControlProps } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { GestureResponderHandlers, RefreshControlProps, TextInputProps } from "react-native";
+import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BlockerChipState } from "@ganger/core/blockers";
 
+import { useAnnounce, useReduceMotion } from "./accessibility";
 import { BrandMark } from "./brand";
 import type { BrandMarkName } from "./brand";
 import {
@@ -36,10 +38,23 @@ import type { InputKindIconName } from "./icons";
 import type { CheckMark } from "./icons";
 import type { IconName } from "./icons";
 import { useKeyboardVisible } from "./keyboard";
-import { useReducedMotion } from "./motion";
 import { Text, toneColorOf } from "./text";
 import type { TextTone } from "./text";
-import { colors, fontFamily, fontSize, lineHeight, radius, size, space } from "./tokens";
+import {
+  colors,
+  fontFamily,
+  fontSize,
+  lineHeight,
+  maxFontScale,
+  motion,
+  radius,
+  size,
+  space,
+} from "./tokens";
+
+type CardPress =
+  | { onPress: () => void; accessibilityLabel: string }
+  | { onPress?: never; accessibilityLabel?: never };
 
 export function Card({
   emphasis = "none",
@@ -48,10 +63,8 @@ export function Card({
   children,
 }: {
   emphasis?: "none" | "problem";
-  accessibilityLabel?: string;
-  onPress?: () => void;
   children: ReactNode;
-}) {
+} & CardPress) {
   return (
     <View
       testID={emphasis === "problem" ? "card-problem" : "card"}
@@ -61,7 +74,8 @@ export function Card({
         <Pressable
           testID="card-press"
           accessibilityRole="button"
-          {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
+          accessibilityLabel={accessibilityLabel}
+          unstable_pressDelay={motion.pressDelay}
           onPress={onPress}
           style={({ pressed }) => [styles.cardPress, pressed ? styles.cardPressed : null]}
         />
@@ -101,6 +115,7 @@ export function PressableRow({
       testID="pressable-row"
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      unstable_pressDelay={motion.pressDelay}
       onPress={onPress}
       style={({ pressed }) => [styles.pressableRow, pressed ? styles.cardPressed : null]}
     >
@@ -216,6 +231,11 @@ export function TextField({
   composer = false,
   placeholder,
   maxLength,
+  returnKeyType,
+  onSubmitEditing,
+  keyboardType,
+  autoFocus,
+  spellCheck,
 }: {
   ref?: Ref<ComponentRef<typeof TextInput>>;
   label: string;
@@ -227,10 +247,19 @@ export function TextField({
   composer?: boolean;
   placeholder?: string;
   maxLength?: number;
+  returnKeyType?: NonNullable<TextInputProps["returnKeyType"]>;
+  onSubmitEditing?: () => void;
+  keyboardType?: NonNullable<TextInputProps["keyboardType"]>;
+  autoFocus?: boolean;
+  spellCheck?: boolean;
 }) {
   return (
     <View style={[styles.field, grow ? styles.grow : null]}>
-      {labelHidden ? null : <Text variant="meta">{label}</Text>}
+      {labelHidden ? null : (
+        <View aria-hidden testID="text-field-label">
+          <Text variant="meta">{label}</Text>
+        </View>
+      )}
       <TextInput
         {...(ref === undefined ? {} : { ref })}
         accessibilityLabel={label}
@@ -241,7 +270,12 @@ export function TextField({
         onChangeText={onChangeText}
         {...(placeholder === undefined ? {} : { placeholder })}
         {...(maxLength === undefined ? {} : { maxLength })}
-        placeholderTextColor={colors.textDisabled}
+        {...(returnKeyType === undefined ? {} : { returnKeyType })}
+        {...(onSubmitEditing === undefined ? {} : { onSubmitEditing: () => onSubmitEditing() })}
+        {...(keyboardType === undefined ? {} : { keyboardType })}
+        {...(autoFocus === undefined ? {} : { autoFocus })}
+        {...(spellCheck === undefined ? {} : { spellCheck })}
+        placeholderTextColor={colors.textTertiary}
         style={[
           styles.fieldInput,
           multiline ? styles.fieldMultiline : null,
@@ -270,13 +304,19 @@ export function RadioRow({
   children?: ReactNode;
   contentOnly?: boolean;
 }) {
+  const boxed = children !== undefined && children !== null;
   const row = (
     <Pressable
       accessibilityRole="radio"
       accessibilityLabel={label}
       aria-checked={selected}
       onPress={onPress}
-      style={[styles.radioRow, selected ? styles.radioRowSelected : null]}
+      style={({ pressed }) => [
+        styles.radioRow,
+        selected ? styles.radioRowSelected : null,
+        selected && !boxed ? styles.radioRowOutlined : null,
+        pressed ? styles.pressed : null,
+      ]}
     >
       <RadioMark selected={selected} />
       <View style={styles.radioLabel}>
@@ -286,7 +326,7 @@ export function RadioRow({
       </View>
     </Pressable>
   );
-  if (children === undefined || children === null) return row;
+  if (!boxed) return row;
   return (
     <View
       testID="radio-open"
@@ -324,11 +364,25 @@ export interface TagItem {
   onPress: (() => void) | null;
 }
 
-const TAG_HIT_SLOP = (size.touchTarget - size.chipRow) / 2;
+const TAG_BORDER = 1;
+const TAG_HEIGHT = lineHeight.small + space.px2 * 2 + TAG_BORDER * 2;
+const TAG_HIT_SLOP = {
+  top: (size.touchTarget - TAG_HEIGHT) / 2,
+  bottom: (size.touchTarget - TAG_HEIGHT) / 2,
+  left: 0,
+  right: 0,
+};
 
 export function TagList({ label, items }: { label: string; items: ReadonlyArray<TagItem> }) {
   return (
-    <View testID="tag-list" accessibilityLabel={label} style={styles.tagList}>
+    <View
+      testID="tag-list"
+      accessibilityLabel={label}
+      style={[
+        styles.tagList,
+        items.some((item) => item.onPress !== null) ? styles.tagListLinked : null,
+      ]}
+    >
       {items.map((item, index) =>
         item.onPress === null ? (
           <View key={`${index}:${item.text}`} style={styles.tag}>
@@ -341,7 +395,7 @@ export function TagList({ label, items }: { label: string; items: ReadonlyArray<
             key={`${index}:${item.text}`}
             accessibilityRole="link"
             accessibilityLabel={item.text}
-            hitSlop={{ top: TAG_HIT_SLOP, bottom: TAG_HIT_SLOP }}
+            hitSlop={TAG_HIT_SLOP}
             onPress={item.onPress}
             style={({ pressed }) => [styles.tag, pressed ? styles.pressed : null]}
           >
@@ -432,6 +486,11 @@ export function CameraFrame({ children }: { children: ReactNode }) {
   );
 }
 
+export function useBottomInset(): { paddingBottom: number } {
+  const insets = useContext(SafeAreaInsetsContext);
+  return { paddingBottom: (insets?.bottom ?? 0) + space.s4 };
+}
+
 export function usePullRefresh(
   onRefresh: (() => Promise<void>) | undefined,
 ): ReactElement<RefreshControlProps> | undefined {
@@ -462,6 +521,7 @@ export function NoticeBand({
   detail?: string;
   action?: { label: string; onPress: () => void };
 }) {
+  useAnnounce(detail === undefined ? message : `${message}, ${detail}`, message);
   return (
     <View accessibilityRole="alert" testID="notice-band" style={styles.band}>
       <View style={styles.bandText}>
@@ -501,8 +561,8 @@ export function BackButton({ label, onPress }: { label: string; onPress: () => v
 export function TodoBadge({ count, label }: { count: number; label: string }) {
   if (count === 0) return null;
   return (
-    <View accessibilityLabel={label} testID="todo-badge" style={styles.todoBadge}>
-      <Text variant="small" tone="onAccent">
+    <View accessible accessibilityLabel={label} testID="todo-badge" style={styles.todoBadge}>
+      <Text variant="small" tone="onAccent" tabular maxFontSizeMultiplier={maxFontScale.badge}>
         {count}
       </Text>
     </View>
@@ -513,7 +573,7 @@ export function IssueBadge({ count }: { count: number }) {
   if (count === 0) return null;
   return (
     <View testID="runner-issue-badge" style={styles.issueBadge}>
-      <Text variant="small" tone="onProblem">
+      <Text variant="small" tone="onProblem" tabular maxFontSizeMultiplier={maxFontScale.badge}>
         {count}
       </Text>
     </View>
@@ -550,7 +610,12 @@ export function Chip({
       ]}
     >
       {look.dot === null ? null : <View style={[styles.dot, { backgroundColor: look.dot }]} />}
-      <Text variant="small" tone={look.text ?? "primary"} numberOfLines={1}>
+      <Text
+        variant="small"
+        tone={look.text ?? "primary"}
+        numberOfLines={1}
+        maxFontSizeMultiplier={maxFontScale.control}
+      >
         {label}
       </Text>
     </View>
@@ -579,6 +644,7 @@ export function BlockerChip({
   return (
     <View
       testID={`blocker-chip-${state}`}
+      accessible
       accessibilityLabel={`${ticketKey} ${stateName}`}
       style={[styles.chip, problem ? { backgroundColor: colors.problemSoft } : null]}
     >
@@ -594,11 +660,17 @@ export function BlockerChip({
         tone={problem ? "problem" : done ? "tertiary" : "secondary"}
         strikethrough={done}
         numberOfLines={1}
+        maxFontSizeMultiplier={maxFontScale.control}
       >
         {ticketKey}
       </Text>
       {problem ? (
-        <Text variant="small" tone="problem" numberOfLines={1}>
+        <Text
+          variant="small"
+          tone="problem"
+          numberOfLines={1}
+          maxFontSizeMultiplier={maxFontScale.control}
+        >
           {stateName}
         </Text>
       ) : null}
@@ -647,7 +719,7 @@ export function LinkButton({
       ]}
     >
       <ExternalIcon color={colors.textSecondary} iconSize={size.menuIcon} strokePx={1.875} />
-      <Text variant="control" numberOfLines={1}>
+      <Text variant="control" numberOfLines={1} maxFontSizeMultiplier={maxFontScale.control}>
         {label}
       </Text>
     </Pressable>
@@ -737,7 +809,13 @@ export function ChoiceChips<Value extends string>({
               pressed ? styles.pressed : null,
             ]}
           >
-            <Text variant="meta" tone={selected ? "primary" : "secondary"} numberOfLines={1}>
+            <Text
+              variant="meta"
+              tone={selected ? "primary" : "secondary"}
+              tabular
+              numberOfLines={1}
+              maxFontSizeMultiplier={maxFontScale.control}
+            >
               {option.label}
             </Text>
           </Pressable>
@@ -767,12 +845,13 @@ export function TabBar<Value extends string>({
   value: Value;
   onChange: (next: Value) => void;
 }) {
+  const insets = useSafeAreaInsets();
   return (
     <View
       testID="tab-bar"
       accessibilityRole="tablist"
       accessibilityLabel={label}
-      style={styles.tabBar}
+      style={[styles.tabBar, { paddingBottom: insets.bottom }]}
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -794,11 +873,7 @@ export function TabBar<Value extends string>({
                 </View>
               )}
             </View>
-            <Text
-              variant="small"
-              tone={tone}
-              {...(selected ? { weight: "semibold" as const } : {})}
-            >
+            <Text variant="small" tone={tone} maxFontSizeMultiplier={maxFontScale.badge}>
               {option.label}
             </Text>
           </Pressable>
@@ -838,7 +913,13 @@ export function SplitButton({
         onPress={onPress}
         style={({ pressed }) => [styles.splitMain, pressed && !disabled ? styles.pressed : null]}
       >
-        <Text variant="title" tone={tone} weight="semibold" numberOfLines={1}>
+        <Text
+          variant="title"
+          tone={tone}
+          weight="semibold"
+          numberOfLines={1}
+          maxFontSizeMultiplier={maxFontScale.control}
+        >
           {label}
         </Text>
       </Pressable>
@@ -930,7 +1011,12 @@ export function StatusPill({ status, label }: { status: PillStatus; label: strin
   return (
     <View testID={`pill-${status}`} style={[styles.pill, { backgroundColor: tone.surface }]}>
       <View style={[styles.dot, { backgroundColor: tone.dot }]} />
-      <Text variant="small" tone="primary" numberOfLines={1}>
+      <Text
+        variant="small"
+        tone="primary"
+        numberOfLines={1}
+        maxFontSizeMultiplier={maxFontScale.control}
+      >
         {label}
       </Text>
     </View>
@@ -949,23 +1035,32 @@ export function SwitchRow({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <View style={styles.switchRow}>
+    <Pressable
+      testID="switch-row"
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      aria-checked={value}
+      aria-disabled={disabled}
+      disabled={disabled}
+      onPress={() => onChange(!value)}
+      style={({ pressed }) => [styles.switchRow, pressed && !disabled ? styles.pressed : null]}
+    >
       <View style={styles.switchLabel}>
         <Text variant="body" tone="primary">
           {label}
         </Text>
       </View>
-      <NativeSwitch
-        accessibilityLabel={label}
-        value={value}
-        disabled={disabled}
-        onValueChange={onChange}
-        trackColor={{ false: colors.switchTrack, true: colors.accent }}
-        thumbColor={colors.switchThumb}
-        ios_backgroundColor={colors.switchTrack}
-        {...{ activeThumbColor: colors.switchThumb }}
-      />
-    </View>
+      <View aria-hidden style={styles.switchControl}>
+        <NativeSwitch
+          value={value}
+          disabled={disabled}
+          trackColor={{ false: colors.switchTrack, true: colors.accent }}
+          thumbColor={colors.switchThumb}
+          ios_backgroundColor={colors.switchTrack}
+          {...{ activeThumbColor: colors.switchThumb }}
+        />
+      </View>
+    </Pressable>
   );
 }
 
@@ -976,15 +1071,40 @@ type SheetClose =
 const SHEET_SWIPE_CLOSE_DISTANCE = size.listRow * 2;
 const SHEET_SWIPE_CLOSE_VELOCITY = 0.5;
 
-function useSwipeDown(onClose: (() => void) | undefined) {
+function settleSheet(offset: Animated.Value) {
+  Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start();
+}
+
+function useSwipeDown(onClose: (() => void) | undefined, visible: boolean, reduceMotion: boolean) {
   const close = useRef(onClose);
+  const still = useRef(reduceMotion);
   useEffect(() => {
     close.current = onClose;
+    still.current = reduceMotion;
   });
   const [offset] = useState(() => new Animated.Value(0));
   const [panHandlers, setPanHandlers] = useState<GestureResponderHandlers>({});
+  const [swipedClosed, setSwipedClosed] = useState(0);
   useEffect(() => {
-    const settle = () => Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start();
+    if (swipedClosed > 0 && visible) settleSheet(offset);
+  }, [swipedClosed, visible, offset]);
+  useEffect(() => {
+    const settle = () => settleSheet(offset);
+    const closeBySwipe = (onSwipeClose: () => void) => {
+      onSwipeClose();
+      setSwipedClosed((count) => count + 1);
+    };
+    const slideOut = (onSwipeClose: () => void) => {
+      if (still.current) {
+        closeBySwipe(onSwipeClose);
+        return;
+      }
+      Animated.timing(offset, {
+        toValue: Dimensions.get("window").height,
+        duration: motion.sheetSwipeOut,
+        useNativeDriver: true,
+      }).start(() => closeBySwipe(onSwipeClose));
+    };
     const responder = PanResponder.create({
       onMoveShouldSetPanResponder: (_, gesture) =>
         close.current !== undefined && gesture.dy > space.s2 && gesture.dy > Math.abs(gesture.dx),
@@ -993,8 +1113,8 @@ function useSwipeDown(onClose: (() => void) | undefined) {
         const onSwipeClose = close.current;
         const closing =
           gesture.dy > SHEET_SWIPE_CLOSE_DISTANCE || gesture.vy > SHEET_SWIPE_CLOSE_VELOCITY;
-        if (closing && onSwipeClose !== undefined) onSwipeClose();
-        settle();
+        if (closing && onSwipeClose !== undefined) slideOut(onSwipeClose);
+        else settle();
       },
       onPanResponderTerminate: settle,
     });
@@ -1029,7 +1149,8 @@ export function Sheet({
   const insets = useSafeAreaInsets();
   const screenShown = useContext(ScreenShown);
   const keyboard = useKeyboardVisible();
-  const swipe = useSwipeDown(onClose);
+  const reduceMotion = useReduceMotion();
+  const swipe = useSwipeDown(onClose, visible, reduceMotion);
   useEffect(() => {
     if (visible) swipe.offset.setValue(0);
   }, [visible, swipe.offset]);
@@ -1037,7 +1158,7 @@ export function Sheet({
     <Modal
       visible={visible && screenShown}
       transparent
-      animationType="slide"
+      animationType={reduceMotion ? "fade" : "slide"}
       {...(onClose === undefined ? {} : { onRequestClose: onClose })}
       {...(onDismiss === undefined ? {} : { onDismiss })}
     >
@@ -1058,6 +1179,7 @@ export function Sheet({
         <Animated.View
           testID="sheet"
           accessibilityViewIsModal
+          {...(onClose === undefined ? {} : { onAccessibilityEscape: onClose })}
           style={[
             styles.sheet,
             fill ? [styles.sheetFill, { marginTop: insets.top + space.s2 }] : null,
@@ -1135,6 +1257,7 @@ export function SegmentedControl<Value extends string>({
               tone={selected ? "primary" : "secondary"}
               weight="semibold"
               numberOfLines={1}
+              maxFontSizeMultiplier={maxFontScale.control}
             >
               {option.label}
             </Text>
@@ -1156,6 +1279,7 @@ export interface FactItem {
   label: string;
   value: string;
   empty?: boolean;
+  tabular?: boolean;
 }
 
 export function FactCells({ items }: { items: ReadonlyArray<FactItem> }) {
@@ -1173,6 +1297,7 @@ export function FactCells({ items }: { items: ReadonlyArray<FactItem> }) {
           <Text
             variant="body"
             tone={item.empty === true ? "tertiary" : "primary"}
+            tabular={item.tabular === true}
             numberOfLines={1}
           >
             {item.value}
@@ -1417,7 +1542,7 @@ export function UndoBar({
   secondsLabel: (seconds: number) => string;
   onUndo: () => void;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = useReduceMotion();
   const [progress] = useState(() => new Animated.Value(1));
   const [secondsLeft, setSecondsLeft] = useState(() => Math.ceil(durationMs / SECOND_MS));
   useEffect(() => {
@@ -1589,6 +1714,8 @@ export function SentStatus({
   state: SentState;
   stateLabel: string;
 }) {
+  const [stateAtMount] = useState(state);
+  useAnnounce(state !== stateAtMount ? stateLabel : null);
   return (
     <View
       testID="sent-status"
@@ -1741,9 +1868,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s3,
     paddingVertical: space.s2,
     borderRadius: radius.button,
+    borderWidth: 1,
+    borderColor: "transparent",
     backgroundColor: colors.bgControl,
   },
   radioRowSelected: { backgroundColor: colors.bgSelected },
+  radioRowOutlined: { borderColor: colors.borderSelected },
   radioMark: {
     width: size.radioMark,
     height: size.radioMark,
@@ -1776,7 +1906,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.8 },
   disabled: { opacity: 0.5 },
   splitButton: {
-    height: size.touchTarget,
+    minHeight: size.touchTarget,
     borderRadius: radius.button,
     flexDirection: "row",
     alignItems: "stretch",
@@ -1804,7 +1934,7 @@ const styles = StyleSheet.create({
   },
   todoBadge: {
     minWidth: size.badge,
-    height: size.badge,
+    minHeight: size.badge,
     paddingHorizontal: space.s1,
     borderRadius: radius.pill,
     backgroundColor: colors.accent,
@@ -1813,7 +1943,7 @@ const styles = StyleSheet.create({
   },
   issueBadge: {
     minWidth: size.badge,
-    height: size.badge,
+    minHeight: size.badge,
     paddingHorizontal: space.s1,
     borderRadius: radius.pill,
     backgroundColor: colors.problem,
@@ -1834,19 +1964,20 @@ const styles = StyleSheet.create({
   dashItem: { flexDirection: "row", gap: space.s2 },
   dashText: { flex: 1 },
   tagList: { flexDirection: "row", flexWrap: "wrap", gap: space.px6 },
+  tagListLinked: { rowGap: size.touchTarget - TAG_HEIGHT },
   tag: {
     minHeight: size.chipRow,
     maxWidth: "100%",
     paddingHorizontal: space.s2,
     paddingVertical: space.px2,
     borderRadius: radius.pill,
-    borderWidth: 1,
+    borderWidth: TAG_BORDER,
     borderColor: colors.borderDefault,
     backgroundColor: colors.bgControl,
   },
   linkButton: {
     alignSelf: "flex-start",
-    height: size.linkButton,
+    minHeight: size.linkButton,
     paddingHorizontal: space.s3,
     borderRadius: radius.button,
     backgroundColor: colors.bgControl,
@@ -1872,6 +2003,7 @@ const styles = StyleSheet.create({
     gap: space.s3,
   },
   switchLabel: { flex: 1 },
+  switchControl: { pointerEvents: "none" },
   cardPress: {
     ...StyleSheet.absoluteFill,
     borderRadius: radius.card,
@@ -1888,6 +2020,7 @@ const styles = StyleSheet.create({
   cardFooterStacked: { flexDirection: "column", alignItems: "stretch" },
   cardActions: { flexDirection: "row", gap: space.s2, pointerEvents: "box-none" },
   pressableRow: {
+    minHeight: size.touchTarget,
     flexDirection: "row",
     alignItems: "center",
     gap: space.s2,
@@ -1945,7 +2078,7 @@ const styles = StyleSheet.create({
   },
   choiceChips: { flexDirection: "row", flexWrap: "wrap", gap: space.s2 },
   choiceChip: {
-    height: size.choiceChip,
+    minHeight: size.choiceChip,
     paddingHorizontal: space.s3,
     borderRadius: radius.full,
     borderWidth: 1,
@@ -2041,8 +2174,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: space.px6,
     borderRadius: radius.segmentInner,
+    borderWidth: 1,
+    borderColor: "transparent",
   },
-  segmentItemSelected: { backgroundColor: colors.bgSelected },
+  segmentItemSelected: { backgroundColor: colors.bgSelected, borderColor: colors.borderSelected },
   segmentDot: { width: size.segmentDot, height: size.segmentDot, borderRadius: radius.full },
   factCells: { flexDirection: "row", gap: space.s2 },
   factCell: {

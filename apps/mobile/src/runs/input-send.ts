@@ -56,12 +56,7 @@ export function useInputSend(
   const deliver = (outgoing: Outgoing, lockHeld: boolean) => {
     void writer.send(outgoing.write, lockHeld).then((outcome) => {
       if (outcome === null) return;
-      if (outcome.kind === "sent") {
-        onSent(outgoing.sent);
-        return;
-      }
-      const message = outcomeMessage(outgoing.write.action, outcome);
-      if (message !== null) AccessibilityInfo.announceForAccessibility(message);
+      if (outcome.kind === "sent") onSent(outgoing.sent);
     });
   };
   const release = (): Outgoing | null => {

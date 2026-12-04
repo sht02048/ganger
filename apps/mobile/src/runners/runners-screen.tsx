@@ -9,7 +9,7 @@ import type {
 import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
-import { Card, Meter, StatusPill } from "../design/components";
+import { Card, Meter, StatusPill, useBottomInset } from "../design/components";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
 import { formatDuration, providerName } from "../format";
@@ -234,11 +234,12 @@ export function RunnersScreen({
       ? t("runners.unavailable")
       : t("runners.empty");
   const problems = runners.filter(hasProblem);
+  const bottomInset = useBottomInset();
   return (
     <View style={styles.root}>
       {band}
       <ScreenHeader title={t("runners.title")} onBack={onBack} demo={demo} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, bottomInset]}>
         {runners.length === 0 ? <Text variant="meta">{emptyMessage}</Text> : null}
         {problems.length === 0 ? null : (
           <RunnerSection title={t("runners.problems")}>
