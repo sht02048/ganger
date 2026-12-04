@@ -7,6 +7,8 @@
     "worked": "{duration} 일함",
     "notStarted": "시작 전",
     "exchanges": "주고받음 {count}번",
+    "runs": "런 {count}개",
+    "workedTotal": "일한 시간 합계 {duration}",
     "pr": "PR {pr}",
     "openPr": "PR {pr} 열기",
     "openTicket": "{key} 티켓을 트래커에서 열기"
@@ -39,7 +41,12 @@
       "sent": "전달됨",
       "failed": "실패"
     },
-    "lastOutput": "마지막 출력"
+    "lastOutput": "마지막 출력",
+    "continued": "이어서 맡겼어요",
+    "continuedAnswer": "이어서 맡기며 답했어요",
+    "continuedHumanCheck": "이어서 맡기며 Human Check에 답했어요",
+    "run": "런 #{number}",
+    "continuedRun": "런 #{number} · 이어서 맡김"
   },
   "backTo": {
     "dashboard": "Dashboard로 돌아가기",
@@ -250,9 +257,7 @@
       "unavailable": "MCP 서버가 설치 폴더를 몰라요. Settings에서 바꿔 주세요"
     },
     "paused": "멈춤",
-    "unpaused": "재개",
-    "continued-from": "런 #{number}{digit, plural, =2 {를} =4 {를} =5 {를} =9 {를} other {을}} 이어서 시작",
-    "continued-by": "런 #{number}에 이어서 맡김"
+    "unpaused": "재개"
   },
   "brief": {
     "body": "이 런을 시작할 때 에이전트에게 보낸 지시서 전체예요. Workspace 지시를 바꿔도 이 내용은 그대로예요.",
@@ -286,7 +291,10 @@
     "notStarted": "아직 시작하지 않았어요",
     "noRunner": "아직 정하지 않았어요",
     "defaultModel": "러너 기본값을 써요",
-    "runnerOffline": "Offline"
+    "runnerOffline": "Offline",
+    "chainRun": "런 #{number}",
+    "chainWaited": "{duration} 기다림",
+    "chainWorked": "{duration} 일함"
   },
   "ci": {
     "success": "통과",
@@ -386,8 +394,6 @@
   },
   "continuation": {
     "title": "이어서 맡긴 런",
-    "from": "런 #{number}{digit, plural, =2 {를} =4 {를} =5 {를} =9 {를} other {을}} 이어서",
-    "by": "런 #{number}에 이어서 맡겼어요",
     "place": {
       "pending": "시작할 때 워크트리와 브랜치를 확인해요.",
       "same-worktree": "같은 워크트리와 브랜치에서 이어서 일해요.",

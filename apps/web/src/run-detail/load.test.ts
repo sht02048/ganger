@@ -15,6 +15,7 @@ import {
   listRunQuestions,
   markAnswerSent,
   markCancelRequestProcessed,
+  recordAgentCheck,
   recordMcpAction,
   recordPermissionWaits,
   recordRunQuestions,
@@ -32,7 +33,11 @@ import {
   submitAnswer,
   submitDenial,
 } from "@ganger/app/home/actions";
-import { cancelRunRequest, removeWorktreeRequest } from "@ganger/app/run-detail/actions";
+import {
+  cancelRunRequest,
+  continueRunRequest,
+  removeWorktreeRequest,
+} from "@ganger/app/run-detail/actions";
 import { loadRunDetail, requestRunLogTail, toCiView } from "@ganger/app/run-detail/load";
 import { addExtraEnded, assign, extraEndedCases, startedOn, walk } from "./testing";
 import type { RunDetail } from "@ganger/app/run-detail/model";
@@ -820,5 +825,189 @@ describe("주고받은 말(GAN-46)", () => {
     for (const runId of [byOperator, succeeded]) {
       expect(detail(db, runId).timeline.filter((event) => "lastLine" in event)).toEqual([]);
     }
+  });
+});
+
+describe("이어서 맡긴 런 체인(GAN-47)", () => {
+  const HUMAN_CHECK = {
+    id: toQuestionId("hc-1"),
+    kind: "human-check" as const,
+    body: "PR을 머지해도 될까요?",
+    options: [],
+  };
+
+  function keepForContinue(db: Database, id: RunId) {
+    updateRunRecords(db, id, { worktreeKept: "unpushed-commits" });
+    recordAgentCheck(db, id, "gone", { stopHandled: true });
+  }
+
+  function stoppedWaitingOnHumanCheck(db: Database, key: string) {
+    const id = assign(db, key, 10);
+    walk(db, id, 10, [
+      startedOn(key),
+      { to: "waiting-for-input" },
+      { to: "ended", agentResult: "stopped-waiting-for-input", prState: "none" },
+    ]);
+    recordRunQuestions(db, id, [{ ...HUMAN_CHECK, askedAt: minutes(12) }]);
+    keepForContinue(db, id);
+    return id;
+  }
+
+  function continueAt(db: Database, from: RunId, message: string, at: number): RunId {
+    const result = continueRunRequest(db, from, message, minutes(at));
+    if (!result.ok) throw new Error(result.reason);
+    return result.runId;
+  }
+
+  function threeRuns() {
+    const { db } = seedDatabase();
+    const first = stoppedWaitingOnHumanCheck(db, "ACME-70");
+    const second = continueAt(db, first, "확인했어요. 머지해 주세요.", 40);
+    walk(db, second, 40, [
+      startedOn("ACME-70"),
+      { to: "ended", agentResult: "reported-failure", prState: "none" },
+    ]);
+    keepForContinue(db, second);
+    const third = continueAt(db, second, "테스트를 고쳐 주세요.", 60);
+    walk(db, third, 60, [startedOn("ACME-70")]);
+    return { db, first, second, third };
+  }
+
+  const continuedOf = (run: RunDetail, id: RunId) =>
+    run.chain.runs
+      .find((segment) => segment.id === id)
+      ?.timeline.find((e) => e.kind === "continued");
+
+  it("앞·뒤·중간 런 어디서 열어도 같은 체인을 같은 순서와 런 번호로 담는다", () => {
+    const { db, first, second, third } = threeRuns();
+    const shape = (id: RunId) =>
+      detail(db, id).chain.runs.map(({ id: runId, number, continued }) => ({
+        id: runId,
+        number,
+        continued,
+      }));
+    const expected = [
+      { id: first, number: 1, continued: false },
+      { id: second, number: 2, continued: true },
+      { id: third, number: 3, continued: true },
+    ];
+    expect(shape(first)).toEqual(expected);
+    expect(shape(second)).toEqual(expected);
+    expect(shape(third)).toEqual(expected);
+  });
+
+  it("이어서 맡김 말을 다음 런 맡김 시각에 운영자 쪽 사건으로 싣는다", () => {
+    const { db, first, second, third } = threeRuns();
+    const run = detail(db, first);
+    expect(continuedOf(run, first)).toBeUndefined();
+    expect(continuedOf(run, second)).toMatchObject({
+      side: "operator",
+      body: "확인했어요. 머지해 주세요.",
+      at: minutes(40).toISOString(),
+    });
+    expect(continuedOf(run, third)).toMatchObject({
+      body: "테스트를 고쳐 주세요.",
+      at: minutes(60).toISOString(),
+    });
+  });
+
+  it("앞 런이 답 없는 Human Check로 기다리다 끝났으면 이어서 맡김 말을 그 답으로 짝짓는다", () => {
+    const { db, first, second, third } = threeRuns();
+    const run = detail(db, second);
+    expect(continuedOf(run, second)).toMatchObject({
+      answers: { kind: "human-check", askedAt: minutes(12).toISOString() },
+    });
+    expect(continuedOf(run, third)).toMatchObject({ answers: null });
+    expect(detail(db, first).chain).toEqual(run.chain);
+  });
+
+  it("앞 런이 답을 받고 정상으로 끝났으면 짝 없이 이어서 맡김이다", () => {
+    const { db } = seedDatabase();
+    const first = assign(db, "ACME-71", 10);
+    walk(db, first, 10, [startedOn("ACME-71"), { to: "waiting-for-input" }]);
+    recordRunQuestions(db, first, [
+      { id: toQuestionId("q-71"), body: "돌릴까요?", options: ["네"], askedAt: minutes(12) },
+    ]);
+    submitAnswer(
+      db,
+      answerInput.parse({ runId: first, questionId: "q-71", answer: "네" }),
+      minutes(14),
+    );
+    walk(db, first, 14, [
+      { to: "running" },
+      { to: "ended", agentResult: "reported-failure", prState: "none" },
+    ]);
+    keepForContinue(db, first);
+    const second = continueAt(db, first, "다시 해 주세요.", 40);
+    expect(continuedOf(detail(db, second), second)).toMatchObject({
+      body: "다시 해 주세요.",
+      answers: null,
+    });
+  });
+
+  it("답 없는 질문이 여럿이면 마지막으로 물은 것과 짝짓는다", () => {
+    const { db } = seedDatabase();
+    const first = stoppedWaitingOnHumanCheck(db, "ACME-72");
+    recordRunQuestions(db, first, [
+      {
+        id: toQuestionId("q-later"),
+        body: "어느 브랜치로 할까요?",
+        options: ["main", "develop"],
+        askedAt: minutes(12.5),
+      },
+    ]);
+    const second = continueAt(db, first, "develop으로 해 주세요.", 40);
+    expect(continuedOf(detail(db, second), second)).toMatchObject({
+      answers: { kind: "question", askedAt: minutes(12.5).toISOString() },
+    });
+  });
+
+  it("Permission으로 기다리다 끝난 런은 앞서 남은 답 없는 질문이 있어도 짝짓지 않는다", () => {
+    const { db } = seedDatabase();
+    const first = assign(db, "ACME-73", 10);
+    walk(db, first, 10, [
+      startedOn("ACME-73"),
+      { to: "waiting-for-input" },
+      { to: "ended", agentResult: "stopped-waiting-for-input", prState: "none" },
+    ]);
+    recordRunQuestions(db, first, [{ ...HUMAN_CHECK, askedAt: minutes(11.5) }]);
+    recordPermissionWaits(db, first, [
+      {
+        id: toPermissionRequestId("perm-73"),
+        detail: "Bash: rm -rf dist",
+        requestedAt: minutes(12),
+      },
+    ]);
+    keepForContinue(db, first);
+    const second = continueAt(db, first, "지워도 돼요.", 40);
+    expect(continuedOf(detail(db, second), second)).toMatchObject({ answers: null });
+  });
+
+  it("일한 시간 합계와 주고받음 수는 체인 전체로 세고, 지금 런의 값은 그대로 둔다", () => {
+    const { db, first, third } = threeRuns();
+    const run = detail(db, third);
+    expect(run.chain.executionMs).toBe(2 * 60_000 + 60_000 + 59 * 60_000);
+    expect(run.chain.exchangeCount).toBe(3);
+    expect(run.executionMs).toBe(59 * 60_000);
+    expect(run.exchangeCount).toBe(0);
+    expect(run.timeline.map((event) => event.kind)).not.toContain("continued");
+    expect(detail(db, first).chain.exchangeCount).toBe(3);
+  });
+
+  it("체인의 가장 최근 PR을 담고, 같은 티켓의 다른 런은 그대로 둔다", () => {
+    const { db, first, second, third } = threeRuns();
+    updateRunRecords(db, second, {
+      pullRequest: {
+        id: toPullRequestId("71"),
+        displayId: "#71",
+        url: "https://code.example.com/acme/pull/71",
+        ci: "success",
+        checkedAt: minutes(42),
+      },
+    });
+    const run = detail(db, first);
+    expect(run.pullRequest).toBeNull();
+    expect(run.chain.pullRequest).toMatchObject({ runId: second, displayId: "#71" });
+    expect(run.otherRuns.map((other) => other.id).toSorted()).toEqual([second, third].toSorted());
   });
 });

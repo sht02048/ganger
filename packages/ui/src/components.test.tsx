@@ -92,6 +92,7 @@ import {
   LaneAxisEvent,
   LaneCard,
   LaneChoices,
+  LaneDivider,
   LaneGap,
   LaneQuote,
   LaneSlot,
@@ -2201,6 +2202,7 @@ describe("지나온 일 부품(GAN-44)", () => {
         operatorLabel="나"
         footer={<p>에이전트에게 보내기</p>}
       >
+        <LaneDivider>런 #1</LaneDivider>
         <LaneAxisEvent title="시작" detail="runner-1" time="09:14" tone="progress" />
         <LaneCard side="agent" title="질문했어요" time="09:20">
           돌릴까요?
@@ -2228,6 +2230,8 @@ describe("지나온 일 부품(GAN-44)", () => {
     expect(html).toContain('data-lane-card="agent"');
     expect(html).toContain('data-lane-card="operator"');
     expect(html).toContain("data-lane-gap");
+    expect(html).toMatch(/data-lane-divider[^>]*>[^]*?런 #1/);
+    expect(html.indexOf("data-lane-divider")).toBeLessThan(html.indexOf('data-lane-side="axis"'));
     expect(html).toContain("6시간 51분 뒤");
     expect(html).toContain('data-lane-tone="problem"');
     expect(html).toContain("<blockquote");

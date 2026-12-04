@@ -33,7 +33,6 @@ import {
 } from "@ganger/db";
 import type { RunId } from "@ganger/core";
 import type { Database } from "@ganger/db";
-import { createTranslator } from "use-intl";
 import { describe, expect, it } from "vitest";
 import domain from "../../messages/ko/domain.json" with { type: "json" };
 import runJson from "../../messages/ko/run.json" with { type: "json" };
@@ -2016,47 +2015,74 @@ describe("이어서 맡기기(0149)", () => {
     expect(body).not.toContain(runJson.continuation.place["same-worktree"]);
   });
 
-  it("두 런을 잇고 양쪽 Run 상세와 지나온 일에 런 번호를 보인다", () => {
+  it("두 런을 잇고 양쪽 Run 상세의 주고받은 말에 런 구분선과 런 번호를 보인다", () => {
     const { db } = seedDatabase();
     const id = keptRun(db);
     const result = continueRunRequest(db, id, "push 해 주세요", minutes(560));
     if (!result.ok) throw new Error(result.reason);
+    const dividers = (html: string) =>
+      [...laneOf(html).matchAll(/data-lane-divider[^>]*>([^]*?)<\/div>/g)].map((match) =>
+        text(match[1] ?? "").trim(),
+      );
+    const expected = [
+      runJson.lane.run.replace("{number}", "1"),
+      runJson.lane.continuedRun.replace("{number}", "2"),
+    ];
 
     const next = found(db, result.runId);
     expect(next.continuedFrom).toEqual({ id, number: 1 });
-    const nextBody = text(render({ kind: "found", run: next }));
-    expect(nextBody).toContain("런 #1을 이어서");
-    expect(nextBody).toContain(runJson.continuation.place.pending);
-    expect(nextBody).toContain("런 #1을 이어서 시작");
+    const nextHtml = render({ kind: "found", run: next });
+    expect(dividers(nextHtml)).toEqual(expected);
+    expect(text(nextHtml)).toContain(runJson.continuation.place.pending);
+    expect(text(nextHtml)).not.toContain("런 #1을 이어서");
 
     const source = found(db, id);
     expect(source.continuedBy).toEqual({ id: result.runId, number: 2 });
     expect(source.continueOffer).toBeNull();
     const html = render({ kind: "found", run: source });
+    expect(dividers(html)).toEqual(expected);
     expect(labels(html)).not.toContain(runJson.removeWorktree.trigger);
-    expect(text(html)).toContain("런 #2에 이어서 맡겼어요");
+    expect(text(html)).not.toContain("런 #2에 이어서 맡겼어요");
     expect(text(html)).not.toContain(runJson.keptWorktree["unpushed-commits"]);
+    expect(text(laneOf(html))).toContain(runJson.lane.continued);
+    expect(text(laneOf(html))).toContain("push 해 주세요");
   });
 
-  it.each([
-    [1, "을"],
-    [2, "를"],
-    [3, "을"],
-    [4, "를"],
-    [5, "를"],
-    [6, "을"],
-    [7, "을"],
-    [8, "을"],
-    [9, "를"],
-    [10, "을"],
-    [12, "를"],
-  ] as const)("런 #%i 뒤에 맞는 조사(%s)를 붙인다", (number, particle) => {
-    const t = createTranslator({
-      locale: "ko",
-      messages: runMessages,
-      namespace: "run.continuation",
-    });
-    expect(t("from", { number, digit: number % 10 })).toBe(`런 #${number}${particle} 이어서`);
+  it("답 없는 Human Check로 멈춘 런을 이어서 맡긴 말은 그 질문 바로 뒤 운영자 쪽에 이어서 맡기며 답한 카드로 보인다", () => {
+    const { db } = seedDatabase();
+    const key = "ACME-44";
+    const id = assign(db, key, 500);
+    walk(db, id, 500, [
+      startedOn(key),
+      { to: "waiting-for-input" },
+      { to: "ended", agentResult: "stopped-waiting-for-input", prState: "none" },
+    ]);
+    recordRunQuestions(db, id, [
+      {
+        id: toQuestionId("hc-44"),
+        kind: "human-check",
+        body: "PR을 머지해도 될까요?",
+        options: [],
+        askedAt: minutes(502),
+      },
+    ]);
+    updateRunRecords(db, id, { worktreeKept: "unpushed-commits" });
+    recordAgentCheck(db, id, "gone", { stopHandled: true });
+    const result = continueRunRequest(db, id, "확인했어요. 머지해 주세요.", minutes(560));
+    if (!result.ok) throw new Error(result.reason);
+
+    const lane = laneOf(render({ kind: "found", run: found(db, result.runId) }));
+    const cards = lane
+      .split("data-lane-card=")
+      .slice(1)
+      .map((chunk) => ({ side: chunk.slice(1, chunk.indexOf('"', 1)), text: text(chunk) }));
+    const question = cards.findIndex((card) => card.text.includes("PR을 머지해도 될까요?"));
+    expect(question).toBeGreaterThanOrEqual(0);
+    const answer = cards[question + 1];
+    expect(answer?.side).toBe("operator");
+    expect(answer?.text).toContain(runJson.lane.continuedHumanCheck);
+    expect(answer?.text).toContain(runJson.lane.after.replace("{duration}", "58분"));
+    expect(answer?.text).toContain("확인했어요. 머지해 주세요.");
   });
 
   it.each(["same-worktree", "recreated", "from-scratch"] as const)(

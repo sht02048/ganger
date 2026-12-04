@@ -34,6 +34,9 @@ import { diagnosePrRead } from "../pr-read-diagnosis.js";
 import type { PrReadDiagnosis, ServerGitHub } from "../pr-read-diagnosis.js";
 import { describeQueuedReason, loadQueueReasons } from "../runs/queue-reasons.js";
 import type {
+  ChainPullRequest,
+  ChainRun,
+  ContinueAnswer,
   ContinueOffer,
   KeptWorktree,
   KeptWorktreeReason,
@@ -43,8 +46,8 @@ import type {
   RunDetail,
   RunDetailPage,
   RunDetailStatus,
+  RunChain,
   RunLink,
-  TimelineFact,
 } from "./model.js";
 
 export function loadRunDetail(
@@ -63,7 +66,6 @@ export function loadRunDetail(
   const startedAt = run.state === "queued" ? null : run.startedAt;
   const endedAt = run.state === "ended" ? run.endedAt : null;
   const durations = runDurations({ assignedAt: run.assignedAt, startedAt, endedAt, now });
-  const pr = records.pullRequest;
   const questions = listRunQuestions(db, run.id);
   const permissionWaits = listRunPermissionWaits(db, run.id);
   const cancelRequest = getRunCancelRequest(db, run.id);
@@ -99,7 +101,6 @@ export function loadRunDetail(
     cancelRequestedAt: cancelRequest?.requestedAt ?? null,
     mcpActions: listRunMcpActions(db, run.id),
     agentMessages,
-    continuation: continuationEvents(run, continuedFrom, continuedBy, ticketRuns),
   });
 
   const detail: RunDetail = {
@@ -131,15 +132,7 @@ export function loadRunDetail(
         serverGitHub,
       ),
     ),
-    pullRequest:
-      pr === null || !isWebUrl(pr.url)
-        ? null
-        : {
-            displayId: pr.displayId,
-            url: pr.url,
-            ci: toCiView(pr.ci),
-            signals: prHandedOver ? null : prSignalsViewOf(run, records),
-          },
+    pullRequest: pullRequestViewOf(run, records, prHandedOver),
     report: records.reportBody,
     brief:
       run.state === "queued" || (run.state === "ended" && run.startedAt === null)
@@ -163,6 +156,7 @@ export function loadRunDetail(
     continuePlace: records.continuePlace,
     continueOffer: continueOfferOf(db, run, records, ticketRuns, runner?.name ?? null),
     lastAnswer: lastAnswerOf(questions),
+    chain: chainOf(db, found, ticketRuns, now),
   };
   return { kind: "found", run: detail };
 }
@@ -203,33 +197,6 @@ function continueOfferOf(
     agent: records.agentCheck ?? "checking",
     agentStopRequested: records.agentStopRequestedAt !== null,
   };
-}
-
-function continuationEvents(
-  run: StoredRun,
-  continuedFrom: RunLink | null,
-  continuedBy: RunLink | null,
-  ticketRuns: ReadonlyArray<StoredRun>,
-): TimelineFact[] {
-  const events: TimelineFact[] = [];
-  if (continuedFrom !== null) {
-    events.push({
-      kind: "continued-from",
-      runNumber: continuedFrom.number,
-      at: run.assignedAt.toISOString(),
-    });
-  }
-  if (continuedBy !== null) {
-    const next = ticketRuns.find((other) => other.id === continuedBy.id);
-    if (next !== undefined) {
-      events.push({
-        kind: "continued-by",
-        runNumber: continuedBy.number,
-        at: next.assignedAt.toISOString(),
-      });
-    }
-  }
-  return events;
 }
 
 function statusOf(
@@ -388,4 +355,136 @@ function isWebUrl(value: string): boolean {
   if (!URL.canParse(value)) return false;
   const { protocol } = new URL(value);
   return protocol === "https:" || protocol === "http:";
+}
+
+function pullRequestViewOf(
+  run: StoredRun,
+  records: RunRecords,
+  handedOver: boolean,
+): RunDetail["pullRequest"] {
+  const pr = records.pullRequest;
+  if (pr === null || !isWebUrl(pr.url)) return null;
+  return {
+    displayId: pr.displayId,
+    url: pr.url,
+    ci: toCiView(pr.ci),
+    signals: handedOver ? null : prSignalsViewOf(run, records),
+  };
+}
+
+interface ChainLink {
+  run: StoredRun;
+  records: RunRecords;
+}
+
+function chainLinksOf(db: Database, current: ChainLink): ChainLink[] {
+  const seen = new Set<RunId>([current.run.id]);
+  const earlier: ChainLink[] = [];
+  let from = current.run.continuedFromRunId;
+  while (from !== null && !seen.has(from)) {
+    const found = getRunWithRecords(db, from);
+    if (found === null) break;
+    seen.add(from);
+    earlier.unshift(found);
+    from = found.run.continuedFromRunId;
+  }
+  const later: ChainLink[] = [];
+  let by = worktreeTakenOverBy(db, current.run.id);
+  while (by !== null && !seen.has(by)) {
+    const found = getRunWithRecords(db, by);
+    if (found === null) break;
+    seen.add(by);
+    later.push(found);
+    by = worktreeTakenOverBy(db, by);
+  }
+  return [...earlier, current, ...later];
+}
+
+function chainOf(
+  db: Database,
+  current: ChainLink,
+  ticketRuns: ReadonlyArray<StoredRun>,
+  now: Date,
+): RunChain {
+  const links = chainLinksOf(db, current);
+  const runs = links.map((link, index): ChainRun => {
+    const { run, records } = link;
+    const previous = index === 0 ? null : (links[index - 1] ?? null);
+    const startedAt = run.state === "queued" ? null : run.startedAt;
+    const endedAt = run.state === "ended" ? run.endedAt : null;
+    const durations = runDurations({ assignedAt: run.assignedAt, startedAt, endedAt, now });
+    const questions = listRunQuestions(db, run.id);
+    const timeline = timelineOf({
+      run,
+      records,
+      changes: listRunStateChanges(db, run.id),
+      questions,
+      permissionWaits: listRunPermissionWaits(db, run.id),
+      cancelRequestedAt: getRunCancelRequest(db, run.id)?.requestedAt ?? null,
+      mcpActions: listRunMcpActions(db, run.id),
+      agentMessages: listRunAgentMessages(db, run.id).map((message) => ({
+        message,
+        delivery: deliveryOf(message, run, records),
+      })),
+      continuation:
+        previous === null || records.continueMessage === null
+          ? []
+          : [
+              {
+                kind: "continued",
+                body: records.continueMessage,
+                answers: continueAnswerOf(db, previous.run),
+                at: run.assignedAt.toISOString(),
+              },
+            ],
+    });
+    return {
+      id: run.id,
+      number: ticketRuns.findIndex((other) => other.id === run.id) + 1,
+      continued: previous !== null,
+      assignedAt: run.assignedAt.toISOString(),
+      startedAt: startedAt?.toISOString() ?? null,
+      endedAt: endedAt?.toISOString() ?? null,
+      waitMs: durations.waitMs ?? 0,
+      executionMs: withoutPauses(durations.executionMs, records, now),
+      state: run.state,
+      agentResult: run.state === "ended" ? run.agentResult : null,
+      summary: run.state === "ended" ? summarizeRunOutcome(run).outcome : null,
+      timeline,
+    };
+  });
+  return {
+    runs,
+    executionMs: runs.reduce((sum, run) => sum + (run.executionMs ?? 0), 0),
+    exchangeCount: runs.reduce((sum, run) => sum + exchangeCountOf(run.timeline), 0),
+    pullRequest: latestPullRequestOf(links),
+  };
+}
+
+function latestPullRequestOf(links: ReadonlyArray<ChainLink>): ChainPullRequest | null {
+  for (const { run, records } of links.toReversed()) {
+    const view = pullRequestViewOf(run, records, false);
+    if (view === null) continue;
+    const state =
+      records.laterPrState?.state ??
+      (run.state === "ended" && run.prState !== "none" ? run.prState : null);
+    return { runId: run.id, ...view, state };
+  }
+  return null;
+}
+
+function continueAnswerOf(db: Database, previous: StoredRun): ContinueAnswer | null {
+  if (previous.state !== "ended") return null;
+  const last = listRunStateChanges(db, previous.id).at(-1);
+  if (last?.to !== "ended" || last.from !== "waiting-for-input") return null;
+  const unanswered = listRunQuestions(db, previous.id)
+    .filter((question) => question.answer === null)
+    .at(-1);
+  if (unanswered === undefined) return null;
+  const laterPermission = listRunPermissionWaits(db, previous.id).some(
+    (wait) => wait.requestedAt.getTime() > unanswered.askedAt.getTime(),
+  );
+  return laterPermission
+    ? null
+    : { kind: unanswered.kind, askedAt: unanswered.askedAt.toISOString() };
 }
