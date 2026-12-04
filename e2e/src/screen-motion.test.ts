@@ -279,8 +279,11 @@ const card = (target: Page | Locator, key: string): Locator => {
 const cardButton = (target: Page | Locator, key: string) =>
   card(target, key).locator('button[aria-haspopup="dialog"]');
 const tab = (page: Page, name: string) => page.getByRole("tab").filter({ hasText: name });
-const runRow = (page: Page, key: string) =>
-  page.getByRole("option").filter({ has: page.getByText(key, { exact: true }) });
+const endedRow = (page: Page, key: string) =>
+  page
+    .locator('[data-run-group^="day-"]')
+    .getByRole("option")
+    .filter({ has: page.getByText(key, { exact: true }) });
 
 async function switchWorkspace(page: Page, from: string, to: string): Promise<void> {
   await page
@@ -648,17 +651,17 @@ describe("Runs 움직임(브라우저, 0153)", () => {
     expect(await motionCalls(page)).toEqual([]);
   });
 
-  it("SSE 로 끝난 런의 행은 끝난 런 표에 들어온다", async (context) => {
+  it("SSE 로 끝난 런의 행은 끝난 날짜 묶음에 들어온다", async (context) => {
     const run = assign();
     start(run.id);
     const page = await newPage(context);
     await open(page, `${runsPath}&view=all`, "/runs");
-    await page.locator("[data-runner-cards]").getByRole("button", { name: run.key }).waitFor();
+    await page.locator('[data-run-group="live"]').getByRole("option", { name: run.key }).waitFor();
     await clearCalls(page);
 
     finish(run.id);
 
-    await runRow(page, run.key).waitFor({ timeout: CHANGE_VISIBLE_MS });
+    await endedRow(page, run.key).waitFor({ timeout: CHANGE_VISIBLE_MS });
     const entered = await callsFor(page, run.id);
     expect(entered.some((call) => call.properties.includes("gridTemplateRows"))).toBe(true);
   });
@@ -668,12 +671,12 @@ describe("Runs 움직임(브라우저, 0153)", () => {
     start(run.id);
     const page = await newPage(context, "reduce");
     await open(page, `${runsPath}&view=all`, "/runs");
-    await page.locator("[data-runner-cards]").getByRole("button", { name: run.key }).waitFor();
+    await page.locator('[data-run-group="live"]').getByRole("option", { name: run.key }).waitFor();
     await clearCalls(page);
 
     finish(run.id);
 
-    await runRow(page, run.key).waitFor({ timeout: CHANGE_VISIBLE_MS });
+    await endedRow(page, run.key).waitFor({ timeout: CHANGE_VISIBLE_MS });
     const calls = await callsFor(page, run.id);
     expect(calls.every((call) => call.properties.join() === "opacity")).toBe(true);
   });

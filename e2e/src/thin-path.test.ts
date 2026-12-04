@@ -175,10 +175,15 @@ describe("끝에서 끝까지 얇은 경로", () => {
       expect(records?.pullRequest?.displayId ?? null).toBe(scenario.pr === null ? null : "#pr");
 
       const html = await fetchRuns();
-      const [title, word] = rowCells(html, scenario.key) ?? [];
+      const [status, title, result] = rowCells(html, scenario.key) ?? [];
+      expect(status).toBe(domain.summary[scenario.summary]);
       expect(title).toBe(`Ticket ${scenario.key}`);
-      expect(word).toContain(
-        runsJson.word[scenario.summary === "succeeded" ? "done" : scenario.summary],
+      expect(result).toBe(
+        scenario.summary === "failed"
+          ? domain.agentResult[scenario.agentResult]
+          : scenario.pr === null
+            ? runsJson.result.noPr
+            : runsJson.result[scenario.pr].replace("{pr}", "#pr"),
       );
 
       const panel = await readRenderedPanel(assigned.id);
@@ -357,7 +362,7 @@ function rowCells(html: string, key: string): string[] | undefined {
       .split(/<[^>]+>/)
       .map((s) => s.trim())
       .filter((s) => s !== "" && !s.includes("="));
-    if (cells[0] === key) return [cells[1] ?? "", cells[3] ?? ""];
+    if (cells[1] === key) return [cells[0] ?? "", cells[2] ?? "", cells[4] ?? ""];
   }
   return undefined;
 }

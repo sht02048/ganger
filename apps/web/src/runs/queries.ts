@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 import type { RunId } from "@ganger/core";
-import type { EndedView, RunBoardConditions } from "@ganger/app/runs/board";
+import type { RunBoardConditions, RunListView } from "@ganger/app/runs/board";
 import { RUNNERS_LIST_KEY } from "../runners/runners-query";
 import { getRunDetail, getRunsBoardRun, getRunsPage } from "../server/functions";
 import { SHELL_KEY } from "../shell/shell-query";
@@ -29,7 +29,7 @@ export function keysChangedByRunWrite(runId: RunId): ReadonlyArray<QueryKey> {
 export interface RunsListParams extends RunBoardConditions {
   ws: string | undefined;
   ended: number;
-  view?: EndedView;
+  view?: RunListView;
   failedOnly?: boolean;
 }
 

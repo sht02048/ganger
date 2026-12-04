@@ -26,7 +26,7 @@ import {
 } from "@ganger/app/run-detail/actions";
 import { loadRunDetail, requestRunLogTail } from "@ganger/app/run-detail/load";
 import { loadRunnersPage } from "@ganger/app/runners/load";
-import { ENDED_VIEWS, pickBoardConditions, runBoardDaysSchema } from "@ganger/app/runs/board";
+import { RUN_LIST_VIEWS, pickBoardConditions, runBoardDaysSchema } from "@ganger/app/runs/board";
 import { loadBoardRun, loadRunsBoard } from "@ganger/app/runs/board-load";
 import { runConditionsSchema } from "@ganger/app/runs/conditions";
 import { MAX_ENDED_RUNS } from "@ganger/app/runs/model";
@@ -112,7 +112,7 @@ export const getRunsPage = createServerFn({ method: "GET" })
       ws: z.string().optional(),
       ended: z.number().int().min(1).max(MAX_ENDED_RUNS).optional(),
       days: runBoardDaysSchema.optional(),
-      view: z.enum(ENDED_VIEWS).optional(),
+      view: z.enum(RUN_LIST_VIEWS).optional(),
       failedOnly: z.boolean().optional(),
     }),
   )

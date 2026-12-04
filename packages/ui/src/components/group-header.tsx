@@ -6,7 +6,7 @@ import { statusTone, type PillStatus } from "./status-pill";
 import { textStyles } from "./text";
 
 export interface GroupHeaderProps {
-  status: PillStatus;
+  status?: PillStatus;
   title: ReactNode;
   count?: number;
   description?: ReactNode;
@@ -21,10 +21,15 @@ export function GroupHeader({
   headingLevel = "h3",
 }: GroupHeaderProps) {
   const Heading = headingLevel;
-  const tone = statusTone(status);
   return (
-    <div data-status={status} data-tone={tone} {...stylex.props(styles.header)}>
-      <span aria-hidden="true" {...stylex.props(statusDotStyles(status))} />
+    <div
+      data-status={status}
+      data-tone={status === undefined ? undefined : statusTone(status)}
+      {...stylex.props(styles.header)}
+    >
+      {status === undefined ? null : (
+        <span aria-hidden="true" {...stylex.props(statusDotStyles(status))} />
+      )}
       <Heading {...stylex.props(textStyles("subheading"), styles.title)}>
         {title}
         {count === undefined ? null : <span {...stylex.props(styles.count)}> {count}</span>}
