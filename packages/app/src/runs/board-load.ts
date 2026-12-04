@@ -16,15 +16,22 @@ import { runNextStep } from "../run-next-step.js";
 import type { NextStepInputWait, RunNextStep } from "../run-next-step.js";
 import { resolveWorkspace } from "../shell/model.js";
 import { DAY_MS, DEFAULT_TIME_ZONE, calendarDay } from "../time-zone.js";
-import { DEFAULT_ENDED_DAYS, needsReview } from "./board.js";
+import {
+  DEFAULT_ENDED_DAYS,
+  DEFAULT_RUN_LIST_VIEW,
+  dayGroups,
+  isLive,
+  isProblemRun,
+  queuedOrder,
+  summarizeEnded,
+} from "./board.js";
 import type {
   BoardRun,
-  EndedView,
   HandledInput,
-  OtherWorkspaceRuns,
   RunBoardConditions,
   RunBoardDays,
-  RunnerSeats,
+  RunGroup,
+  RunListView,
   RunsBoardPage,
 } from "./board.js";
 import { pickConditions, startOfCalendarDay, toRunsFilter } from "./conditions.js";
@@ -36,13 +43,11 @@ import type { RunView } from "./model.js";
 export interface RunsBoardOptions {
   endedLimit?: number;
   conditions?: RunBoardConditions;
-  view?: EndedView;
+  view?: RunListView;
   failedOnly?: boolean;
   timeZone?: string;
   serverGitHub?: ServerGitHub | null;
 }
-
-const OCCUPYING_STATES = ["running", "waiting-for-input", "paused", "disconnected"] as const;
 
 export function loadRunsBoard(
   db: Database,
@@ -53,7 +58,7 @@ export function loadRunsBoard(
   const {
     endedLimit = ENDED_RUNS_PAGE_SIZE,
     conditions = {},
-    view,
+    view = DEFAULT_RUN_LIST_VIEW,
     failedOnly = false,
     timeZone = DEFAULT_TIME_ZONE,
     serverGitHub = null,
@@ -66,12 +71,13 @@ export function loadRunsBoard(
   if (workspace.kind !== "one")
     return {
       workspace,
-      active: [],
-      ended: [],
-      endedCounts: { review: 0, all: 0 },
-      endedView: "all",
+      view,
+      groups: [],
+      counts: { all: 0, now: 0, ended: 0, problem: 0 },
+      summary: summarizeEnded([]),
       failedOnly,
       days,
+      shownEnded: 0,
       moreEnded: false,
       runners: [],
       conditions: [],
@@ -95,37 +101,51 @@ export function loadRunsBoard(
   const nextStepOf = nextStepReader(db, listRuns(db));
   const toBoardRun = (entry: RunEntry) => boardRun(db, toView(entry, false), entry, nextStepOf);
 
-  const active = listRunsWithRecords(db, {
-    ...scope,
-    states: ACTIVE_STATES,
-    order: "newest",
-  }).map(toBoardRun);
+  const active = failedOnly
+    ? []
+    : listRunsWithRecords(db, { ...scope, states: ACTIVE_STATES, order: "newest" }).map(toBoardRun);
+  const live = active.filter(isLive);
+  const queued = queuedOrder(active);
 
-  const endedRuns = listRunsWithRecords(db, { ...endedScope, states: ["ended"], order: "newest" })
+  const ended = listRunsWithRecords(db, { ...endedScope, states: ["ended"], order: "newest" })
     .map(toBoardRun)
     .filter((run) => !failedOnly || (run.state === "ended" && run.summary === "failed"))
     .toSorted((a, b) => endedTime(b) - endedTime(a));
-  const review = endedRuns.filter(needsReview);
-  const narrowed =
-    conditions.runner !== undefined ||
-    conditions.project !== undefined ||
-    conditions.agent !== undefined;
-  const endedView: EndedView =
-    failedOnly || review.length === 0 ? "all" : (view ?? (narrowed ? "all" : "review"));
-  const listed = endedView === "review" ? review : endedRuns;
+  const problems = ended.filter(isProblemRun);
+  const listedEnded = view === "problem" ? problems : view === "now" ? [] : ended;
+  const shownEnded = listedEnded.slice(0, endedLimit);
+  const showsNow = view === "all" || view === "now";
 
   return {
     workspace,
-    active,
-    ended: listed.slice(0, endedLimit),
-    endedCounts: { review: review.length, all: endedRuns.length },
-    endedView,
+    view,
+    groups: [
+      ...(showsNow ? nowGroups(live, queued) : []),
+      ...dayGroups(shownEnded, listedEnded, now, timeZone),
+    ],
+    counts: {
+      all: live.length + queued.length + ended.length,
+      now: live.length + queued.length,
+      ended: ended.length,
+      problem: problems.length,
+    },
+    summary: summarizeEnded(ended),
     failedOnly,
     days,
-    moreEnded: listed.length > endedLimit,
-    runners: runnerSeats(db, workspace.workspace.id),
+    shownEnded: shownEnded.length,
+    moreEnded: listedEnded.length > endedLimit,
+    runners: listRunners(db).map((runner) => ({ id: runner.id, name: runner.name })),
     conditions: describeConditions(db, conditions, runners),
   };
+}
+
+function nowGroups(live: BoardRun[], queued: BoardRun[]): RunGroup[] {
+  return [
+    ...(live.length === 0 ? [] : [{ kind: "live" as const, count: live.length, runs: live }]),
+    ...(queued.length === 0
+      ? []
+      : [{ kind: "queued" as const, count: queued.length, runs: queued }]),
+  ];
 }
 
 export function loadBoardRun(
@@ -245,34 +265,6 @@ function ticketKeyOf(run: StoredRun): string {
 function isNewer(run: StoredRun, than: StoredRun): boolean {
   const diff = run.assignedAt.getTime() - than.assignedAt.getTime();
   return diff > 0 || (diff === 0 && run.id > than.id);
-}
-
-function runnerSeats(db: Database, workspaceId: string): RunnerSeats[] {
-  const used = new Map<string, number>();
-  const elsewhere = new Map<string, string[]>();
-  for (const run of listRuns(db, { states: OCCUPYING_STATES })) {
-    if (run.runnerId === null) continue;
-    used.set(run.runnerId, (used.get(run.runnerId) ?? 0) + 1);
-    if (run.workspaceId !== workspaceId)
-      elsewhere.set(run.runnerId, [...(elsewhere.get(run.runnerId) ?? []), run.workspaceId]);
-  }
-  return listRunners(db).map((runner) => ({
-    id: runner.id,
-    name: runner.name,
-    online: runner.online,
-    capacity: runner.capacity,
-    used: used.get(runner.id) ?? 0,
-    otherWorkspaces: otherWorkspaceRuns(elsewhere.get(runner.id) ?? []),
-  }));
-}
-
-function otherWorkspaceRuns(workspaceIds: ReadonlyArray<string>): OtherWorkspaceRuns {
-  const distinct = new Set(workspaceIds);
-  const [only] = distinct;
-  return {
-    count: workspaceIds.length,
-    onlyWorkspaceId: distinct.size === 1 && only !== undefined ? only : null,
-  };
 }
 
 function endedBounds(days: RunBoardDays, now: Date, timeZone: string) {

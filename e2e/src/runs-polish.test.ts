@@ -137,98 +137,6 @@ describe("Runs 다듬기(브라우저, 0178)", () => {
     await tab.waitForURL(new RegExp(`/runs/${questionRun}`));
     expect(page.url()).toBe(listUrl);
   });
-
-  it("다른 Workspace 문장을 누르면 수정키 없이도 링크와 같은 주소로 간다", async (context) => {
-    const page = await newPage(context, { width: 1280, height: 900 });
-    await openRuns(page);
-    const link = page
-      .locator(`[data-runner-card="${otherRunnerId}"]`)
-      .getByRole("link", { name: runsJson.now.otherWorkspace.replace("{count}", "1") });
-    const href = await link.getAttribute("href");
-
-    await link.click();
-    await page.waitForURL((url) => `${url.pathname}${url.search}` === href);
-
-    expect(href).toBe(`/runs?ws=${otherWorkspace}&runner=${otherRunnerId}`);
-  });
-
-  it("좁은 화면에서 Tab 은 기다리는 런 카드에 먼저 닿는다", async (context) => {
-    const page = await newPage(context, { width: 400, height: 900 });
-    await openRuns(page);
-    await page.locator("[data-waiting-card]").getByRole("button").first().waitFor();
-    await page.locator("[data-runner-cards]").getByRole("button").first().waitFor();
-    await page.evaluate(() => {
-      const board = document.querySelector("[data-waiting-card]")?.parentElement;
-      const start = document.createElement("span");
-      start.tabIndex = -1;
-      start.id = "tab-start";
-      board?.prepend(start);
-      start.focus();
-    });
-
-    await page.keyboard.press("Tab");
-
-    const inWaitingCard = await page.evaluate(() =>
-      Boolean(document.activeElement?.closest("[data-waiting-card]")),
-    );
-    expect(inWaitingCard).toBe(true);
-  });
-
-  it("넓은 화면에서 러너 카드가 남는 폭을 나누고 거르기 줄과 표 사이가 띄어진다(0185)", async (context) => {
-    const page = await newPage(context, { width: 1600, height: 900 });
-    await openRuns(page);
-    await page.locator(`[data-runner-card="${idleRunnerId}"]`).waitFor();
-    await waitForScreenQuerySettled(page, ["runs"]);
-
-    const layout = await page.evaluate(() => {
-      const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
-      const cards = [...document.querySelectorAll("[data-runner-card]")].map((card) =>
-        card.getBoundingClientRect(),
-      );
-      const grid = document.querySelector("[data-runner-cards]");
-      const tools = document.querySelector("[data-ended-tools]");
-      return {
-        cardCount: cards.length,
-        trackCount:
-          grid === null ? 0 : getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length,
-        lastCardRight: Math.max(...cards.map((card) => card.right)),
-        cardWidth: cards[0]?.width ?? 0,
-        waitingLeft: box("[data-waiting-card]")?.left ?? 0,
-        toolsGap:
-          (tools?.nextElementSibling?.getBoundingClientRect().top ?? 0) -
-          (tools?.getBoundingClientRect().bottom ?? 0),
-      };
-    });
-
-    expect(layout.cardCount).toBe(3);
-    expect(layout.trackCount).toBe(3);
-    expect(layout.waitingLeft - layout.lastCardRight).toBeLessThan(layout.cardWidth);
-    expect(layout.toolsGap).toBeGreaterThan(0);
-  });
-
-  it("아주 넓은 화면에서 러너 카드는 최대 폭에서 멈추고 카드 사이가 벌어지지 않는다(0185)", async (context) => {
-    const page = await newPage(context, { width: 2560, height: 900 });
-    await openRuns(page);
-    await page.locator(`[data-runner-card="${idleRunnerId}"]`).waitFor();
-    await waitForScreenQuerySettled(page, ["runs"]);
-
-    const cards = await page.evaluate(() =>
-      [...document.querySelectorAll("[data-runner-card]")]
-        .map((card) => card.getBoundingClientRect())
-        .sort((a, b) => a.left - b.left)
-        .map(({ left, right, width }) => ({ left, right, width })),
-    );
-    const rowGap = await page.evaluate(() => {
-      const grid = document.querySelector("[data-runner-cards]");
-      return grid === null ? 0 : Number.parseFloat(getComputedStyle(grid).columnGap);
-    });
-
-    expect(cards).toHaveLength(3);
-    for (const card of cards) expect(card.width).toBeLessThanOrEqual(560);
-    for (const [index, card] of cards.slice(1).entries()) {
-      expect(card.left - (cards[index]?.right ?? 0)).toBeCloseTo(rowGap, 0);
-    }
-  });
 });
 
 async function newPage(context: TestContext, viewport: { width: number; height: number }) {
@@ -249,13 +157,13 @@ async function newPage(context: TestContext, viewport: { width: number; height: 
 }
 
 function questionLine(page: Page) {
-  return page.locator("[data-runner-cards]").getByRole("button", { name: questionKey });
+  return page.getByRole("option", { name: new RegExp(`${questionKey}(\\D|$)`) });
 }
 
 async function openRuns(page: Page): Promise<void> {
   await page.goto(`/runs?ws=${workspaceId}`);
   await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
-  await page.locator("[data-runner-cards]").waitFor();
+  await questionLine(page).waitFor();
 }
 
 function seed(db: Database): string {
