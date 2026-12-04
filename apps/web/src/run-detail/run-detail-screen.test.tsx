@@ -2170,6 +2170,24 @@ describe("주고받은 말 레인(GAN-46)", () => {
     expect(card).not.toContain("저장 버튼 위치");
   });
 
+  it("선택지 목록 뒤에 글이 있는 질문은 전체 보기로 그 글을 펼친다", () => {
+    const body = "어느 DB를 쓸까요?\n(A) SQLite\n(B) Redis\n저는 (A)를 권해요. 재시작해도 남아요.";
+    const html = withTimeline([
+      {
+        kind: "question",
+        side: "agent",
+        body,
+        fullBody: body,
+        choices: ["SQLite", "Redis"],
+        chosen: null,
+        at: at(1),
+      },
+    ]);
+    const card = laneOf(html);
+    expect(text(card)).toContain("어느 DB를 쓸까요?");
+    expect(card).toMatch(/aria-expanded="false"[^>]*>전체 보기/);
+  });
+
   it("바로 앞 사건과 30분 넘게 떨어진 사건 앞에만 축에 공백 길이를 둔다", () => {
     const gapsFor = (minute: number) =>
       laneItems(

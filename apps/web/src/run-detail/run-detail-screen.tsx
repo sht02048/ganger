@@ -1611,10 +1611,13 @@ function afterHeadline(body: string, headline: string): string {
 }
 
 function structuredQuestionText(body: string): { text: string; full: string | null } {
-  const headline = readQuestion(body, []).structure?.headline ?? "";
-  return headline === ""
-    ? { text: questionSummary(body, []), full: null }
-    : { text: headline, full: afterHeadline(body, headline) };
+  const read = readQuestion(body, []);
+  const headline = read.structure?.headline ?? "";
+  if (headline !== "") return { text: headline, full: afterHeadline(body, headline) };
+  return {
+    text: questionSummary(body, []),
+    full: read.choices.length === 0 || read.after.length === 0 ? null : read.after.join("\n\n"),
+  };
 }
 
 function humanCheckText(body: string): { text: string; full: string | null } {
