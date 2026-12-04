@@ -268,6 +268,76 @@ describe("migrate", () => {
     });
   });
 
+  it("PR 시각 마이그레이션이 머지 시각 칸을 기존 신호의 settled.at 으로 채우고 열림 시각 칸은 비워 둔다", () => {
+    const db = openDatabase(":memory:");
+    const all = loadMigrations();
+    const added = all.findIndex((m) => m.name.endsWith("_run_pr_times"));
+    expect(added).toBeGreaterThan(0);
+    migrate(db, all.slice(0, added));
+    const signals = (settled: unknown) =>
+      JSON.stringify({ open: false, headCommit: "h", ciFailed: false, settled });
+    db.$client.exec(`
+      INSERT INTO tracker_connections (id, kind, name, secrets, created_at) VALUES ('c', 'fake', 'c', '{}', 0);
+      INSERT INTO workspaces (id, name, created_at) VALUES ('w', 'w', 0);
+    `);
+    const insert = db.$client.prepare(`
+      INSERT INTO runs (id, tracker_connection_id, ticket_key, workspace_id, tracker_project_id,
+        runner_project_id, agent_id, worktree_name, state, assigned_at, ended_at, agent_result,
+        pr_state, pr_signals)
+        VALUES (?, 'c', ?, 'w', 'tp', 'rp', 'a', ?, 'ended', 1, 2, 'canceled', 'none', ?)`);
+    insert.run(
+      "merged",
+      "ENG-1",
+      "ganger-ENG-1-1",
+      signals({ state: "merged", at: "2026-11-20T01:02:03.456Z" }),
+    );
+    insert.run(
+      "merged-unknown-time",
+      "ENG-2",
+      "ganger-ENG-2-1",
+      signals({ state: "merged", at: null }),
+    );
+    insert.run(
+      "closed",
+      "ENG-3",
+      "ganger-ENG-3-1",
+      signals({ state: "closed", at: "2026-11-20T01:02:03.456Z" }),
+    );
+    insert.run("open", "ENG-4", "ganger-ENG-4-1", signals(undefined));
+    insert.run("no-signals", "ENG-5", "ganger-ENG-5-1", null);
+
+    expect(migrate(db)).toEqual(all.slice(added).map((m) => m.name));
+    expect(
+      db.$client.prepare("SELECT id, pr_opened_at, pr_merged_at FROM runs ORDER BY id").all(),
+    ).toEqual([
+      { id: "closed", pr_opened_at: null, pr_merged_at: null },
+      {
+        id: "merged",
+        pr_opened_at: null,
+        pr_merged_at: Date.parse("2026-11-20T01:02:03.456Z"),
+      },
+      { id: "merged-unknown-time", pr_opened_at: null, pr_merged_at: null },
+      { id: "no-signals", pr_opened_at: null, pr_merged_at: null },
+      { id: "open", pr_opened_at: null, pr_merged_at: null },
+    ]);
+  });
+
+  it("PR 시각 마이그레이션 뒤 빈 DB 의 런은 PR 열림·머지 시각 없이 시작한다", () => {
+    const db = openDatabase(":memory:");
+    migrate(db);
+    db.$client.exec(`
+      INSERT INTO tracker_connections (id, kind, name, secrets, created_at) VALUES ('c', 'fake', 'c', '{}', 0);
+      INSERT INTO workspaces (id, name, created_at) VALUES ('w', 'w', 0);
+      INSERT INTO runs (id, tracker_connection_id, ticket_key, workspace_id, tracker_project_id,
+        runner_project_id, agent_id, worktree_name, state, assigned_at)
+        VALUES ('queued', 'c', 'ENG-1', 'w', 'tp', 'rp', 'a', 'ganger-ENG-1-1', 'queued', 1);
+    `);
+    expect(db.$client.prepare("SELECT pr_opened_at, pr_merged_at FROM runs").get()).toEqual({
+      pr_opened_at: null,
+      pr_merged_at: null,
+    });
+  });
+
   it("0230 마이그레이션 뒤 빈 DB 에 넣은 기기는 종류를 주지 않으면 phone 이다", () => {
     const db = openDatabase(":memory:");
     migrate(db);

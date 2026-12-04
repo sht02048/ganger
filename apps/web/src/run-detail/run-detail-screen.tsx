@@ -1401,6 +1401,11 @@ export function timelineRows(
   });
 }
 
+function lastDigit(displayId: string): number {
+  const digit = Number.parseInt(displayId.slice(-1), 10);
+  return Number.isNaN(digit) ? -1 : digit;
+}
+
 function Timeline({
   runId,
   events,
@@ -1424,7 +1429,9 @@ function Timeline({
       ? t("mcp", { client: event.client })
       : event.kind === "continued-from" || event.kind === "continued-by"
         ? t(event.kind, { number: event.runNumber, digit: event.runNumber % 10 })
-        : t(event.kind);
+        : event.kind === "pr-opened" || event.kind === "merged"
+          ? t(event.kind, { pr: event.displayId, digit: lastDigit(event.displayId) })
+          : t(event.kind);
   const eventDetail = (event: TimelineEvent): string | null => {
     switch (event.kind) {
       case "mcp":
@@ -1462,6 +1469,8 @@ function Timeline({
       case "cancel-requested":
       case "continued-from":
       case "continued-by":
+      case "pr-opened":
+      case "merged":
         return null;
     }
   };

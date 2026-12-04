@@ -436,7 +436,19 @@ function timelineOf(
   if (records.unreachableSince !== null) {
     events.push({ kind: "unreachable", at: records.unreachableSince.toISOString() });
   }
-  if (records.laterPrState !== null) {
+  const pr = records.pullRequest;
+  const openedAt = pr?.openedAt ?? null;
+  const mergedAt = pr?.mergedAt ?? null;
+  if (pr !== null && openedAt !== null) {
+    events.push({ kind: "pr-opened", displayId: pr.displayId, at: openedAt.toISOString() });
+  }
+  if (pr !== null && mergedAt !== null) {
+    events.push({ kind: "merged", displayId: pr.displayId, at: mergedAt.toISOString() });
+  }
+  if (
+    records.laterPrState !== null &&
+    (mergedAt === null || records.laterPrState.state !== "merged")
+  ) {
     events.push({
       kind: "later-pr",
       state: records.laterPrState.state,

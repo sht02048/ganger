@@ -97,6 +97,8 @@ export interface RunRecords {
     signals?: PullRequestSignals | null;
     signalsReadAt?: Date | null;
     headCommit?: string;
+    openedAt?: Date | null;
+    mergedAt?: Date | null;
   } | null;
   laterPrState: { state: (typeof LATER_PR_STATES)[number]; at: Date } | null;
   prReadError: PrReadError | null;
@@ -220,6 +222,8 @@ function toRunRecords(row: RunRow): RunRecords {
             checkedAt: row.prCheckedAt,
             signals: row.prSignals,
             signalsReadAt: row.prSignalsReadAt,
+            openedAt: row.prOpenedAt,
+            mergedAt: row.prMergedAt,
           },
     laterPrState:
       row.laterPrState === null || row.laterPrStateAt === null
@@ -1021,6 +1025,7 @@ export function updateRunRecords(
     set.prUrl = pr?.url ?? null;
     set.prCiState = pr?.ci ?? null;
     set.prCheckedAt = pr?.checkedAt ?? null;
+    Object.assign(set, pullRequestTimes(getRunRow(db, runId), pr));
     if (pr === null || (pr.signals ?? null) !== null) {
       set.prSignals =
         pr?.signals == null ? null : withStoredCommits(getRunRow(db, runId), pr, pr.signals);
@@ -1194,6 +1199,20 @@ export function clearMergeDenials(db: Database): number {
     }
     return denied.length;
   });
+}
+
+function pullRequestTimes(
+  row: RunRow | undefined,
+  pr: { id: PullRequestId; openedAt?: Date | null; mergedAt?: Date | null } | null,
+): { prOpenedAt: Date | null; prMergedAt: Date | null } {
+  if (pr === null) return { prOpenedAt: null, prMergedAt: null };
+  const samePr = row?.prId === pr.id;
+  const storedOpenedAt = samePr ? row.prOpenedAt : null;
+  const storedMergedAt = samePr ? row.prMergedAt : null;
+  return {
+    prOpenedAt: storedOpenedAt ?? pr.openedAt ?? null,
+    prMergedAt: pr.mergedAt ?? storedMergedAt,
+  };
 }
 
 function sameCommitAsStored(

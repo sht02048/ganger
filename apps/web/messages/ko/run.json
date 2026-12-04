@@ -155,6 +155,8 @@
     "cancel-requested": "취소 요청",
     "ended": "종료",
     "later-pr": "이후 PR 상태",
+    "pr-opened": "PR {pr}{digit, plural, =2 {를} =4 {를} =5 {를} =9 {를} other {을}} 열었어요",
+    "merged": "PR {pr} 머지됐어요",
     "denied": "거절",
     "operator-message": "운영자가 보냄",
     "mcp": "MCP · {client}",
