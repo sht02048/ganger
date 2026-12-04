@@ -18,6 +18,8 @@ export const colors = stylex.defineVars({
   borderSubtle: "oklch(0.21 0 0)",
   borderDefault: "oklch(0.285 0 0)",
   borderStrong: "oklch(0.375 0 0)",
+  laneDotAgent: "oklch(0.45 0 0)",
+  laneDotOperator: "oklch(0.75 0 0)",
   borderSelected: "oklch(0.55 0 0)",
 
   switchTrack: "oklch(0.375 0 0)",

@@ -1588,7 +1588,7 @@ function Exchange({
 function LaneText({ text, full = null }: { text: string; full?: string | null }) {
   const t = useTranslations("run.lane");
   const more =
-    full === null || full === text ? null : (
+    full === null || full === "" || full === text ? null : (
       <Text variant="body" as="p" wrap="pre">
         {full}
       </Text>
@@ -1605,16 +1605,23 @@ function LaneText({ text, full = null }: { text: string; full?: string | null })
   );
 }
 
+function afterHeadline(body: string, headline: string): string {
+  const trimmed = body.trimStart();
+  return (trimmed.startsWith(headline) ? trimmed.slice(headline.length) : trimmed).trim();
+}
+
 function structuredQuestionText(body: string): { text: string; full: string | null } {
   const headline = readQuestion(body, []).structure?.headline ?? "";
   return headline === ""
     ? { text: questionSummary(body, []), full: null }
-    : { text: headline, full: body };
+    : { text: headline, full: afterHeadline(body, headline) };
 }
 
 function humanCheckText(body: string): { text: string; full: string | null } {
   const headline = readHumanCheck(body)?.headline ?? "";
-  return headline === "" ? { text: body, full: null } : { text: headline, full: body };
+  return headline === ""
+    ? { text: body, full: null }
+    : { text: headline, full: afterHeadline(body, headline) };
 }
 
 function LaneEvent({
@@ -1641,7 +1648,7 @@ function LaneEvent({
     case "question":
       return (
         <LaneCard as="div" side="agent" title={t("question")} time={time}>
-          <LaneText {...structuredQuestionText(event.body)} />
+          <LaneText {...structuredQuestionText(event.fullBody)} />
           {event.choices.length === 0 ? null : (
             <LaneChoices
               label={t("choices")}

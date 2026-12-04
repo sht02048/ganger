@@ -1501,6 +1501,23 @@ describe("Run 상세 화면", () => {
     expect(html).not.toContain('href="AGENTS.md"');
   });
 
+  it("답한 구조 질문도 레인 카드에서 headline 뒤 전체 보기로 원문을 펼친다(GAN-46)", () => {
+    const { db, id } = structuredQuestionRun();
+    submitAnswer(
+      db,
+      answerInput.parse({ runId: id, questionId: "q-1", answer: "티켓대로 머지 (추천)" }),
+      minutes(51),
+    );
+    expect(found(db, id).timeline.find((event) => event.kind === "question")).toMatchObject({
+      body: "리뷰 지적을 고칠까요, 티켓대로 머지할까요?",
+      fullBody: structuredBody,
+    });
+    const lane = laneOf(render(page(db, id)));
+    const card = lane.slice(lane.indexOf('data-lane-card="agent"'));
+    expect(text(card)).toContain("리뷰 지적을 고칠까요, 티켓대로 머지할까요?");
+    expect(card).toMatch(/aria-expanded="false"[^>]*>전체 보기/);
+  });
+
   it("구조 질문에 답하면 질문 영역과 타임라인 질문 줄이 headline 이고 전달 상태를 보인다(GAN-4 C9)", () => {
     const { db, id } = structuredQuestionRun();
     const before = found(db, id).timeline.find((event) => event.kind === "question");
@@ -2105,6 +2122,7 @@ describe("주고받은 말 레인(GAN-46)", () => {
         kind: "question",
         side: "agent",
         body: "돌릴까요?",
+        fullBody: "돌릴까요?",
         choices: ["돌려 주세요", "멈춰 주세요"],
         chosen: "멈춰 주세요",
         at: at(11),
@@ -2131,6 +2149,7 @@ describe("주고받은 말 레인(GAN-46)", () => {
         kind: "question",
         side: "agent",
         body: "어느 쪽으로 할까요?\n(A) 고치기\n(B) 그대로 두기",
+        fullBody: "어느 쪽으로 할까요?\n(A) 고치기\n(B) 그대로 두기",
         choices: ["고치기", "그대로 두기"],
         chosen: null,
         at: at(1),

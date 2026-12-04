@@ -27,7 +27,7 @@ export type TimelineFact = { at: string } & (
   | { kind: "paused"; lastLine?: string }
   | { kind: "unpaused" }
   | { kind: "unreachable" | "disconnected" | "reconnected" }
-  | { kind: "question"; body: string; choices: string[]; chosen: string | null }
+  | { kind: "question"; body: string; fullBody: string; choices: string[]; chosen: string | null }
   | { kind: "human-check" | "permission"; body: string }
   | { kind: "answer"; body: string; askedAt: string }
   | { kind: "denied"; body: string }

@@ -457,6 +457,7 @@ describe("질문과 답(Q82.3)", () => {
         kind: "question",
         side: "agent",
         body: "마이그레이션을 지금 돌릴까요?",
+        fullBody: "마이그레이션을 지금 돌릴까요?",
         choices: ["돌려 주세요", "멈춰 주세요"],
         chosen: "돌려 주세요",
         at: minutes(60).toISOString(),

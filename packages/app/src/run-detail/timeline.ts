@@ -73,7 +73,13 @@ export function timelineEntriesOf(sources: TimelineSources): TimelineEntry[] {
     entries.push({
       event: sided(
         question.kind === "question"
-          ? { kind: "question", body: timelineQuestionBody(question), ...choicesOf(question), at }
+          ? {
+              kind: "question",
+              body: timelineQuestionBody(question),
+              fullBody: question.body,
+              ...choicesOf(question),
+              at,
+            }
           : { kind: question.kind, body: question.body, at },
       ),
       source,
