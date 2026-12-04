@@ -243,7 +243,7 @@ describe("알림 본문으로 런 시트 열기(M22)", () => {
           problems: [{ kind: "ci-failed" }],
         },
       }),
-      "PR",
+      "PR, PR에 문제가 있어요",
     ],
     ["끝난 런", () => failedRun(), "런"],
   ] as const)("%s 알림을 누르면 맞는 탭을 연다", async (_name, make, tab) => {

@@ -1,6 +1,6 @@
 import { blockerChipState } from "@ganger/core/blockers";
 import type { BlockerChipState } from "@ganger/core/blockers";
-import { StyleSheet, View } from "react-native";
+import { PixelRatio, StyleSheet, View } from "react-native";
 
 import {
   BlockerChip,
@@ -19,7 +19,6 @@ import { space } from "../design/tokens";
 import { agentName, formatAgo, formatDuration, queuedLine } from "../format";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
-import { isWebLink } from "../runs/body-parts";
 import { PR_CHIPS_VISIBLE } from "./model";
 import type { DashboardRun, EndedRun, PrProblem } from "./model";
 
@@ -167,26 +166,8 @@ function noteOf(run: DashboardRun): string | null {
   return null;
 }
 
-export type RunMenuAction = "open-ticket" | "open-pr" | "cancel" | "clear-todo" | "retry";
-
 export function canClearTodo(run: DashboardRun): boolean {
   return run.state === "ended" && run.todoTag === "failed" && run.todoCleared !== undefined;
-}
-
-function isClearedFailed(run: DashboardRun): boolean {
-  return run.state === "ended" && run.summary === "failed" && run.todoTag === null;
-}
-
-function runActionsOf(run: DashboardRun): RunMenuAction[] {
-  if (canClearTodo(run)) return ["clear-todo"];
-  if (isClearedFailed(run)) return ["retry"];
-  return run.state === "ended" || run.cancelling ? [] : ["cancel"];
-}
-
-export function runMenuGroups(run: DashboardRun): RunMenuAction[][] {
-  const links: RunMenuAction[] = ["open-ticket"];
-  if (run.pullRequest !== null && isWebLink(run.pullRequest.url)) links.push("open-pr");
-  return [links, runActionsOf(run)].filter((group) => group.length > 0);
 }
 
 export type RunCardAction = "answer" | "human-check" | "deny" | "resume" | "detail" | "retry";
@@ -237,7 +218,8 @@ export function timeOf(run: DashboardRun): string | null {
   }
 }
 
-function controlNote({ control }: DashboardRun): string | null {
+function controlNote({ cancelling, control }: DashboardRun): string | null {
+  if (cancelling) return t("card.cancelling");
   if (control?.status !== "pending") return null;
   switch (control.control) {
     case "pause":
@@ -253,6 +235,8 @@ function isStuck(run: DashboardRun): boolean {
   return run.state === "queued" && run.queuedReason.kind === "blockers-stuck";
 }
 
+const CARD_STACK_FONT_SCALE = 1.3;
+
 function ticketName({ ticketKey, ticketTitle }: DashboardRun): string {
   return ticketTitle === null
     ? ticketKey
@@ -267,10 +251,7 @@ function metaOf(run: DashboardRun, showWorkspace: boolean): string {
     waitsOnBlockers ? null : (run.runner?.name ?? t("card.noRunner")),
     waitsOnBlockers ? null : agentName(run.agent),
     showWorkspace ? run.workspace.name : null,
-    run.cancelling ? t("card.cancelling") : null,
-    controlNote(run),
     run.pullRequest === null ? null : t("card.pullRequest", { pr: run.pullRequest.displayId }),
-    timeOf(run),
   ]
     .filter((part) => part !== null)
     .join(t("card.metaSeparator"));
@@ -278,8 +259,11 @@ function metaOf(run: DashboardRun, showWorkspace: boolean): string {
 
 export function runCardLabel(run: DashboardRun, showWorkspace = false): string {
   return [
-    ticketName(run),
     t(`status.${statusOf(run)}`),
+    run.ticketKey,
+    run.ticketTitle,
+    timeOf(run),
+    controlNote(run),
     detailOf(run),
     ...blockerChipsOf(run).map((chip) => `${chip.key} ${chip.stateName}`),
     noteOf(run),
@@ -288,6 +272,36 @@ export function runCardLabel(run: DashboardRun, showWorkspace = false): string {
   ]
     .filter((part) => part !== null && part !== "")
     .join(t("card.labelSeparator"));
+}
+
+function CardHead({ run }: { run: DashboardRun }) {
+  const pill = pillOf(run);
+  const progress = controlNote(run);
+  const time = timeOf(run);
+  return (
+    <View testID="card-head" style={styles.head}>
+      {pill === null ? null : <StatusPill status={pill} label={t(`status.${pill}`)} />}
+      <View style={styles.headText}>
+        <Text variant="meta" numberOfLines={1}>
+          {run.ticketKey}
+        </Text>
+      </View>
+      {progress === null ? null : (
+        <View style={styles.headText}>
+          <Text variant="meta" tone="secondary" numberOfLines={1}>
+            {progress}
+          </Text>
+        </View>
+      )}
+      {time === null ? null : (
+        <View testID="card-time" style={styles.headTime}>
+          <Text variant="meta" tabular numberOfLines={1}>
+            {time}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
 }
 
 export function RunCard({
@@ -305,13 +319,13 @@ export function RunCard({
   onAction: (action: RunCardAction) => void;
   onOpen?: () => void;
 }) {
-  const pill = pillOf(run);
   const detail = detailOf(run);
   const note = noteOf(run);
   const action = actionOf(run);
   const stuck = isStuck(run);
   const showRetry = run.todoTag === "failed";
   const meta = metaOf(run, showWorkspace);
+  const fontScale = PixelRatio.getFontScale();
   return (
     <Card
       emphasis={stuck ? "problem" : "none"}
@@ -319,11 +333,12 @@ export function RunCard({
       {...(onOpen === undefined ? {} : { onPress: onOpen })}
     >
       <CardInfo>
-        {pill === null ? null : <StatusPill status={pill} label={t(`status.${pill}`)} />}
-        <Text variant="title" numberOfLines={2}>
-          <Text variant="meta">{run.ticketKey} </Text>
-          {run.ticketTitle}
-        </Text>
+        <CardHead run={run} />
+        {run.ticketTitle === null ? null : (
+          <Text variant="title" weight="semibold" numberOfLines={2}>
+            {run.ticketTitle}
+          </Text>
+        )}
         <BlockerChips run={run} />
         {detail === null ? null : (
           <Text variant="meta" tone={stuck ? "problem" : "secondary"} numberOfLines={2}>
@@ -333,7 +348,7 @@ export function RunCard({
         {note === null ? null : <Text variant="meta">{note}</Text>}
         <PrChips run={run} />
       </CardInfo>
-      <CardFooter>
+      <CardFooter stacked={fontScale > CARD_STACK_FONT_SCALE}>
         <CardInfo grow>
           <Text variant="small" numberOfLines={1}>
             {meta}
@@ -427,6 +442,9 @@ export function SettledRow({
 }
 
 const styles = StyleSheet.create({
+  head: { flexDirection: "row", alignItems: "center", gap: space.s2 },
+  headText: { flexShrink: 1 },
+  headTime: { marginLeft: "auto", flexShrink: 0 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.s1 },
   settled: {
     flexDirection: "row",

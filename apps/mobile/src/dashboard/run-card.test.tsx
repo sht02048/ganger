@@ -2,12 +2,12 @@
 import { act } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { Linking } from "react-native";
+import { Dimensions, Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardRun, EndedRun } from "./model";
-import { RunCard, SettledRow, prProblemTone, runMenuGroups } from "./run-card";
+import { RunCard, SettledRow, canClearTodo, prProblemTone } from "./run-card";
 import type { RunCardAction } from "./run-card";
 import { colors } from "../design/tokens";
 
@@ -220,6 +220,135 @@ describe("RunCard", () => {
   });
 });
 
+describe("카드 머리(GAN-37)", () => {
+  const headOf = (host: HTMLElement) => {
+    const head = host.querySelector('[data-testid="card-head"]');
+    if (!(head instanceof HTMLElement)) throw new Error("card-head not found");
+    return head;
+  };
+  const failed: EndedRun = {
+    ...settled,
+    todoTag: "failed",
+    summary: "failed",
+    agentResult: "reported-failure",
+    endedAgoMs: 2 * 60 * 60_000,
+  };
+
+  it("위 줄에 상태·번호·시간을, 둘째 줄에 굵은 제목만 둔다", () => {
+    const run: DashboardRun = {
+      ...base,
+      state: "waiting-for-input",
+      waitingMs: 12 * 60_000,
+      todoTag: "question",
+      input: {
+        kind: "question",
+        questionId: "q",
+        body: "질문",
+        summary: "질문",
+        choices: [],
+        answered: false,
+      },
+    };
+    const host = mount(<RunCard run={run} onAction={noAction} />);
+    const head = headOf(host);
+    expect(getComputedStyle(head).flexDirection).toBe("row");
+    expect([...head.children].map((child) => child.textContent)).toEqual([
+      "Question",
+      "ACME-1",
+      "12분",
+    ]);
+    expect(head.querySelector('[data-testid="pill-question"]')).not.toBeNull();
+    const title = head.nextElementSibling;
+    expect(title?.textContent).toBe("제목");
+    if (!(title instanceof HTMLElement)) throw new Error("title not found");
+    expect(getComputedStyle(title).fontFamily).toBe("Pretendard-SemiBold");
+    const time = host.querySelector('[data-testid="card-time"]');
+    if (!(time instanceof HTMLElement)) throw new Error("card-time not found");
+    expect(getComputedStyle(time).flexShrink).toBe("0");
+    const digits = time.firstElementChild;
+    if (!(digits instanceof HTMLElement)) throw new Error("time text not found");
+    expect(getComputedStyle(digits).fontVariant).toBe("tabular-nums");
+  });
+
+  it("상태 알약이 없는 Running 카드도 같은 자리에 번호와 시간을 둔다", () => {
+    const run: DashboardRun = { ...base, state: "running", executionMs: 25 * 60_000 };
+    const head = headOf(mount(<RunCard run={run} onAction={noAction} />));
+    expect(head.querySelector('[data-testid^="pill-"]')).toBeNull();
+    expect([...head.children].map((child) => child.textContent)).toEqual(["ACME-1", "25분"]);
+  });
+
+  it("진행 중 제어 표시는 번호 다음, 시간 앞에 두고 아랫줄에서는 뺀다", () => {
+    const run: DashboardRun = {
+      ...base,
+      state: "running",
+      executionMs: 25 * 60_000,
+      cancelling: true,
+    };
+    const host = mount(<RunCard run={run} onAction={noAction} />);
+    expect([...headOf(host).children].map((child) => child.textContent)).toEqual([
+      "ACME-1",
+      "취소 중",
+      "25분",
+    ]);
+    const footer = host.querySelector('[data-testid="card-footer"]');
+    expect(footer?.textContent).toBe("acme-runner · Claude");
+  });
+
+  it("버튼이 둘인 Failed 카드에서도 시간이 위 줄에 보인다", () => {
+    const host = mount(<RunCard run={failed} showWorkspace onAction={noAction} />);
+    expect(host.querySelectorAll('[data-testid="card-actions"] [role="button"]')).toHaveLength(2);
+    expect(host.querySelector('[data-testid="card-time"]')?.textContent).toBe("2시간 전");
+    expect(host.querySelector('[data-testid="card-footer"]')?.textContent).toContain(
+      "acme-runner · Claude · Payments",
+    );
+  });
+
+  it("아랫줄에는 러너·에이전트·Workspace·PR 번호만 두고 한 줄로 줄인다", () => {
+    const run: DashboardRun = {
+      ...base,
+      state: "running",
+      executionMs: 25 * 60_000,
+      pullRequest: { displayId: "#97", url: "https://example.com/pull/97", problems: [] },
+    };
+    const host = mount(<RunCard run={run} showWorkspace onAction={noAction} />);
+    const meta = host.querySelector('[data-testid="card-footer"]');
+    expect(meta?.textContent).toBe("acme-runner · Claude · Payments · PR #97");
+  });
+
+  it("접근 이름은 상태·번호·제목·시간·PR 문제 순이다", () => {
+    const run: DashboardRun = {
+      ...base,
+      state: "running",
+      executionMs: 25 * 60_000,
+      pullRequest: {
+        displayId: "#97",
+        url: "https://example.com/pull/97",
+        problems: [{ kind: "ci-failed" }],
+      },
+    };
+    const host = mount(<RunCard run={run} onAction={noAction} onOpen={noAction} />);
+    expect(host.querySelector('[data-testid="card-press"]')?.getAttribute("aria-label")).toBe(
+      "Running, ACME-1, 제목, 25분, CI 실패, acme-runner · Claude · PR #97",
+    );
+  });
+
+  it("글자를 크게 키우면 버튼을 정보 줄 아래로 쌓는다", () => {
+    const window = Dimensions.get("window");
+    const footerDirection = (fontScale: number) => {
+      vi.spyOn(Dimensions, "get").mockReturnValue({ ...window, fontScale });
+      const footer = mount(<RunCard run={failed} onAction={noAction} />).querySelector(
+        '[data-testid="card-footer"]',
+      );
+      vi.restoreAllMocks();
+      if (!(footer instanceof HTMLElement)) throw new Error("card-footer not found");
+      return getComputedStyle(footer).flexDirection;
+    };
+    expect(footerDirection(1)).toBe("row");
+    expect(footerDirection(1.3)).toBe("row");
+    expect(footerDirection(1.5)).toBe("column");
+  });
+});
+
 describe("카드 행동 버튼 배치", () => {
   const question: DashboardRun = {
     ...base,
@@ -236,13 +365,13 @@ describe("카드 행동 버튼 배치", () => {
     },
   };
 
-  it("주 버튼은 카드 맨 아래 줄 오른쪽에, 같은 줄 왼쪽에 러너와 기다린 시간을 둔다", () => {
+  it("주 버튼은 카드 맨 아래 줄 오른쪽에, 같은 줄 왼쪽에 러너와 에이전트를 둔다", () => {
     const host = mount(<RunCard run={question} onAction={noAction} onOpen={noAction} />);
     const footer = host.querySelector('[data-testid="card-footer"]');
     if (!(footer instanceof HTMLElement)) throw new Error("card-footer not found");
     expect(getComputedStyle(footer).flexDirection).toBe("row");
     const [meta, actions] = [...footer.children];
-    expect(meta?.textContent).toBe("acme-runner · Claude · 12분");
+    expect(meta?.textContent).toBe("acme-runner · Claude");
     expect(actions?.getAttribute("data-testid")).toBe("card-actions");
     expect(actions?.querySelector('[role="button"]')?.getAttribute("aria-label")).toBe("답하기");
   });
@@ -432,26 +561,8 @@ describe("모르는 값", () => {
 
 describe("카드 누르기", () => {
   const running: DashboardRun = { ...base, state: "running" };
-  const withPr = (run: EndedRun, url: string): EndedRun => ({
-    ...run,
-    prState: "open",
-    pullRequest: { displayId: "#7", url, problems: [] },
-  });
 
-  it("진행 중인 런은 링크 묶음과 런 취소를 나눠 둔다", () => {
-    expect(runMenuGroups(running)).toEqual([["open-ticket"], ["cancel"]]);
-    expect(runMenuGroups({ ...running, cancelling: true })).toEqual([["open-ticket"]]);
-  });
-
-  it("끝난 런도 티켓을 열고, PR이 웹 주소이면 PR 열기를 더하며 런 취소는 없다", () => {
-    expect(runMenuGroups(settled)).toEqual([["open-ticket"]]);
-    expect(runMenuGroups(withPr(settled, "https://github.com/acme/app/pull/7"))).toEqual([
-      ["open-ticket", "open-pr"],
-    ]);
-    expect(runMenuGroups(withPr(settled, "javascript:alert(1)"))).toEqual([["open-ticket"]]);
-  });
-
-  it("To do 의 Failed 런은 런 취소 자리에 확인했어요를, 치운 Failed 런은 다시 맡기기를 두고, 옛 서버가 치운 까닭 칸을 보내지 않으면 확인했어요를 두지 않는다(0235)", () => {
+  it("To do 의 Failed 런만 확인했어요를 둘 수 있고, 옛 서버가 치운 까닭 칸을 보내지 않으면 두지 않는다(0235)", () => {
     const failed: EndedRun = {
       ...settled,
       summary: "failed",
@@ -459,13 +570,11 @@ describe("카드 누르기", () => {
       todoTag: "failed",
       todoCleared: null,
     };
-    expect(runMenuGroups(failed)).toEqual([["open-ticket"], ["clear-todo"]]);
+    expect(canClearTodo(failed)).toBe(true);
     const { todoCleared: _absent, ...fromOldServer } = failed;
-    expect(runMenuGroups(fromOldServer)).toEqual([["open-ticket"]]);
-    expect(runMenuGroups({ ...failed, todoTag: null, todoCleared: "operator" })).toEqual([
-      ["open-ticket"],
-      ["retry"],
-    ]);
+    expect(canClearTodo(fromOldServer)).toBe(false);
+    expect(canClearTodo({ ...failed, todoTag: null, todoCleared: "operator" })).toBe(false);
+    expect(canClearTodo(running)).toBe(false);
   });
 
   it("… 버튼 없이 카드 전체가 키·제목·상태를 접근 이름으로 가진 버튼이다", () => {
@@ -474,7 +583,7 @@ describe("카드 누르기", () => {
     expect(host.querySelector('[aria-label$="메뉴"]')).toBeNull();
     const card = host.querySelector('[data-testid="card-press"]');
     expect(card?.getAttribute("role")).toBe("button");
-    expect(card?.getAttribute("aria-label")).toBe("ACME-1 제목, Running, acme-runner · Claude");
+    expect(card?.getAttribute("aria-label")).toBe("Running, ACME-1, 제목, acme-runner · Claude");
     act(() => {
       card?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -490,7 +599,7 @@ describe("카드 누르기", () => {
     };
     const host = mount(<RunCard run={paused} onAction={noAction} onOpen={noAction} />);
     expect(host.querySelector('[data-testid="card-press"]')?.getAttribute("aria-label")).toBe(
-      "ACME-1 제목, Paused, Ganger에서 멈춤, acme-runner · Claude",
+      "Paused, ACME-1, 제목, Ganger에서 멈춤, acme-runner · Claude",
     );
   });
 

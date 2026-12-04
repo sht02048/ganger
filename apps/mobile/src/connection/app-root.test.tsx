@@ -755,8 +755,7 @@ describe("끊김 띠와 바로 다시 읽기(GAN-7)", () => {
   it("띠가 있는 동안 카드 경과 시간은 멈춘 채 흐린 회색이다", async () => {
     const { host } = await offlineFor(OUTAGE_REVEAL.delayMs * 2);
     expect(band()).not.toBeNull();
-    const time = host.querySelector('[data-testid="card-footer"]')?.firstElementChild
-      ?.firstElementChild;
+    const time = host.querySelector('[data-testid="card-time"]')?.firstElementChild;
     const before = time?.textContent;
     expect(before).toMatch(/\d+분/);
     await advance(5 * 60_000);

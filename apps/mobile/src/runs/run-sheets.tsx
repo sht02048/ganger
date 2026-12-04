@@ -15,48 +15,51 @@ import type { ComponentRef, ReactNode } from "react";
 import { AccessibilityInfo, Keyboard, ScrollView, StyleSheet, TextInput, View } from "react-native";
 
 import { lastReadText } from "../connection/stale-band";
-import { RunEyebrow } from "../dashboard/card-sheet";
 import type { DashboardRun } from "../dashboard/model";
-import { detailOf, prProblemLabel, prProblemTone } from "../dashboard/run-card";
+import { canClearTodo, statusOf, timeOf } from "../dashboard/run-card";
+import { BrandMark } from "../design/brand";
 import {
   AnswerDock,
   Button,
+  CheckList,
   Chip,
   ChoiceCard,
   DashList,
   DefinitionRow,
   Disclosure,
-  ExternalLink,
   FactCells,
   FoldedBand,
   FoldedText,
-  LinkButton,
+  LinkCard,
   NoticeBand,
   RadioRow,
-  RaisedBox,
   SegmentedControl,
   SentStatus,
   Sheet,
   SheetBody,
+  SheetEmpty,
   SheetFooter,
   SheetSendRow,
+  SheetSpacer,
   SplitButton,
+  StatusPill,
   TagList,
   TextButton,
   TextField,
 } from "../design/components";
-import type { FactItem } from "../design/components";
+import type { CheckItem, FactItem } from "../design/components";
 import type { ChipTone, PillStatus } from "../design/components";
 import { useKeyboardVisible } from "../design/keyboard";
 import { Text, TextLink } from "../design/text";
 import type { TextTone } from "../design/text";
 import { size, space } from "../design/tokens";
-import { agentName, formatAgo, formatDuration } from "../format";
+import { agentName, formatDuration } from "../format";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { bodyParts, isWebLink } from "./body-parts";
 import { useOpenLink } from "./link-opening";
 import { openTicket } from "./open-link";
+import { prProblemOf } from "./sheet-tab";
 import type { RunPort, RunRead, RunWrite, RunWriteOutcome } from "./run-port";
 
 export type OpenRunSheet =
@@ -1012,17 +1015,10 @@ function handledLineOf(input: AppRunInput): MessageKey {
 function NoQuestion({ run, detail }: { run: DashboardRun; detail: AppRunDetail }) {
   const asked = run.state === "waiting-for-input" && run.input !== null;
   if (asked || (detail.lastAnswer ?? null) !== null) {
-    return <Text variant="body">{t("sheet.question.noneWaiting")}</Text>;
+    return <SheetEmpty title={t("sheet.question.noneWaiting")} />;
   }
-  if (detail.state === "ended") return <Text variant="body">{t("sheet.question.noneEnded")}</Text>;
-  return (
-    <View style={styles.lines}>
-      <Text variant="body" tone="primary">
-        {t("sheet.question.none")}
-      </Text>
-      <Text variant="meta">{t("sheet.question.noneYet")}</Text>
-    </View>
-  );
+  if (detail.state === "ended") return <SheetEmpty title={t("sheet.question.noneEnded")} />;
+  return <SheetEmpty title={t("sheet.question.none")} detail={t("sheet.question.noneYet")} />;
 }
 
 interface QuestionTabProps {
@@ -1361,58 +1357,73 @@ function prReadDiagnosisText(diagnosis: AppPrReadDiagnosis): string | null {
 
 type DetailPullRequest = NonNullable<AppRunDetail["pullRequest"]>;
 
-interface PrChipView {
-  key: string;
-  label: string;
-  tone: ChipTone;
+function hasPrProblem(pr: DetailPullRequest): boolean {
+  if (pr.state === "merged" || pr.state === "closed") return false;
+  return pr.problems.some((problem) => problem.kind === "ci-failed" || problem.kind === "conflict");
 }
 
-function prStateChip(pr: DetailPullRequest, unread: boolean): PrChipView | null {
-  const { state, stateSince } = pr;
-  if (state === null || (state === "unknown" && unread)) return null;
-  const name = t(`runDetail.prStateChip.${state}`);
-  const label =
-    stateSince === null
-      ? name
-      : t("runDetail.prStateChip.since", {
-          state: name,
-          time: formatAgo(stateSince.at, stateSince.agoMs),
-        });
-  return { key: "state", label, tone: state === "merged" ? "merged" : "neutral" };
+function prDotOf(detail: AppRunDetail | null, run: DashboardRun): boolean {
+  if (detail === null) return prProblemOf(run);
+  return detail.pullRequest !== null && hasPrProblem(detail.pullRequest);
 }
 
-function ciChip(pr: DetailPullRequest): PrChipView | null {
-  const label = t("runDetail.ciLabel", { state: t(`runDetail.ci.${pr.ci}`) });
-  switch (pr.ci) {
-    case "success":
-      return { key: "ci", label, tone: "progress" };
-    case "failure":
-      return pr.problems.some((problem) => problem.kind === "ci-failed")
-        ? null
-        : { key: "ci", label, tone: "problem" };
-    case "pending":
-    case "none":
-    case "unavailable":
+function prStateChip(pr: DetailPullRequest): { label: string; tone: ChipTone } | null {
+  switch (pr.state) {
+    case "open":
+      return {
+        label: t("sheet.prPage.state.open"),
+        tone: hasPrProblem(pr) ? "problem" : "progress",
+      };
+    case "merged":
+      return { label: t("sheet.prPage.state.merged"), tone: "merged" };
+    case "closed":
+      return { label: t("sheet.prPage.state.closed"), tone: "neutral" };
     case "unknown":
-      return { key: "ci", label, tone: "neutral" };
+    case null:
+      return null;
   }
 }
 
-function prChips(detail: AppRunDetail): PrChipView[] {
-  const pr = detail.pullRequest;
-  const unread = detail.prReadError !== null;
-  const unreadChip: PrChipView[] = unread
-    ? [{ key: "unread", label: t("runDetail.prUnreadChip"), tone: "problem" }]
-    : [];
-  if (pr === null) return unreadChip;
-  const problems = pr.problems.map((problem, index): PrChipView => ({
-    key: `${problem.kind}:${index}`,
-    label: prProblemLabel(problem),
-    tone: prProblemTone(problem),
-  }));
-  return [prStateChip(pr, unread), ...unreadChip, ciChip(pr), ...problems].filter(
-    (chip): chip is PrChipView => chip !== null,
-  );
+function ciCheckOf(ci: DetailPullRequest["ci"]): Pick<CheckItem, "value" | "mark"> {
+  switch (ci) {
+    case "success":
+      return { value: t("sheet.prPage.ciState.success"), mark: "ok" };
+    case "failure":
+      return { value: t("sheet.prPage.ciState.failure"), mark: "bad" };
+    case "pending":
+      return { value: t("sheet.prPage.ciState.pending"), mark: "none" };
+    case "none":
+    case "unavailable":
+    case "unknown":
+      return { value: t(`runDetail.ci.${ci}`), mark: "none" };
+  }
+}
+
+function prChecksOf(pr: DetailPullRequest, merged: boolean): CheckItem[] {
+  const conflict = pr.problems.some((problem) => problem.kind === "conflict");
+  const done = merged || pr.state === "merged";
+  const mergeState = done
+    ? "merged"
+    : pr.state === "closed"
+      ? "closed"
+      : mergeableOf(pr) === null
+        ? "blocked"
+        : "ready";
+  return [
+    { key: "ci", label: t("sheet.prPage.ci"), ...ciCheckOf(pr.ci) },
+    {
+      key: "conflict",
+      label: t("sheet.prPage.conflict"),
+      value: t(conflict ? "sheet.prPage.conflictState.yes" : "sheet.prPage.conflictState.no"),
+      mark: conflict ? "bad" : "ok",
+    },
+    {
+      key: "merge",
+      label: t("sheet.prPage.merge"),
+      value: t(`sheet.prPage.mergeState.${mergeState}`),
+      mark: done ? "ok" : "none",
+    },
+  ];
 }
 
 function prUnreadLine(detail: AppRunDetail): string | null {
@@ -1438,6 +1449,11 @@ function waitingHumanCheck(detail: AppRunDetail): boolean {
 function mergeBlockedText(merge: AppPrMerge): string | null {
   if (merge.noPermission) return t("runDetail.merge.noPermission");
   return merge.blocked === null ? null : t(`runDetail.merge.blocked.${merge.blocked}`);
+}
+
+function mergeableOf(pr: DetailPullRequest): AppPrMerge | null {
+  if (pr.state !== "open" || pr.merge === null) return null;
+  return mergeBlockedText(pr.merge) === null ? pr.merge : null;
 }
 
 function MergeControl({
@@ -1512,7 +1528,26 @@ function MergeControl({
   );
 }
 
-function PrBox({ detail, mergeSlot }: { detail: AppRunDetail; mergeSlot: MergeSlot | null }) {
+function PrTitle({ detail }: { detail: AppRunDetail }) {
+  const pr = detail.pullRequest;
+  const state = pr === null ? null : prStateChip(pr);
+  return (
+    <View testID="pr-title" style={styles.prTitle}>
+      {pr === null ? null : (
+        <>
+          <BrandMark name="github" />
+          <Text variant="panel">{t("runDetail.prLink", { pr: pr.displayId })}</Text>
+        </>
+      )}
+      {state === null ? null : <Chip label={state.label} tone={state.tone} size="row" />}
+      {detail.prReadError === null ? null : (
+        <Chip label={t("runDetail.prUnreadChip")} tone="problem" size="row" />
+      )}
+    </View>
+  );
+}
+
+function PrPage({ detail, mergeSlot }: { detail: AppRunDetail; mergeSlot: MergeSlot }) {
   const openLink = useOpenLink();
   const [linkFailure, setLinkFailure] = useState<"demo" | "failed" | null>(null);
   const openPr = async (url: string) => {
@@ -1522,71 +1557,40 @@ function PrBox({ detail, mergeSlot }: { detail: AppRunDetail; mergeSlot: MergeSl
   };
   const pr = detail.pullRequest;
   const line = prUnreadLine(detail);
-  const merge = pr?.state === "open" ? pr.merge : null;
+  const blocked = pr?.state === "open" && pr.merge !== null ? mergeBlockedText(pr.merge) : null;
+  const merge = pr === null || mergeSlot.merged ? null : mergeableOf(pr);
   return (
-    <RaisedBox>
-      <View style={styles.prHead}>
-        {pr === null ? null : isWebLink(pr.url) ? (
-          <ExternalLink
-            label={t("runDetail.prLink", { pr: pr.displayId })}
-            accessibilityLabel={t("runDetail.prLinkLabel", { pr: pr.displayId })}
-            onPress={() => void openPr(pr.url)}
-          />
-        ) : (
-          <Text variant="title" weight="semibold">
-            {t("runDetail.prLink", { pr: pr.displayId })}
-          </Text>
-        )}
-        {prChips(detail).map((chip) => (
-          <Chip key={chip.key} label={chip.label} tone={chip.tone} size="row" />
-        ))}
-      </View>
-      <SheetMessage
-        message={linkFailure === null ? null : prOpenMessage(linkFailure)}
-        tone={linkFailure === "demo" ? "secondary" : "problem"}
-      />
+    <SheetBody>
+      {mergeSlot.merged ? (
+        <Text variant="meta" tone="secondary">
+          {t("runDetail.merge.done")}
+        </Text>
+      ) : null}
+      <PrTitle detail={detail} />
+      {pr === null ? null : <CheckList items={prChecksOf(pr, mergeSlot.merged)} />}
+      {blocked === null || mergeSlot.merged ? null : (
+        <Text variant="meta" tone="problem">
+          {blocked}
+        </Text>
+      )}
       {line === null ? null : (
         <Text variant="meta" tone="secondary">
           {line}
         </Text>
       )}
-      {merge === null || mergeSlot === null ? null : (
+      <SheetSpacer />
+      {merge === null ? null : (
         <MergeControl merge={merge} humanCheck={waitingHumanCheck(detail)} slot={mergeSlot} />
       )}
-    </RaisedBox>
+      {pr === null || !isWebLink(pr.url) ? null : (
+        <Button label={t("sheet.prPage.openGithub")} onPress={() => void openPr(pr.url)} />
+      )}
+      <SheetMessage
+        message={linkFailure === null ? null : prOpenMessage(linkFailure)}
+        tone={linkFailure === "demo" ? "secondary" : "problem"}
+      />
+    </SheetBody>
   );
-}
-
-function nowTextOf(detail: AppRunDetail, run: DashboardRun, handled: ReadonlySet<string>) {
-  switch (detail.state) {
-    case "running":
-      return t("sheet.running");
-    case "waiting-for-input": {
-      const input = detail.input;
-      if (input === null || input.kind === "unknown") return t("sheet.inputUnknown");
-      const id = inputIdOf(input);
-      const done =
-        (id !== null && handled.has(id)) ||
-        (input.kind === "permission" ? input.denied : input.answered);
-      if (done) return t(handledLineOf(input));
-      switch (input.kind) {
-        case "question":
-          return t("sheet.waitingFor.question");
-        case "human-check":
-          return t("sheet.waitingFor.humanCheck");
-        case "permission":
-          return t("sheet.waitingFor.permission");
-      }
-    }
-    case "ended":
-      return detail.summary.outcome === "failed" ? t("sheet.failed") : null;
-    case "queued":
-    case "paused":
-    case "disconnected":
-      return run.state === detail.state ? detailOf(run) : null;
-    case "unknown":
-      return null;
-  }
 }
 
 function factsOf(detail: AppRunDetail): FactItem[] {
@@ -1627,17 +1631,26 @@ function RunControls({
   reload: () => void;
 }) {
   const [opened, setOpened] = useState<ControlSheet>(null);
+  const [cleared, setCleared] = useState(false);
   const { sending, busyLabel, message, messageTone, locked, send } = useRunWrite(
     port,
     run,
     reload,
     disabled,
   );
+  const clearing = useRunWrite(port, run, () => undefined, disabled);
+  const clearTodo = async () => {
+    const outcome = await clearing.send({ action: "clear-todo" });
+    if (outcome?.kind !== "sent") return;
+    setCleared(true);
+    AccessibilityInfo.announceForAccessibility(t("actions.clearTodo.done"));
+  };
   const { retry } = detail.nextActions;
   const canResume = detail.availableControl === "resume";
   const canRetry = retry === "available" || retry === "unavailable";
+  const canClear = canClearTodo(run) && !cleared;
   const canCancel = detail.state !== "ended" && detail.state !== "unknown" && !detail.cancelling;
-  if (!canResume && !canRetry && !canCancel) return null;
+  if (!canResume && !canRetry && !canClear && !canCancel) return null;
   const closeControl = () => {
     setOpened(null);
     reload();
@@ -1645,6 +1658,7 @@ function RunControls({
   return (
     <View style={styles.group}>
       <SheetMessage message={message} tone={messageTone} />
+      <SheetMessage message={clearing.message} tone={clearing.messageTone} />
       <View style={styles.buttonRow}>
         {canResume ? (
           <View style={styles.grow}>
@@ -1658,6 +1672,17 @@ function RunControls({
         {canRetry ? (
           <View style={styles.grow}>
             <Button label={t("card.retry")} onPress={() => setOpened("retry")} />
+          </View>
+        ) : null}
+        {canClear ? (
+          <View style={styles.grow}>
+            <Button
+              label={clearing.busyLabel ?? t("actions.menu.clearTodo")}
+              accessibilityLabel={t("actions.menu.clearTodo")}
+              accessibilityHint={t("cardSheet.clearTodoHint")}
+              disabled={disabled || clearing.sending || clearing.locked}
+              onPress={() => void clearTodo()}
+            />
           </View>
         ) : null}
         {canCancel ? (
@@ -1685,30 +1710,20 @@ function RunTabBody({
   detail,
   port,
   disabled,
-  handled,
   reload,
 }: {
   run: DashboardRun;
   detail: AppRunDetail;
   port: RunPort;
   disabled: boolean;
-  handled: ReadonlySet<string>;
   reload: () => void;
 }) {
-  const now = nowTextOf(detail, run, handled);
-  const project = detail.trackerProject;
   const { agentResult, startError } = detail.summary;
   return (
     <SheetBody>
+      <TicketCard run={run} port={port} project={detail.trackerProject} />
       <FactCells items={factsOf(detail)} />
       <View>
-        {now === null ? null : (
-          <DefinitionRow label={t("sheet.now")}>
-            <Text variant="body" tone="primary">
-              {now}
-            </Text>
-          </DefinitionRow>
-        )}
         <DefinitionRow label={t("sheet.agentResult")}>
           <Text variant="body" tone={agentResult === null ? "tertiary" : "primary"}>
             {agentResult === null ? t("sheet.noAgentResult") : t(`card.agentResult.${agentResult}`)}
@@ -1719,15 +1734,8 @@ function RunTabBody({
             </Text>
           )}
         </DefinitionRow>
-        <DefinitionRow label={t("sheet.ticket")}>
-          <Text variant="body" tone="primary">
-            {project === undefined
-              ? detail.ticketKey
-              : t("sheet.ticketValue", { key: detail.ticketKey, project })}
-          </Text>
-          <TicketLinkButton run={run} port={port} />
-        </DefinitionRow>
       </View>
+      <SheetSpacer />
       <RunControls run={run} detail={detail} port={port} disabled={disabled} reload={reload} />
     </SheetBody>
   );
@@ -1737,27 +1745,14 @@ function PrTabBody({ detail, mergeSlot }: { detail: AppRunDetail; mergeSlot: Mer
   if (detail.pullRequest === null && detail.prReadError === null) {
     return (
       <SheetBody>
-        <View style={styles.lines}>
-          <Text variant="body" tone="primary">
-            {t("sheet.pr.none")}
-          </Text>
-          <Text variant="meta">
-            {t(detail.state === "ended" ? "sheet.pr.noneEnded" : "sheet.pr.noneYet")}
-          </Text>
-        </View>
+        <SheetEmpty
+          title={t("sheet.pr.none")}
+          detail={t(detail.state === "ended" ? "sheet.pr.noneEnded" : "sheet.pr.noneYet")}
+        />
       </SheetBody>
     );
   }
-  return (
-    <SheetBody>
-      {mergeSlot.merged ? (
-        <Text variant="meta" tone="secondary">
-          {t("runDetail.merge.done")}
-        </Text>
-      ) : null}
-      <PrBox detail={detail} mergeSlot={mergeSlot} />
-    </SheetBody>
-  );
+  return <PrPage detail={detail} mergeSlot={mergeSlot} />;
 }
 
 function questionReadOf(view: RunDetailView): RunRead<AppRunDetail> | null {
@@ -1825,6 +1820,7 @@ function RunSheet({
   const tabs = sheetTabs(detail?.state ?? run.state);
   const shownTab = tabs.includes(tab) ? tab : "run";
   const dot = questionDotOf(detail, run, handled);
+  const prDot = prDotOf(detail, run);
   const header =
     composing || keyboard ? undefined : (
       <SegmentedControl<SheetTab>
@@ -1835,7 +1831,9 @@ function RunSheet({
           dot:
             value === "question" && dot !== null
               ? { tone: dot, label: t(`sheet.questionDot.${dot}`) }
-              : null,
+              : value === "pr" && prDot
+                ? { tone: "problem", label: t("sheet.prDot") }
+                : null,
         }))}
         value={shownTab}
         onChange={(next) => {
@@ -1851,7 +1849,7 @@ function RunSheet({
           <DetailGate
             read={read}
             staleNotice={staleNotice}
-            failedExtra={<TicketLinkButton run={run} port={port} />}
+            failedExtra={<TicketCard run={run} port={port} />}
           >
             {(loaded) => (
               <RunTabBody
@@ -1859,7 +1857,6 @@ function RunSheet({
                 detail={loaded}
                 port={port}
                 disabled={disabled}
-                handled={handled}
                 reload={reload}
               />
             )}
@@ -1903,6 +1900,7 @@ function RunSheet({
     <Sheet
       visible
       composed
+      fixed
       fill={keyboard || composing}
       title={
         composing ? t("actions.humanCheck.requestChanges") : (run.ticketTitle ?? run.ticketKey)
@@ -1925,7 +1923,15 @@ export function prOpenMessage(outcome: "demo" | "failed"): string {
   return outcome === "demo" ? t("common.demoLink") : t("actions.menu.prFailed");
 }
 
-function TicketLinkButton({ run, port }: { run: DashboardRun; port: RunPort }) {
+function TicketCard({
+  run,
+  port,
+  project,
+}: {
+  run: DashboardRun;
+  port: RunPort;
+  project?: string | undefined;
+}) {
   const [opening, setOpening] = useState(false);
   const [failure, setFailure] = useState<"demo" | "failed" | null>(null);
   const mounted = useRef(false);
@@ -1945,8 +1951,16 @@ function TicketLinkButton({ run, port }: { run: DashboardRun; port: RunPort }) {
   };
   return (
     <>
-      <LinkButton
-        label={t("actions.menu.openTicket")}
+      <LinkCard
+        mark="linear"
+        title={run.ticketKey}
+        caption={
+          project === undefined
+            ? t("sheet.ticketCard.caption")
+            : t("sheet.ticketCard.captionWithProject", { project })
+        }
+        actionLabel={t("sheet.ticketCard.open")}
+        accessibilityLabel={t("cardSheet.ticketTileLabel", { key: run.ticketKey })}
         disabled={opening}
         onPress={() => void open()}
       />
@@ -1955,6 +1969,22 @@ function TicketLinkButton({ run, port }: { run: DashboardRun; port: RunPort }) {
         tone={failure === "demo" ? "secondary" : "problem"}
       />
     </>
+  );
+}
+
+function RunEyebrow({ run }: { run: DashboardRun }) {
+  const status = statusOf(run);
+  const time = timeOf(run);
+  return (
+    <View style={styles.eyebrow}>
+      <Text variant="meta">{run.ticketKey}</Text>
+      <StatusPill status={status} label={t(`status.${status}`)} />
+      {time === null ? null : (
+        <Text variant="meta" tabular>
+          {t("cardSheet.time", { time })}
+        </Text>
+      )}
+    </View>
   );
 }
 
@@ -2028,6 +2058,7 @@ const styles = StyleSheet.create({
   cancelSlot: { width: size.cancelSlot },
   start: { alignItems: "flex-start" },
   center: { alignItems: "center" },
-  prHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.s2 },
+  prTitle: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.s2 },
+  eyebrow: { flexDirection: "row", alignItems: "center", gap: space.s2 },
   merge: { gap: space.px6 },
 });

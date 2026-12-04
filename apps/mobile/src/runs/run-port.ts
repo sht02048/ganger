@@ -337,7 +337,7 @@ export function demoRunDetail(run: DashboardRun): AppRunDetail {
     prReadDiagnosis: demoPrReadDiagnosis(run),
     input: demoInput(run),
     nextActions:
-      run.todoTag === "failed"
+      run.todoTag === "failed" || ended?.summary === "failed"
         ? { retry: "available", continue: "available" }
         : { retry: "not-offered", continue: "not-offered" },
     executionMs: run.executionMs,

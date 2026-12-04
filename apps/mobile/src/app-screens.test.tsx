@@ -369,23 +369,22 @@ describe("데모 표시와 외부 링크(GAN-11)", () => {
     expect(demoChips(host)).toHaveLength(0);
   });
 
-  it("카드 시트의 PR 열기는 데모에서 Safari를 열지 않고 안내한다", async () => {
+  it("런 탭의 Linear 카드는 데모에서 열지 않고 안내한다", async () => {
     const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const host = mountApp();
-    await settle(host.querySelector('[role="button"][aria-label^="ACME-150 "]'));
-    await settle(inSheet("PR #212 GitHub에서 열기"));
+    await settle(host.querySelector('[role="button"][aria-label*="ACME-150"]'));
+    await settle(inSheet("Linear에서 ACME-150 열기"));
     expect(openURL).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("데모 모드에서는 링크를 열지 않아요");
     openURL.mockRestore();
   });
 
-  it("런 상세의 PR 링크도 데모에서 열지 않고 안내한다", async () => {
+  it("PR 탭의 GitHub에서 열기도 데모에서 열지 않고 안내한다", async () => {
     const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const host = mountApp();
-    await settle(host.querySelector('[role="button"][aria-label^="ACME-150 "]'));
-    await settle(inSheet("런 상세 보기"));
-    await settle(inSheet("PR"));
-    await settle(inSheet("PR #212 GitHub에서 열기"));
+    await settle(host.querySelector('[role="button"][aria-label*="ACME-150"]'));
+    await settle(inSheet("PR, PR에 문제가 있어요"));
+    await settle(inSheet("GitHub에서 열기"));
     expect(openURL).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("데모 모드에서는 링크를 열지 않아요");
     openURL.mockRestore();
