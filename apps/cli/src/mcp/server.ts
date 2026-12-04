@@ -295,7 +295,7 @@ export function createMcpServer(context: McpContext): GangerMcp {
     {
       title: "Run detail",
       description:
-        'One run: its state, pending question, pull request and CI, timeline, the last stored lines of its log, the whole agent brief it was started with ("brief"), and other runs of the same ticket. An ended run\'s "summary" is "succeeded", "failed", or "canceled", set by the agent\'s report alone; the pull request state is separate information. "keptWorktree" says why the worktree was left on the runner. For an open pull request, "pullRequest.signals" holds the last read of its checks, conflict, and commits behind base; it never changes the summary.',
+        'One run: its state, pending question, pull request and CI, timeline, the last stored lines of its log, the whole agent brief it was started with ("brief"), and other runs of the same ticket. An ended run\'s "summary" is "succeeded", "failed", or "canceled", set by the agent\'s report alone; the pull request state is separate information. "keptWorktree" says why the worktree was left on the runner. For an open pull request, "pullRequest.signals" holds the last read of its checks, conflict, and commits behind base; it never changes the summary. Each timeline event has a "side": "agent" (question, Human Check, permission request, report), "operator" (answer, denial, message to the agent, MCP action), or "axis" (state change or pull request); "exchangeCount" counts the agent and operator events.',
       inputSchema: { runId: z.string().min(1).max(200) },
       annotations: READ_ONLY,
     },

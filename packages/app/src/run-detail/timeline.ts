@@ -9,8 +9,9 @@ import type {
 } from "@ganger/db";
 import { isAgentMessageFailure } from "@ganger/core";
 import { mcpActionView } from "../mcp/actions.js";
-import { readQuestion } from "../question.js";
-import type { AgentMessageDelivery, TimelineEvent } from "./model.js";
+import { readQuestion, sentAnswerOf } from "../question.js";
+import { timelineSideOf } from "./model.js";
+import type { AgentMessageDelivery, TimelineEvent, TimelineFact } from "./model.js";
 
 export interface TimelineSources {
   run: StoredRun;
@@ -21,7 +22,7 @@ export interface TimelineSources {
   cancelRequestedAt?: Date | null;
   mcpActions?: ReadonlyArray<StoredMcpAction>;
   agentMessages?: ReadonlyArray<{ message: StoredAgentMessage; delivery: AgentMessageDelivery }>;
-  continuation?: ReadonlyArray<TimelineEvent>;
+  continuation?: ReadonlyArray<TimelineFact>;
 }
 
 export type TimelineEntry =
@@ -36,7 +37,7 @@ export function timelineOf(sources: TimelineSources): TimelineEvent[] {
 export function timelineEntriesOf(sources: TimelineSources): TimelineEntry[] {
   const { run, records, changes, questions, permissionWaits } = sources;
   const entries: TimelineEntry[] = [];
-  const plain = (event: TimelineEvent) => entries.push({ event, source: null });
+  const plain = (fact: TimelineFact) => entries.push({ event: sided(fact), source: null });
   for (const event of sources.continuation ?? []) plain(event);
   for (const { message, delivery } of sources.agentMessages ?? []) {
     plain({
@@ -57,27 +58,34 @@ export function timelineEntriesOf(sources: TimelineSources): TimelineEntry[] {
       at: view.at,
     });
   }
+  const report = reportOf(run, records);
   for (const change of changes) {
     const event = changeEvent(run, change);
-    if (event !== null) plain(event);
+    if (event === null) continue;
+    if (event.kind === "ended" && report !== null) {
+      plain({ kind: "report", body: report, at: event.at });
+    }
+    plain(event);
   }
   for (const question of questions) {
     const source = { kind: "question" as const, question };
+    const at = question.askedAt.toISOString();
     entries.push({
-      event: {
-        kind: question.kind,
-        body: timelineQuestionBody(question),
-        at: question.askedAt.toISOString(),
-      },
+      event: sided(
+        question.kind === "question"
+          ? { kind: "question", body: timelineQuestionBody(question), ...choicesOf(question), at }
+          : { kind: question.kind, body: question.body, at },
+      ),
       source,
     });
     if (question.answer !== null) {
       entries.push({
-        event: {
+        event: sided({
           kind: "answer",
           body: question.answer.text,
+          askedAt: at,
           at: question.answer.answeredAt.toISOString(),
-        },
+        }),
         source,
       });
     }
@@ -85,16 +93,16 @@ export function timelineEntriesOf(sources: TimelineSources): TimelineEntry[] {
   for (const wait of permissionWaits) {
     const source = { kind: "permission" as const, wait };
     entries.push({
-      event: { kind: "permission", body: wait.detail, at: wait.requestedAt.toISOString() },
+      event: sided({ kind: "permission", body: wait.detail, at: wait.requestedAt.toISOString() }),
       source,
     });
     if (wait.denial !== null) {
       entries.push({
-        event: {
+        event: sided({
           kind: "denied",
           body: wait.denial.reason,
           at: wait.denial.deniedAt.toISOString(),
-        },
+        }),
         source,
       });
     }
@@ -125,7 +133,62 @@ export function timelineEntriesOf(sources: TimelineSources): TimelineEntry[] {
       at: records.laterPrState.at.toISOString(),
     });
   }
-  return entries.toSorted((a, b) => Date.parse(a.event.at) - Date.parse(b.event.at));
+  const sorted = entries.toSorted((a, b) => Date.parse(a.event.at) - Date.parse(b.event.at));
+  return withLastOutput(sorted, stopLineOf(run, records));
+}
+
+function sided(fact: TimelineFact): TimelineEvent {
+  return { ...fact, side: timelineSideOf(fact.kind) };
+}
+
+function reportOf(run: StoredRun, records: RunRecords): string | null {
+  if (run.state !== "ended") return null;
+  const body = records.reportBody ?? "";
+  return body.trim() === "" ? null : body;
+}
+
+function choicesOf(question: StoredRunQuestion): { choices: string[]; chosen: string | null } {
+  const { choices } = readQuestion(question.body, question.options);
+  const texts = choices.map((choice) => choice.text);
+  if (question.answer === null) return { choices: texts, chosen: null };
+  const sent = sentAnswerOf(question.answer.text, choices).answer;
+  return { choices: texts, chosen: texts.includes(sent) ? sent : null };
+}
+
+type StopLine = { kind: "paused" | "ended"; line: string } | null;
+
+function stopLineOf(run: StoredRun, records: RunRecords): StopLine {
+  const stoppedKind =
+    run.state === "ended" && run.agentResult === "stopped-waiting-for-input"
+      ? "ended"
+      : run.state === "paused" && records.pauseSource === "unreported"
+        ? "paused"
+        : null;
+  if (stoppedKind === null) return null;
+  const line = lastAssistantLine(records.lastLog ?? []);
+  return line === null ? null : { kind: stoppedKind, line };
+}
+
+const ASSISTANT_PREFIX = "[assistant]";
+
+export function lastAssistantLine(lines: ReadonlyArray<string>): string | null {
+  for (const line of lines.toReversed()) {
+    if (!line.startsWith(ASSISTANT_PREFIX)) continue;
+    const text = line.slice(ASSISTANT_PREFIX.length).trim();
+    if (text !== "") return text;
+  }
+  return null;
+}
+
+function withLastOutput(entries: TimelineEntry[], stop: StopLine): TimelineEntry[] {
+  if (stop === null) return entries;
+  const index = entries.findLastIndex((entry) => entry.event.kind === stop.kind);
+  if (index === -1) return entries;
+  return entries.map((entry, i) =>
+    i === index && (entry.event.kind === "paused" || entry.event.kind === "ended")
+      ? { ...entry, event: { ...entry.event, lastOutput: stop.line } }
+      : entry,
+  );
 }
 
 function timelineQuestionBody(question: StoredRunQuestion): string {
@@ -155,7 +218,7 @@ export function deliveryOf(
   return { status: "sending" };
 }
 
-function changeEvent(run: StoredRun, change: RunStateChangeRecord): TimelineEvent | null {
+function changeEvent(run: StoredRun, change: RunStateChangeRecord): TimelineFact | null {
   const at = change.at.toISOString();
   if (change.from === null) return { kind: "assigned", at };
   switch (change.to) {

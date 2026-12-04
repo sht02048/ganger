@@ -19,15 +19,22 @@ import type { PrReadDiagnosis } from "../pr-read-diagnosis.js";
 
 export type CiView = "success" | "failure" | "pending" | "none" | "unavailable" | "unknown";
 
-export type TimelineEvent = { at: string } & (
+export const TIMELINE_SIDES = ["agent", "operator", "axis"] as const;
+export type TimelineSide = (typeof TIMELINE_SIDES)[number];
+
+export type TimelineFact = { at: string } & (
   | { kind: "assigned" | "started" | "waiting-for-input" | "resumed" }
-  | { kind: "paused" | "unpaused" }
+  | { kind: "paused"; lastOutput?: string }
+  | { kind: "unpaused" }
   | { kind: "unreachable" | "disconnected" | "reconnected" }
-  | { kind: "question" | "human-check" | "answer" | "permission"; body: string }
+  | { kind: "question"; body: string; choices: string[]; chosen: string | null }
+  | { kind: "human-check" | "permission"; body: string }
+  | { kind: "answer"; body: string; askedAt: string }
   | { kind: "denied"; body: string }
+  | { kind: "report"; body: string }
   | { kind: "cancel-requested" }
   | { kind: "operator-message"; body: string; delivery: AgentMessageDelivery }
-  | { kind: "ended"; agentResult: AgentResult }
+  | { kind: "ended"; agentResult: AgentResult; lastOutput?: string }
   | { kind: "later-pr"; state: "merged" | "closed" }
   | { kind: "pr-opened" | "merged"; displayId: string }
   | { kind: "continued-from" | "continued-by"; runNumber: number }
@@ -39,6 +46,44 @@ export type TimelineEvent = { at: string } & (
       reason: string | null;
     }
 );
+
+export type TimelineEvent = TimelineFact & { side: TimelineSide };
+
+export function timelineSideOf(kind: TimelineFact["kind"]): TimelineSide {
+  switch (kind) {
+    case "question":
+    case "human-check":
+    case "permission":
+    case "report":
+      return "agent";
+    case "answer":
+    case "denied":
+    case "operator-message":
+    case "mcp":
+      return "operator";
+    case "assigned":
+    case "started":
+    case "waiting-for-input":
+    case "resumed":
+    case "paused":
+    case "unpaused":
+    case "unreachable":
+    case "disconnected":
+    case "reconnected":
+    case "cancel-requested":
+    case "ended":
+    case "later-pr":
+    case "pr-opened":
+    case "merged":
+    case "continued-from":
+    case "continued-by":
+      return "axis";
+  }
+}
+
+export function exchangeCountOf(timeline: ReadonlyArray<TimelineEvent>): number {
+  return timeline.filter((event) => event.side !== "axis").length;
+}
 
 export type AgentMessageDelivery =
   | { status: "sending" | "after-resume" | "after-reconnect" | "stopping-follow-up" | "sent" }
@@ -159,6 +204,7 @@ export interface RunDetail {
   control: RunControlView | null;
   agentMessage: AgentMessageView;
   timeline: TimelineEvent[];
+  exchangeCount: number;
   log: LogTailView;
   otherRuns: OtherRun[];
   continuedFrom: RunLink | null;
