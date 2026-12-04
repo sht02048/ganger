@@ -11,6 +11,7 @@ import {
   PickerButton,
   Sheet,
   TabBar,
+  useBottomInset,
   usePullRefresh,
 } from "../design/components";
 import type { IconName } from "../design/icons";
@@ -340,6 +341,7 @@ export function DashboardScreen({
   };
 
   const showBoard = dashboard !== null && board !== null && !hasNoRuns(dashboard);
+  const bottomInset = useBottomInset();
 
   return (
     <View style={styles.root}>
@@ -370,7 +372,7 @@ export function DashboardScreen({
         />
       </View>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, showBoard ? null : bottomInset]}
         {...(refreshControl === undefined ? {} : { refreshControl })}
       >
         {showBoard ? (

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
 import { BrandMascot, Wordmark } from "../design/brand";
-import { Button, StepList, TextButton, TextField } from "../design/components";
+import { Button, StepList, TextButton, TextField, useBottomInset } from "../design/components";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
 import { t } from "../i18n";
@@ -49,6 +49,7 @@ export function ConnectScreen({
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const [pasting, setPasting] = useState(false);
+  const bottomInset = useBottomInset();
   const [pasted, setPasted] = useState("");
 
   const connectWith = async (text: string) => {
@@ -70,7 +71,7 @@ export function ConnectScreen({
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView contentContainerStyle={[styles.content, bottomInset]}>
       <View style={styles.intro}>
         <View style={styles.brand}>
           <BrandMascot />

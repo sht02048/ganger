@@ -329,8 +329,9 @@ export function RunCard({
   return (
     <Card
       emphasis={stuck ? "problem" : "none"}
-      accessibilityLabel={runCardLabel(run, showWorkspace)}
-      {...(onOpen === undefined ? {} : { onPress: onOpen })}
+      {...(onOpen === undefined
+        ? {}
+        : { onPress: onOpen, accessibilityLabel: runCardLabel(run, showWorkspace) })}
     >
       <CardInfo>
         <CardHead run={run} />
