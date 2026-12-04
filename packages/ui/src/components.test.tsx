@@ -1413,6 +1413,13 @@ describe("새 컴포넌트(티켓 0073)", () => {
     ).toMatch(/data-tone="problem"[^>]*>.*<h2/);
   });
 
+  it("GroupHeader 는 상태 없이 쓰면 점을 그리지 않는다(Runs 날짜 묶음, GAN-43)", () => {
+    const html = renderToString(<GroupHeader title="오늘" count={3} headingLevel="h2" />);
+    expect(html).not.toContain("data-tone");
+    expect(html).not.toContain('aria-hidden="true"');
+    expect(html).toMatch(/<h2[^>]*>오늘<span[^>]*> <!-- -->3<\/span><\/h2>/);
+  });
+
   it("CapacityBar 는 이름 있는 meter 이고 '쓰는/전체' 를 값 글로 읽는다", () => {
     const html = renderToString(<CapacityBar used={1} total={2} label="작업 칸" />);
     expect(html).toContain('role="meter"');

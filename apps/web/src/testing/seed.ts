@@ -193,7 +193,7 @@ function expectOk(result: { ok: boolean }): void {
   if (!result.ok) throw new Error(`state change failed: ${JSON.stringify(result)}`);
 }
 
-function startedOn(worktree: string) {
+export function startedOn(worktree: string) {
   return {
     worktree: toWorktreeRef(worktree),
     branch: `acme/${worktree}`,

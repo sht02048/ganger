@@ -40,7 +40,6 @@ function render(page: RunsBoardPage, options: { runnerId?: string; allView?: Wor
       runnerId={options.runnerId}
       onSelect={noop}
       onOpen={noop}
-      onOpenRunnerRuns={noop}
       onShowMoreEnded={noop}
       runHref={(id) => `/runs/${id}`}
     />,
@@ -62,7 +61,7 @@ const textOf = (html: string) =>
     .trim();
 
 function find(page: RunsBoardPage, id: string | undefined): BoardRun {
-  const run = [...page.active, ...page.ended].find((r) => r.id === id);
+  const run = page.groups.flatMap((g) => g.runs).find((r) => r.id === id);
   if (run === undefined) throw new Error("run not on page");
   return run;
 }
@@ -95,31 +94,101 @@ function endWithPr(prState: "open" | "merged" | "closed", ci = "failure") {
       .ok,
   ).toBe(true);
   updateRunRecords(db, id, {
-    pullRequest: { ...pullRequest, ci, signals: { ...signals, open: prState === "open" } },
+    pullRequest: {
+      ...pullRequest,
+      ci,
+      signals: { ...signals, ciFailed: ci === "failure", open: prState === "open" },
+    },
   });
-  return { db, id, page: loadRunsBoard(db, undefined, now, { view: "all" }) };
+  return { db, id, page: loadRunsBoard(db, undefined, now) };
 }
 
-describe("끝난 런 표의 PR 번호 링크(0184)", () => {
-  const statusCell = (html: string) => textOf(html.split('role="option"')[1] ?? "");
+const rows = (html: string) => html.split('role="option"').slice(1);
+const rowOf = (html: string, key: string) =>
+  rows(html).find((chunk) => chunk.includes(`>${key}<`)) ?? "";
+const resultOf = (row: string) => {
+  const cell = /data-run-result="(\w+)">([\s\S]*?)<\/span><\/span>/.exec(row);
+  return { text: textOf(cell?.[2] ?? ""), problem: cell?.[1] === "problem" };
+};
+const groupHeads = (html: string) =>
+  [...html.matchAll(/<h2[^>]*>([^<]*)<span[^>]*> <!-- -->(\d+)<\/span><\/h2>/g)].map(
+    ([, title, count]) => `${title} ${count}`,
+  );
 
-  it.each(["merged", "closed"] as const)("PR 이 %s 이면 상태 낱말 없이 번호만 붙인다", (state) => {
-    const { page } = endWithPr(state, "success");
-    const html = render(page);
-    expect(html).toContain(`href="${pullRequest.url}"`);
-    expect(html).toContain('target="_blank"');
-    expect(textOf(html)).toContain(`PR ${pullRequest.displayId}`);
-    expect(textOf(html)).not.toContain("PR 병합됨");
+describe("Runs 한 목록(GAN-43)", () => {
+  it("도는 중·기다리는 중·날짜 묶음 머리에 개수를 보인다", () => {
+    const { db } = seedDatabase();
+    const html = render(loadRunsBoard(db, undefined, now, { timeZone: "UTC" }));
+    expect(groupHeads(html)).toEqual([
+      `${runsJson.groups.live} 3`,
+      `${runsJson.groups.queued} 2`,
+      `${runsJson.groups.today} ${endedCases.length}`,
+    ]);
   });
 
-  it("CI 가 실패한 열린 PR 은 이유 뒤에 번호를 붙인다", () => {
-    const { page } = endWithPr("open");
-    expect(textOf(render(page))).toMatch(
-      new RegExp(`${runsJson.reason["ci-failed"]}\\s*·\\s*PR ${pullRequest.displayId}`),
+  it("오늘·어제가 아닌 날은 날짜로 묶는다", () => {
+    const { db } = seedDatabase();
+    const page = loadRunsBoard(db, undefined, now, { view: "ended", timeZone: "UTC" });
+    const html = render({
+      ...page,
+      groups: [
+        ...page.groups,
+        { kind: "day", day: Date.UTC(2026, 10, 14), relative: null, count: 1, runs: [] },
+        { kind: "day", day: Date.UTC(2026, 10, 16), relative: "yesterday", count: 2, runs: [] },
+      ],
+    });
+    expect(groupHeads(html)).toEqual([
+      `${runsJson.groups.today} ${endedCases.length}`,
+      "11월 14일 1",
+      `${runsJson.groups.yesterday} 2`,
+    ]);
+  });
+
+  it("줄마다 영어 상태 이름의 알약을 단다", () => {
+    const { db } = seedDatabase();
+    const html = render(loadRunsBoard(db, undefined, now));
+    const pills = rows(html).map((row) => /data-status="[^"]+"[^>]*>([\s\S]*?)<\/span>/.exec(row));
+    expect(pills.every((pill) => pill !== null)).toBe(true);
+    const text = textOf(html);
+    for (const name of [
+      domain.runState.running,
+      domain.runState["waiting-for-input"],
+      domain.runState.disconnected,
+      domain.runState.queued,
+      domain.summary.succeeded,
+      domain.summary.failed,
+    ])
+      expect(text).toContain(name);
+  });
+
+  it("끝난 런 결과는 PR 머지·열림·CI 실패·PR 없음, 실패는 에이전트 결과 문장이다", () => {
+    const { db } = seedDatabase();
+    const html = render(loadRunsBoard(db, undefined, now));
+    expect(resultOf(rowOf(html, "ACME-1"))).toEqual({
+      text: runsJson.result.merged.replace("{pr}", "#1"),
+      problem: false,
+    });
+    expect(resultOf(rowOf(html, "ACME-7")).text).toBe(runsJson.result.closed.replace("{pr}", "#7"));
+    expect(resultOf(rowOf(html, "ACME-3"))).toEqual({
+      text: domain.agentResult["timed-out"],
+      problem: true,
+    });
+    const open = endWithPr("open", "success");
+    expect(resultOf(rowOf(render(open.page), "ACME-10")).text).toBe(
+      runsJson.result.open.replace("{pr}", pullRequest.displayId),
+    );
+    const failing = endWithPr("open");
+    expect(resultOf(rowOf(render(failing.page), "ACME-10"))).toEqual({
+      text: runsJson.result["ci-failed"].replace("{pr}", pullRequest.displayId),
+      problem: true,
+    });
+    const merged = endWithPr("merged");
+    expect(resultOf(rowOf(render(merged.page), "ACME-10")).text).toBe(
+      runsJson.result.merged.replace("{pr}", pullRequest.displayId),
     );
   });
 
-  it("PR 이 없으면 아무것도 붙이지 않는다", () => {
+  it("PR 이 없는 성공은 PR 없음이다", () => {
     const { db, ids } = seedDatabase();
     const id = ids.get("ACME-10");
     if (id === undefined) throw new Error("seed");
@@ -129,143 +198,76 @@ describe("끝난 런 표의 PR 번호 링크(0184)", () => {
       { to: "ended", agentResult: "reported-success", prState: "none" },
       minutes(110),
     );
-    const html = render(loadRunsBoard(db, undefined, now, { view: "all" }));
-    expect(statusCell(html)).not.toContain("PR #");
-  });
-});
-
-describe("Runs 머리(GAN-29)", () => {
-  it("도는 런·끊긴 런이 있어도 머리는 제목뿐이고 상황 문장이 없다", () => {
-    const { db } = seedDatabase();
-    const page = loadRunsBoard(db, undefined, now);
-    expect(page.active.some((run) => run.state === "disconnected")).toBe(true);
-    expect(page.active.some((run) => run.state === "running")).toBe(true);
-    const header = /<header[^]*?<\/header>/.exec(render(page))?.[0] ?? "";
-    expect(header).toMatch(/<h1[^>]*>Runs<\/h1>/);
-    expect(header).not.toContain("<p");
-    for (const sentence of ["러너와 끊긴 런이", "지금 1개가 돌고", "시작을 기다려요"])
-      expect(textOf(header)).not.toContain(sentence);
-  });
-});
-
-describe("Runs 두 구역(0173)", () => {
-  it("지금·끝난 런 구역을 보이고 묶음 탭·상태 칩은 없다", () => {
-    const { db } = seedDatabase();
     const html = render(loadRunsBoard(db, undefined, now));
-    const text = textOf(html);
-    expect(text).toContain(runsJson.now.title);
-    expect(text).toContain(runsJson.endedRuns.title);
-    expect(html).not.toContain("묶음으로 거르기");
-    expect(html).not.toContain("상태로 거르기");
-  });
-
-  it("목록에는 영어 상태 이름과 알약이 없고 한국어 한 마디를 쓴다", () => {
-    const { db } = seedDatabase();
-    const html = render(loadRunsBoard(db, undefined, now, { view: "all" }));
-    expect(html).not.toContain("data-status-pill");
-    const text = textOf(html);
-    for (const name of [domain.runState.running, domain.summary.failed, domain.summary.canceled])
-      expect(text).not.toContain(name);
-    expect(text).toContain(runsJson.word.failed);
-  });
-
-  it("러너마다 카드 하나이고 자리 표시를 두며 꺼진 러너는 꺼져 있다고 쓴다", () => {
-    const { db } = seedDatabase();
-    const html = render(loadRunsBoard(db, undefined, now));
-    expect(html).toContain('data-runner-card="runner-a"');
-    expect(html).toContain('data-runner-card="runner-b"');
-    expect(html).toContain('data-cells="meter"');
-    expect(html).toContain(runsJson.now.offline);
-  });
-
-  it("꺼진 러너의 끊긴 런은 그 카드에 빨간 뜻으로 보이고 카드를 흐리게 하지 않는다", () => {
-    const { db } = seedDatabase();
-    const page = loadRunsBoard(db, undefined, now);
-    const cut = page.active.find((run) => run.state === "disconnected");
-    if (cut === undefined || cut.runnerId === null) throw new Error("seed");
-    const offline: RunsBoardPage = {
-      ...page,
-      runners: page.runners.map((r) => (r.id === cut.runnerId ? { ...r, online: false } : r)),
-    };
-    const html = render(offline);
-    const card = html.split(`data-runner-card="${cut.runnerId}"`)[1]?.split("data-runner-card")[0];
-    expect(card?.startsWith(" data-dimmed")).toBe(false);
-    expect(card).toContain(runsJson.word.disconnected);
-    expect(card).toContain('data-status="disconnected"');
-    expect(card).toContain(runsJson.now.offline);
-  });
-
-  it("도는 런이 없는 Online 러너는 한 줄로 알리고 빈 자리 칸을 두지 않는다", () => {
-    const { db } = seedDatabase();
-    const page = loadRunsBoard(db, labs, now);
-    const html = render({
-      ...page,
-      active: [],
-      runners: [
-        {
-          id: "idle",
-          name: "idle",
-          online: true,
-          capacity: 3,
-          used: 0,
-          otherWorkspaces: { count: 0, onlyWorkspaceId: null },
-        },
-      ],
+    expect(resultOf(rowOf(html, "ACME-10"))).toEqual({
+      text: runsJson.result.noPr,
+      problem: false,
     });
-    expect(textOf(html)).toContain(runsJson.now.noRuns);
-    expect(textOf(html)).not.toContain("지금 도는 런이 없어요.");
-    expect(html).not.toContain("빈 자리");
   });
 
-  it("좁은 화면 탭 순서를 위해 DOM 은 기다리는 런 카드를 러너 카드 앞에 둔다", () => {
+  it("도는 런은 일하는 중·답을 기다려요, 기다리는 런은 이유를 쓴다", () => {
     const { db } = seedDatabase();
     const html = render(loadRunsBoard(db, undefined, now));
-    expect(html.indexOf("data-waiting-card")).toBeLessThan(html.indexOf("data-runner-cards"));
-  });
-
-  it("조건으로 카드가 비면 러너가 없다고 하지 않고, 다른 Workspace 의 자리는 그렇게 말한다", () => {
-    const { db } = seedDatabase();
-    const empty = render(loadRunsBoard(db, undefined, now, { conditions: { agent: "codex" } }));
-    expect(textOf(empty)).toContain(runsJson.now.noMatch);
-    expect(textOf(empty)).not.toContain(runsJson.now.noRunners);
-    const page = loadRunsBoard(db, labs, now);
-    const other = render({
-      ...page,
-      active: [],
-      runners: [
-        {
-          id: "busy",
-          name: "busy",
-          online: true,
-          capacity: 3,
-          used: 1,
-          otherWorkspaces: { count: 1, onlyWorkspaceId: "ws-other" },
-        },
-      ],
-    });
-    expect(textOf(other)).toContain("다른 Workspace에서 1개가 돌아요");
-  });
-
-  it("끝난 런 토글은 확인 필요와 모두의 수를 보인다", () => {
-    const { db } = seedDatabase();
-    const page = loadRunsBoard(db, undefined, now);
-    const text = textOf(render(page));
-    expect(text).toContain(`${runsJson.endedRuns.review} ${page.endedCounts.review}`);
-    expect(text).toContain(`${runsJson.endedRuns.all} ${page.endedCounts.all}`);
-  });
-
-  it("끝난 런 칸은 키·제목·러너·상태·시간이고 PR 문제를 짧은 이유로 보인다", () => {
-    const { page, id } = endWithPr("open");
-    const run = find(page, id);
-    const html = render(page);
-    const row = html.split('role="option"').find((chunk) => chunk.includes(`>${run.ticketKey}<`));
-    expect(textOf(row ?? "")).toContain(
-      `${runsJson.word["needs-review"]} · ${runsJson.reason["ci-failed"]}`,
+    expect(resultOf(rowOf(html, "ACME-10")).text).toBe(runsJson.word.running);
+    expect(resultOf(rowOf(html, "ACME-11")).text).toBe(runsJson.word.question);
+    expect(resultOf(rowOf(html, offlineQueuedKey)).text).toBe(
+      runsJson.queueReason["runner-offline"],
     );
-    const head = textOf(html.split('aria-hidden="true"').find((c) => c.includes("columns")) ?? "");
-    expect(head).toBeDefined();
-    for (const column of Object.values(runsJson.endedRuns.columns))
-      expect(html).toContain(`>${column}<`);
+  });
+
+  it("필터는 전체·지금·끝남·문제와 개수다", () => {
+    const { db } = seedDatabase();
+    const page = loadRunsBoard(db, undefined, now);
+    const html = render(page);
+    expect(html).toContain(`aria-label="${runsJson.views.label}"`);
+    const tabs = [...html.matchAll(/role="tab"[^>]*>([\s\S]*?)<\/button>/g)].map(([, inner]) =>
+      textOf(inner ?? ""),
+    );
+    expect(tabs).toEqual([
+      `${runsJson.views.all} ${page.counts.all}`,
+      `${runsJson.views.now} ${page.counts.now}`,
+      `${runsJson.views.ended} ${page.counts.ended}`,
+      `${runsJson.views.problem} ${page.counts.problem}`,
+    ]);
+  });
+
+  it("머리 오른쪽에 끝남·머지·문제 수와 일한 시간 중앙값을 두고 문제가 있으면 문제 색이다", () => {
+    const { db } = seedDatabase();
+    const page = loadRunsBoard(db, undefined, now);
+    const header = /<header[^]*?<\/header>/.exec(render(page))?.[0] ?? "";
+    const figures = textOf(header);
+    expect(figures).toContain(`${page.summary.ended} 끝남`);
+    expect(figures).toContain(`${page.summary.merged} 머지`);
+    expect(figures).toContain(`${page.summary.problem} 문제`);
+    expect(figures).toContain("중앙값 29분");
+    expect(page.summary.problem).toBeGreaterThan(0);
+    expect(header).toContain('data-figure="problem" data-problem=""');
+    expect(header).not.toContain("<p");
+    const none = render(loadRunsBoard(db, labs, now));
+    expect(/<header[^]*?<\/header>/.exec(none)?.[0]).not.toContain("data-figure");
+  });
+
+  it("런이 없을 때와 조건에 맞는 런이 없을 때 문장이 다르다", () => {
+    const { db } = seedDatabase();
+    const page = loadRunsBoard(db, labs, now, { view: "ended" });
+    const empty = render({ ...page, view: "all", groups: [] });
+    expect(textOf(empty)).toContain(runsJson.list.empty);
+    const conditioned = render(
+      loadRunsBoard(db, undefined, now, { conditions: { agent: "codex" } }),
+    );
+    expect(textOf(conditioned)).toContain(runsJson.list.emptyWithConditions);
+    const inView = textOf(render({ ...page, groups: [] }));
+    expect(inView).toContain(runsJson.list.emptyInView);
+    expect(inView).not.toContain(runsJson.list.emptyWithConditions);
+  });
+
+  it("러너 카드·자리 표시·다른 Workspace 줄·확인 필요 토글이 없다", () => {
+    const { db } = seedDatabase();
+    const html = render(loadRunsBoard(db, undefined, now));
+    expect(html).not.toContain("data-runner-card");
+    expect(html).not.toContain('data-cells="meter"');
+    expect(textOf(html)).not.toContain("다른 Workspace에서");
+    expect(textOf(html)).not.toContain("확인 필요");
   });
 
   it("걸린 조건은 지울 수 있는 칩이고 Stats 의 Failed 조건도 칩이다", () => {
@@ -281,15 +283,27 @@ describe("Runs 두 구역(0173)", () => {
     expect(html).toContain(">기간: 최근 7일<");
     expect(html).toContain(`>${runsJson.conditions.failed}<`);
     expect(html).toContain(`>${runsJson.conditions.clearAll}<`);
-    expect(html).toContain(runsJson.endedRuns.emptyWithConditions);
+    expect(html).toContain(runsJson.list.emptyWithConditions);
     expect(render(loadRunsBoard(db, undefined, now))).not.toContain(runsJson.conditions.label);
   });
 
   it("끝난 런이 더 있으면 더 불러오는 버튼을 둔다", () => {
     const { db } = seedDatabase();
-    const page = loadRunsBoard(db, undefined, now, { view: "all", endedLimit: 2 });
-    expect(render(page)).toContain(`>${runsJson.endedRuns.loadMore}<`);
-    expect(render({ ...page, moreEnded: false })).not.toContain(runsJson.endedRuns.loadMore);
+    const page = loadRunsBoard(db, undefined, now, { endedLimit: 2 });
+    expect(render(page)).toContain(`>${runsJson.list.loadMore}<`);
+    expect(render({ ...page, moreEnded: false })).not.toContain(runsJson.list.loadMore);
+  });
+});
+
+describe("Runs 머리(GAN-29)", () => {
+  it("도는 런·끊긴 런이 있어도 머리에 상황 문장이 없다", () => {
+    const { db } = seedDatabase();
+    const page = loadRunsBoard(db, undefined, now);
+    const header = /<header[^]*?<\/header>/.exec(render(page))?.[0] ?? "";
+    expect(header).toMatch(/<h1[^>]*>Runs<\/h1>/);
+    expect(header).not.toContain("<p");
+    for (const sentence of ["러너와 끊긴 런이", "지금 1개가 돌고", "시작을 기다려요"])
+      expect(textOf(header)).not.toContain(sentence);
   });
 });
 

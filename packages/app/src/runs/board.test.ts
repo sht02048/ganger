@@ -1,16 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_ENDED_DAYS,
-  RUNNER_CARD_VISIBLE_RUNS,
-  WAITING_CARD_VISIBLE_RUNS,
-  foldRuns,
-  needsReview,
-  prProblemOf,
+  dayGroups,
+  endedResultOf,
+  isPrCiFailed,
+  isProblemRun,
+  medianOf,
+  queuedOrder,
+  runListViewOf,
   runWord,
-  runnerCards,
-  waitingRuns,
+  summarizeEnded,
 } from "./board.js";
-import type { BoardRun, RunnerSeats, WaitingFor } from "./board.js";
+import type { BoardRun, WaitingFor } from "./board.js";
+
+type OpenRun = Exclude<BoardRun, { state: "ended" }>;
 
 const base = {
   ticketTitle: null,
@@ -34,11 +37,11 @@ function active(
   state: "running" | "waiting-for-input",
   runnerId = "a",
   waitingFor: WaitingFor | null = null,
-): BoardRun {
+): OpenRun {
   return { ...base, id, ticketKey: id, state, cancelling: false, runnerId, waitingFor };
 }
 
-function disconnected(id: string, runnerId = "a"): BoardRun {
+function disconnected(id: string, runnerId = "a"): OpenRun {
   return {
     ...base,
     id,
@@ -50,7 +53,7 @@ function disconnected(id: string, runnerId = "a"): BoardRun {
   };
 }
 
-function paused(id: string, runnerId = "a"): BoardRun {
+function paused(id: string, runnerId = "a"): OpenRun {
   return {
     ...base,
     id,
@@ -62,7 +65,7 @@ function paused(id: string, runnerId = "a"): BoardRun {
   };
 }
 
-function queued(id: string, waitMs: number): BoardRun {
+function queued(id: string, waitMs: number): OpenRun {
   return {
     ...base,
     id,
@@ -88,43 +91,49 @@ function signals(change: { ciFailed?: boolean; conflict?: boolean | null }) {
   };
 }
 
+type EndedRun = Extract<BoardRun, { state: "ended" }>;
+
 function ended(
   summary: "succeeded" | "failed" | "canceled",
   change: {
     pr?: ReturnType<typeof signals>;
+    ci?: "success" | "failure" | "pending";
+    prState?: "open" | "merged" | "closed";
     laterPrState?: "merged" | "closed" | null;
+    agentResult?: EndedRun["agentResult"];
+    endedAt?: string;
+    executionMs?: number | null;
+    id?: string;
   } = {},
-): BoardRun {
+): EndedRun {
+  const id = change.id ?? summary;
   return {
     ...base,
-    id: summary,
-    ticketKey: summary,
+    id,
+    ticketKey: id,
     state: "ended",
-    endedAt: "2026-11-22T00:00:00.000Z",
+    endedAt: change.endedAt ?? "2026-11-22T00:00:00.000Z",
     endedAgoMs: 0,
-    agentResult: summary === "succeeded" ? "reported-success" : "reported-failure",
-    prState: change.pr === undefined ? "none" : "open",
+    executionMs: change.executionMs === undefined ? 0 : change.executionMs,
+    agentResult:
+      change.agentResult ??
+      (summary === "succeeded"
+        ? "reported-success"
+        : summary === "canceled"
+          ? "canceled"
+          : "reported-failure"),
+    prState: change.pr === undefined ? "none" : (change.prState ?? "open"),
     laterPrState: change.laterPrState ?? null,
     prReadError: null,
     summary,
     attention: false,
-    nextStep:
-      change.laterPrState === "merged" || change.pr === undefined
-        ? summary === "failed"
-          ? "failed"
-          : "none"
-        : change.pr.ciFailed
-          ? "pr-ci-failed"
-          : change.pr.conflict === true
-            ? "pr-conflict"
-            : "none",
     pullRequest:
       change.pr === undefined
         ? null
         : {
             displayId: "#1",
             url: "https://code.example.com/acme/web/pull/1",
-            ci: "failure",
+            ci: change.ci ?? (change.pr.ciFailed ? "failure" : "success"),
             signals: change.pr,
             checkedAt: "2026-11-22T00:00:00.000Z",
             checkedAgoMs: 0,
@@ -133,96 +142,21 @@ function ended(
   };
 }
 
-function seat(id: string, online = true, capacity = 2): RunnerSeats {
-  return {
-    id,
-    name: id,
-    online,
-    capacity,
-    used: 0,
-    otherWorkspaces: { count: 0, onlyWorkspaceId: null },
-  };
-}
-
-describe("러너 카드", () => {
-  it("답·끊김 > 도는 런 > 빈 러너 > 꺼진 러너 순이고 같은 단계는 이름 순이다", () => {
-    const cards = runnerCards(
-      [
-        seat("off"),
-        seat("idle-b"),
-        seat("idle-a"),
-        seat("busy"),
-        seat("ask"),
-        seat("cut", false),
-      ].map((s) => (s.id === "off" ? { ...s, online: false } : s)),
-      [
-        active("r1", "running", "busy"),
-        active("r2", "waiting-for-input", "ask"),
-        disconnected("r3", "cut"),
-      ],
-    );
-    expect(cards.map((c) => c.id)).toEqual(["ask", "cut", "busy", "idle-a", "idle-b", "off"]);
-  });
-
-  it("꺼진 러너에 끊긴 런이 있으면 흐리게 하지 않고, 런이 없을 때만 흐리게 한다", () => {
-    const cards = runnerCards([seat("cut", false), seat("off", false)], [disconnected("r", "cut")]);
-    expect(cards.map((c) => [c.id, c.dimmed])).toEqual([
-      ["cut", false],
-      ["off", true],
+describe("기다리는 런 차례", () => {
+  it("오래 기다린 순이고 취소 중은 맨 아래다", () => {
+    const cancelling = { ...queued("c", 99), cancelling: true };
+    const list = queuedOrder([
+      queued("new", 1),
+      active("r", "running"),
+      cancelling,
+      queued("old", 9),
     ]);
-  });
-
-  it("카드 안은 끝나지 않은 런만이고 답을 기다리는 런이 먼저다", () => {
-    const [card] = runnerCards(
-      [seat("a")],
-      [
-        paused("p"),
-        active("run", "running"),
-        disconnected("cut"),
-        active("ask", "waiting-for-input"),
-        queued("q", 5),
-      ],
-    );
-    expect(card?.runs.map((r) => r.id)).toEqual(["ask", "cut", "run", "p"]);
-  });
-
-  it("러너 조건이 있으면 그 러너 카드만, 프로젝트·에이전트 조건이면 런이 있는 카드만 둔다", () => {
-    const runs = [active("r", "running", "a")];
-    expect(runnerCards([seat("a"), seat("b")], runs, [], "b").map((c) => c.id)).toEqual(["b"]);
-    expect(
-      runnerCards([seat("a"), seat("b")], runs, [{ key: "agent", agent: "claude" }]).map(
-        (c) => c.id,
-      ),
-    ).toEqual(["a"]);
-  });
-
-  it("지워진 러너의 런도 잃지 않고 꺼진 카드로 보인다", () => {
-    const [card] = runnerCards([], [active("r", "running", "gone")]);
-    expect(card).toMatchObject({ id: "gone", online: false, dimmed: false, capacity: 0 });
-  });
-});
-
-describe("접기", () => {
-  it.each([
-    [RUNNER_CARD_VISIBLE_RUNS, 4, 4, 0],
-    [RUNNER_CARD_VISIBLE_RUNS, 5, 4, 1],
-    [WAITING_CARD_VISIBLE_RUNS, 5, 5, 0],
-    [WAITING_CARD_VISIBLE_RUNS, 12, 5, 7],
-  ])("한도 %i, 런 %i개면 %i개 보이고 %i개 접는다", (limit, total, shown, hidden) => {
-    const runs = Array.from({ length: total }, (_, i) => i);
-    const folded = foldRuns(runs, limit, false);
-    expect([folded.shown.length, folded.hidden]).toEqual([shown, hidden]);
-    expect(foldRuns(runs, limit, true)).toEqual({ shown: runs, hidden: 0 });
-  });
-
-  it("자리를 기다리는 카드는 오래 기다린 순이다", () => {
-    const list = waitingRuns([queued("new", 1), active("r", "running"), queued("old", 9)]);
-    expect(list.map((r) => r.id)).toEqual(["old", "new"]);
+    expect(list.map((r) => r.id)).toEqual(["old", "new", "c"]);
   });
 });
 
 describe("상태 한 마디", () => {
-  it("끝나지 않은 런의 상태를 한 마디로 옮긴다", () => {
+  it("끝나지 않은 런의 결과 자리 낱말을 고른다", () => {
     expect(runWord(active("r", "running"))).toBe("running");
     expect(runWord(active("q", "waiting-for-input", "a", "question"))).toBe("question");
     expect(runWord(active("p", "waiting-for-input", "a", "permission"))).toBe("permission");
@@ -231,36 +165,138 @@ describe("상태 한 마디", () => {
     expect(runWord(paused("p"))).toBe("paused");
     expect(runWord(disconnected("d"))).toBe("disconnected");
     expect(runWord(queued("q", 1))).toBe("queued");
-  });
-
-  it("끝난 런은 PR 문제가 있을 때만 확인 필요다", () => {
-    expect(runWord(ended("succeeded"))).toBe("done");
-    expect(runWord(ended("succeeded", { pr: signals({ ciFailed: true }) }))).toBe("needs-review");
-    expect(runWord(ended("succeeded", { pr: signals({ conflict: true }) }))).toBe("needs-review");
-    expect(runWord(ended("failed"))).toBe("failed");
-    expect(runWord(ended("canceled"))).toBe("canceled");
-  });
-
-  it("병합된 PR 의 지난 CI 실패는 문제로 치지 않는다", () => {
-    const merged = ended("succeeded", { pr: signals({ ciFailed: true }), laterPrState: "merged" });
-    expect(prProblemOf(merged)).toBeNull();
-    expect(runWord(merged)).toBe("done");
-    expect(needsReview(merged)).toBe(false);
-  });
-
-  it("확인 필요는 처리할 일이 남은 Failed 와 PR 문제가 있는 Succeeded 다", () => {
-    expect(needsReview(ended("failed"))).toBe(true);
-    expect(needsReview({ ...ended("failed"), nextStep: "none" })).toBe(false);
-    const conflict = ended("succeeded", { pr: signals({ conflict: true }) });
-    expect(needsReview(conflict)).toBe(true);
-    expect(needsReview({ ...conflict, nextStep: "none" })).toBe(false);
-    expect(runWord({ ...conflict, nextStep: "none" })).toBe("done");
-    expect(needsReview(ended("succeeded"))).toBe(false);
-    expect(needsReview(ended("canceled"))).toBe(false);
-    expect(needsReview(active("r", "running"))).toBe(false);
+    expect(runWord({ ...active("c", "running"), cancelling: true })).toBe("cancelling");
   });
 
   it("끝난 런의 기본 기간은 7일이다(운영자 결정 2026-11-22)", () => {
     expect(DEFAULT_ENDED_DAYS).toBe(7);
+  });
+});
+
+describe("문제 판정(GAN-43)", () => {
+  it("Failed(시간 초과 포함)·Canceled·PR CI 실패는 문제다", () => {
+    expect(isProblemRun(ended("failed"))).toBe(true);
+    expect(isProblemRun(ended("failed", { agentResult: "timed-out" }))).toBe(true);
+    expect(isProblemRun(ended("canceled"))).toBe(true);
+    const ciFailed = ended("succeeded", { pr: signals({ ciFailed: true }) });
+    expect(isPrCiFailed(ciFailed)).toBe(true);
+    expect(isProblemRun(ciFailed)).toBe(true);
+  });
+
+  it("머지된 PR 의 지난 CI 실패와 충돌은 문제가 아니다", () => {
+    const merged = ended("succeeded", { pr: signals({ ciFailed: true }), laterPrState: "merged" });
+    expect(isProblemRun(merged)).toBe(false);
+    const mergedAtEnd = ended("succeeded", {
+      pr: signals({ ciFailed: true }),
+      prState: "merged",
+    });
+    expect(isProblemRun(mergedAtEnd)).toBe(false);
+    expect(isProblemRun(ended("succeeded", { pr: signals({ conflict: true }) }))).toBe(false);
+    expect(isProblemRun(ended("succeeded"))).toBe(false);
+    expect(isProblemRun(active("r", "running"))).toBe(false);
+  });
+
+  it("CI 신호가 없어도 CI 값이 실패면 문제다", () => {
+    const run = ended("succeeded", { pr: signals({}), ci: "failure" });
+    expect(isPrCiFailed(run)).toBe(true);
+  });
+});
+
+describe("끝난 런 결과(GAN-43)", () => {
+  it("성공한 런은 PR 상태, 실패·취소는 에이전트 결과다", () => {
+    expect(endedResultOf(ended("succeeded"))).toEqual({ kind: "no-pr" });
+    expect(endedResultOf(ended("succeeded", { pr: signals({}) }))).toEqual({
+      kind: "pr",
+      pr: "#1",
+      result: "open",
+    });
+    expect(endedResultOf(ended("succeeded", { pr: signals({}), laterPrState: "merged" }))).toEqual({
+      kind: "pr",
+      pr: "#1",
+      result: "merged",
+    });
+    expect(endedResultOf(ended("succeeded", { pr: signals({ ciFailed: true }) }))).toEqual({
+      kind: "pr",
+      pr: "#1",
+      result: "ci-failed",
+    });
+    expect(endedResultOf(ended("failed", { agentResult: "timed-out" }))).toEqual({
+      kind: "agent",
+      agentResult: "timed-out",
+    });
+    expect(endedResultOf(ended("canceled", { pr: signals({}) }))).toEqual({
+      kind: "agent",
+      agentResult: "canceled",
+    });
+  });
+});
+
+describe("요약 숫자(GAN-43)", () => {
+  it("일한 시간 중앙값은 가운데 값, 짝수면 가운데 둘의 평균이고 없으면 null 이다", () => {
+    expect(medianOf([5, 1, 3])).toBe(3);
+    expect(medianOf([4, 1, 3, 10])).toBe(4);
+    expect(medianOf([])).toBeNull();
+  });
+
+  it("끝남·머지·문제 수와 일한 시간 중앙값을 센다", () => {
+    const summary = summarizeEnded([
+      ended("succeeded", { id: "m", pr: signals({}), laterPrState: "merged", executionMs: 60_000 }),
+      ended("succeeded", { id: "o", pr: signals({}), executionMs: 180_000 }),
+      ended("failed", { id: "f", executionMs: 120_000 }),
+      ended("canceled", { id: "c", executionMs: null }),
+    ]);
+    expect(summary).toEqual({ ended: 4, merged: 1, problem: 2, medianWorkedMs: 120_000 });
+  });
+});
+
+describe("날짜 묶음(GAN-43)", () => {
+  const now = new Date("2026-11-22T10:00:00.000Z");
+  const at = (iso: string, id: string) => ended("succeeded", { endedAt: iso, id });
+
+  it("운영자 시간대의 달력일로 오늘·어제·날짜 순으로 나누고 묶음 개수는 잘라 내기 전 수다", () => {
+    const runs = [
+      at("2026-11-22T09:00:00.000Z", "today"),
+      at("2026-11-21T16:00:00.000Z", "seoul-today"),
+      at("2026-11-21T10:00:00.000Z", "yesterday"),
+      at("2026-11-19T10:00:00.000Z", "older"),
+    ];
+    const seoul = dayGroups(runs.slice(0, 3), runs, now, "Asia/Seoul");
+    expect(seoul.map((g) => (g.kind === "day" ? g.relative : g.kind))).toEqual([
+      "today",
+      "yesterday",
+    ]);
+    expect(seoul.map((g) => g.runs.map((r) => r.id))).toEqual([
+      ["today", "seoul-today"],
+      ["yesterday"],
+    ]);
+    expect(seoul.map((g) => g.count)).toEqual([2, 1]);
+
+    const utc = dayGroups(runs, runs, now, "UTC");
+    expect(utc.map((g) => g.runs.map((r) => r.id))).toEqual([
+      ["today"],
+      ["seoul-today", "yesterday"],
+      ["older"],
+    ]);
+    const older = utc[2];
+    expect(older?.kind === "day" ? [older.relative, older.day] : null).toEqual([
+      null,
+      Date.UTC(2026, 10, 19),
+    ]);
+  });
+
+  it("보이는 줄이 있는 날만 묶음이 되고 개수는 그날의 모든 런이다", () => {
+    const runs = [at("2026-11-22T09:00:00.000Z", "a"), at("2026-11-22T08:00:00.000Z", "b")];
+    const [group] = dayGroups(runs.slice(0, 1), runs, now, "UTC");
+    expect(group?.runs).toHaveLength(1);
+    expect(group?.count).toBe(2);
+  });
+});
+
+describe("필터 주소 값(GAN-43)", () => {
+  it("네 값은 그대로, 없으면 전체, 옛 review 는 문제다", () => {
+    expect(runListViewOf(undefined)).toBe("all");
+    for (const view of ["all", "now", "ended", "problem"] as const)
+      expect(runListViewOf(view)).toBe(view);
+    expect(runListViewOf("review")).toBe("problem");
   });
 });
