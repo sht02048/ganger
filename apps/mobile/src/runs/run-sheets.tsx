@@ -397,7 +397,10 @@ function CancelConfirm({
   const { sending, busyLabel, message, messageTone, locked, send } = useRunWrite(
     port,
     run,
-    onClose,
+    () => {
+      AccessibilityInfo.announceForAccessibility(t("actions.cancel.done"));
+      onClose();
+    },
     disabled,
   );
   const closeSheet = useCloseUnlessSending(onClose);
@@ -461,7 +464,10 @@ function RetryForm({
   const { sending, busyLabel, message, messageTone, locked, unconfirmed, send } = useRunWrite(
     port,
     run,
-    onClose,
+    () => {
+      AccessibilityInfo.announceForAccessibility(t("actions.retry.done"));
+      onClose();
+    },
     disabled,
     sharedUnconfirmed,
   );

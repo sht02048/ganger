@@ -105,6 +105,15 @@ describe("Runners의 러너 gh 계정", () => {
     expect(text.indexOf("문제")).toBeLessThan(text.indexOf("러너의 gh 계정"));
   });
 
+  it("카드 줄의 만료 경고는 말줄임 없이 줄을 넘긴다", () => {
+    const host = mount([{ ...runner, ghAccounts: loggedIn([account("acme-dev", true, true)]) }]);
+    const warning = [...host.querySelectorAll("[dir]")].find(
+      (element) => element.textContent === "acme-dev · 로그인이 만료됐어요",
+    );
+    if (warning === undefined) throw new Error("no expiry warning");
+    expect(getComputedStyle(warning).whiteSpace).not.toBe("nowrap");
+  });
+
   it("사용 중이 아닌 계정의 만료는 문제로 올리지 않는다", () => {
     const host = mount([{ ...runner, ghAccounts: loggedIn([account("acme-old", false, true)]) }]);
     expect(host.textContent).toContain("acme-old · github.com");
@@ -126,5 +135,53 @@ describe("Runners의 러너 gh 계정", () => {
 
   it("gh 계정을 싣지 않는 계약 1 서버면 줄을 뺀다", () => {
     expect(mount([runner]).textContent).not.toContain("GitHub (gh)");
+  });
+});
+
+describe("Runners 카드 머리와 사용량 줄(GAN-40)", () => {
+  it("러너 이름은 줄어들고 상태 알약은 밀려나지 않는다", () => {
+    const host = mount([{ ...runner, name: "acme-runner-with-a-very-long-name-for-small-phones" }]);
+    const pill = host.querySelector('[data-testid="pill-online"]');
+    const pillSlot = pill?.parentElement;
+    const nameSlot = pillSlot?.previousElementSibling;
+    if (
+      pillSlot === null ||
+      pillSlot === undefined ||
+      nameSlot === null ||
+      nameSlot === undefined
+    ) {
+      throw new Error("no runner head");
+    }
+    expect(getComputedStyle(pillSlot).flexShrink).toBe("0");
+    expect(getComputedStyle(nameSlot).flexShrink).toBe("1");
+    expect(nameSlot.textContent).toBe("acme-runner-with-a-very-long-name-for-small-phones");
+  });
+
+  it("사용량은 진행 표시줄만 읽히고 글자 줄은 화면 읽기에서 숨긴다", () => {
+    const now = "2026-11-23T00:00:00.000Z";
+    const host = mount([
+      {
+        ...runner,
+        usage: {
+          kind: "read",
+          readAt: now,
+          agoMs: 0,
+          now,
+          highest: null,
+          providers: [
+            {
+              provider: "claude",
+              status: "ok",
+              windows: [{ kind: "weekly", usedPercent: 40, resetsAt: null }],
+            },
+          ],
+        },
+      },
+    ]);
+    const meter = host.querySelector('[role="progressbar"]');
+    expect(meter?.getAttribute("aria-valuenow")).toBe("40");
+    const text = meter?.previousElementSibling;
+    expect(text?.getAttribute("aria-hidden")).toBe("true");
+    expect(text?.textContent).toContain("40%");
   });
 });

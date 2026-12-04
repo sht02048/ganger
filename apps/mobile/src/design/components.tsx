@@ -409,6 +409,15 @@ export function TagList({ label, items }: { label: string; items: ReadonlyArray<
   );
 }
 
+export function BusyText({ label }: { label: string }) {
+  return (
+    <View testID="busy-text" aria-busy style={styles.busyText}>
+      <ActivityIndicator size="small" color={colors.textTertiary} />
+      <Text variant="meta">{label}</Text>
+    </View>
+  );
+}
+
 export function TextButton({
   label,
   accessibilityLabel,
@@ -519,7 +528,7 @@ export function NoticeBand({
 }: {
   message: string;
   detail?: string;
-  action?: { label: string; onPress: () => void };
+  action?: { label: string; disabled?: boolean; onPress: () => void };
 }) {
   useAnnounce(detail === undefined ? message : `${message}, ${detail}`, message);
   return (
@@ -539,7 +548,12 @@ export function NoticeBand({
         )}
       </View>
       {action === undefined ? null : (
-        <Button label={action.label} compact onPress={action.onPress} />
+        <Button
+          label={action.label}
+          compact
+          disabled={action.disabled ?? false}
+          onPress={action.onPress}
+        />
       )}
     </View>
   );
@@ -1996,6 +2010,7 @@ const styles = StyleSheet.create({
   },
   dot: { width: size.dot, height: size.dot, borderRadius: radius.full },
   dotDone: { opacity: 0.5 },
+  busyText: { flexDirection: "row", alignItems: "center", gap: space.s2 },
   switchRow: {
     minHeight: size.touchTarget,
     flexDirection: "row",

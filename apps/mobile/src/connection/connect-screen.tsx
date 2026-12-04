@@ -1,16 +1,23 @@
 import { deviceNameSchema, parseConnectionQr } from "@ganger/api";
-import { useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { useRef, useState } from "react";
+import { AccessibilityInfo, ScrollView, StyleSheet, View } from "react-native";
 
 import { BrandMascot, Wordmark } from "../design/brand";
-import { Button, StepList, TextButton, TextField, useBottomInset } from "../design/components";
+import {
+  BusyText,
+  Button,
+  StepList,
+  TextButton,
+  TextField,
+  useBottomInset,
+} from "../design/components";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { connectToServer } from "./client";
 import type { ConnectFailure, FetchLike } from "./client";
-import { QrScanner } from "./qr-scanner";
+import { CAN_SCAN_QR, QrScanner } from "./qr-scanner";
 import type { StoredConnection } from "./stored-connection";
 
 function failureMessage(failure: ConnectFailure): MessageKey {
@@ -42,7 +49,7 @@ export function ConnectScreen({
   fetcher: FetchLike;
   deviceName: string;
   notice: MessageKey | null;
-  onConnected: (connection: StoredConnection) => void;
+  onConnected: (connection: StoredConnection) => Promise<void>;
   onDemo: () => void;
 }) {
   const [scanning, setScanning] = useState(false);
@@ -51,8 +58,10 @@ export function ConnectScreen({
   const [pasting, setPasting] = useState(false);
   const bottomInset = useBottomInset();
   const [pasted, setPasted] = useState("");
+  const busy = useRef(false);
 
   const connectWith = async (text: string) => {
+    if (busy.current) return;
     setScanning(false);
     setError(null);
     const qr = parseConnectionQr(text.trim());
@@ -60,18 +69,34 @@ export function ConnectScreen({
       setError("connection.error.invalid-qr");
       return;
     }
+    busy.current = true;
     setConnecting(true);
+    AccessibilityInfo.announceForAccessibility(t("connection.connecting"));
     const reply = await connectToServer(fetcher, { ...qr, name: usableDeviceName(deviceName) });
+    if (reply.ok) {
+      await onConnected({
+        server: qr.server,
+        token: reply.result.token,
+        deviceId: reply.result.deviceId,
+      });
+    } else setError(failureMessage(reply.failure));
+    busy.current = false;
     setConnecting(false);
-    if (!reply.ok) {
-      setError(failureMessage(reply.failure));
-      return;
-    }
-    onConnected({ server: qr.server, token: reply.result.token, deviceId: reply.result.deviceId });
+  };
+  const openPaste = () => {
+    setScanning(false);
+    setPasting(true);
+  };
+  const submitPaste = () => {
+    if (pasted.trim() !== "") void connectWith(pasted);
   };
 
   return (
-    <ScrollView contentContainerStyle={[styles.content, bottomInset]}>
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+      contentContainerStyle={[styles.content, bottomInset]}
+    >
       <View style={styles.intro}>
         <View style={styles.brand}>
           <BrandMascot />
@@ -105,11 +130,10 @@ export function ConnectScreen({
             {t(error)}
           </Text>
         )}
-        {connecting ? <Text variant="meta">{t("connection.connecting")}</Text> : null}
+        {connecting ? <BusyText label={t("connection.connecting")} /> : null}
         {scanning ? (
           <>
-            <Text variant="meta">{t("connection.scanning")}</Text>
-            <QrScanner onRead={(text) => void connectWith(text)} />
+            <QrScanner onRead={(text) => void connectWith(text)} onPaste={openPaste} />
             <Button label={t("connection.stopScan")} onPress={() => setScanning(false)} />
           </>
         ) : (
@@ -119,24 +143,29 @@ export function ConnectScreen({
             large
             icon="qr"
             disabled={connecting}
-            onPress={() => setScanning(true)}
+            onPress={() => (CAN_SCAN_QR ? setScanning(true) : openPaste())}
           />
         )}
         {pasting ? (
           <>
-            <TextField label={t("connection.pasteLabel")} value={pasted} onChangeText={setPasted} />
+            <TextField
+              label={t("connection.pasteLabel")}
+              value={pasted}
+              onChangeText={setPasted}
+              autoFocus
+              keyboardType="url"
+              spellCheck={false}
+              returnKeyType="go"
+              onSubmitEditing={submitPaste}
+            />
             <Button
               label={t("connection.pasteSubmit")}
               disabled={connecting || pasted.trim() === ""}
-              onPress={() => void connectWith(pasted)}
+              onPress={submitPaste}
             />
           </>
-        ) : (
-          <Button
-            label={t("connection.paste")}
-            disabled={connecting}
-            onPress={() => setPasting(true)}
-          />
+        ) : scanning ? null : (
+          <Button label={t("connection.paste")} disabled={connecting} onPress={openPaste} />
         )}
         <View style={styles.demo}>
           <TextButton

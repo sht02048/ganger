@@ -80,7 +80,7 @@ function UsageMeter({ provider, window }: { provider: string; window: AppUsageWi
   });
   return (
     <View style={styles.usage}>
-      <View style={styles.usageText}>
+      <View aria-hidden style={styles.usageText}>
         <Text variant="small">{label}</Text>
         <Text variant="small">{t("runners.usageValue", { percent: window.usedPercent })}</Text>
       </View>
@@ -182,7 +182,7 @@ function GhRow({ gh }: { gh: AppRunnerGhAccounts | null }) {
             {ghStatusText(gh)}
           </Text>
         ) : isExpiredInUse(account) ? (
-          <Text variant="small" tone="problem" numberOfLines={1}>
+          <Text variant="small" tone="problem">
             {t("runners.gh.expired", { login: account.login })}
           </Text>
         ) : (
@@ -201,8 +201,12 @@ function RunnerCard({ runner }: { runner: AppRunner }) {
   return (
     <Card>
       <View style={styles.runnerHead}>
-        <Text variant="title">{runner.name}</Text>
-        <StatusPill status={status} label={t(`status.${status}`)} />
+        <View style={styles.runnerName}>
+          <Text variant="title">{runner.name}</Text>
+        </View>
+        <View style={styles.runnerPill}>
+          <StatusPill status={status} label={t(`status.${status}`)} />
+        </View>
       </View>
       <Text variant="meta">
         {t("runners.capacity", { total: runner.capacity, used: runner.used })}
@@ -276,7 +280,14 @@ const styles = StyleSheet.create({
   content: { padding: space.s4, gap: space.s6 },
   section: { gap: space.s2 },
   cards: { gap: space.s3 },
-  runnerHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  runnerHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: space.s2,
+  },
+  runnerName: { flexShrink: 1 },
+  runnerPill: { flexShrink: 0 },
   usage: { gap: space.s1 },
   ghValue: { flexShrink: 1 },
   ghRow: {

@@ -68,6 +68,7 @@ export function Text({
   align,
   maxFontSizeMultiplier,
   accessibilityRole,
+  selectable = false,
   children,
 }: {
   variant?: TextVariant;
@@ -81,11 +82,13 @@ export function Text({
   align?: "center";
   maxFontSizeMultiplier?: number;
   accessibilityRole?: "alert";
+  selectable?: boolean;
   children: ReactNode;
 }) {
   return (
     <NativeText
       lineBreakStrategyIOS="hangul-word"
+      {...(selectable ? { selectable } : {})}
       {...(numberOfLines === undefined ? {} : { numberOfLines })}
       {...(maxFontSizeMultiplier === undefined ? {} : { maxFontSizeMultiplier })}
       {...(heading ? { accessibilityRole: "header" as const } : {})}
