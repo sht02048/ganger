@@ -120,6 +120,12 @@ export const size = {
   segmentDot: 7,
   definitionLabel: 92,
   cancelSlot: 96,
+  answerRow: 60,
+  kindIcon: 24,
+  kindGlyph: 14,
+  undoBar: 52,
+  undoLine: 2,
+  composerMax: 104,
 } as const;
 
 export const fontFamily = {
@@ -130,7 +136,9 @@ export const fontFamily = {
 
 export const fontSize = {
   page: 22,
+  headline: 21,
   panel: 17,
+  choice: 16,
   body: 15,
   control: 14,
   ui: 13,
@@ -139,7 +147,9 @@ export const fontSize = {
 
 export const lineHeight = {
   page: 28,
+  headline: 28,
   panel: 24,
+  choice: 22,
   body: 21,
   control: 20,
   ui: 18,

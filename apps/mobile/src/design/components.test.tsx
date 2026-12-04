@@ -21,7 +21,7 @@ import {
   Wordmark,
 } from "./brand";
 import {
-  AnswerDock,
+  AnswerRow,
   BackButton,
   BlockerChip,
   Button,
@@ -31,9 +31,9 @@ import {
   CheckList,
   Chip,
   ChoiceChips,
-  FoldedBand,
+  HistoryEntry,
+  HistoryRow,
   TagList,
-  FoldedText,
   IconButton,
   LinkButton,
   LinkCard,
@@ -54,6 +54,7 @@ import {
   TabBar,
   TextField,
   TodoBadge,
+  UndoBar,
   buttonColorsOf,
   pillColorsOf,
 } from "./components";
@@ -760,31 +761,6 @@ describe("RadioRow 안의 내용", () => {
   });
 });
 
-describe("FoldedText", () => {
-  it("두 줄로 접어 두고 누르면 펼친다", () => {
-    const host = mount(
-      <FoldedText
-        label="ACME-1 · Question"
-        text="긴 질문"
-        accessibilityLabel="ACME-1 · Question, 긴 질문"
-        expandLabel="전체 보기"
-        foldLabel="접기"
-      />,
-    );
-    const button = host.querySelector('[data-testid="folded-text"]');
-    expect(button?.getAttribute("aria-label")).toBe("ACME-1 · Question, 긴 질문");
-    expect(button?.getAttribute("aria-expanded")).toBe("false");
-    const toggle = [...(button?.children ?? [])].at(-1);
-    if (!(toggle instanceof HTMLElement)) throw new Error("toggle not found");
-    expect(toggle.textContent).toBe("전체 보기");
-    expect(getComputedStyle(toggle).color).not.toBe(cssColor(colors.accentText));
-    expect(button?.textContent).toContain("전체 보기");
-    press(button);
-    expect(button?.getAttribute("aria-expanded")).toBe("true");
-    expect(button?.textContent).toContain("접기");
-  });
-});
-
 describe("PressableRow", () => {
   it("접근 이름을 가진 버튼 줄이고 누르면 카드와 같은 고른 면을 쓴다", () => {
     const onPress = vi.fn<() => void>();
@@ -911,17 +887,128 @@ describe("답 카드와 접힌 띠", () => {
   it("확인 버튼은 청록 면에 어두운 글자다", () => {
     expect(buttonColorsOf("confirm")).toEqual({ surface: colors.check, tone: "onAccent" });
   });
+});
 
-  it("접힌 띠는 이름과 펼치기를 함께 읽는 버튼이다", () => {
+describe("질문 탭 부품(GAN-38)", () => {
+  it("답 줄은 높이 60 이상, 이름·추천·좋은 점 · 치르는 값을 보이고 누르면 바로 부른다", () => {
     const onPress = vi.fn<() => void>();
-    mount(
-      <AnswerDock>
-        <FoldedBand label="Human Check를 기다려요" actionLabel="펼치기" onPress={onPress} />
-      </AnswerDock>,
+    const host = mount(
+      <AnswerRow
+        label="기록만 남기기"
+        badge="추천"
+        plus="중복이 없어요"
+        minus="로그가 커져요"
+        accessibilityLabel="기록만 남기기, 추천"
+        onPress={onPress}
+      />,
     );
-    const band = document.body.querySelector('[aria-label="Human Check를 기다려요, 펼치기"]');
-    press(band);
+    const row = host.querySelector('[data-testid="answer-row"]');
+    if (!(row instanceof HTMLElement)) throw new Error("row not found");
+    expect(getComputedStyle(row).minHeight).toBe(`${size.answerRow}px`);
+    expect(row.textContent).toBe("기록만 남기기추천중복이 없어요 · 로그가 커져요");
+    press(row);
     expect(onPress).toHaveBeenCalledOnce();
+  });
+
+  it("되돌리기 막대는 보낼 답과 되돌리기를 두고, 움직임 줄이기에서는 선 대신 남은 초를 보인다", async () => {
+    const onUndo = vi.fn<() => void>();
+    const host = mount(
+      <UndoBar
+        label="보낼게요 — 왼쪽"
+        actionLabel="되돌리기"
+        durationMs={5_000}
+        secondsLabel={(seconds) => `${seconds}초`}
+        onUndo={onUndo}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const bar = host.querySelector('[data-testid="undo-bar"]');
+    expect(bar?.textContent).toBe("보낼게요 — 왼쪽5초되돌리기");
+    expect(host.querySelector('[data-testid="undo-line"]')).toBeNull();
+    press(host.querySelector('[aria-label="되돌리기"]'));
+    expect(onUndo).toHaveBeenCalledOnce();
+  });
+
+  it("움직임을 줄이지 않으면 남은 초 대신 줄어드는 선을 보인다", async () => {
+    vi.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
+    const host = mount(
+      <UndoBar
+        label="보낼게요 — 왼쪽"
+        actionLabel="되돌리기"
+        durationMs={5_000}
+        secondsLabel={(seconds) => `${seconds}초`}
+        onUndo={() => {}}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(host.querySelector('[data-testid="undo-line"]')).not.toBeNull();
+    expect(host.textContent).not.toContain("5초");
+  });
+
+  it("지난 질문 줄은 접혀 있으면 마지막 답을, 펼치면 접기를 보인다", () => {
+    const row = (expanded: boolean) => (
+      <HistoryRow
+        kind="human-check"
+        label="지난 질문 6"
+        last="확인했어요"
+        foldLabel="접기"
+        expanded={expanded}
+        accessibilityLabel="지난 질문 6개, 마지막 답 확인했어요"
+        onPress={() => {}}
+      />
+    );
+    const { host, rerender } = mountRerendering(row(false));
+    const button = () => host.querySelector('[data-testid="history-row"]');
+    expect(button()?.textContent).toBe("지난 질문 6확인했어요");
+    expect(button()?.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector('[data-testid="kind-icon-human-check"]')).not.toBeNull();
+    rerender(row(true));
+    expect(button()?.textContent).toBe("지난 질문 6접기");
+  });
+
+  it("지난 답 말풍선은 거절·고쳐 주세요가 빨강, 확인했어요가 청록 면이다", () => {
+    const host = mount(
+      <>
+        <HistoryEntry
+          kind="permission"
+          title="rm -rf"
+          code
+          answer="거절함"
+          tone="problem"
+          meta="Permission · 4분 전"
+        />
+        <HistoryEntry
+          kind="human-check"
+          title="확인"
+          answer="확인했어요"
+          tone="check"
+          meta="Human Check · 9분 전"
+        />
+      </>,
+    );
+    const problem = host.querySelector('[data-testid="answer-bubble-problem"]');
+    const check = host.querySelector('[data-testid="answer-bubble-check"]');
+    if (!(problem instanceof HTMLElement) || !(check instanceof HTMLElement)) {
+      throw new Error("bubble not found");
+    }
+    expect(getComputedStyle(problem).backgroundColor).toBe(cssColor(colors.problemSoft));
+    expect(getComputedStyle(check).backgroundColor).toBe(cssColor(colors.checkSoft));
+  });
+
+  it("보낸 답 카드는 전하는 중에만 바쁘다고 알린다", () => {
+    const card = (state: "sending" | "delivered" | "unconfirmed") => (
+      <SentStatus title="보낸 답" answer="왼쪽" state={state} stateLabel={state} />
+    );
+    const { host, rerender } = mountRerendering(card("sending"));
+    const status = () => host.querySelector('[data-testid="sent-status"]');
+    expect(status()?.getAttribute("aria-busy")).toBe("true");
+    rerender(card("unconfirmed"));
+    expect(status()?.getAttribute("aria-busy")).toBe("false");
+    expect(status()?.textContent).toBe("보낸 답왼쪽unconfirmed");
   });
 });
 
@@ -1445,16 +1532,18 @@ describe("상태 알림(GAN-39)", () => {
   it("SentStatus는 전하는 중에서 전달로 바뀔 때 읽어 준다", () => {
     const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
     const { rerender } = mountRerendering(
-      <SentStatus delivered={false} label="전하는 중이에요" detail="답 A" />,
+      <SentStatus title="보낸 답" answer="답 A" state="sending" stateLabel="전하는 중이에요" />,
     );
     expect(announce).not.toHaveBeenCalled();
-    rerender(<SentStatus delivered label="전달됐어요" detail="답 A" />);
+    rerender(
+      <SentStatus title="보낸 답" answer="답 A" state="delivered" stateLabel="전달됐어요" />,
+    );
     expect(announce).toHaveBeenCalledExactlyOnceWith("전달됐어요");
   });
 
   it("처음부터 전달된 상태로 그리면 다시 읽지 않는다", () => {
     const announce = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
-    mount(<SentStatus delivered label="전달됐어요" detail="답 A" />);
+    mount(<SentStatus title="보낸 답" answer="답 A" state="delivered" stateLabel="전달됐어요" />);
     expect(announce).not.toHaveBeenCalled();
   });
 });
