@@ -73,6 +73,7 @@ function HomeRoute() {
         onMerge={actions.onMerge}
         onLoadCommits={actions.onLoadCommits}
         onLoadInputHistory={actions.onLoadInputHistory}
+        onLoadTimeline={actions.onLoadTimeline}
         onClearTodo={actions.onClearTodo}
         openRunId={run === undefined ? undefined : toRunId(run)}
         onOpenRunShown={clearOpenRun}

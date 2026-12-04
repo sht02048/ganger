@@ -278,9 +278,11 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
 
     await open.click();
     await panel.getByRole("heading", { name: /ACME-34/ }).waitFor();
-    expect(await panel.getByRole("link", { name: home.sheet.runDetail }).getAttribute("href")).toBe(
-      `/runs/${runIds.get("ACME-34")}?ws=${workspaceId}`,
-    );
+    expect(
+      await panel
+        .getByRole("link", { name: home.sheet.runDetail, exact: true })
+        .getAttribute("href"),
+    ).toBe(`/runs/${runIds.get("ACME-34")}?ws=${workspaceId}`);
     await panel.getByRole("button", { name: home.sheet.close }).click();
     await panel.waitFor({ state: "hidden" });
     expect(await focusedSoon(open)).toBe(true);
@@ -458,7 +460,7 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
     const panel = page.getByRole("dialog");
     await panel.getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.question}`) }).click();
     await panel.getByText(home.permission.allowOnRunner).waitFor();
-    await panel.getByText("rm -rf build").waitFor();
+    await panel.getByRole("tabpanel").getByText("rm -rf build").waitFor();
     await panel.getByLabel(home.permission.reasonLabel).fill("Keep the build folder.");
     await panel.getByRole("button", { name: home.permission.send }).click();
     await panel.waitFor({ state: "hidden" });
@@ -518,11 +520,12 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
     expect(await links.count()).toBe(0);
   });
 
-  it("Failed 카드의 패널은 「런」 탭에 에이전트 결과와 Tickets 에서 다시 맡기기 링크를, 「PR」 탭에 PR 결과를 보인다(0199)", async () => {
+  it("Failed 카드의 패널은 「런」 탭 지나온 일에 끝남 사건과 Tickets 에서 다시 맡기기 링크를, 「PR」 탭에 PR 결과를 보인다(0199, GAN-44)", async () => {
     await openHome(page);
     await cardButton(page, "ACME-34").click();
     const panel = page.getByRole("dialog");
-    await panel.getByText(home.sheet.agentResult).waitFor();
+    await panel.getByText(home.sheet.timeline.title).waitFor();
+    await panel.getByText(home.sheet.timeline.ended["timed-out"]).waitFor();
     await panel.getByRole("tab", { name: home.sheet.tabs.run, selected: true }).waitFor();
     await panel
       .getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.prWithId.replace(" {pr}", "")}`) })

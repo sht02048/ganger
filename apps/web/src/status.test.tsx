@@ -116,6 +116,7 @@ describe("화면의 상태 알약", () => {
             onMerge={() => Promise.resolve({ ok: true as const, replayed: false })}
             onLoadCommits={() => Promise.resolve([])}
             onLoadInputHistory={() => Promise.resolve([])}
+            onLoadTimeline={() => Promise.resolve({ now: "2026-11-23T00:00:00.000Z", events: [] })}
             onClearTodo={() => Promise.resolve()}
           />,
           homeMessages,

@@ -5,6 +5,7 @@ import type { Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InputHistoryItem, QuestionHistoryItem } from "@ganger/app/home/input-history";
+import type { PanelTimeline } from "@ganger/app/home/panel-timeline";
 import type { HomePage, HomeRun, InputWait } from "@ganger/app/home/model";
 import { DEFAULT_TIME_ZONE } from "@ganger/app/time-zone";
 import homeJson from "../../messages/ko/home.json" with { type: "json" };
@@ -16,6 +17,7 @@ import { HomeScreen } from "./home-screen";
 import type { HomeScreenProps } from "./home-screen";
 import { homeMessages } from "./messages";
 import type { InputHistoryLoader } from "./sheet-input-history";
+import type { PanelTimelineLoader } from "./sheet-timeline";
 
 const toast = vi.hoisted(() => vi.fn<(message: string) => void>());
 
@@ -144,6 +146,9 @@ function movedToDone(page: HomePage): HomePage {
   };
 }
 
+const TIMELINE_NOW = "2026-11-23T00:00:00.000Z";
+const emptyTimeline: PanelTimeline = { now: TIMELINE_NOW, events: [] };
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -166,6 +171,7 @@ function draw(page: HomePage, actions: Partial<HomeScreenProps> = {}) {
           onMerge={() => Promise.resolve({ ok: true as const, replayed: false })}
           onLoadCommits={() => Promise.resolve([])}
           onLoadInputHistory={() => Promise.resolve([])}
+          onLoadTimeline={() => Promise.resolve(emptyTimeline)}
           onClearTodo={resolved}
           {...actions}
         />
@@ -254,15 +260,17 @@ afterEach(() => {
 
 const fill = (template: string) => template.replace("{key}", KEY);
 
-describe("Dashboard 패널의 티켓 링크(티켓 0197)", () => {
-  it("티켓 줄에 런의 트래커 경로를 새 탭으로 여는 이름 있는 링크가 있다", async () => {
+describe("Dashboard 패널의 티켓 링크(티켓 0197, GAN-44)", () => {
+  it("「런」 탭 위 링크 줄에 티켓 키를 보이며 런의 트래커 경로를 새 탭으로 여는 링크가 있다", async () => {
     const page = withInput(loadSeededPage(), questionInput);
     draw(page);
     const runId = targetRun(page).id;
     await openSheet(runId);
-    const name = `${homeJson.sheet.openInTracker} (${homeJson.sheet.newTab})`;
+    const name = `${fill(homeJson.sheet.openTicket)} (${homeJson.sheet.newTab})`;
     const link = dialog()?.querySelector<HTMLAnchorElement>(`a[aria-label="${name}"]`);
     expect(link?.getAttribute("href")).toBe(`/runs/${encodeURIComponent(runId)}/ticket`);
+    expect(link?.textContent).toBe(KEY);
+    expect(link?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     expect(link?.target).toBe("_blank");
     expect(link?.rel).toContain("noreferrer");
   });
@@ -685,7 +693,7 @@ describe("Dashboard 패널 아이콘 탭(티켓 0199, GAN-17)", () => {
     expect(tabs().map(tabName)).toEqual([sheet.tabs.run]);
   });
 
-  it("answer 모드는 「질문」 탭에 폼을 보이고, 「런」 탭에는 러너·티켓·기록만 남는다", async () => {
+  it("answer 모드는 「질문」 탭에 폼을 보이고, 「런」 탭에는 링크 줄·러너와 일한 시간 칸·지나온 일만 있다", async () => {
     const page = withInput(loadSeededPage(), questionInput);
     draw(page);
     const runId = targetRun(page).id;
@@ -696,15 +704,24 @@ describe("Dashboard 패널 아이콘 탭(티켓 0199, GAN-17)", () => {
     );
     const runPanel = panelOf(tabNamed(sheet.tabs.run));
     expect(runPanel.querySelector('input[type="radio"]')).toBeNull();
-    expect(runPanel.textContent).toContain("runner-1");
-    expect(runPanel.textContent).toContain(sheet.ticket);
-    expect(runPanel.textContent).toContain(sheet.record);
     await press(dialogButton(sheet.close));
 
     await openSummary(runId);
     expect(selectedTab()).toBe(sheet.tabs.run);
-    expect(panelOf(tabNamed(sheet.tabs.run)).textContent).toContain(sheet.waitingFor.question);
-    expect(dialog()?.textContent).toContain(sheet.worked);
+    const shown = panelOf(tabNamed(sheet.tabs.run));
+    const links = [...shown.querySelectorAll("a")];
+    expect(links.map((link) => link.textContent)).toEqual([KEY, sheet.runDetail]);
+    expect(links[1]?.getAttribute("href")).toBe(
+      `/runs/${encodeURIComponent(runId)}?ws=${workspace.id}`,
+    );
+    const cells = [...shown.querySelectorAll("dt")].map((cell) => cell.textContent);
+    expect(cells).toEqual([sheet.runner, sheet.worked]);
+    expect(shown.textContent).toContain("runner-1");
+    expect(shown.textContent).toContain(sheet.timeline.title);
+    expect(shown.textContent).toContain(sheet.timeline.waitingAnswer);
+    for (const gone of ["지금", "티켓", "기록", "에이전트", "Workspace"])
+      expect(cells).not.toContain(gone);
+    expect(shown.textContent).not.toContain("Claude Code");
   });
 
   it("Permission 거절 폼은 「질문」 탭에 있고 summary 모드로 열어도 점으로 알린다", async () => {
@@ -714,7 +731,7 @@ describe("Dashboard 패널 아이콘 탭(티켓 0199, GAN-17)", () => {
     expect(selectedTab()).toBe(sheet.tabs.run);
     const question = tabNamed(waitingName);
     expect(question.querySelector("[data-tab-dot]")?.getAttribute("data-tab-dot")).toBe("answer");
-    expect(panelOf(tabNamed(sheet.tabs.run)).textContent).toContain(sheet.waitingFor.permission);
+    expect(panelOf(tabNamed(sheet.tabs.run)).textContent).toContain(sheet.timeline.waitingAnswer);
     await press(question);
     expect(panelOf(question).textContent).toContain(homeJson.permission.send);
     expect(panelOf(tabNamed(sheet.tabs.run)).textContent).not.toContain(homeJson.permission.send);
@@ -1382,5 +1399,253 @@ describe("「질문」 탭의 지난 질문·확인·권한 목록(GAN-19)", () 
     await press(tabNamed(sheet.tabs.question));
     expect(panelOf(tabNamed(sheet.tabs.question)).textContent).toContain(homeJson.permission.send);
     expect(historyEntries()).toHaveLength(1);
+  });
+});
+
+describe("「런」 탭의 지나온 일(GAN-44)", () => {
+  const timeline = sheet.timeline;
+  const at = (minute: number) => new Date(Date.parse(TIMELINE_NOW) - (60 - minute) * 60_000);
+  const iso = (minute: number) => at(minute).toISOString();
+  const REPORT_DONE = "재시도 간격을 지수 백오프로 바꾸고 시험을 더했어요.";
+  const REPORT_LEFT = "문서 갱신이에요.";
+  const longReport = `${REPORT_DONE} ${"설명을 길게 덧붙였어요. ".repeat(8)}남은 일은 ${REPORT_LEFT}`;
+
+  const runningRun: HomeRun = { ...baseRun("run-running", "ACME-50"), state: "running" };
+
+  function busyTimeline(): PanelTimeline {
+    return {
+      now: TIMELINE_NOW,
+      events: [
+        { kind: "assigned", blockers: ["ACME-48"], at: iso(1) },
+        {
+          kind: "started",
+          runner: "runner-1",
+          agent: "claude",
+          waitMs: 60_000,
+          branch: "acme/acme-50",
+          at: iso(2),
+        },
+        {
+          kind: "question",
+          title: "재시도 간격을 바꿀까요?",
+          body: "재시도 간격을 바꿀까요?\n\n지금은 1초예요.",
+          at: iso(3),
+        },
+        { kind: "answer", text: "지수 백오프", at: iso(4) },
+        { kind: "permission", detail: "git push --force", at: iso(5) },
+        { kind: "denied", reason: "force push 는 안 돼요", at: iso(6) },
+        { kind: "pr-opened", displayId: "#50", at: iso(7) },
+      ],
+    };
+  }
+
+  function runPanel(): HTMLElement {
+    return panelOf(tabNamed(sheet.tabs.run));
+  }
+
+  function eventTitles(): string[] {
+    return [...runPanel().querySelectorAll("[data-event]")].map(
+      (item) => item.querySelector("span + div > div > span")?.textContent ?? "",
+    );
+  }
+
+  async function openRunning(load: PanelTimeline | PanelTimelineLoader) {
+    const onLoadTimeline = typeof load === "function" ? load : () => Promise.resolve(load);
+    draw({ ...loadSeededPage(), running: [runningRun] }, { onLoadTimeline });
+    await openSummary(runningRun.id);
+  }
+
+  it("「런」 탭이 보일 때 한 번 읽고 사건 문장을 해요체로 시간 순서대로 그린다", async () => {
+    const load = vi.fn<PanelTimelineLoader>(() => Promise.resolve(busyTimeline()));
+    draw({ ...loadSeededPage(), running: [runningRun] }, { onLoadTimeline: load });
+    expect(load).not.toHaveBeenCalled();
+    await openSummary(runningRun.id);
+    expect(load.mock.calls).toEqual([[runningRun.id]]);
+    await press(dialogButton(timeline.more.replace("{count}", "4")));
+    expect(eventTitles()).toEqual([
+      timeline.assigned,
+      timeline.started.replace("{runner}", "runner-1").replace("{agent}", "Claude Code"),
+      timeline.question,
+      timeline.answer,
+      timeline.permission,
+      timeline.denied,
+      timeline.prOpened.replace("{pr}", "#50"),
+      timeline.working,
+    ]);
+    const text = runPanel().textContent;
+    expect(text).toContain(timeline.assignedWaited.replace("{keys}", "ACME-48"));
+    expect(text).toContain(
+      timeline.started.replace("{runner}", "runner-1").replace("{agent}", "Claude Code"),
+    );
+    expect(text).toContain("acme/acme-50");
+  });
+
+  it("사건이 7개 이상이면 처음 1개와 마지막 3개와 「N개 더 보기」만 보이고, 누르면 모두, 「접기」로 다시 접는다", async () => {
+    await openRunning(busyTimeline());
+    const all = busyTimeline().events.length + 1;
+    expect(runPanel().querySelectorAll("[data-event]")).toHaveLength(4);
+    const more = timeline.more.replace("{count}", String(all - 4));
+    expect(eventTitles()[0]).toBe(timeline.assigned);
+    expect(eventTitles().at(-1)).toBe(timeline.working);
+    await press(dialogButton(more));
+    expect(runPanel().querySelectorAll("[data-event]")).toHaveLength(all);
+    expect(runPanel().querySelector("[data-folded-gap]")).toBeNull();
+    await press(dialogButton(timeline.collapse));
+    expect(runPanel().querySelectorAll("[data-event]")).toHaveLength(4);
+    expect(dialogButton(more)).toBeDefined();
+  });
+
+  it("질문 사건에는 답하는 칸과 버튼이 없다", async () => {
+    await openRunning({ now: TIMELINE_NOW, events: busyTimeline().events.slice(0, 4) });
+    const question = runPanel().querySelector('[data-event="question"]');
+    expect(question?.textContent).toContain(timeline.question);
+    expect(question?.textContent).toContain("재시도 간격을 바꿀까요?");
+    expect(question?.querySelector("input, textarea")).toBeNull();
+    expect(
+      [...(question?.querySelectorAll("button") ?? [])].map((button) => button.textContent),
+    ).toEqual([timeline.expand]);
+    expect(runPanel().querySelector('input[type="radio"], textarea')).toBeNull();
+  });
+
+  it("긴 보고는 「자세히」로 펼치고, 「남은 일」 문장은 펼친 쪽 상자에 따로 묶는다", async () => {
+    const succeededRun = endedRun("run-ended", "ACME-30");
+    draw(
+      { ...loadSeededPage(), endedRecently: [succeededRun] },
+      {
+        onLoadTimeline: () =>
+          Promise.resolve({
+            now: TIMELINE_NOW,
+            events: [
+              {
+                kind: "ended",
+                agentResult: "reported-success",
+                outcome: "succeeded",
+                report: longReport,
+                at: iso(30),
+              },
+            ],
+          }),
+      },
+    );
+    await openSummary(succeededRun.id);
+    const ended = runPanel().querySelector('[data-event="succeeded"]');
+    expect(ended?.textContent).toContain(timeline.ended["reported-success"]);
+    expect(ended?.querySelector("[data-clamped-text]")?.getAttribute("data-clamped-text")).toBe(
+      "closed",
+    );
+    expect(ended?.textContent).not.toContain(REPORT_LEFT);
+    expect(ended?.querySelector("[data-report-left]")).toBeNull();
+    await press(dialogButton(timeline.expand));
+    expect(ended?.querySelector("[data-clamped-text]")?.getAttribute("data-clamped-text")).toBe(
+      "open",
+    );
+    const left = ended?.querySelector("[data-report-left]");
+    expect(left?.textContent).toBe(`${timeline.left}${REPORT_LEFT}`);
+    expect(dialogButton(timeline.collapse)).toBeDefined();
+  });
+
+  it("도는 런은 꼬리에 「일하고 있어요」를 보인다", async () => {
+    await openRunning(emptyTimeline);
+    const tail = runPanel().querySelector("[data-event-live]");
+    expect(tail?.textContent).toContain(timeline.working);
+  });
+
+  it("질문을 기다리는 런은 꼬리에 「답을 기다려요」를 보인다", async () => {
+    const page = withInput(loadSeededPage(), questionInput);
+    draw(page);
+    await openSummary(targetRun(page).id);
+    expect(runPanel().querySelector("[data-event-live]")?.textContent).toContain(
+      timeline.waitingAnswer,
+    );
+  });
+
+  it("Queued 런은 꼬리에 「시작 전」과 선행 티켓을 보인다", async () => {
+    const queued: HomeRun = {
+      ...baseRun("run-queued", "ACME-40"),
+      state: "queued",
+      runner: null,
+      executionMs: null,
+      queuedReason: {
+        kind: "blockers-waiting",
+        blockers: [
+          { key: "ACME-38", title: "선행", stateName: "In Progress", stateCategory: "started" },
+        ],
+      },
+    };
+    draw({ ...loadSeededPage(), queued: [queued] });
+    await openSummary(queued.id);
+    const tail = runPanel().querySelector("[data-event-live]");
+    expect(tail?.textContent).toContain(timeline.notStarted);
+    expect(tail?.textContent).toContain("ACME-38");
+  });
+
+  it("못 읽으면 안내와 「다시 시도」를 보이고, 다시 시도하면 사건을 그린다", async () => {
+    let fail = true;
+    const load = vi.fn<PanelTimelineLoader>(() =>
+      fail ? Promise.reject(new Error("offline")) : Promise.resolve(busyTimeline()),
+    );
+    await openRunning(load);
+    expect(runPanel().querySelector('[role="status"]')?.textContent).toBe(timeline.failed);
+    fail = false;
+    await press(dialogButton(timeline.retry));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(runPanel().querySelectorAll("[data-event]").length).toBeGreaterThan(0);
+  });
+
+  it("런이 바뀌면 다시 읽는다", async () => {
+    const load = vi.fn<PanelTimelineLoader>(() => Promise.resolve(emptyTimeline));
+    const page = withInput(loadSeededPage(), questionInput);
+    draw(page, { onLoadTimeline: load });
+    await openSummary(targetRun(page).id);
+    expect(load).toHaveBeenCalledTimes(1);
+    draw(withInput(page, { ...questionInput, answered: true }), { onLoadTimeline: load });
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("Failed 런은 「런」 탭 아래에 「Tickets에서 다시 맡기기」와 「확인했어요」가 그대로 있다", async () => {
+    const failed: HomeRun = {
+      ...baseRun("run-failed", "ACME-41"),
+      state: "ended",
+      agentResult: "reported-failure",
+      prState: "none",
+      prReadError: null,
+      summary: "failed",
+      todoCleared: null,
+      endedAt: TIMELINE_NOW,
+      endedAgoMs: 60_000,
+    };
+    draw(
+      { ...loadSeededPage(), attention: [{ kind: "run", run: failed }], endedRecently: [failed] },
+      {
+        onLoadTimeline: () =>
+          Promise.resolve({
+            now: TIMELINE_NOW,
+            events: [
+              {
+                kind: "ended",
+                agentResult: "reported-failure",
+                outcome: "failed",
+                report: "테스트 하나를 고치지 못했어요.",
+                at: iso(30),
+              },
+            ],
+          }),
+      },
+    );
+    await openSummary(failed.id);
+    const panel = runPanel();
+    expect(panel.querySelector('[data-event="failed"]')?.textContent).toContain(
+      timeline.ended["reported-failure"],
+    );
+    const links = [...panel.querySelectorAll("a")].map((link) => link.textContent);
+    expect(links).toContain(sheet.retry);
+    const timelineBlock = panel.querySelector("[data-run-timeline]");
+    const retry = [...panel.querySelectorAll("a")].find((link) => link.textContent === sheet.retry);
+    if (timelineBlock === null || retry === undefined) throw new Error("no timeline or retry");
+    expect(timelineBlock.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(retry.parentElement).toBe(clearButton().parentElement);
   });
 });

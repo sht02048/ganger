@@ -1,14 +1,14 @@
 import * as stylex from "@stylexjs/stylex";
 import {
+  ArrowUpRightIcon,
   Button,
+  ChevronRightIcon,
   CodeBlock,
-  DefinitionItem,
-  DefinitionList,
-  ExternalIconLink,
   FactCell,
   FactCells,
   Field,
   Input,
+  LinearMark,
   PanelSection,
   PullRequestIcon,
   QuestionIcon,
@@ -20,7 +20,6 @@ import {
   TabPanel,
   Tabs,
   Text,
-  TextLink,
   buttonStyles,
   textStyles,
 } from "@ganger/ui";
@@ -53,6 +52,8 @@ import {
   useSharedInputHistoryLoader,
 } from "./sheet-input-history";
 import type { InputHistoryLoader, SharedInputHistoryLoader } from "./sheet-input-history";
+import { RunTimeline } from "./sheet-timeline";
+import type { PanelTimelineLoader } from "./sheet-timeline";
 import { hadInput, prTabDot, questionTabDot, sheetTabs } from "./sheet-tabs";
 import type { SheetTab } from "./sheet-tabs";
 import type { AnswerRejectReason, DenyRejectReason } from "./rejection";
@@ -114,7 +115,6 @@ export function RunSheet({
   open,
   onOpenChange,
   finalFocus,
-  all,
   tab,
   onTabChange,
   onAnswer,
@@ -125,13 +125,13 @@ export function RunSheet({
   onMerge,
   onLoadCommits,
   onLoadInputHistory,
+  onLoadTimeline,
   onClearTodo,
 }: {
   target: SheetTarget | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   finalFocus: () => HTMLElement | null;
-  all: boolean;
   tab: SheetTab;
   onTabChange: (tab: SheetTab) => void;
   onAnswer: (input: AnswerInput) => Promise<void>;
@@ -142,6 +142,7 @@ export function RunSheet({
   onMerge: MergeHandler;
   onLoadCommits: CommitsLoader;
   onLoadInputHistory: InputHistoryLoader;
+  onLoadTimeline: PanelTimelineLoader;
   onClearTodo: ClearTodoHandler;
 }) {
   const t = useTranslations("home.sheet");
@@ -184,7 +185,8 @@ export function RunSheet({
                 <RunTabContent
                   run={run}
                   tagged={tag !== null}
-                  all={all}
+                  active={open && shownTab === "run"}
+                  onLoadTimeline={onLoadTimeline}
                   onSent={onSent}
                   onControl={onControl}
                   onClearTodo={onClearTodo}
@@ -293,22 +295,27 @@ export function SheetStatus({ run, status }: { run: HomeRun; status: PillStatus 
 function RunTabContent({
   run,
   tagged,
-  all,
+  active,
+  onLoadTimeline,
   onSent,
   onControl,
   onClearTodo,
 }: {
   run: HomeRun;
   tagged: boolean;
-  all: boolean;
+  active: boolean;
+  onLoadTimeline: PanelTimelineLoader;
   onSent: SheetSentHandler;
   onControl: SheetControl;
   onClearTodo: ClearTodoHandler;
 }) {
   return (
     <div {...stylex.props(styles.tab)}>
-      <RunSummary run={run} />
-      <RunRows run={run} tagged={tagged} all={all} />
+      <div {...stylex.props(styles.top)}>
+        <RunLinks run={run} />
+        <RunSummary run={run} />
+      </div>
+      <RunTimeline run={run} active={active} onLoad={onLoadTimeline} />
       <RunAction
         run={run}
         tagged={tagged}
@@ -457,84 +464,43 @@ function InputForm({
   }
 }
 
+function RunLinks({ run }: { run: HomeRun }) {
+  const t = useTranslations("home.sheet");
+  const link = stylex.props(...buttonStyles("secondary"), styles.link);
+  return (
+    <div {...stylex.props(styles.links)}>
+      <a
+        href={runTicketHref(run.id)}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`${t("openTicket", { key: run.ticketKey })} (${t("newTab")})`}
+        data-variant="secondary"
+        {...link}
+      >
+        <LinearMark />
+        <span>{run.ticketKey}</span>
+        <ArrowUpRightIcon />
+      </a>
+      <a href={runHref(run)} data-variant="secondary" {...link}>
+        <span>{t("runDetail")}</span>
+        <ChevronRightIcon />
+      </a>
+    </div>
+  );
+}
+
 function RunSummary({ run }: { run: HomeRun }) {
   const t = useTranslations("home.sheet");
-  const text = useRunText();
   const { elapsed } = useTime();
   return (
     <FactCells>
       <FactCell label={t("runner")} empty={run.runner === null}>
         {run.runner?.name ?? t("noRunner")}
       </FactCell>
-      <FactCell label={t("agent")}>{text.agentName(run.agent)}</FactCell>
       <FactCell label={t("worked")} empty={run.executionMs === null}>
         {run.executionMs === null ? t("notStarted") : elapsed(run.executionMs)}
       </FactCell>
     </FactCells>
-  );
-}
-
-function useNowText(run: HomeRun, tagged: boolean): ReactNode {
-  const t = useTranslations("home.sheet");
-  const text = useRunText();
-  switch (run.state) {
-    case "queued":
-      return text.queued(run);
-    case "running":
-      return t("running");
-    case "paused":
-      return t(`paused.${run.pauseSource}`);
-    case "disconnected":
-      return (
-        <span {...stylex.props(styles.lines)}>
-          <span>{text.unreachable(run)}</span>
-          <Text variant="ui" tone="muted">
-            {t("disconnected")}
-          </Text>
-        </span>
-      );
-    case "waiting-for-input": {
-      const input = run.input;
-      if (input === null) return t("inputUnknown");
-      if (input.kind === "permission")
-        return t(input.denied ? "waitingFor.permissionDenied" : "waitingFor.permission");
-      if (input.kind === "question")
-        return t(input.answered ? "waitingFor.questionAnswered" : "waitingFor.question");
-      return t(input.answered ? "waitingFor.humanCheckAnswered" : "waitingFor.humanCheck");
-    }
-    case "ended":
-      return tagged && run.summary === "failed" ? t("failed") : null;
-  }
-}
-
-function RunRows({ run, tagged, all }: { run: HomeRun; tagged: boolean; all: boolean }) {
-  const t = useTranslations("home.sheet");
-  const text = useRunText();
-  const now = useNowText(run, tagged);
-  return (
-    <DefinitionList>
-      {now === null ? null : <DefinitionItem label={t("now")}>{now}</DefinitionItem>}
-      {run.state === "ended" ? (
-        <DefinitionItem label={t("agentResult")}>{text.agentResult(run)}</DefinitionItem>
-      ) : null}
-      <DefinitionItem label={t("ticket")}>
-        <span {...stylex.props(styles.ticketLine)}>
-          <span {...stylex.props(styles.ticketText)}>
-            {t("ticketValue", { key: run.ticketKey, project: run.trackerProject })}
-          </span>
-          <span {...stylex.props(styles.ticketLinkSlot)}>
-            <ExternalIconLink
-              href={runTicketHref(run.id)}
-              label={`${t("openInTracker")} (${t("newTab")})`}
-            />
-          </span>
-        </span>
-      </DefinitionItem>
-      {all ? <DefinitionItem label={t("workspace")}>{run.workspace.name}</DefinitionItem> : null}
-      <DefinitionItem label={t("record")}>
-        <TextLink href={runHref(run)}>{t("runDetail")}</TextLink>
-      </DefinitionItem>
-    </DefinitionList>
   );
 }
 
@@ -878,7 +844,6 @@ const styles = stylex.create({
     minWidth: 0,
     paddingTop: space.s3,
   },
-  lines: { display: "flex", flexDirection: "column", gap: space.s1 },
   empty: { display: "flex", flexDirection: "column", gap: space.s1 },
   block: { display: "flex", flexDirection: "column", gap: space.s3, minWidth: 0 },
   controlGroup: { display: "flex", flexDirection: "column", alignItems: "flex-start", minWidth: 0 },
@@ -886,7 +851,7 @@ const styles = stylex.create({
   actionRow: { display: "flex", flexWrap: "wrap", gap: space.s2 },
   foot: { display: "flex", justifyContent: "flex-end", gap: space.s3 },
   result: { outline: "none" },
-  ticketLine: { display: "flex", alignItems: "flex-start", gap: space.s2, minWidth: 0 },
-  ticketText: { minWidth: 0 },
-  ticketLinkSlot: { display: "flex", alignItems: "center", flexShrink: 0, height: "1lh" },
+  top: { display: "flex", flexDirection: "column", gap: space.s3, minWidth: 0 },
+  links: { display: "flex", flexWrap: "wrap", gap: space.s2 },
+  link: { textDecoration: "none" },
 });
