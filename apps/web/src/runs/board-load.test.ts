@@ -1,15 +1,14 @@
 import {
   toAgentId,
   toPullRequestId,
+  toRunId,
   toRunnerProjectId,
   toTicketKey,
   toTrackerProjectId,
 } from "@ganger/core";
-import { assignRun, changeRunState, requestRunCancel, updateRunRecords } from "@ganger/db";
+import { assignRun, changeRunState, updateRunRecords } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import { describe, expect, it } from "vitest";
-import { nextStepInputOfDetail, runNextStep } from "@ganger/app/run-next-step";
-import { loadRunDetail } from "@ganger/app/run-detail/load";
 import {
   isProblemRun,
   pickBoardConditions,
@@ -17,8 +16,10 @@ import {
   runListViewSearchSchema,
 } from "@ganger/app/runs/board";
 import type { RunsBoardPage } from "@ganger/app/runs/board";
-import { loadBoardRun, loadRunsBoard } from "@ganger/app/runs/board-load";
+import { loadHomePage, loadPanelRun } from "@ganger/app/home/load";
+import { loadRunsBoard } from "@ganger/app/runs/board-load";
 import {
+  commerce,
   connection,
   endedCases,
   labs,
@@ -248,51 +249,6 @@ describe("Runs 한 목록 읽기(GAN-43)", () => {
     ]);
   });
 
-  it("처리할 일은 런 상세와 같은 함수로 정하고, 새 런이 있는 옛 런은 처리할 일이 없다", () => {
-    const { db, ids } = seedDatabase();
-    const failed = endedCases.find((c) => c.summary === "failed");
-    if (failed === undefined) throw new Error("seed");
-    const failedId = ids.get(failed.key) ?? "";
-    expect(loadBoardRun(db, undefined, failedId, now)?.nextStep).not.toBe("none");
-    const again = assignRun(db, {
-      ticket: { connection, key: toTicketKey(failed.key) },
-      trackerProject: toTrackerProjectId("tp-web"),
-      runnerProject: toRunnerProjectId("github:acme/web"),
-      agent: toAgentId("claude"),
-      now: minutes(115),
-    });
-    expect(again.ok).toBe(true);
-    expect(loadBoardRun(db, undefined, failedId, now)?.nextStep).toBe("none");
-  });
-
-  it("모든 런의 처리할 일이 런 상세와 같고, 취소 중인 Disconnected 도 같다", () => {
-    const { db, ids } = seedDatabase();
-    const disconnected = ids.get("ACME-12");
-    if (disconnected === undefined) throw new Error("seed");
-    expect(requestRunCancel(db, disconnected, minutes(110)).ok).toBe(true);
-    for (const id of ids.values()) {
-      const detail = loadRunDetail(db, id, now);
-      if (detail.kind !== "found") throw new Error("detail");
-      const workspace = detail.run.workspace.id;
-      expect(loadBoardRun(db, workspace, id, now)?.nextStep).toBe(
-        runNextStep(nextStepInputOfDetail(detail.run)),
-      );
-    }
-    expect(loadBoardRun(db, undefined, disconnected, now)?.nextStep).toBe("none");
-  });
-
-  it("이어서 맡길 수 있는지는 목록이 아니라 고른 런 하나를 읽을 때 정한다", () => {
-    const { db, ids } = seedDatabase();
-    const failed = endedCases.find((c) => c.summary === "failed");
-    if (failed === undefined) throw new Error("seed");
-    const id = ids.get(failed.key) ?? "";
-    const row = loadRunsBoard(db, undefined, now)
-      .groups.flatMap((g) => g.runs)
-      .find((r) => r.id === id);
-    expect(row?.canContinue).toBe(false);
-    expect(loadBoardRun(db, undefined, id, now)?.canContinue).toBe(true);
-  });
-
   it("조건은 URL 값 그대로 칩이 되고 오늘(1)도 받는다", () => {
     expect(
       pickBoardConditions({ runner: "r", project: undefined, agent: "claude", days: 1 }),
@@ -307,11 +263,47 @@ describe("Runs 한 목록 읽기(GAN-43)", () => {
     ]);
   });
 
-  it("목록 밖의 런도 sel 로 읽고, 다른 Workspace 의 런은 읽지 않는다", () => {
+  it("7일보다 오래된 끝난 런도 sel 로 패널 모양으로 읽고, 다른 Workspace 의 런은 없음이다(GAN-45)", () => {
     const { db } = seedDatabase();
-    const old = addFinished(db, "ACME-OLD", new Date(now.getTime() - 40 * DAY));
-    expect(loadBoardRun(db, undefined, old, now)?.ticketKey).toBe("ACME-OLD");
-    expect(loadBoardRun(db, labs, old, now)).toBeNull();
-    expect(loadBoardRun(db, undefined, "none", now)).toBeNull();
+    const old = addFinished(db, "ACME-OLD", new Date(now.getTime() - 40 * DAY), {
+      agentResult: "reported-failure",
+    });
+    expect(
+      loadRunsBoard(db, undefined, now, { view: "all" })
+        .groups.flatMap((g) => g.runs)
+        .some((r) => r.id === old),
+    ).toBe(false);
+    const panel = loadPanelRun(db, undefined, toRunId(old), now);
+    expect(panel?.run).toMatchObject({
+      id: old,
+      ticketKey: "ACME-OLD",
+      state: "ended",
+      summary: "failed",
+      workspace: { id: commerce },
+    });
+    expect(panel?.tagged).toBe(true);
+    expect(loadPanelRun(db, labs, toRunId(old), now)).toBeNull();
+    expect(loadPanelRun(db, undefined, toRunId("none"), now)).toBeNull();
+  });
+
+  it("패널의 할 일 표시는 Dashboard 와 같아, 새 런이 있는 옛 실패 런은 할 일이 아니다(GAN-45)", () => {
+    const { db, ids } = seedDatabase();
+    const failed = endedCases.find((c) => c.summary === "failed");
+    if (failed === undefined) throw new Error("seed");
+    const id = toRunId(ids.get(failed.key) ?? "");
+    const todo = (ws: string | undefined) =>
+      loadHomePage(db, ws, now, "UTC").attention.some(({ run }) => run.id === id);
+    expect(loadPanelRun(db, undefined, id, now)?.tagged).toBe(todo(undefined));
+    expect(todo(undefined)).toBe(true);
+    const again = assignRun(db, {
+      ticket: { connection, key: toTicketKey(failed.key) },
+      trackerProject: toTrackerProjectId("tp-web"),
+      runnerProject: toRunnerProjectId("github:acme/web"),
+      agent: toAgentId("claude"),
+      now: minutes(115),
+    });
+    expect(again.ok).toBe(true);
+    expect(loadPanelRun(db, undefined, id, now)?.tagged).toBe(false);
+    expect(todo(undefined)).toBe(false);
   });
 });

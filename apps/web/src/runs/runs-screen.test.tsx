@@ -1,19 +1,12 @@
-import { toPullRequestId, toRunId } from "@ganger/core";
-import {
-  changeRunState,
-  getRun,
-  recordGhAccounts,
-  requestRunCancel,
-  updateRunRecords,
-} from "@ganger/db";
+import { toPullRequestId } from "@ganger/core";
+import { changeRunState, updateRunRecords } from "@ganger/db";
 import { describe, expect, it } from "vitest";
 import domain from "../../messages/ko/domain.json" with { type: "json" };
 import runsJson from "../../messages/ko/runs.json" with { type: "json" };
-import { labeledTimesOf } from "../testing/labeled-times";
+import { noPanelActions } from "../testing/panel-actions";
 import { renderWithMessages } from "../testing/render";
 import {
   activeCases,
-  addTitledRun,
   commerce,
   endedCases,
   labs,
@@ -23,9 +16,8 @@ import {
   seedDatabase,
 } from "../testing/seed";
 import { loadRunsBoard } from "@ganger/app/runs/board-load";
-import type { BoardRun, RunsBoardPage } from "@ganger/app/runs/board";
+import type { RunsBoardPage } from "@ganger/app/runs/board";
 import { runsMessages } from "./messages";
-import { RunPanelBody } from "./run-panel";
 import { RunsScreen } from "./runs-screen";
 import type { WorkspacePick } from "../shell/workspace-picker";
 
@@ -40,16 +32,10 @@ function render(page: RunsBoardPage, options: { runnerId?: string; allView?: Wor
       runnerId={options.runnerId}
       onSelect={noop}
       onOpen={noop}
+      panelActions={noPanelActions}
       onShowMoreEnded={noop}
       runHref={(id) => `/runs/${id}`}
     />,
-    runsMessages,
-  );
-}
-
-function panelHtml(run: BoardRun) {
-  return renderWithMessages(
-    <RunPanelBody run={run} detailHref={`/runs/${run.id}`} onOpenDetail={noop} />,
     runsMessages,
   );
 }
@@ -59,12 +45,6 @@ const textOf = (html: string) =>
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-
-function find(page: RunsBoardPage, id: string | undefined): BoardRun {
-  const run = page.groups.flatMap((g) => g.runs).find((r) => r.id === id);
-  if (run === undefined) throw new Error("run not on page");
-  return run;
-}
 
 const pullRequest = {
   id: toPullRequestId("12"),
@@ -344,152 +324,5 @@ describe("전체 보기의 Workspace 탭(GAN-31)", () => {
         allView: pick({ workspaces: [twoWorkspaces[0]!] }),
       }),
     ).not.toContain("Workspace 고르기");
-  });
-});
-
-describe("Runs 패널(0173)", () => {
-  it("PR CI 실패면 처리할 일 상자에 실패한 검사 보기와 이어서 맡기기를 둔다", () => {
-    const { page, id } = endWithPr("open");
-    const html = panelHtml({ ...find(page, id), canContinue: true });
-    const text = textOf(html);
-    expect(text).toContain(runsJson.panel.todoTitle);
-    expect(text).toContain(runsJson.panel.prSection.failedChecks);
-    expect(text).toContain(runsJson.panel.continue);
-    expect(html).toContain(`href="${pullRequest.url}/checks"`);
-    expect(text).toContain("7개 중 2개 실패");
-    expect(text).toContain("3커밋 뒤");
-    expect(html.match(/data-variant="primary"/g)).toHaveLength(1);
-  });
-
-  it("끝난 때와 PR 을 읽은 때는 시간만 보이고 뜻은 숨긴 글과 툴팁에 둔다(0216)", () => {
-    const { page, id } = endWithPr("open");
-    const html = panelHtml(find(page, id));
-    const times = labeledTimesOf(html);
-    const ended = times.find((time) => time.title === runsJson.panel.endedLabel);
-    const read = times.find((time) => time.title === runsJson.panel.prSection.readLabel);
-    expect(ended).toMatchObject({ hidden: runsJson.panel.endedLabel });
-    expect(read).toMatchObject({ hidden: runsJson.panel.prSection.readLabel });
-    const text = textOf(html);
-    expect(text).toMatch(
-      new RegExp(`${runsJson.panel.endedLabel} ${ended?.visible ?? "?"} · \\S.* 걸림`),
-    );
-    expect(text).not.toMatch(/ (끝남|읽음)( |$)/);
-  });
-
-  it("이어서 맡길 수 없는 런에는 이어서 맡기기를 두지 않는다", () => {
-    const { page, id } = endWithPr("open");
-    const html = panelHtml({ ...find(page, id), canContinue: false });
-    expect(textOf(html)).not.toContain(runsJson.panel.continue);
-  });
-
-  it("런 상세로 가는 버튼은 이동임을 문구로 드러낸다", () => {
-    const { db, ids } = seedDatabase();
-    const run = find(loadRunsBoard(db, undefined, now), ids.get("ACME-10"));
-    const text = textOf(panelHtml({ ...run, nextStep: "paused" }));
-    expect(text).toContain(runsJson.panel.inDetail.paused);
-  });
-
-  it("Merged PR 은 처리할 일 없이 CI 줄만 둔다", () => {
-    const { page, id } = endWithPr("merged", "success");
-    const html = panelHtml(find(page, id));
-    const text = textOf(html);
-    expect(text).not.toContain(runsJson.panel.todoTitle);
-    expect(text).toContain(runsJson.panel.prSection.state.merged);
-    expect(text).not.toContain(runsJson.panel.prSection.conflict);
-  });
-
-  it("런 정보는 에이전트와 결과이고 런 상세 열기 링크를 둔다", () => {
-    const { page, id } = endWithPr("open");
-    const html = panelHtml(find(page, id));
-    expect(textOf(html)).toContain(domain.agent.claude);
-    expect(textOf(html)).toContain(domain.agentResult["reported-success"]);
-    expect(html).toMatch(new RegExp(`href="/runs/${id}"[^>]*data-variant="primary"`));
-    expect(textOf(html)).toContain(runsJson.panel.openDetail);
-  });
-
-  it("Queued 런은 기다리는 이유를 보인다", () => {
-    const { db, ids } = seedDatabase();
-    const page = loadRunsBoard(db, undefined, now);
-    expect(textOf(panelHtml(find(page, ids.get(offlineQueuedKey))))).toContain(
-      domain.queuedReason["runner-offline"],
-    );
-    expect(textOf(panelHtml(find(page, ids.get("ACME-13"))))).toContain(
-      domain.queuedReason.starting,
-    );
-  });
-
-  it("처리되지 않은 취소 요청이 있으면 취소 중을 보인다", () => {
-    const { db, ids } = seedDatabase();
-    const id = ids.get("ACME-10");
-    if (id === undefined) throw new Error("seed");
-    expect(requestRunCancel(db, id, minutes(110)).ok).toBe(true);
-    const text = textOf(panelHtml(find(loadRunsBoard(db, undefined, now), id)));
-    expect(text).toContain(runsJson.panel.cancelling);
-    expect(text).toContain(runsJson.panel.cancellingReason);
-  });
-
-  it("못 읽은 PR 은 이유를 보인다", () => {
-    const { db, ids } = seedDatabase();
-    const id = ids.get("ACME-10");
-    if (id === undefined) throw new Error("seed");
-    changeRunState(
-      db,
-      id,
-      {
-        to: "ended",
-        agentResult: "reported-success",
-        prState: "unknown",
-        prReadError: "no-access",
-      },
-      minutes(110),
-    );
-    const page = loadRunsBoard(db, undefined, now, { view: "all" });
-    expect(textOf(panelHtml(find(page, id)))).toContain(runsJson.panel.prUnread["no-access"]);
-  });
-
-  it("저장소를 볼 수 없어 못 읽은 PR 은 러너와 서버의 gh 계정 진단을 함께 보인다(0207)", () => {
-    const { db, ids } = seedDatabase();
-    const id = ids.get("ACME-10");
-    if (id === undefined) throw new Error("seed");
-    changeRunState(
-      db,
-      id,
-      {
-        to: "ended",
-        agentResult: "reported-success",
-        prState: "unknown",
-        prReadError: "no-access",
-      },
-      minutes(110),
-    );
-    const runnerId = getRun(db, toRunId(id))?.runnerId;
-    if (runnerId === null || runnerId === undefined) throw new Error("runner");
-    recordGhAccounts(db, {
-      runnerId,
-      readAt: now,
-      reading: {
-        kind: "logged-in",
-        accounts: [{ host: "github.com", login: "acme-dev", active: true, expired: false }],
-      },
-    });
-    const serverGitHub = { ghLogins: ["my-personal"], tokenSaved: false, tokenOnly: false };
-    const text = (server: typeof serverGitHub | null) =>
-      textOf(
-        panelHtml(
-          find(loadRunsBoard(db, undefined, now, { view: "all", serverGitHub: server }), id),
-        ),
-      );
-    const shown = text(serverGitHub);
-    expect(shown).toContain(runsJson.panel.prUnread["no-access"]);
-    expect(shown).toContain("는 acme-dev, 서버는 my-personal 계정으로 읽어요.");
-    expect(text({ ...serverGitHub, ghLogins: ["acme-dev"] })).not.toContain("서버는");
-    expect(text(null)).not.toContain("서버는");
-  });
-
-  it("제목 있는 런도 패널을 그린다", () => {
-    const { db } = seedDatabase();
-    const id = addTitledRun(db, "ACME-30", "결제 실패 재시도");
-    const page = loadRunsBoard(db, undefined, now);
-    expect(textOf(panelHtml(find(page, id)))).toContain(runsJson.panel.openDetail);
   });
 });

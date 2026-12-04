@@ -42,7 +42,7 @@ import {
 } from "@ganger/app/home/model";
 import { cardTag, RunCard } from "./run-card";
 import type { SheetMode } from "./run-card";
-import { RunSheet } from "./run-sheet";
+import { RunSheet, useSheetControl } from "./run-sheet";
 import type { CommitsLoader, MergeHandler } from "./sheet-pr-tab";
 import type { InputHistoryLoader } from "./sheet-input-history";
 import type { PanelTimelineLoader } from "./sheet-timeline";
@@ -181,6 +181,7 @@ export function HomeScreen({
     }
   }, [page, open, workspaceScope]);
   useControlFailureToasts(page);
+  const sheetControl = useSheetControl(onControl, (run) => cards.current.get(run.id)?.focus());
   useEffect(() => {
     if (page.workspace.kind === "none") return;
     const { queued, running, done } = dashboardBoard(page);
@@ -239,25 +240,7 @@ export function HomeScreen({
       setSheetOpening((count) => count + 1);
       setOpen(true);
     },
-    onControl: (run, control, focusAfter) => {
-      const key = run.ticketKey;
-      return onControl({ runId: run.id, control }).then(
-        (outcome) => {
-          if (focusAfter === undefined) cards.current.get(run.id)?.focus();
-          else focusAfter();
-          showToast(
-            outcome === "requested"
-              ? t(`control.${control}Requested`, { key })
-              : t("control.stateChanged", { key }),
-          );
-          return true;
-        },
-        () => {
-          showToast(t(`control.${control}Rejected`, { key }));
-          return false;
-        },
-      );
-    },
+    onControl: sheetControl,
   };
   const columnHeadRef = (column: BoardColumn) => (element: HTMLElement | null) => {
     if (element === null) columnHeads.current.delete(column);

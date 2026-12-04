@@ -20,7 +20,9 @@ import type { RunDetail } from "@ganger/app/run-detail/model";
 import { runnerRunsWorkspace } from "@ganger/app/runners/model";
 import { runWord } from "@ganger/app/runs/board";
 import type { BoardRun, RunsBoardPage } from "@ganger/app/runs/board";
-import { loadBoardRun, loadRunsBoard } from "@ganger/app/runs/board-load";
+import { loadHomePage, loadPanelRun } from "@ganger/app/home/load";
+import { loadRunsBoard } from "@ganger/app/runs/board-load";
+import { noPanelActions } from "../testing/panel-actions";
 import { renderWithMessages } from "../testing/render";
 import { runMessages } from "../run-detail/messages";
 import { RunDetailScreen } from "../run-detail/run-detail-screen";
@@ -34,7 +36,6 @@ import {
 } from "../testing/seed";
 import { runDetailRunnerHref } from "./hrefs";
 import { runsMessages } from "./messages";
-import { RunPanelBody } from "./run-panel";
 import { RunsScreen } from "./runs-screen";
 
 vi.mock("@ganger/db", async (importOriginal) => {
@@ -60,18 +61,10 @@ function screen(page: RunsBoardPage) {
       selectedId={undefined}
       onSelect={noop}
       onOpen={noop}
+      panelActions={noPanelActions}
       runHref={(id) => `/runs/${id}`}
     />,
     runsMessages,
-  );
-}
-
-function panel(run: BoardRun) {
-  return textOf(
-    renderWithMessages(
-      <RunPanelBody run={run} detailHref={`/runs/${run.id}`} onOpenDetail={noop} />,
-      runsMessages,
-    ),
   );
 }
 
@@ -106,20 +99,29 @@ beforeEach(() => {
   vi.mocked(listRunsWithRecords).mockClear();
 });
 
-describe("런 하나 읽기(0178)", () => {
-  it("목록 경로와 단일 경로가 모든 런에서 같은 값을 낸다", () => {
+describe("런 하나를 패널 모양으로 읽기(GAN-45)", () => {
+  it("단일 경로는 Dashboard 가 그리는 런과 같은 값을 낸다", () => {
     const { db } = seedDatabase();
-    const page = loadRunsBoard(db, commerce, now);
-    for (const listed of page.groups.flatMap((g) => g.runs)) {
-      const single = loadBoardRun(db, commerce, listed.id, now);
-      expect(single).toEqual({ ...listed, canContinue: single?.canContinue });
+    const page = loadHomePage(db, commerce, now, "UTC");
+    const attention = new Set(page.attention.map(({ run }) => run.id));
+    const runs = [
+      ...page.queued,
+      ...page.running,
+      ...page.attention.map(({ run }) => run),
+      ...page.endedRecently,
+    ];
+    expect(runs.length).toBeGreaterThan(0);
+    for (const run of runs) {
+      expect(loadPanelRun(db, commerce, run.id, now)).toEqual({
+        run,
+        tagged: attention.has(run.id),
+      });
     }
   });
 
   it("단일 경로는 그 티켓의 런만 읽고, Queued 가 아니면 큐를 읽지 않는다", () => {
     const { db, ids } = seedDatabase();
-    const run = must(ids.get("ACME-10"));
-    loadBoardRun(db, commerce, run, now);
+    loadPanelRun(db, commerce, must(ids.get("ACME-10")), now);
     const filters = vi.mocked(listRuns).mock.calls.map(([, filter]) => filter);
     expect(filters).toHaveLength(1);
     expect(filters[0]?.ticket?.key).toBe("ACME-10");
@@ -128,8 +130,8 @@ describe("런 하나 읽기(0178)", () => {
 
   it("Queued 런은 자리 계산에 필요한 큐를 읽는다", () => {
     const { db, ids } = seedDatabase();
-    const single = loadBoardRun(db, commerce, must(ids.get("ACME-13")), now);
-    expect(single?.state).toBe("queued");
+    const single = loadPanelRun(db, commerce, must(ids.get("ACME-13")), now);
+    expect(single?.run.state).toBe("queued");
     expect(vi.mocked(listRunsWithRecords)).toHaveBeenCalledWith(db, { states: ["queued"] });
   });
 });
@@ -143,11 +145,9 @@ describe("답을 남긴 런(0178)", () => {
     answerRunQuestion(db, { runId: id, questionId, answer: "왼쪽" }, minutes(110));
     const run = openRun(db, "ACME-11");
     expect(runWord(run)).toBe("answer-sent");
-    expect(panel(run)).toContain(runsJson.panel.reason.answerSent);
-    expect(panel(run)).not.toContain(runsJson.panel.reason["waiting-for-input"]);
   });
 
-  it("권한 거절은 거절했어요이고 패널도 같은 사실을 말한다", () => {
+  it("권한 거절은 거절했어요다", () => {
     const { db, ids } = seedDatabase();
     const id = must(ids.get("ACME-11"));
     const permissionId = toPermissionRequestId("perm-1");
@@ -155,7 +155,6 @@ describe("답을 남긴 런(0178)", () => {
     denyPermissionWait(db, { runId: id, permissionId, reason: "안 돼요" }, minutes(110));
     const run = openRun(db, "ACME-11");
     expect(runWord(run)).toBe("permission-denied");
-    expect(panel(run)).toContain(runsJson.panel.reason.permissionDenied);
   });
 });
 
@@ -184,14 +183,6 @@ describe("취소 중(0178)", () => {
     requestRunCancel(db, id, minutes(110));
     const queued = loadRunsBoard(db, commerce, now).groups.find((g) => g.kind === "queued");
     expect(queued?.runs.at(-1)?.id).toBe(id);
-  });
-
-  it("끊긴 런이라도 취소 중이면 패널이 취소 안내를 먼저 말한다", () => {
-    const { db, ids } = seedDatabase();
-    requestRunCancel(db, must(ids.get("ACME-12")), minutes(110));
-    const run = boardRun(db, "ACME-12");
-    expect(run.nextStep).toBe("none");
-    expect(panel(run)).toContain(runsJson.panel.cancellingReason);
   });
 });
 
@@ -224,12 +215,11 @@ describe("런 상세의 취소 안내(0178)", () => {
     );
   }
 
-  it("취소 중인 끊긴 런은 패널과 같은 취소 안내를 보이고 끊김 안내를 빼요", () => {
+  it("취소 중인 끊긴 런은 취소 안내를 보이고 끊김 안내를 빼요", () => {
     const { db, ids } = seedDatabase();
     const id = must(ids.get("ACME-12"));
     requestRunCancel(db, id, minutes(110));
     const body = detailText(db, id);
-    expect(runJson.reason.cancelling).toBe(runsJson.panel.cancellingReason);
     expect(body).toContain(runJson.reason.cancelling);
     expect(body).not.toContain(domainJson.runNextStep.body.disconnected);
   });
@@ -238,7 +228,6 @@ describe("런 상세의 취소 안내(0178)", () => {
     const { db, ids } = seedDatabase();
     const failed = endedCases.find((c) => c.summary === "failed");
     const id = must(failed === undefined ? undefined : ids.get(failed.key));
-    expect(loadBoardRun(db, commerce, id, now)?.nextStep).toBe("failed");
     const body = detailText(db, id, { cancelPending: true });
     expect(body).toContain(domainJson.runNextStep.body.failed);
     expect(body).not.toContain(runJson.reason.cancelling);
