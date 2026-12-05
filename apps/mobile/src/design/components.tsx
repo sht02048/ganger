@@ -85,9 +85,22 @@ export function Card({
   );
 }
 
-export function CardInfo({ children, grow = false }: { children: ReactNode; grow?: boolean }) {
-  return (
-    <View aria-hidden style={[styles.cardInfo, grow ? styles.cardInfoGrow : null]}>
+export function CardInfo({
+  children,
+  grow = false,
+  accessibilityLabel,
+}: {
+  children: ReactNode;
+  grow?: boolean;
+  accessibilityLabel?: string;
+}) {
+  const style = [styles.cardInfo, grow ? styles.cardInfoGrow : null];
+  return accessibilityLabel === undefined ? (
+    <View aria-hidden style={style}>
+      {children}
+    </View>
+  ) : (
+    <View accessible accessibilityLabel={accessibilityLabel} style={style}>
       {children}
     </View>
   );

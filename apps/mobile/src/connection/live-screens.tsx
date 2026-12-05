@@ -326,6 +326,11 @@ export function LiveScreens({
     },
     [state.dashboards],
   );
+  const notificationsUnsupported = state.notifications?.supported === false;
+  useEffect(() => {
+    if (notificationsUnsupported)
+      setScreen((current) => (current === "notifications" ? "dashboard" : current));
+  }, [notificationsUnsupported]);
   const openRunners = (from: Screen) => {
     setRunnersBack(from);
     setScreen("runners");

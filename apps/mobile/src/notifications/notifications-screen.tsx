@@ -143,7 +143,7 @@ function NotificationCard({ view, onPress }: { view: CardView; onPress: (() => v
   );
   return (
     <Card {...(onPress === null ? {} : { onPress, accessibilityLabel: label })}>
-      <CardInfo>
+      <CardInfo {...(onPress === null ? { accessibilityLabel: label } : {})}>
         <View testID="notification-head" style={styles.head}>
           <StatusPill status={view.pill} label={view.pillLabel} />
           <View style={styles.headText}>

@@ -353,6 +353,9 @@ describe("알림 화면 데모(GAN-52)", () => {
     expect(history?.textContent).toContain("해결됨 · 1시간 전");
     expect(history?.querySelectorAll('[data-testid="pill-resolved"]')).toHaveLength(3);
     expect(notificationCard(history ?? host, "ACME-120")).toBeNull();
+    expect(
+      history?.querySelector('[aria-label*="ACME-120"]')?.getAttribute("aria-label"),
+    ).toContain("해결됨 · 1시간 전");
     await settle(notificationCard(history ?? host, "ACME-117"));
     expect(selectedSheetTab()).toBe("런");
   });
