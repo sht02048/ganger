@@ -1,4 +1,4 @@
-import { eventPushId, pushDataSchema } from "@ganger/api";
+import { bundlePushId, eventPushId, pushDataSchema } from "@ganger/api";
 import type { AppNotificationRecord, PushData, V1DeviceNotificationGroups } from "@ganger/api";
 
 import type { NotificationPreferences } from "../settings/settings-screen";
@@ -39,6 +39,25 @@ export function notificationsToDismiss(
     const id = presentedPushId(data, device);
     return id !== null && cleared.has(id) ? [identifier] : [];
   });
+}
+
+export function resolvedNotifications(
+  presented: ReadonlyArray<{ identifier: string; data: unknown }>,
+  { device, open }: { device: string; open: ReadonlyArray<number> },
+): string[] {
+  const stillOpen = new Set(open.flatMap((id) => [eventPushId(id), bundlePushId(id)]));
+  return presented.flatMap(({ identifier, data }) => {
+    const id = presentedPushId(data, device);
+    return id !== null && !stillOpen.has(id) ? [identifier] : [];
+  });
+}
+
+export function gangerNotifications(
+  presented: ReadonlyArray<{ identifier: string; data: unknown }>,
+): string[] {
+  return presented.flatMap(({ identifier, data }) =>
+    parsePushData(data) === null ? [] : [identifier],
+  );
 }
 
 export type PushOpen =

@@ -7,6 +7,7 @@ import { Button, Card, LinkButton, Sheet, SwitchRow, useBottomInset } from "../d
 import { Text } from "../design/text";
 import { size, space } from "../design/tokens";
 import { t } from "../i18n";
+import type { BadgeFailure, BadgeSync } from "../notifications/push-port";
 import { openWebLink } from "../runs/open-link";
 import { ScreenHeader } from "../screen-header";
 import { CONFIGURED_PRIVACY_POLICY_URL } from "./privacy-policy";
@@ -167,7 +168,50 @@ export interface SettingsNotifications {
   disabled: boolean;
   message: string | null;
   hint?: string | null;
+  badgeSync?: BadgeSync | null;
   onChange: (next: NotificationPreferences) => void;
+}
+
+function badgeFailureText(failure: BadgeFailure | null, after: number | null): string {
+  switch (failure) {
+    case "badge-off":
+      return t("settings.badgeFailure.badgeOff");
+    case "rejected":
+      return t("settings.badgeFailure.rejected");
+    case "not-applied":
+      return t("settings.badgeFailure.notApplied", { after: after ?? "" });
+    case "error":
+    case null:
+      return t("settings.badgeFailure.error");
+  }
+}
+
+function syncTimeText(at: string): string {
+  const date = new Date(at);
+  return t("settings.badgeSyncTime", {
+    month: date.getMonth() + 1,
+    day: date.getDate(),
+    hour: String(date.getHours()).padStart(2, "0"),
+    minute: String(date.getMinutes()).padStart(2, "0"),
+  });
+}
+
+function BadgeSyncLine({ sync }: { sync: BadgeSync }) {
+  const values = { count: sync.target, time: syncTimeText(sync.at) };
+  return (
+    <View testID="badge-sync">
+      {sync.ok ? (
+        <Text variant="meta">{t("settings.badgeSync", values)}</Text>
+      ) : (
+        <Text variant="meta" tone="problem">
+          {t("settings.badgeSyncFailed", {
+            ...values,
+            reason: badgeFailureText(sync.failure, sync.after),
+          })}
+        </Text>
+      )}
+    </View>
+  );
 }
 
 function NotificationSections({
@@ -176,6 +220,7 @@ function NotificationSections({
   disabled,
   message,
   hint = null,
+  badgeSync = null,
   onChange,
 }: SettingsNotifications) {
   return (
@@ -204,6 +249,7 @@ function NotificationSections({
         )}
         {hint === null ? null : <Text variant="meta">{hint}</Text>}
         <Text variant="meta">{t("settings.pushNotice")}</Text>
+        {badgeSync === null ? null : <BadgeSyncLine sync={badgeSync} />}
       </Card>
       {preferences === null ? null : (
         <>

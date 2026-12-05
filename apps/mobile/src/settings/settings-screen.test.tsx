@@ -5,6 +5,7 @@ import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { BadgeSync } from "../notifications/push-port";
 import { privacyPolicyUrlOf } from "./privacy-policy";
 import { INITIAL_NOTIFICATION_PREFERENCES, SettingsScreen } from "./settings-screen";
 import type { SettingsConnection, SettingsNotifications } from "./settings-screen";
@@ -225,5 +226,44 @@ describe("알림 설정 불러오기(GAN-40)", () => {
     });
     expect(host.textContent).not.toContain("불러오는 중이에요");
     expect(host.querySelector('[role="switch"]')).not.toBeNull();
+  });
+});
+
+describe("아이콘 숫자 진단 줄(GAN-49)", () => {
+  const at = new Date(2026, 11, 5, 9, 7).toISOString();
+
+  function mountWith(badgeSync: BadgeSync | null) {
+    return mount({
+      mode: "live",
+      privacyPolicyUrl: null,
+      notifications: {
+        preferences: INITIAL_NOTIFICATION_PREFERENCES,
+        disabled: false,
+        message: null,
+        badgeSync,
+        onChange: () => undefined,
+      },
+    });
+  }
+
+  const line = (host: HTMLElement) => host.querySelector('[data-testid="badge-sync"]');
+
+  it("알림 구역 맨 아래에 마지막 맞춤 숫자와 시각을 보인다", () => {
+    const host = mountWith({ before: 1, target: 3, ok: true, after: 3, at, failure: null });
+    expect(line(host)?.textContent).toBe("아이콘 숫자: 마지막 맞춤 3 · 12월 5일 09:07");
+    const text = host.textContent;
+    expect(text.indexOf("Expo Push를 거쳐 와요")).toBeLessThan(text.indexOf("아이콘 숫자"));
+    expect(text.indexOf("아이콘 숫자")).toBeLessThan(text.indexOf("받을 알림"));
+  });
+
+  it("맞추지 못했으면 실패와 이유를 보인다", () => {
+    const host = mountWith({ before: 1, target: 0, ok: false, after: 1, at, failure: "badge-off" });
+    expect(line(host)?.textContent).toBe(
+      "아이콘 숫자: 마지막 맞춤 0 실패 · 12월 5일 09:07 · iPhone 설정에서 Ganger 배지가 꺼져 있어요",
+    );
+  });
+
+  it("아직 맞춘 적이 없으면 줄을 두지 않는다", () => {
+    expect(line(mountWith(null))).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import {
+  V1_NOTIFICATION_PATHS,
   V1_PATHS,
   appDashboardResponseSchema,
   appErrorSchema,
@@ -9,6 +10,7 @@ import {
   connectResponseSchema,
   deviceNotificationsResponseSchema,
   disconnectResponseSchema,
+  notificationFeedResponseSchema,
   runActionResponseSchema,
   thisDeviceResponseSchema,
   ticketLinkResponseSchema,
@@ -302,6 +304,7 @@ export interface V1PushClient {
     request: V1SaveDeviceNotifications,
   ): Promise<V1Result<V1DeviceNotifications>>;
   notificationEvent(id: number): Promise<V1RunResult<AppNotificationRecord>>;
+  openNotificationEvents(): Promise<V1Result<{ open: number[] }>>;
 }
 
 export function createV1Client(
@@ -351,6 +354,10 @@ export function createV1Client(
           headers: authorized,
         }),
       ),
+    openNotificationEvents: async () => {
+      const reply = await read(V1_NOTIFICATION_PATHS.feed, notificationFeedResponseSchema);
+      return reply.ok ? { ...reply, data: { open: reply.data.open } } : reply;
+    },
     runDetail: async (runId) =>
       asRunResult(
         await send(v1RunPath(runId), appRunDetailResponseSchema, {
