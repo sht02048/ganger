@@ -6,6 +6,7 @@ export const notificationMessages = {
   choice: (index: number, text: string) => `${index}) ${text}`,
   permission: "에이전트가 허용을 기다려요",
   humanCheck: "에이전트가 확인을 기다려요",
+  waitingForInput: "에이전트가 입력을 기다려요",
   pullRequest: (displayId: string) => `PR ${displayId}`,
   failed: {
     fallback: "런이 멈췄어요",

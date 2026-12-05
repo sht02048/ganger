@@ -6,6 +6,7 @@ import {
 import type { V1ErrorReason, V1Meta } from "@ganger/api";
 import { authenticateDevice, connectDevice, registerDesktop } from "@ganger/app/devices/connection";
 import { toV1Dashboard } from "@ganger/app/devices/dashboard";
+import { loadV1NotificationOverview } from "@ganger/app/devices/notification-overview";
 import {
   handleV1Merge,
   handleV1RunAction,
@@ -133,6 +134,12 @@ export function serveV1NotificationEvent(request: Request, id: string): Response
       ? loadNotificationContents(getDatabase(), new Date())
       : new Map<string, NotificationContent>();
   return v1Data(toNotificationRecord(event, contents));
+}
+
+export function serveV1NotificationOverview(request: Request): Response {
+  if (requestDevice(request) === null) return v1Error(401, "invalid-token");
+  notificationSync();
+  return v1Data(loadV1NotificationOverview(getDatabase(), new Date()));
 }
 
 export function serveV1Dashboard(request: Request): Response {

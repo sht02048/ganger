@@ -1,5 +1,5 @@
 import type { RunId, RunnerId, TicketKey } from "@ganger/core";
-import { and, asc, eq, gt, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNotNull, isNull, lt } from "drizzle-orm";
 import { inTransaction } from "./database.js";
 import type { Database } from "./database.js";
 import type { WorkspaceId } from "./ids.js";
@@ -195,6 +195,21 @@ export function listNotificationChanges(db: Database, afterSeq: number): StoredN
     .from(notificationEvents)
     .where(gt(notificationEvents.seq, afterSeq))
     .orderBy(asc(notificationEvents.seq))
+    .all()
+    .map(toStored);
+}
+
+export function listResolvedNotificationEvents(
+  db: Database,
+  since: Date,
+  limit: number,
+): StoredNotificationEvent[] {
+  return db
+    .select()
+    .from(notificationEvents)
+    .where(and(isNotNull(notificationEvents.resolvedAt), gte(notificationEvents.resolvedAt, since)))
+    .orderBy(desc(notificationEvents.resolvedAt), desc(notificationEvents.id))
+    .limit(limit)
     .all()
     .map(toStored);
 }

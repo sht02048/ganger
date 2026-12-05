@@ -4,12 +4,14 @@ import {
   appDashboardRunSchema,
   appErrorSchema,
   appInputHistoryResponseSchema,
+  appNotificationOverviewResponseSchema,
   appNotificationRecordSchema,
   appRunDetailSchema,
   appRunnerSchema,
 } from "./app-schemas.js";
 import { CONTRACT_VERSION } from "./contract.js";
 import { dashboardRunSchema } from "./dashboard.js";
+import { notificationOverviewResponseSchema } from "./notifications.js";
 import { runnerSchema } from "./runners.js";
 import { inputHistoryResponseSchema, runDetailSchema, v1RunInputHistoryPath } from "./runs.js";
 
@@ -372,10 +374,6 @@ describe("런 입력 기록(GAN-36)", () => {
   ];
   const meta = { serverVersion: "0.10.0", contractVersion: CONTRACT_VERSION };
 
-  it("계약 버전은 8이다", () => {
-    expect(CONTRACT_VERSION).toBe(8);
-  });
-
   it("세 종류 항목이 섞인 응답을 서버와 앱 스키마가 같은 값으로 읽는다", () => {
     const body = { meta, data: { items } };
     expect(inputHistoryResponseSchema.parse(body).data.items).toEqual(items);
@@ -399,5 +397,87 @@ describe("런 입력 기록(GAN-36)", () => {
       expect.objectContaining({ kind: "permission", outcome: "unknown" }),
       expect.objectContaining({ kind: "human-check", decision: "unknown" }),
     ]);
+  });
+});
+
+describe("알림 모아보기(GAN-51)", () => {
+  const meta = { serverVersion: "0.10.0", contractVersion: CONTRACT_VERSION };
+  const failedRun = {
+    ...base,
+    todoTag: "failed",
+    state: "ended",
+    summary: "failed",
+    agentResult: "reported-failure",
+    prState: "none",
+    prReadError: null,
+    todoCleared: null,
+    endedAt: "2026-12-01T00:00:00.000Z",
+    endedAgoMs: 60_000,
+  };
+  const runnerEvent = {
+    id: 3,
+    seq: 9,
+    kind: "runner-offline",
+    target: { kind: "runner", runnerId: "runner-b" },
+    subject: "studio",
+    detail: null,
+    ticketTitle: null,
+    body: "09:00부터 Offline이에요. 러너를 확인해 주세요.",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    resolvedAt: null,
+  };
+  const resolved = {
+    id: 2,
+    kind: "question",
+    target: { kind: "run", runId: "run-0", workspaceId: "ws", ticketKey: "ACME-0" },
+    subject: "ACME-0",
+    title: "정산 리포트 시간대 수정",
+    createdAt: "2026-11-30T23:00:00.000Z",
+    resolvedAt: "2026-12-01T00:00:00.000Z",
+  };
+  const data = {
+    todoCount: 1,
+    todo: [{ kind: "failed", line: "에이전트가 실패를 보고했어요", run: failedRun }],
+    runners: [runnerEvent],
+    history: [resolved],
+  };
+
+  it("처리할 일·러너·지난 알림 묶음을 서버와 앱 스키마가 같은 값으로 읽는다", () => {
+    const body = { meta, data };
+    expect(notificationOverviewResponseSchema.parse(body).data).toEqual(data);
+    expect(appNotificationOverviewResponseSchema.parse(body).data).toEqual({
+      supported: true,
+      ...data,
+    });
+  });
+
+  it("앱은 모르는 종류·대상·런 상태를 거부하지 않고 unknown으로 읽는다", () => {
+    const parsed = appNotificationOverviewResponseSchema.parse({
+      meta,
+      data: {
+        ...data,
+        todo: [{ kind: "later", line: "", run: { ...base, state: "future" } }],
+        history: [{ ...resolved, kind: "future-kind", target: { kind: "device" } }],
+      },
+    });
+    expect(parsed.data).toMatchObject({
+      supported: true,
+      todo: [{ kind: "unknown", run: { state: "unknown" } }],
+      history: [{ kind: "future-kind", target: { kind: "unknown" } }],
+    });
+  });
+
+  it.each([
+    ["필드가 없는 data", { meta: { ...meta, contractVersion: 8 }, data: {} }],
+    ["data가 없는 응답", { meta: { ...meta, contractVersion: 8 } }],
+  ])("예전 서버의 %s는 지원 안 함으로 읽는다", (_name, body) => {
+    expect(appNotificationOverviewResponseSchema.parse(body).data).toEqual({ supported: false });
+  });
+
+  it("처리할 일 수가 있는데 목록이 깨졌으면 지원 안 함으로 숨기지 않고 거부한다", () => {
+    expect(
+      appNotificationOverviewResponseSchema.safeParse({ meta, data: { ...data, todo: null } })
+        .success,
+    ).toBe(false);
   });
 });

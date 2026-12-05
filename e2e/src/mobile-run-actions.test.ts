@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  INPUT_HISTORY_MIN_CONTRACT_VERSION,
   connectResponseSchema,
   inputHistoryResponseSchema,
   runActionResponseSchema,
@@ -506,7 +507,7 @@ describe("런 입력 기록 읽기(GAN-36)", () => {
     const response = await readHistory(run.id);
     expect(response.status).toBe(200);
     const { meta, data } = inputHistoryResponseSchema.parse(await response.json());
-    expect(meta.contractVersion).toBe(8);
+    expect(meta.contractVersion).toBeGreaterThanOrEqual(INPUT_HISTORY_MIN_CONTRACT_VERSION);
     expect(data.items.map((item) => [item.kind, item.id])).toEqual([
       ["human-check", checkId],
       ["permission", promptId],

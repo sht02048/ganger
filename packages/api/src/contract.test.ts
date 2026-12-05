@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { contractFit } from "./contract.js";
+import { CONTRACT_VERSION, contractFit } from "./contract.js";
 import { v1MetaSchema } from "./envelope.js";
 
 const app = { contractVersion: 5, minServerContractVersion: 3 };
 
 describe("계약 호환 범위", () => {
+  it("계약 버전은 9다(GAN-51 알림 모아보기)", () => {
+    expect(CONTRACT_VERSION).toBe(9);
+  });
+
   it.each([
     ["서버가 앱의 최소 계약과 같다", 3, 1, "compatible"],
     ["서버가 앱의 최소 계약보다 하나 낮다", 2, 1, "update-server"],

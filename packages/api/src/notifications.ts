@@ -1,10 +1,16 @@
 import { z } from "zod";
+import { TODO_TAGS, dashboardRunSchema } from "./dashboard.js";
 import { v1ResponseSchema } from "./envelope.js";
 
 export const V1_NOTIFICATION_PATHS = {
   feed: "/api/v1/notification-events",
   stream: "/api/v1/notification-events/stream",
+  overview: "/api/v1/notifications",
 } as const;
+
+export const NOTIFICATION_OVERVIEW_MIN_CONTRACT_VERSION = 9;
+export const NOTIFICATION_HISTORY_DAYS = 7;
+export const NOTIFICATION_HISTORY_LIMIT = 50;
 
 export function v1NotificationEventPath(id: number): string {
   return `${V1_NOTIFICATION_PATHS.feed}/${id}`;
@@ -22,19 +28,21 @@ export const NOTIFICATION_KINDS = [
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
+export const notificationTargetSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("run"),
+    runId: z.string(),
+    workspaceId: z.string(),
+    ticketKey: z.string(),
+  }),
+  z.object({ kind: z.literal("runner"), runnerId: z.string() }),
+]);
+
 export const notificationRecordSchema = z.object({
   id: z.number().int().positive(),
   seq: z.number().int().positive(),
   kind: z.enum(NOTIFICATION_KINDS),
-  target: z.discriminatedUnion("kind", [
-    z.object({
-      kind: z.literal("run"),
-      runId: z.string(),
-      workspaceId: z.string(),
-      ticketKey: z.string(),
-    }),
-    z.object({ kind: z.literal("runner"), runnerId: z.string() }),
-  ]),
+  target: notificationTargetSchema,
   subject: z.string(),
   detail: z.string().nullable(),
   ticketTitle: z.string().nullable().optional(),
@@ -62,6 +70,34 @@ export type NotificationFeed = z.infer<typeof notificationFeedSchema>;
 
 export const notificationFeedResponseSchema = v1ResponseSchema(notificationFeedSchema);
 export const notificationEventResponseSchema = v1ResponseSchema(notificationRecordSchema);
+
+export const notificationTodoSchema = z.object({
+  kind: z.enum(TODO_TAGS),
+  line: z.string(),
+  run: dashboardRunSchema,
+});
+export type V1NotificationTodo = z.infer<typeof notificationTodoSchema>;
+
+export const notificationHistoryItemSchema = z.object({
+  id: z.number().int().positive(),
+  kind: z.enum(NOTIFICATION_KINDS),
+  target: notificationTargetSchema,
+  subject: z.string(),
+  title: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  resolvedAt: z.iso.datetime(),
+});
+export type V1NotificationHistoryItem = z.infer<typeof notificationHistoryItemSchema>;
+
+export const notificationOverviewSchema = z.object({
+  todoCount: z.number().int().nonnegative(),
+  todo: z.array(notificationTodoSchema),
+  runners: z.array(notificationRecordSchema),
+  history: z.array(notificationHistoryItemSchema),
+});
+export type V1NotificationOverview = z.infer<typeof notificationOverviewSchema>;
+
+export const notificationOverviewResponseSchema = v1ResponseSchema(notificationOverviewSchema);
 
 export function eventPushId(eventId: number): string {
   return `event-${eventId}`;
