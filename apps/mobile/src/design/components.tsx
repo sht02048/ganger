@@ -744,11 +744,13 @@ export function IconButton({
   icon,
   accessibilityLabel,
   problemDot = false,
+  todoCount = 0,
   onPress,
 }: {
   icon: IconName;
   accessibilityLabel: string;
   problemDot?: boolean;
+  todoCount?: number;
   onPress: () => void;
 }) {
   return (
@@ -760,6 +762,11 @@ export function IconButton({
     >
       <NamedIcon name={icon} color={colors.textSecondary} iconSize={size.iconButtonIcon} />
       {problemDot ? <View testID="problem-dot" style={styles.problemDot} /> : null}
+      {todoCount === 0 ? null : (
+        <View aria-hidden style={styles.iconButtonBadge}>
+          <TodoBadge count={todoCount} label={accessibilityLabel} />
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -2074,6 +2081,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: radius.button,
+  },
+  iconButtonBadge: {
+    position: "absolute",
+    top: (size.touchTarget - size.iconButtonIcon) / 2 - space.s1,
+    left: (size.touchTarget + size.iconButtonIcon) / 2 - space.s2,
   },
   problemDot: {
     position: "absolute",

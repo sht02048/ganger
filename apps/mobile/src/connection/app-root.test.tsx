@@ -94,15 +94,20 @@ function fakeServer() {
     pushEnabled: boolean;
     liveStream: boolean;
     openNotifications: number[];
+    todoCount: number;
+    contractVersion: number;
   } = {
     mode: "ok",
     liveStream: false,
     pushEnabled: false,
     openNotifications: [],
+    todoCount: 7,
+    contractVersion: CONTRACT_VERSION,
     requests: [],
     dashboard: busySnapshot(NOW).dashboardFor("all"),
   };
-  const ok = (data: unknown) => Response.json({ meta: META, data });
+  const ok = (data: unknown) =>
+    Response.json({ meta: { ...META, contractVersion: state.contractVersion }, data });
   const streams: Array<ReadableStreamDefaultController<Uint8Array>> = [];
   const emit = (block: string) => {
     for (const stream of streams) stream.enqueue(new TextEncoder().encode(`${block}\n\n`));
@@ -162,6 +167,10 @@ function fakeServer() {
             },
           }),
         );
+      case V1_NOTIFICATION_PATHS.overview: {
+        const { supported: _supported, ...overview } = busySnapshot(NOW).notifications;
+        return Promise.resolve(ok({ ...overview, todoCount: state.todoCount }));
+      }
       case V1_NOTIFICATION_PATHS.feed:
         return Promise.resolve(ok({ cursor: 0, open: state.openNotifications, events: [] }));
       case V1_PATHS.connect:
@@ -806,14 +815,13 @@ describe("앱 아이콘 배지", () => {
     return { device, counts };
   }
 
-  it("알림을 켠 기기는 전체 Workspace Dashboard의 처리할 일 수를 배지로 단다", async () => {
+  it("알림을 켠 기기는 알림 모아보기의 서버 todoCount를 배지로 단다(GAN-52)", async () => {
     const server = fakeServer();
     server.state.pushEnabled = true;
     const { device, counts } = badgeDevice();
     await mount(memoryStore(STORED).store, server.fetcher, null, undefined, undefined, device);
-    const todo = todoCountOf(server.state.dashboard);
-    expect(todo).toBeGreaterThan(0);
-    expect(counts.at(-1)).toBe(todo);
+    expect(server.state.todoCount).not.toBe(todoCountOf(server.state.dashboard));
+    expect(counts.at(-1)).toBe(server.state.todoCount);
   });
 
   it("알림을 끈 기기는 배지를 지운다", async () => {
@@ -854,7 +862,7 @@ describe("앱 아이콘 배지", () => {
       badge: 1,
     });
     await mount(memoryStore(STORED).store, server.fetcher, null, undefined, undefined, device);
-    const todo = todoCountOf(server.state.dashboard);
+    const todo = server.state.todoCount;
     expect(state.presented.map(({ identifier }) => identifier)).toEqual(["open"]);
     const firstBadge = state.calls.findIndex(({ kind }) => kind === "badge");
     expect(state.calls.findIndex(({ kind }) => kind === "dismiss")).toBeLessThan(firstBadge);
@@ -1019,5 +1027,55 @@ describe("첫 화면과 스플래시(티켓 0226)", () => {
     expect(host.textContent).not.toContain("이 Workspace는 아직 받은 내용이 없어요.");
     expect(host.textContent).toContain("ACME-138");
     expect(band()?.textContent).toContain("마지막으로 읽음");
+  });
+});
+
+describe("연결한 앱의 종 아이콘과 알림 화면(GAN-52)", () => {
+  const overviewReads = (server: ReturnType<typeof fakeServer>) =>
+    server.state.requests.filter(({ path }) => path === V1_NOTIFICATION_PATHS.overview).length;
+  const screenTitle = () =>
+    document.body.querySelector('[data-testid="screen-header"]')?.textContent ?? "";
+
+  it("종 숫자는 서버 todoCount이고, 누르면 알림 화면에 「처리할 일 N」 묶음을 보인다", async () => {
+    const server = fakeServer();
+    await mount(memoryStore(STORED).store, server.fetcher);
+    expect(byLabel("알림, 처리할 일 7개")?.textContent).toBe("7");
+    await press("알림, 처리할 일 7개");
+    expect(screenTitle()).toContain("알림");
+    expect(document.body.textContent).toContain("처리할 일 7");
+    expect(document.body.textContent).toContain("ACME-138");
+  });
+
+  it("변경 스트림이 바뀜을 알리면 알림 모아보기를 저절로 다시 읽는다", async () => {
+    const { server } = await streamed();
+    const before = overviewReads(server);
+    server.state.todoCount = 2;
+    await serverChanged(server);
+    expect(overviewReads(server)).toBeGreaterThan(before);
+    expect(byLabel("알림, 처리할 일 2개")?.textContent).toBe("2");
+  });
+
+  it("서버에 닿지 않으면 마지막 목록을 그대로 두고 끊김 띠를 보인다", async () => {
+    const server = fakeServer();
+    await mount(memoryStore(STORED).store, server.fetcher);
+    await press("알림, 처리할 일 7개");
+    server.state.mode = "offline";
+    await advance(3 * 60_000);
+    expect(band()?.textContent).toContain("서버에 닿지 않아요");
+    expect(document.body.textContent).toContain("처리할 일 7");
+    expect(document.body.textContent).toContain("ACME-138");
+  });
+
+  it("예전 서버(계약 8)면 종 아이콘을 숨기고 알림 모아보기를 읽지 않는다", async () => {
+    const server = fakeServer();
+    server.state.contractVersion = 8;
+    await mount(memoryStore(STORED).store, server.fetcher);
+    expect(byLabel("Runners, 문제 러너 2대")).not.toBeNull();
+    expect(
+      [...document.body.querySelectorAll("[aria-label]")].some((element) =>
+        (element.getAttribute("aria-label") ?? "").startsWith("알림"),
+      ),
+    ).toBe(false);
+    expect(overviewReads(server)).toBe(0);
   });
 });
