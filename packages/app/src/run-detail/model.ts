@@ -5,6 +5,7 @@ import type {
   PauseSource,
   PrReadError,
   PrState,
+  QuestionKind,
   RunId,
   RunnerId,
   RunState,
@@ -19,17 +20,25 @@ import type { PrReadDiagnosis } from "../pr-read-diagnosis.js";
 
 export type CiView = "success" | "failure" | "pending" | "none" | "unavailable" | "unknown";
 
-export type TimelineEvent = { at: string } & (
+export const TIMELINE_SIDES = ["agent", "operator", "axis"] as const;
+export type TimelineSide = (typeof TIMELINE_SIDES)[number];
+
+export type TimelineFact = { at: string } & (
   | { kind: "assigned" | "started" | "waiting-for-input" | "resumed" }
-  | { kind: "paused" | "unpaused" }
+  | { kind: "paused"; lastLine?: string }
+  | { kind: "unpaused" }
   | { kind: "unreachable" | "disconnected" | "reconnected" }
-  | { kind: "question" | "human-check" | "answer" | "permission"; body: string }
+  | { kind: "question"; body: string; fullBody: string; choices: string[]; chosen: string | null }
+  | { kind: "human-check" | "permission"; body: string }
+  | { kind: "answer"; body: string; askedAt: string }
   | { kind: "denied"; body: string }
+  | { kind: "report"; body: string }
   | { kind: "cancel-requested" }
   | { kind: "operator-message"; body: string; delivery: AgentMessageDelivery }
-  | { kind: "ended"; agentResult: AgentResult }
+  | { kind: "ended"; agentResult: AgentResult; lastLine?: string }
   | { kind: "later-pr"; state: "merged" | "closed" }
-  | { kind: "continued-from" | "continued-by"; runNumber: number }
+  | { kind: "pr-opened" | "merged"; displayId: string }
+  | { kind: "continued"; body: string; answers: ContinueAnswer | null }
   | {
       kind: "mcp";
       client: string;
@@ -38,6 +47,48 @@ export type TimelineEvent = { at: string } & (
       reason: string | null;
     }
 );
+
+export interface ContinueAnswer {
+  kind: QuestionKind;
+  askedAt: string;
+}
+
+export type TimelineEvent = TimelineFact & { side: TimelineSide };
+
+export function timelineSideOf(kind: TimelineFact["kind"]): TimelineSide {
+  switch (kind) {
+    case "question":
+    case "human-check":
+    case "permission":
+    case "report":
+      return "agent";
+    case "answer":
+    case "denied":
+    case "operator-message":
+    case "mcp":
+    case "continued":
+      return "operator";
+    case "assigned":
+    case "started":
+    case "waiting-for-input":
+    case "resumed":
+    case "paused":
+    case "unpaused":
+    case "unreachable":
+    case "disconnected":
+    case "reconnected":
+    case "cancel-requested":
+    case "ended":
+    case "later-pr":
+    case "pr-opened":
+    case "merged":
+      return "axis";
+  }
+}
+
+export function exchangeCountOf(timeline: ReadonlyArray<TimelineEvent>): number {
+  return timeline.filter((event) => event.side !== "axis").length;
+}
 
 export type AgentMessageDelivery =
   | { status: "sending" | "after-resume" | "after-reconnect" | "stopping-follow-up" | "sent" }
@@ -116,6 +167,37 @@ export interface RunLink {
   number: number;
 }
 
+export interface ChainRun {
+  id: RunId;
+  number: number;
+  continued: boolean;
+  assignedAt: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  waitMs: number;
+  executionMs: number | null;
+  state: RunState;
+  agentResult: AgentResult | null;
+  summary: SummaryOutcome | null;
+  timeline: TimelineEvent[];
+}
+
+export interface ChainPullRequest {
+  runId: RunId;
+  displayId: string;
+  url: string;
+  ci: CiView;
+  signals: PrSignalsView | null;
+  state: PrState | null;
+}
+
+export interface RunChain {
+  runs: ChainRun[];
+  executionMs: number;
+  exchangeCount: number;
+  pullRequest: ChainPullRequest | null;
+}
+
 export interface ContinueOffer {
   sourceNumber: number;
   nextNumber: number;
@@ -158,6 +240,7 @@ export interface RunDetail {
   control: RunControlView | null;
   agentMessage: AgentMessageView;
   timeline: TimelineEvent[];
+  exchangeCount: number;
   log: LogTailView;
   otherRuns: OtherRun[];
   continuedFrom: RunLink | null;
@@ -166,6 +249,7 @@ export interface RunDetail {
   continuePlace: ContinuationPlace | null;
   continueOffer: ContinueOffer | null;
   lastAnswer: HomeLastAnswer | null;
+  chain: RunChain;
 }
 
 export type RunDetailPage = { kind: "found"; run: RunDetail } | { kind: "not-found" };

@@ -62,7 +62,8 @@ const detail: RunDetail = {
   cancelPending: false,
   control: null,
   agentMessage: { accepting: true, latest: null },
-  timeline: [{ kind: "assigned", at: "2026-11-23T00:00:00.000Z" }],
+  timeline: [{ kind: "assigned", side: "axis", at: "2026-11-23T00:00:00.000Z" }],
+  exchangeCount: 0,
   log: { kind: "stored", lines: ["터미널 내용"] },
   otherRuns: [],
   continuedFrom: null,
@@ -71,6 +72,7 @@ const detail: RunDetail = {
   continuePlace: null,
   continueOffer: null,
   lastAnswer: null,
+  chain: { runs: [], executionMs: 0, exchangeCount: 0, pullRequest: null },
 };
 
 describe("toV1RunDetail", () => {

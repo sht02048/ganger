@@ -1,10 +1,10 @@
-import { and, eq, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, isNull, lt, lte, ne } from "drizzle-orm";
 import { inTransaction } from "./database.js";
 import type { Database } from "./database.js";
 import type { DeviceNotificationGroup, DeviceNotifications } from "./devices.js";
 import { DEVICE_NOTIFICATION_GROUPS, getDeviceNotifications } from "./devices.js";
 import type { NotificationEventKind } from "./notification-events-model.js";
-import { devicePushDeliveries, devices, notificationEvents } from "./schema.js";
+import { devicePushDeliveries, devices, notificationEvents, pushReceipts } from "./schema.js";
 
 export const PUSH_REMIND_AFTER_MS = 10 * 60_000;
 
@@ -110,6 +110,7 @@ export function saveDevicePushSettings(
     db.update(devices)
       .set({
         expoPushToken: token,
+        ...(addressChanged ? { pushBadge: 0 } : {}),
         notificationsEnabled: input.enabled,
         notifyQuestion: input.groups.question,
         notifyPermission: input.groups.permission,
@@ -137,6 +138,7 @@ export function forgetInvalidPushAddress(db: Database, deviceId: string, token: 
 export interface PushDevice extends DeviceNotifications {
   id: string;
   token: string;
+  badge: number | null;
 }
 
 export function listPushDevices(db: Database): PushDevice[] {
@@ -150,13 +152,83 @@ export function listPushDevices(db: Database): PushDevice[] {
       humanCheckRequest: devices.notifyHumanCheckRequest,
       failedDisconnected: devices.notifyFailedDisconnected,
       runnerIssue: devices.notifyRunnerIssue,
+      badge: devices.pushBadge,
     })
     .from(devices)
     .where(isNotNull(devices.expoPushToken))
     .all()
-    .flatMap(({ id, token, enabled, ...groups }) =>
-      token === null ? [] : [{ id, token, enabled, groups }],
+    .flatMap(({ id, token, enabled, badge, ...groups }) =>
+      token === null ? [] : [{ id, token, enabled, groups, badge }],
     );
+}
+
+export function recordPushBadge(
+  db: Database,
+  deviceId: string,
+  token: string,
+  badge: number,
+): void {
+  db.update(devices)
+    .set({ pushBadge: badge })
+    .where(and(eq(devices.id, deviceId), eq(devices.expoPushToken, token)))
+    .run();
+}
+
+export function forgetPushBadge(db: Database, deviceId: string, token: string): void {
+  db.update(devices)
+    .set({ pushBadge: null })
+    .where(and(eq(devices.id, deviceId), eq(devices.expoPushToken, token)))
+    .run();
+}
+
+export interface PushReceipt {
+  ticketId: string;
+  deviceId: string;
+  token: string;
+  sentAt: Date;
+}
+
+export function recordPushReceipts(
+  db: Database,
+  receipts: ReadonlyArray<PushReceipt>,
+  limit: number,
+): void {
+  if (receipts.length === 0) return;
+  inTransaction(db, () => {
+    const pending = db.select({ n: count() }).from(pushReceipts).get()?.n ?? 0;
+    const room = Math.max(0, limit - pending);
+    if (room === 0) return;
+    db.insert(pushReceipts)
+      .values(receipts.slice(0, room).map((receipt) => ({ ...receipt })))
+      .onConflictDoNothing()
+      .run();
+  });
+}
+
+export function listDuePushReceipts(db: Database, sentBy: Date, limit: number): PushReceipt[] {
+  return db
+    .select({
+      ticketId: pushReceipts.ticketId,
+      deviceId: pushReceipts.deviceId,
+      token: pushReceipts.token,
+      sentAt: pushReceipts.sentAt,
+    })
+    .from(pushReceipts)
+    .where(lte(pushReceipts.sentAt, sentBy))
+    .orderBy(asc(pushReceipts.sentAt))
+    .limit(limit)
+    .all();
+}
+
+export function forgetPushReceipts(db: Database, ticketIds: ReadonlyArray<string>): void {
+  if (ticketIds.length === 0) return;
+  db.delete(pushReceipts)
+    .where(inArray(pushReceipts.ticketId, [...ticketIds]))
+    .run();
+}
+
+export function forgetPushReceiptsSentBefore(db: Database, before: Date): void {
+  db.delete(pushReceipts).where(lt(pushReceipts.sentAt, before)).run();
 }
 
 export interface PushDelivery {

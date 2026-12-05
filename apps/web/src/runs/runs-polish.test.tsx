@@ -18,16 +18,17 @@ import runsJson from "../../messages/ko/runs.json" with { type: "json" };
 import { loadRunDetail } from "@ganger/app/run-detail/load";
 import type { RunDetail } from "@ganger/app/run-detail/model";
 import { runnerRunsWorkspace } from "@ganger/app/runners/model";
-import { runWord, runnerCards, waitingRuns } from "@ganger/app/runs/board";
+import { runWord } from "@ganger/app/runs/board";
 import type { BoardRun, RunsBoardPage } from "@ganger/app/runs/board";
-import { loadBoardRun, loadRunsBoard } from "@ganger/app/runs/board-load";
+import { loadHomePage, loadPanelRun } from "@ganger/app/home/load";
+import { loadRunsBoard } from "@ganger/app/runs/board-load";
+import { noPanelActions } from "../testing/panel-actions";
 import { renderWithMessages } from "../testing/render";
 import { runMessages } from "../run-detail/messages";
 import { RunDetailScreen } from "../run-detail/run-detail-screen";
 import {
   commerce,
   endedCases,
-  labs,
   minutes,
   now,
   offlineQueuedKey,
@@ -35,7 +36,6 @@ import {
 } from "../testing/seed";
 import { runDetailRunnerHref } from "./hrefs";
 import { runsMessages } from "./messages";
-import { RunPanelBody } from "./run-panel";
 import { RunsScreen } from "./runs-screen";
 
 vi.mock("@ganger/db", async (importOriginal) => {
@@ -61,25 +61,22 @@ function screen(page: RunsBoardPage) {
       selectedId={undefined}
       onSelect={noop}
       onOpen={noop}
-      onOpenRunnerRuns={noop}
+      panelActions={noPanelActions}
       runHref={(id) => `/runs/${id}`}
     />,
     runsMessages,
   );
 }
 
-function panel(run: BoardRun) {
-  return textOf(
-    renderWithMessages(
-      <RunPanelBody run={run} detailHref={`/runs/${run.id}`} onOpenDetail={noop} />,
-      runsMessages,
-    ),
-  );
+function openRun(db: Database, key: string): Exclude<BoardRun, { state: "ended" }> {
+  const run = boardRun(db, key);
+  if (run.state === "ended") throw new Error(`${key} ended`);
+  return run;
 }
 
 function boardRun(db: Database, key: string): BoardRun {
-  const page = loadRunsBoard(db, commerce, now, { view: "all" });
-  const run = [...page.active, ...page.ended].find((r) => r.ticketKey === key);
+  const page = loadRunsBoard(db, commerce, now);
+  const run = page.groups.flatMap((g) => g.runs).find((r) => r.ticketKey === key);
   if (run === undefined) throw new Error(`${key} not on board`);
   return run;
 }
@@ -102,20 +99,29 @@ beforeEach(() => {
   vi.mocked(listRunsWithRecords).mockClear();
 });
 
-describe("런 하나 읽기(0178)", () => {
-  it("목록 경로와 단일 경로가 모든 런에서 같은 값을 낸다", () => {
+describe("런 하나를 패널 모양으로 읽기(GAN-45)", () => {
+  it("단일 경로는 Dashboard 가 그리는 런과 같은 값을 낸다", () => {
     const { db } = seedDatabase();
-    const page = loadRunsBoard(db, commerce, now, { view: "all" });
-    for (const listed of [...page.active, ...page.ended]) {
-      const single = loadBoardRun(db, commerce, listed.id, now);
-      expect(single).toEqual({ ...listed, canContinue: single?.canContinue });
+    const page = loadHomePage(db, commerce, now, "UTC");
+    const attention = new Set(page.attention.map(({ run }) => run.id));
+    const runs = [
+      ...page.queued,
+      ...page.running,
+      ...page.attention.map(({ run }) => run),
+      ...page.endedRecently,
+    ];
+    expect(runs.length).toBeGreaterThan(0);
+    for (const run of runs) {
+      expect(loadPanelRun(db, commerce, run.id, now)).toEqual({
+        run,
+        tagged: attention.has(run.id),
+      });
     }
   });
 
   it("단일 경로는 그 티켓의 런만 읽고, Queued 가 아니면 큐를 읽지 않는다", () => {
     const { db, ids } = seedDatabase();
-    const run = must(ids.get("ACME-10"));
-    loadBoardRun(db, commerce, run, now);
+    loadPanelRun(db, commerce, must(ids.get("ACME-10")), now);
     const filters = vi.mocked(listRuns).mock.calls.map(([, filter]) => filter);
     expect(filters).toHaveLength(1);
     expect(filters[0]?.ticket?.key).toBe("ACME-10");
@@ -124,8 +130,8 @@ describe("런 하나 읽기(0178)", () => {
 
   it("Queued 런은 자리 계산에 필요한 큐를 읽는다", () => {
     const { db, ids } = seedDatabase();
-    const single = loadBoardRun(db, commerce, must(ids.get("ACME-13")), now);
-    expect(single?.state).toBe("queued");
+    const single = loadPanelRun(db, commerce, must(ids.get("ACME-13")), now);
+    expect(single?.run.state).toBe("queued");
     expect(vi.mocked(listRunsWithRecords)).toHaveBeenCalledWith(db, { states: ["queued"] });
   });
 });
@@ -135,74 +141,48 @@ describe("답을 남긴 런(0178)", () => {
     const { db, ids } = seedDatabase();
     const id = must(ids.get("ACME-11"));
     const questionId = askQuestion(db, id);
-    expect(runWord(boardRun(db, "ACME-11"))).toBe("question");
+    expect(runWord(openRun(db, "ACME-11"))).toBe("question");
     answerRunQuestion(db, { runId: id, questionId, answer: "왼쪽" }, minutes(110));
-    const run = boardRun(db, "ACME-11");
+    const run = openRun(db, "ACME-11");
     expect(runWord(run)).toBe("answer-sent");
-    expect(panel(run)).toContain(runsJson.panel.reason.answerSent);
-    expect(panel(run)).not.toContain(runsJson.panel.reason["waiting-for-input"]);
   });
 
-  it("권한 거절은 거절했어요이고 패널도 같은 사실을 말한다", () => {
+  it("권한 거절은 거절했어요다", () => {
     const { db, ids } = seedDatabase();
     const id = must(ids.get("ACME-11"));
     const permissionId = toPermissionRequestId("perm-1");
     recordPermissionWaits(db, id, [{ id: permissionId, detail: "rm", requestedAt: minutes(100) }]);
     denyPermissionWait(db, { runId: id, permissionId, reason: "안 돼요" }, minutes(110));
-    const run = boardRun(db, "ACME-11");
+    const run = openRun(db, "ACME-11");
     expect(runWord(run)).toBe("permission-denied");
-    expect(panel(run)).toContain(runsJson.panel.reason.permissionDenied);
   });
 });
 
 describe("기다리는 런 이유(0178)", () => {
-  it("카드 제목과 줄마다 짧은 이유를 보인다", () => {
+  it("기다리는 중 묶음의 결과 자리에 짧은 이유를 보인다", () => {
     const { db } = seedDatabase();
     const text = textOf(screen(loadRunsBoard(db, commerce, now)));
-    expect(text).toContain(runsJson.now.queueTitle);
-    expect(text).toContain(runsJson.now.queueReason["runner-offline"]);
+    expect(text).toContain(runsJson.groups.queued);
+    expect(text).toContain(runsJson.queueReason["runner-offline"]);
     expect(boardRun(db, offlineQueuedKey).state).toBe("queued");
-  });
-
-  it("이유와 시간은 제목 줄 밖 둘째 줄에 있다(0185)", () => {
-    const { db } = seedDatabase();
-    const html = screen(loadRunsBoard(db, commerce, now));
-    const reason = runsJson.now.queueReason["runner-offline"];
-
-    expect(html).toMatch(new RegExp(`</span></span><span title="${reason} · [^"]+"`));
   });
 });
 
 describe("취소 중(0178)", () => {
-  it("취소 중인 런은 카드 맨 아래에 있다", () => {
+  it("취소 중인 런은 결과 자리에 취소 중이라 쓴다", () => {
     const { db, ids } = seedDatabase();
     requestRunCancel(db, must(ids.get("ACME-11")), minutes(110));
-    const page = loadRunsBoard(db, commerce, now);
-    const cancelling = page.active.find((run) => run.ticketKey === "ACME-11");
-    if (cancelling === undefined) throw new Error("run not on board");
+    const cancelling = openRun(db, "ACME-11");
     expect(runWord(cancelling)).toBe("cancelling");
-    const card = runnerCards(page.runners, page.active).find((c) =>
-      c.runs.some((run) => run.id === cancelling.id),
-    );
-    expect(card?.runs.at(-1)?.id).toBe(cancelling.id);
+    expect(textOf(screen(loadRunsBoard(db, commerce, now)))).toContain(runsJson.word.cancelling);
   });
 
-  it("기다리는 런 카드에서도 취소 중이 맨 아래다", () => {
+  it("기다리는 중 묶음에서 취소 중이 맨 아래다", () => {
     const { db, ids } = seedDatabase();
     const id = must(ids.get("ACME-13"));
-    const before = loadRunsBoard(db, commerce, now).active;
-    const list = waitingRuns(
-      before.map((run) => (run.id === id ? { ...run, cancelling: true, waitMs: 1e9 } : run)),
-    );
-    expect(list.at(-1)?.id).toBe(id);
-  });
-
-  it("끊긴 런이라도 취소 중이면 패널이 취소 안내를 먼저 말한다", () => {
-    const { db, ids } = seedDatabase();
-    requestRunCancel(db, must(ids.get("ACME-12")), minutes(110));
-    const run = boardRun(db, "ACME-12");
-    expect(run.nextStep).toBe("none");
-    expect(panel(run)).toContain(runsJson.panel.cancellingReason);
+    requestRunCancel(db, id, minutes(110));
+    const queued = loadRunsBoard(db, commerce, now).groups.find((g) => g.kind === "queued");
+    expect(queued?.runs.at(-1)?.id).toBe(id);
   });
 });
 
@@ -235,12 +215,11 @@ describe("런 상세의 취소 안내(0178)", () => {
     );
   }
 
-  it("취소 중인 끊긴 런은 패널과 같은 취소 안내를 보이고 끊김 안내를 빼요", () => {
+  it("취소 중인 끊긴 런은 취소 안내를 보이고 끊김 안내를 빼요", () => {
     const { db, ids } = seedDatabase();
     const id = must(ids.get("ACME-12"));
     requestRunCancel(db, id, minutes(110));
     const body = detailText(db, id);
-    expect(runJson.reason.cancelling).toBe(runsJson.panel.cancellingReason);
     expect(body).toContain(runJson.reason.cancelling);
     expect(body).not.toContain(domainJson.runNextStep.body.disconnected);
   });
@@ -249,14 +228,13 @@ describe("런 상세의 취소 안내(0178)", () => {
     const { db, ids } = seedDatabase();
     const failed = endedCases.find((c) => c.summary === "failed");
     const id = must(failed === undefined ? undefined : ids.get(failed.key));
-    expect(loadBoardRun(db, commerce, id, now)?.nextStep).toBe("failed");
     const body = detailText(db, id, { cancelPending: true });
     expect(body).toContain(domainJson.runNextStep.body.failed);
     expect(body).not.toContain(runJson.reason.cancelling);
   });
 });
 
-describe("다른 Workspace 러너(0178)", () => {
+describe("러너 링크의 Workspace(0178)", () => {
   const at = (id: string) => ({ id, ticketKey: id, workspace: { id, name: id } });
   const occupying = (id: string) => ({
     ...at(id),
@@ -294,42 +272,5 @@ describe("다른 Workspace 러너(0178)", () => {
     expect(runDetailRunnerHref(found, { ws: "ws-url", in: "ws-x" }, "r")).toBe(
       "/runs?ws=ws-run&runner=r",
     );
-  });
-
-  it("한 곳이면 그 Workspace 링크, 여러 곳이면 문장만, 나뉜 러너에도 보인다", () => {
-    const { db, ids } = seedDatabase();
-    const page = loadRunsBoard(db, commerce, now);
-    const running = page.active.find((run) => run.id === ids.get("ACME-10"));
-    const runnerId = running?.runnerId;
-    if (running === undefined || runnerId === null || runnerId === undefined)
-      throw new Error("run not on board");
-    const seats = (onlyWorkspaceId: string | null) => ({
-      ...page,
-      active: [running],
-      runners: [
-        {
-          id: runnerId,
-          name: "split",
-          online: true,
-          capacity: 4,
-          used: 3,
-          otherWorkspaces: { count: 2, onlyWorkspaceId },
-        },
-      ],
-    });
-    const sentence = "다른 Workspace에서 2개가 돌아요";
-    const linked = screen(seats(labs));
-    expect(textOf(linked)).toContain(sentence);
-    expect(linked).toContain(`href="/runs?ws=${labs}&amp;runner=${runnerId}"`);
-    const plain = screen(seats(null));
-    expect(textOf(plain)).toContain(sentence);
-    expect(plain).not.toContain(`href="/runs?ws=${labs}`);
-  });
-
-  it("로더가 다른 Workspace 런 수와 단일 Workspace 를 센다", () => {
-    const { db, ids } = seedDatabase();
-    const labRun = loadBoardRun(db, labs, must(ids.get("LAB-1")), now);
-    const seat = loadRunsBoard(db, commerce, now).runners.find((r) => r.id === labRun?.runnerId);
-    expect(seat?.otherWorkspaces).toEqual({ count: 1, onlyWorkspaceId: labs });
   });
 });

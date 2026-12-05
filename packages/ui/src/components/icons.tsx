@@ -1,5 +1,6 @@
 import {
   AlignJustify,
+  ArrowUpRight,
   Check,
   ChevronDown,
   ChevronRight,
@@ -105,4 +106,8 @@ export function HumanCheckIcon({ size }: { size?: number }) {
 
 export function PermissionIcon({ size }: { size?: number }) {
   return <GlyphIcon icon={Shield} size={size} />;
+}
+
+export function ArrowUpRightIcon() {
+  return <ThinIcon icon={ArrowUpRight} />;
 }

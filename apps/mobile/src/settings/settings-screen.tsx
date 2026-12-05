@@ -3,10 +3,11 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
-import { Button, Card, LinkButton, SwitchRow } from "../design/components";
+import { Button, Card, LinkButton, Sheet, SwitchRow, useBottomInset } from "../design/components";
 import { Text } from "../design/text";
-import { space } from "../design/tokens";
+import { size, space } from "../design/tokens";
 import { t } from "../i18n";
+import type { BadgeFailure, BadgeSync } from "../notifications/push-port";
 import { openWebLink } from "../runs/open-link";
 import { ScreenHeader } from "../screen-header";
 import { CONFIGURED_PRIVACY_POLICY_URL } from "./privacy-policy";
@@ -37,11 +38,19 @@ export const INITIAL_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   },
 };
 
-function InfoRow({ label, value }: { label: string; value: string }) {
+function InfoRow({
+  label,
+  value,
+  selectable = false,
+}: {
+  label: string;
+  value: string;
+  selectable?: boolean;
+}) {
   return (
     <View style={styles.infoRow}>
       <Text variant="meta">{label}</Text>
-      <Text variant="body" tone="primary">
+      <Text variant="body" tone="primary" selectable={selectable}>
         {value}
       </Text>
     </View>
@@ -55,6 +64,7 @@ export interface SettingsConnection {
   deviceName: string | null;
   disconnectFailed: boolean;
   disconnecting: boolean;
+  forgetting: boolean;
   forgetFailed: boolean;
   onDisconnect: () => void;
   onForgetLocal: () => void;
@@ -68,29 +78,73 @@ export interface SettingsDemo {
   onExit?: () => void;
 }
 
+type ConnectionConfirm = "disconnect" | "forget";
+
+function ConfirmSheet({
+  confirm,
+  visible,
+  onConfirm,
+  onClose,
+}: {
+  confirm: ConnectionConfirm;
+  visible: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const messages = confirm === "forget" ? "settings.forgetConfirm" : "settings.disconnectConfirm";
+  return (
+    <Sheet
+      visible={visible}
+      title={t(`${messages}.title`)}
+      closeLabel={t("common.close")}
+      onClose={onClose}
+    >
+      <Text variant="body">{t(`${messages}.body`)}</Text>
+      <Button variant="danger" label={t(`${messages}.confirm`)} onPress={onConfirm} />
+      <Button label={t("common.close")} onPress={onClose} />
+    </Sheet>
+  );
+}
+
 function ConnectionCard({ connection }: { connection: SettingsConnection }) {
+  const [confirm, setConfirm] = useState<ConnectionConfirm>("disconnect");
+  const [confirming, setConfirming] = useState(false);
+  const ask = (which: ConnectionConfirm) => {
+    setConfirm(which);
+    setConfirming(true);
+  };
+  const confirmed = () => {
+    setConfirming(false);
+    if (confirm === "disconnect") connection.onDisconnect();
+    else connection.onForgetLocal();
+  };
+  const busy = connection.disconnecting || connection.forgetting;
   return (
     <Card>
-      <InfoRow label={t("settings.server")} value={connection.server} />
+      <InfoRow label={t("settings.server")} value={connection.server} selectable />
       <InfoRow label={t("settings.connection")} value={connection.status} />
       {connection.deviceName === null ? null : (
         <InfoRow label={t("settings.deviceName")} value={connection.deviceName} />
       )}
       {connection.serverVersion === null ? null : (
-        <InfoRow label={t("settings.serverVersion")} value={connection.serverVersion} />
+        <InfoRow label={t("settings.serverVersion")} value={connection.serverVersion} selectable />
       )}
       <Button
-        label={t("settings.disconnect")}
+        label={connection.disconnecting ? t("settings.disconnecting") : t("settings.disconnect")}
         variant="danger"
-        disabled={connection.disconnecting}
-        onPress={connection.onDisconnect}
+        disabled={busy}
+        onPress={() => ask("disconnect")}
       />
       {connection.disconnectFailed ? (
         <>
           <Text variant="meta" tone="problem" accessibilityRole="alert">
             {t("settings.disconnectFailed")}
           </Text>
-          <Button label={t("settings.forgetLocal")} onPress={connection.onForgetLocal} />
+          <Button
+            label={connection.forgetting ? t("settings.forgetting") : t("settings.forgetLocal")}
+            disabled={busy}
+            onPress={() => ask("forget")}
+          />
           {connection.forgetFailed ? (
             <Text variant="meta" tone="problem" accessibilityRole="alert">
               {t("settings.forgetFailed")}
@@ -98,23 +152,75 @@ function ConnectionCard({ connection }: { connection: SettingsConnection }) {
           ) : null}
         </>
       ) : null}
+      <ConfirmSheet
+        confirm={confirm}
+        visible={confirming}
+        onConfirm={confirmed}
+        onClose={() => setConfirming(false)}
+      />
     </Card>
   );
 }
 
 export interface SettingsNotifications {
   preferences: NotificationPreferences | null;
+  loading?: boolean;
   disabled: boolean;
   message: string | null;
   hint?: string | null;
+  badgeSync?: BadgeSync | null;
   onChange: (next: NotificationPreferences) => void;
+}
+
+function badgeFailureText(failure: BadgeFailure | null, after: number | null): string {
+  switch (failure) {
+    case "badge-off":
+      return t("settings.badgeFailure.badgeOff");
+    case "rejected":
+      return t("settings.badgeFailure.rejected");
+    case "not-applied":
+      return t("settings.badgeFailure.notApplied", { after: after ?? "" });
+    case "error":
+    case null:
+      return t("settings.badgeFailure.error");
+  }
+}
+
+function syncTimeText(at: string): string {
+  const date = new Date(at);
+  return t("settings.badgeSyncTime", {
+    month: date.getMonth() + 1,
+    day: date.getDate(),
+    hour: String(date.getHours()).padStart(2, "0"),
+    minute: String(date.getMinutes()).padStart(2, "0"),
+  });
+}
+
+function BadgeSyncLine({ sync }: { sync: BadgeSync }) {
+  const values = { count: sync.target, time: syncTimeText(sync.at) };
+  return (
+    <View testID="badge-sync">
+      {sync.ok ? (
+        <Text variant="meta">{t("settings.badgeSync", values)}</Text>
+      ) : (
+        <Text variant="meta" tone="problem">
+          {t("settings.badgeSyncFailed", {
+            ...values,
+            reason: badgeFailureText(sync.failure, sync.after),
+          })}
+        </Text>
+      )}
+    </View>
+  );
 }
 
 function NotificationSections({
   preferences,
+  loading = false,
   disabled,
   message,
   hint = null,
+  badgeSync = null,
   onChange,
 }: SettingsNotifications) {
   return (
@@ -128,6 +234,11 @@ function NotificationSections({
             {message}
           </Text>
         )}
+        {preferences === null && loading ? (
+          <View style={styles.switchPlaceholder}>
+            <Text variant="meta">{t("settings.notificationsLoading")}</Text>
+          </View>
+        ) : null}
         {preferences === null ? null : (
           <SwitchRow
             label={t("settings.notificationsOn")}
@@ -138,6 +249,7 @@ function NotificationSections({
         )}
         {hint === null ? null : <Text variant="meta">{hint}</Text>}
         <Text variant="meta">{t("settings.pushNotice")}</Text>
+        {badgeSync === null ? null : <BadgeSyncLine sync={badgeSync} />}
       </Card>
       {preferences === null ? null : (
         <>
@@ -228,11 +340,12 @@ export function SettingsScreen({
   privacyPolicyUrl?: string | null;
   onBack: () => void;
 }) {
+  const bottomInset = useBottomInset();
   return (
     <View style={styles.root}>
       {band}
       <ScreenHeader title={t("settings.title")} onBack={onBack} demo={demo !== undefined} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, bottomInset]}>
         {connection === undefined ? null : <ConnectionCard connection={connection} />}
         {notifications === undefined ? null : <NotificationSections {...notifications} />}
         {demo === undefined ? null : <DemoSections demo={demo} />}
@@ -247,4 +360,5 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { padding: space.s4, gap: space.s3 },
   infoRow: { gap: space.s1 },
+  switchPlaceholder: { minHeight: size.touchTarget, justifyContent: "center" },
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 
 import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "../dashboard/dashboard-screen";
@@ -6,9 +6,10 @@ import { Button, NoticeBand, Sheet } from "../design/components";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
 import { t } from "../i18n";
-import { ALL_WORKSPACES } from "../dashboard/model";
+import { ALL_WORKSPACES, runsOf } from "../dashboard/model";
 import { useAppBadge } from "../notifications/app-badge";
 import { destinationOf, pushOpenOf } from "../notifications/push-data";
+import { NotificationsScreen } from "../notifications/notifications-screen";
 import type { PushDevicePort, PushMemory, PushResponse } from "../notifications/push-port";
 import { useDeviceNotifications } from "../notifications/use-device-notifications";
 import type { PushNotice } from "../notifications/use-device-notifications";
@@ -72,14 +73,27 @@ function statusText({ phase, staleReason, neededUpdate }: SessionState): string 
   }
 }
 
+interface BandRetry {
+  reading: boolean;
+  onRetry: () => void;
+}
+
+function retryAction({ reading, onRetry }: BandRetry) {
+  return {
+    label: reading ? t("connection.band.reading") : t("connection.band.staleRetry"),
+    disabled: reading,
+    onPress: onRetry,
+  };
+}
+
 function StaleBand({
   fetchedAt,
   reason,
-  onRetry,
+  retry,
 }: {
   fetchedAt: number;
   reason: SessionState["staleReason"];
-  onRetry: () => void;
+  retry: BandRetry;
 }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -93,7 +107,7 @@ function StaleBand({
     <NoticeBand
       message={staleReasonText(reason)}
       detail={lastReadText(fetchedAt, now)}
-      action={{ label: t("connection.band.staleRetry"), onPress: onRetry }}
+      action={retryAction(retry)}
     />
   );
 }
@@ -101,36 +115,28 @@ function StaleBand({
 function ConnectionBand({
   state,
   workspaceId,
-  onRetry,
+  retry,
 }: {
   state: SessionState;
   workspaceId: string;
-  onRetry: () => void;
+  retry: BandRetry;
 }) {
   const fetchedAt = state.dashboards.get(workspaceId)?.fetchedAt;
   if (state.phase === "stale" && fetchedAt !== undefined) {
     return (
-      <StaleBand
-        key={fetchedAt}
-        fetchedAt={fetchedAt}
-        reason={state.staleReason}
-        onRetry={onRetry}
-      />
+      <StaleBand key={fetchedAt} fetchedAt={fetchedAt} reason={state.staleReason} retry={retry} />
     );
   }
   const message = bandText(state);
   if (message === null) return null;
   return state.phase === "stale" ? (
-    <NoticeBand
-      message={message}
-      action={{ label: t("connection.band.staleRetry"), onPress: onRetry }}
-    />
+    <NoticeBand message={message} action={retryAction(retry)} />
   ) : (
     <NoticeBand message={message} />
   );
 }
 
-type Screen = "dashboard" | "runners" | "settings";
+type Screen = "dashboard" | "notifications" | "runners" | "settings";
 
 function pushNoticeText(notice: PushNotice | null): string | null {
   switch (notice) {
@@ -201,10 +207,13 @@ export function LiveScreens({
     [client, session, cache],
   );
   const [screen, setScreen] = useState<Screen>("dashboard");
+  const [runnersBack, setRunnersBack] = useState<Screen>("dashboard");
   const [view, setView] = useState(INITIAL_DASHBOARD_VIEW);
   const [disconnecting, setDisconnecting] = useState(false);
   const [disconnectFailed, setDisconnectFailed] = useState(false);
+  const [forgetting, setForgetting] = useState(false);
   const [forgetFailed, setForgetFailed] = useState(false);
+  const [reading, setReading] = useState(false);
   const [foreground, setForeground] = useState(() => isForegroundAppState(AppState.currentState));
   const [openRun, setOpenRun] = useState<{ id: string; requestedAt: number } | null>(null);
   const notifications = useDeviceNotifications({
@@ -214,10 +223,13 @@ export function LiveScreens({
     foreground,
   });
   const clearOpenRun = useCallback(() => setOpenRun(null), []);
-  useAppBadge({
+  const badgeSync = useAppBadge({
     device: pushDevice,
+    client,
+    deviceId: state.device?.id ?? null,
     pushEnabled: notifications.preferences?.enabled ?? null,
     allWorkspaces: state.dashboards.get(ALL_WORKSPACES)?.data ?? null,
+    notifications: state.notifications,
     foreground,
   });
 
@@ -239,6 +251,7 @@ export function LiveScreens({
       }
       const reply = await client.notificationEvent(target.eventId);
       const destination = destinationOf(reply.ok ? reply.data : null);
+      setRunnersBack("dashboard");
       setScreen(destination.screen);
       if (destination.screen === "dashboard" && destination.run !== null) {
         setView((current) => ({
@@ -299,14 +312,39 @@ export function LiveScreens({
       workspaces: state.workspaces,
       runners: state.runners,
       dashboardFor: (workspaceId) => state.dashboards.get(workspaceId)?.data ?? null,
+      notifications: state.notifications,
     }),
-    [state.workspaces, state.runners, state.dashboards],
+    [state.workspaces, state.runners, state.dashboards, state.notifications],
   );
+  const findRun = useCallback(
+    (runId: string) => {
+      for (const { data } of state.dashboards.values()) {
+        const run = runsOf(data).find((candidate) => candidate.id === runId);
+        if (run !== undefined) return run;
+      }
+      return null;
+    },
+    [state.dashboards],
+  );
+  const notificationsUnsupported = state.notifications?.supported === false;
+  useEffect(() => {
+    if (notificationsUnsupported)
+      setScreen((current) => (current === "notifications" ? "dashboard" : current));
+  }, [notificationsUnsupported]);
+  const openRunners = (from: Screen) => {
+    setRunnersBack(from);
+    setScreen("runners");
+  };
 
+  const leaving = useRef(false);
+  const readingNow = useRef(false);
   const disconnect = async () => {
+    if (leaving.current) return;
+    leaving.current = true;
     setDisconnecting(true);
     setDisconnectFailed(false);
     const reply = await client.disconnect();
+    leaving.current = false;
     setDisconnecting(false);
     if (reply.ok || reply.failure.kind === "token-rejected") {
       session.stop();
@@ -317,19 +355,30 @@ export function LiveScreens({
     setDisconnectFailed(true);
   };
   const forgetLocal = async () => {
+    if (leaving.current) return;
+    leaving.current = true;
+    setForgetting(true);
     setForgetFailed(false);
-    if (await onForgetLocal()) {
+    const forgotten = await onForgetLocal();
+    leaving.current = false;
+    setForgetting(false);
+    if (forgotten) {
       session.stop();
       clearCache();
     } else setForgetFailed(true);
   };
+  const readAgain = async () => {
+    if (readingNow.current) return;
+    readingNow.current = true;
+    setReading(true);
+    await session.refresh().catch(() => undefined);
+    readingNow.current = false;
+    setReading(false);
+  };
+  const retry: BandRetry = { reading, onRetry: () => void readAgain() };
 
   const band = showsBand(state.phase) ? (
-    <ConnectionBand
-      state={state}
-      workspaceId={view.workspaceId}
-      onRetry={() => void session.refresh()}
-    />
+    <ConnectionBand state={state} workspaceId={view.workspaceId} retry={retry} />
   ) : null;
   const settings = (
     <SettingsScreen
@@ -342,14 +391,17 @@ export function LiveScreens({
         disconnectFailed,
         disconnecting,
         onDisconnect: () => void disconnect(),
+        forgetting,
         forgetFailed,
         onForgetLocal: () => void forgetLocal(),
       }}
       notifications={{
         preferences: notifications.preferences,
+        loading: notifications.preferences === null && notifications.notice !== "load-failed",
         disabled: notifications.busy || !notifications.supported,
         message: pushNoticeText(notifications.notice),
         hint: notifications.supported ? null : t("settings.pushUnsupported"),
+        badgeSync: notifications.supported ? badgeSync : null,
         onChange: notifications.change,
       }}
       onBack={() => setScreen("dashboard")}
@@ -358,11 +410,19 @@ export function LiveScreens({
 
   if (state.fetchedAt === null && state.phase !== "loading" && screen !== "settings") {
     return (
-      <View style={styles.problem}>
+      <View style={styles.problemRoot}>
         {band}
-        <Text variant="body">{t("connection.title")}</Text>
-        <Button label={t("common.retry")} onPress={() => void session.refresh()} />
-        <Button label={t("dashboard.settings")} onPress={() => setScreen("settings")} />
+        <View style={styles.problem}>
+          <Text variant="body">{t("connection.noData")}</Text>
+          {state.phase === "stale" ? null : (
+            <Button
+              label={reading ? t("connection.band.reading") : t("common.retry")}
+              disabled={reading}
+              onPress={retry.onRetry}
+            />
+          )}
+          <Button label={t("dashboard.settings")} onPress={() => setScreen("settings")} />
+        </View>
       </View>
     );
   }
@@ -393,25 +453,39 @@ export function LiveScreens({
           snapshot={snapshot}
           view={view}
           onViewChange={setView}
-          onOpenRunners={() => setScreen("runners")}
+          onOpenRunners={() => openRunners("dashboard")}
           onOpenSettings={() => setScreen("settings")}
+          onOpenNotifications={() => setScreen("notifications")}
           band={screen === "dashboard" ? band : null}
           actionsDisabled={state.phase !== "live" || !state.actionsReady}
           port={port}
           onRefresh={() => session.refresh()}
           {...(state.phase === "loading" || state.phase === "live"
             ? {}
-            : { onRetry: () => void session.refresh() })}
+            : { onRetry: retry.onRetry, retrying: reading })}
         />
       </KeptScreen>
       {screen === "dashboard" ? askSheet : null}
+      {screen === "notifications" ? (
+        <NotificationsScreen
+          band={band}
+          overview={state.notifications?.supported === true ? state.notifications : null}
+          workspaces={state.workspaces}
+          findRun={findRun}
+          port={port}
+          actionsDisabled={state.phase !== "live" || !state.actionsReady}
+          onRefresh={() => session.refresh()}
+          onBack={() => setScreen("dashboard")}
+          onOpenRunners={() => openRunners("notifications")}
+        />
+      ) : null}
       {screen === "runners" ? (
         <RunnersScreen
           band={band}
           loading={state.phase === "loading"}
           unavailable={!state.runnersRead}
           runners={state.runners}
-          onBack={() => setScreen("dashboard")}
+          onBack={() => setScreen(runnersBack)}
         />
       ) : null}
       {screen === "settings" ? settings : null}
@@ -420,5 +494,6 @@ export function LiveScreens({
 }
 
 const styles = StyleSheet.create({
+  problemRoot: { flex: 1 },
   problem: { flex: 1, padding: space.s4, gap: space.s3, justifyContent: "center" },
 });

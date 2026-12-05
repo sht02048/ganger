@@ -1,4 +1,5 @@
 import type {
+  AppNotificationOverview,
   V1Dashboard,
   V1DashboardRun,
   V1Runner,
@@ -11,6 +12,7 @@ import type { MobileSnapshot, WorkspaceOption } from "../screen-model";
 
 export interface DemoSnapshot extends MobileSnapshot {
   dashboardFor: (workspaceId: string) => V1Dashboard;
+  notifications: AppNotificationOverview;
 }
 
 const MINUTE = 60_000;
@@ -103,6 +105,107 @@ function demoDashboard(
       running: { todo: unfinished.filter(isTodo), rest: working },
       done: { todo: ended.filter(isTodo), rest: ended.filter((run) => !isTodo(run)) },
     },
+  };
+}
+
+function demoSinceMs(run: V1DashboardRun): number {
+  switch (run.state) {
+    case "waiting-for-input":
+      return run.waitingMs ?? 0;
+    case "disconnected":
+      return run.unreachableMs ?? 0;
+    case "ended":
+      return run.endedAgoMs;
+    case "queued":
+    case "running":
+    case "paused":
+      return 0;
+  }
+}
+
+function demoTodoLine(run: V1DashboardRun): string {
+  switch (run.state) {
+    case "waiting-for-input":
+      if (run.input?.kind === "permission") return `${run.input.detail} 실행 허용을 기다려요`;
+      if (run.input?.kind === "question") return run.input.summary;
+      return "확인을 기다려요";
+    case "disconnected":
+      return `${run.runner?.name ?? "러너"}에 닿지 않아요`;
+    case "ended":
+      return "완료 보고(실패)";
+    case "queued":
+    case "running":
+    case "paused":
+      return "";
+  }
+}
+
+function demoNotifications(
+  now: Date,
+  allRuns: ReadonlyArray<V1DashboardRun>,
+): AppNotificationOverview {
+  const at = (agoMs: number) => new Date(now.getTime() - agoMs).toISOString();
+  const todo = allRuns
+    .flatMap((run) => {
+      const kind = demoTodoTag(run);
+      return kind === null
+        ? []
+        : [{ kind, line: demoTodoLine(run), run: { ...run, todoTag: kind } }];
+    })
+    .sort((a, b) => demoSinceMs(a.run) - demoSinceMs(b.run));
+  const runTarget = (key: string, workspace: WorkspaceOption = payments) => ({
+    kind: "run" as const,
+    runId: `run-${key}`,
+    workspaceId: workspace.id,
+    ticketKey: key,
+  });
+  return {
+    supported: true,
+    todoCount: todo.length,
+    todo,
+    runners: [
+      {
+        id: 41,
+        seq: 41,
+        kind: "runner-offline",
+        target: { kind: "runner", runnerId: "runner-studio" },
+        subject: "studio",
+        detail: null,
+        ticketTitle: null,
+        body: null,
+        createdAt: at(18 * MINUTE),
+        resolvedAt: null,
+      },
+    ],
+    history: [
+      {
+        id: 38,
+        kind: "question",
+        target: runTarget("ACME-120"),
+        subject: "ACME-120",
+        title: "환율 API 교체",
+        createdAt: at(HOUR),
+        resolvedAt: at(HOUR),
+      },
+      {
+        id: 31,
+        kind: "human-check",
+        target: runTarget("ACME-117"),
+        subject: "ACME-117",
+        title: "관리자 환불 권한 분리",
+        createdAt: at(5 * HOUR),
+        resolvedAt: at(4 * HOUR),
+      },
+      {
+        id: 27,
+        kind: "failed",
+        target: runTarget("ACME-115"),
+        subject: "ACME-115",
+        title: "환불 내역 CSV 내보내기",
+        createdAt: at(DAY + 3 * HOUR),
+        resolvedAt: at(3 * HOUR),
+      },
+    ],
   };
 }
 
@@ -392,6 +495,7 @@ export function busySnapshot(now: Date): DemoSnapshot {
     workspaces,
     runners,
     dashboardFor: (workspaceId) => demoDashboard(runs, runners, workspaceId, workspaces),
+    notifications: demoNotifications(now, runs),
   };
 }
 
@@ -401,5 +505,6 @@ export function emptySnapshot(): DemoSnapshot {
     workspaces,
     runners: [],
     dashboardFor: (workspaceId) => demoDashboard([], [], workspaceId, workspaces),
+    notifications: { supported: true, todoCount: 0, todo: [], runners: [], history: [] },
   };
 }

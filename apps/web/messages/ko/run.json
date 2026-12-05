@@ -2,8 +2,52 @@
   "documentTitle": "{ticket} 런 · Ganger",
   "documentTitleNotFound": "런 · Ganger",
   "metaSeparator": " · ",
-  "openInTracker": "트래커에서 열기",
   "newTab": "새 탭에서 열려요",
+  "head": {
+    "worked": "{duration} 일함",
+    "notStarted": "시작 전",
+    "exchanges": "주고받음 {count}번",
+    "runs": "런 {count}개",
+    "workedTotal": "일한 시간 합계 {duration}",
+    "pr": "PR {pr}",
+    "openPr": "PR {pr} 열기",
+    "openTicket": "{key} 티켓을 트래커에서 열기"
+  },
+  "tabs": {
+    "label": "런 보기",
+    "exchange": "주고받은 말",
+    "brief": "받은 지시서",
+    "log": "터미널 끝부분",
+    "info": "정보"
+  },
+  "lane": {
+    "label": "주고받은 말",
+    "operator": "나",
+    "expand": "전체 보기",
+    "collapse": "접기",
+    "question": "질문했어요",
+    "human-check": "Human Check를 요청했어요",
+    "permission": "Permission을 요청했어요",
+    "report": "완료를 보고했어요",
+    "reportFailure": "실패를 보고했어요",
+    "choices": "고를 수 있던 답",
+    "chosen": "고른 답",
+    "answer": "답했어요",
+    "after": "{duration} 뒤",
+    "denied": "거절했어요",
+    "message": "에이전트에게 보냈어요",
+    "delivery": {
+      "sending": "전하는 중",
+      "sent": "전달됨",
+      "failed": "실패"
+    },
+    "lastOutput": "마지막 출력",
+    "continued": "이어서 맡겼어요",
+    "continuedAnswer": "이어서 맡기며 답했어요",
+    "continuedHumanCheck": "이어서 맡기며 Human Check에 답했어요",
+    "run": "런 #{number}",
+    "continuedRun": "런 #{number} · 이어서 맡김"
+  },
   "backTo": {
     "dashboard": "Dashboard로 돌아가기",
     "tickets": "Tickets로 돌아가기",
@@ -140,23 +184,18 @@
   },
   "actionFailed": "요청을 남기지 못했어요. 잠시 뒤 다시 해 주세요.",
   "timeline": {
-    "title": "지나온 일",
     "assigned": "할당",
     "started": "시작",
     "waiting-for-input": "Waiting for Input",
     "resumed": "다시 실행",
-    "question": "Question",
-    "human-check": "Human Check",
-    "answer": "답",
-    "permission": "Permission",
     "unreachable": "ssh 실패 시작",
     "disconnected": "Disconnected",
     "reconnected": "다시 연결",
     "cancel-requested": "취소 요청",
     "ended": "종료",
     "later-pr": "이후 PR 상태",
-    "denied": "거절",
-    "operator-message": "운영자가 보냄",
+    "pr-opened": "PR {pr}{digit, plural, =2 {를} =4 {를} =5 {를} =9 {를} other {을}} 열었어요",
+    "merged": "PR {pr} 머지됐어요",
     "mcp": "MCP · {client}",
     "mcpRejected": "{tool} · 하지 못했어요: {reason}",
     "mcpTool": {
@@ -218,18 +257,12 @@
       "unavailable": "MCP 서버가 설치 폴더를 몰라요. Settings에서 바꿔 주세요"
     },
     "paused": "멈춤",
-    "unpaused": "재개",
-    "continued-from": "런 #{number}{digit, plural, =2 {를} =4 {를} =5 {를} =9 {를} other {을}} 이어서 시작",
-    "continued-by": "런 #{number}에 이어서 맡김"
-  },
-  "report": {
-    "label": "완료 보고",
-    "none": "에이전트가 보낸 완료 보고가 없어요."
+    "unpaused": "재개"
   },
   "brief": {
-    "title": "받은 지시서",
     "body": "이 런을 시작할 때 에이전트에게 보낸 지시서 전체예요. Workspace 지시를 바꿔도 이 내용은 그대로예요.",
-    "label": "받은 지시서 전체"
+    "label": "받은 지시서 전체",
+    "none": "이 런에 저장된 받은 지시서가 없어요."
   },
   "log": {
     "title": "터미널 끝부분",
@@ -251,12 +284,17 @@
     "label": "런 정보",
     "runner": "러너",
     "agentModel": "에이전트·모델",
-    "waitedExecuted": "대기·실행",
+    "branch": "브랜치",
+    "waitedExecuted": "기다림·일함",
+    "result": "에이전트 결과",
     "worktree": "워크트리",
     "notStarted": "아직 시작하지 않았어요",
     "noRunner": "아직 정하지 않았어요",
     "defaultModel": "러너 기본값을 써요",
-    "runnerOffline": "Offline"
+    "runnerOffline": "Offline",
+    "chainRun": "런 #{number}",
+    "chainWaited": "{duration} 기다림",
+    "chainWorked": "{duration} 일함"
   },
   "ci": {
     "success": "통과",
@@ -317,12 +355,6 @@
       "unknown": "잠시 뒤 다시 해 주세요."
     }
   },
-  "lastOutput": {
-    "title": "멈추기 전 마지막 출력",
-    "body": "러너에 남은 마지막 출력이에요. 무엇을 하다 멈췄는지 확인하고 재개해 주세요.",
-    "none": "러너에서 마지막 출력을 읽지 못했어요.",
-    "linesLabel": "마지막 출력 줄"
-  },
   "prUnread": {
     "title": "PR 정보를 읽지 못했어요",
     "no-access": "GitHub 토큰이 이 저장소를 볼 수 없어요. Settings에서 토큰의 저장소 권한을 확인해 주세요. 읽을 때까지 워크트리를 남겨 두고 worker가 다시 읽어요.",
@@ -362,8 +394,6 @@
   },
   "continuation": {
     "title": "이어서 맡긴 런",
-    "from": "런 #{number}{digit, plural, =2 {를} =4 {를} =5 {를} =9 {를} other {을}} 이어서",
-    "by": "런 #{number}에 이어서 맡겼어요",
     "place": {
       "pending": "시작할 때 워크트리와 브랜치를 확인해요.",
       "same-worktree": "같은 워크트리와 브랜치에서 이어서 일해요.",
@@ -372,5 +402,11 @@
       "notStarted": "이 런은 시작하기 전에 끝났어요."
     }
   },
-  "prHandedOver": "{pr} · 다음 런으로 넘겼어요"
+  "prHandedOver": "{pr} · 다음 런으로 넘겼어요",
+  "lastOutput": {
+    "title": "멈추기 전 마지막 출력",
+    "body": "러너에 남은 마지막 출력이에요. 무엇을 하다 멈췄는지 확인하고 재개해 주세요.",
+    "none": "러너에서 마지막 출력을 읽지 못했어요.",
+    "linesLabel": "마지막 출력 줄"
+  }
 }

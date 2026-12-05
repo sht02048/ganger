@@ -34,6 +34,7 @@
     "queued": "Queued",
     "paused": "Paused",
     "canceled": "Canceled",
+    "resolved": "해결됨",
     "unknown": "알 수 없는 상태"
   },
   "dashboard": {
@@ -42,6 +43,8 @@
     "chooseWorkspace": "Workspace 고르기",
     "workspaceButton": "Workspace 고르기, {name}",
     "columnWithTodo": "{column}, 처리할 일 {count}개",
+    "notifications": "알림",
+    "notificationsWithTodo": "알림, 처리할 일 {count}개",
     "runners": "Runners",
     "runnersWithIssues": "Runners, 문제 러너 {count}대",
     "settings": "설정",
@@ -79,7 +82,8 @@
       "done": "최근 7일 동안 끝난 런이 없어요",
       "todo": "처리할 일이 없어요"
     },
-    "empty": "에이전트가 묻거나 멈추면 알려 줄게요."
+    "empty": "에이전트가 묻거나 멈추면 알려 줄게요.",
+    "settledLimit": "최근 {count}개만 보여요"
   },
   "card": {
     "cancelling": "취소 중",
@@ -159,10 +163,7 @@
     "ticketName": "{key} {title}"
   },
   "cardSheet": {
-    "ticketTile": "Linear 티켓",
     "ticketTileLabel": "Linear에서 {key} 열기",
-    "prCaption": "GitHub",
-    "detail": "런 상세 보기",
     "clearTodoHint": "To do에서 빼요",
     "time": "· {time}"
   },
@@ -209,6 +210,32 @@
     "usageUnknown": "알 수 없는 상태: {providers}",
     "usageListSeparator": ", "
   },
+  "notifications": {
+    "title": "알림",
+    "todo": "처리할 일 {count}",
+    "runners": "러너",
+    "history": "지난 알림 · {days}일",
+    "empty": "받은 알림이 없어요. 에이전트가 묻거나 멈추면 여기에 모아 둘게요.",
+    "resolved": "해결됨 · {time}",
+    "kind": {
+      "question": "Question",
+      "permission": "Permission",
+      "human-check": "Human Check",
+      "waiting-for-input": "Waiting for Input",
+      "failed": "Failed",
+      "disconnected": "Disconnected",
+      "runner-offline": "Offline",
+      "runner-auth": "Runner Issue",
+      "runner-usage-limit": "Runner Issue",
+      "unknown": "알 수 없는 알림"
+    },
+    "runnerLine": {
+      "runner-offline": "오케스트레이터가 이 러너에 닿지 않아요",
+      "runner-auth": "GitHub 인증을 다시 해야 해요",
+      "runner-usage-limit": "사용량 한도에 닿았어요",
+      "unknown": "러너에 문제가 있어요"
+    }
+  },
   "settings": {
     "title": "설정",
     "server": "연결한 서버",
@@ -233,6 +260,15 @@
     "pushSaveFailed": "알림 설정을 저장하지 못했어요. 다시 해 주세요.",
     "pushLoadFailed": "알림 설정을 불러오지 못했어요.",
     "pushUnsupported": "알림은 iPhone 앱에서 켤 수 있어요.",
+    "badgeSync": "아이콘 숫자: 마지막 맞춤 {count} · {time}",
+    "badgeSyncFailed": "아이콘 숫자: 마지막 맞춤 {count} 실패 · {time} · {reason}",
+    "badgeSyncTime": "{month}월 {day}일 {hour}:{minute}",
+    "badgeFailure": {
+      "badgeOff": "iPhone 설정에서 Ganger 배지가 꺼져 있어요",
+      "rejected": "iPhone이 숫자를 바꾸지 않았어요",
+      "notApplied": "바꾼 뒤에도 숫자가 달라요(지금 {after})",
+      "error": "숫자를 바꾸다 오류가 났어요"
+    },
     "pushAskTitle": "에이전트가 부르면 알려 줄게요",
     "pushAskBody": "에이전트가 묻거나 멈추면 알림을 보내요. 알림은 Expo Push를 거쳐 오고 티켓 내용은 싣지 않아요. 계속을 누르면 알림을 켜요. iPhone이 허용할지 물으면 거기서 고를 수 있어요. 나중에 설정에서 바꿀 수 있어요.",
     "pushAskContinue": "계속",
@@ -251,7 +287,20 @@
     "forgetLocal": "이 기기에서만 지우기",
     "exitDemo": "데모 끝내기",
     "connectionServerError": "서버가 요청을 처리하지 못했어요",
-    "forgetFailed": "이 기기에서 연결을 지우지 못했어요. 다시 해 주세요."
+    "forgetFailed": "이 기기에서 연결을 지우지 못했어요. 다시 해 주세요.",
+    "disconnecting": "끊는 중이에요",
+    "forgetting": "지우는 중이에요",
+    "disconnectConfirm": {
+      "title": "이 기기 연결을 끊을까요?",
+      "body": "끊으면 Mac에서 QR을 다시 읽어야 해요",
+      "confirm": "연결 끊기"
+    },
+    "forgetConfirm": {
+      "title": "이 기기에서만 지울까요?",
+      "body": "지우면 Mac에서 QR을 다시 읽어야 해요. 서버 목록에는 이 기기가 남아요",
+      "confirm": "이 기기에서 지우기"
+    },
+    "notificationsLoading": "불러오는 중이에요"
   },
   "names": {
     "agent": {
@@ -284,9 +333,9 @@
     "scan": "QR 읽기",
     "scanning": "QR을 화면에 맞춰 주세요",
     "stopScan": "그만 읽기",
-    "cameraDenied": "카메라를 쓸 수 없어요. 서버 맥의 Settings › 모바일에서 QR 내용 복사를 누른 뒤 아래에서 코드를 붙여 넣으면 연결할 수 있어요. 카메라는 iPhone 설정의 Ganger에서 허용할 수 있어요.",
+    "cameraDenied": "카메라를 쓸 수 없어요. QR 내용을 붙여 넣어 연결해 주세요.",
     "connecting": "연결하는 중이에요",
-    "paste": "코드 붙여 넣어 연결",
+    "paste": "QR 내용 붙여 넣어 연결",
     "pasteLabel": "QR 내용 붙여 넣기",
     "pasteSubmit": "붙여 넣은 내용으로 연결",
     "demo": "서버 없이 둘러보기",
@@ -312,10 +361,13 @@
       "staleRetry": "다시 읽기",
       "hostBlocked": "서버가 이 주소를 허용하지 않아요. 서버 맥의 Settings › 모바일에서 휴대폰에서 열기를 켜 주세요. 연결은 그대로 뒀어요.",
       "reasonUnreachable": "서버에 닿지 않아요",
-      "reasonServerError": "서버가 요청을 처리하지 못했어요"
+      "reasonServerError": "서버가 요청을 처리하지 못했어요",
+      "reading": "읽는 중이에요"
     },
     "noWorkspaceData": "이 Workspace는 아직 받은 내용이 없어요.",
-    "saveFailed": "이 기기에 연결을 저장하지 못했어요. QR을 새로 띄워 다시 연결해 주세요."
+    "saveFailed": "이 기기에 연결을 저장하지 못했어요. QR을 새로 띄워 다시 연결해 주세요.",
+    "openSettings": "설정 열기",
+    "noData": "아직 받은 내용이 없어요. 서버에 닿으면 보여 줄게요"
   },
   "actions": {
     "loading": "내용을 불러오는 중이에요",
@@ -379,27 +431,27 @@
       "choices": "답 고르기",
       "other": "다르게 답하기",
       "otherLabel": "직접 쓴 답",
-      "otherPlaceholder": "에이전트에게 보낼 답을 써 주세요",
-      "irreversible": "보내면 되돌릴 수 없어요",
       "send": "보내기",
-      "foldedChoices": "선택지 {count}개 대신 다르게 답해요 · 선택지 보기",
       "structure": {
         "reasons": "이유",
         "effects": "선택지별 영향",
         "refs": "근거",
-        "source": "에이전트가 쓴 원문",
-        "recommended": "추천",
-        "other": "직접 쓰기",
-        "noteLabel": "덧붙일 말",
-        "notePlaceholder": "덧붙일 말 (선택)",
-        "preselected": "추천을 미리 골라 뒀어요",
-        "pick": "답을 하나 골라 주세요"
+        "recommended": "추천"
       },
       "sent": {
-        "sending": "보냈어요 · 러너에 전하는 중",
-        "delivered": "전달됐어요 · 에이전트가 이어서 일해요",
-        "detail": "“{answer}”",
-        "detailWithNote": "“{answer}” — {note}"
+        "title": "보낸 답",
+        "sending": "러너에 전하는 중",
+        "delivered": "전달됐어요",
+        "unconfirmed": "아직 전달을 확인하지 못했어요",
+        "withNote": "{answer} — {note}"
+      },
+      "otherPlaceholder": "에이전트에게 보낼 답",
+      "rowHint": "누르면 5초 뒤에 보내요",
+      "cancel": "취소",
+      "undo": {
+        "label": "보낼게요 — {answer}",
+        "action": "되돌리기",
+        "seconds": "{seconds}초"
       }
     },
     "humanCheck": {
@@ -407,36 +459,36 @@
       "confirm": "확인했어요",
       "requestChanges": "고쳐 주세요",
       "cancelNote": "취소",
-      "sendNote": "보내기",
-      "later": "나중에",
-      "unfold": "펼치기"
+      "sendNote": "보내기"
     },
     "deny": {
       "reasonLabel": "거절 이유(선택)",
-      "allowOnRunner": "허용은 러너의 Orca에서 해요",
-      "send": "거절 보내기"
+      "allowOnRunner": "허용은 러너의 Orca에서 해요.",
+      "send": "거절 보내기",
+      "title": "명령을 실행해도 될까요?",
+      "open": "거절",
+      "cancel": "취소",
+      "sent": "거절함"
     },
     "cancel": {
       "title": "이 런을 취소할까요?",
       "body": "worker가 에이전트를 멈추고 런을 끝내요. 끝낸 런은 되돌릴 수 없어요.",
-      "confirm": "런 취소하기"
+      "confirm": "런 취소하기",
+      "done": "런을 취소했어요"
     },
     "menu": {
-      "openTicket": "Linear에서 열기",
       "cancel": "런 취소",
       "clearTodo": "확인했어요",
-      "ticketFailedTitle": "Linear를 열지 못했어요",
       "ticketFailed": "Linear 티켓을 열지 못했어요. 잠시 뒤 다시 해 주세요.",
-      "prFailedTitle": "PR을 열지 못했어요",
-      "prFailed": "GitHub에서 PR을 열지 못했어요. 잠시 뒤 다시 해 주세요.",
-      "demoTitle": "데모 모드"
+      "prFailed": "GitHub에서 PR을 열지 못했어요. 잠시 뒤 다시 해 주세요."
     },
     "retry": {
       "title": "다시 맡길까요?",
       "body": "이전 런과 같은 저장소·러너·에이전트로 새 런을 시작해요.",
       "same": "{runner} · {agent}",
       "confirm": "다시 맡기기",
-      "unavailable": "같은 러너와 저장소로 맡길 수 없어요. 웹이나 데스크톱에서 맡겨 주세요."
+      "unavailable": "같은 러너와 저장소로 맡길 수 없어요. 웹이나 데스크톱에서 맡겨 주세요.",
+      "done": "다시 맡겼어요"
     },
     "continue": {
       "open": "이어서 맡기기",
@@ -450,28 +502,12 @@
     },
     "resumeFailedTitle": "재개하지 못했어요",
     "clearTodo": {
-      "done": "To do에서 뺐어요",
-      "failedTitle": "To do에서 빼지 못했어요"
-    },
-    "folded": {
-      "label": "{key} · {kind}",
-      "expand": "전체 보기",
-      "fold": "접기",
-      "accessibilityLabel": "{label}, {text}"
+      "done": "To do에서 뺐어요"
     }
   },
   "runDetail": {
     "prLink": "PR {pr}",
-    "prLinkLabel": "PR {pr} GitHub에서 열기",
-    "prStateChip": {
-      "open": "Open",
-      "merged": "Merged",
-      "closed": "Closed",
-      "unknown": "알 수 없는 상태",
-      "since": "{state} · {time}"
-    },
     "prUnreadChip": "PR 못 읽음",
-    "ciLabel": "CI {state}",
     "ci": {
       "success": "통과",
       "failure": "실패",
@@ -535,22 +571,14 @@
     "agent": "에이전트",
     "worked": "일한 시간",
     "notStarted": "시작 전",
-    "now": "지금",
-    "running": "에이전트가 일하고 있어요. 끝나면 Done으로 옮겨요.",
     "inputUnknown": "무엇을 기다리는지 아직 읽지 못했어요",
-    "failed": "런이 실패했어요. 이유를 보고 다시 맡길 수 있어요.",
     "waitingFor": {
-      "question": "질문에 답을 기다려요",
       "questionAnswered": "답을 보냈어요. 에이전트가 읽기를 기다려요",
-      "humanCheck": "Human Check를 기다려요",
       "humanCheckAnswered": "확인을 보냈어요. 에이전트가 읽기를 기다려요",
-      "permission": "허용을 기다려요",
       "permissionDenied": "거절을 보냈어요. 에이전트가 읽기를 기다려요"
     },
     "agentResult": "에이전트 결과",
     "noAgentResult": "아직 없어요",
-    "ticket": "티켓",
-    "ticketValue": "{key} · {project}",
     "pr": {
       "none": "아직 PR이 없어요",
       "noneYet": "에이전트가 PR을 만들면 여기에 보여요",
@@ -564,9 +592,67 @@
     },
     "humanCheck": {
       "checks": "확인할 것",
-      "risk": "위험",
       "refs": "근거",
-      "more": "{count}개 더 보기"
+      "riskLine": "위험 · {risk}"
+    },
+    "prDot": "PR에 문제가 있어요",
+    "ticketCard": {
+      "caption": "Linear",
+      "captionWithProject": "Linear · {project}",
+      "open": "열기 ↗"
+    },
+    "prPage": {
+      "state": {
+        "open": "열림",
+        "merged": "머지됨",
+        "closed": "닫힘"
+      },
+      "ci": "CI",
+      "ciState": {
+        "success": "통과했어요",
+        "failure": "실패했어요",
+        "pending": "도는 중"
+      },
+      "conflict": "충돌",
+      "conflictState": {
+        "yes": "있어요",
+        "no": "없어요"
+      },
+      "merge": "머지",
+      "mergeState": {
+        "ready": "할 수 있어요",
+        "blocked": "아직 못 해요",
+        "merged": "머지됐어요",
+        "closed": "닫혀서 못 해요"
+      },
+      "openGithub": "GitHub에서 열기"
+    },
+    "history": {
+      "title": "지난 질문",
+      "row": "지난 질문 {count}",
+      "rowLabel": "지난 질문 {count}개, 마지막 답 {answer}",
+      "fold": "접기",
+      "more": "{count}개 더 보기",
+      "kind": {
+        "question": "질문",
+        "humanCheck": "Human Check",
+        "permission": "Permission"
+      },
+      "written": "직접 씀",
+      "decision": {
+        "confirmed": "확인했어요",
+        "changesRequested": "고쳐 주세요"
+      },
+      "permission": {
+        "denied": "거절함",
+        "allowedOnRunner": "러너에서 허용됨",
+        "handled": "처리됨"
+      },
+      "withNote": "{answer} — {note}",
+      "writtenAnswer": "✎ {answer}",
+      "meta": "{kind} · {time}",
+      "failed": "지난 질문을 불러오지 못했어요",
+      "retry": "다시 시도"
     }
   }
 }

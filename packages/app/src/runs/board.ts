@@ -1,13 +1,12 @@
 import { z } from "zod";
-import type { RunNextStep } from "../run-next-step.js";
 import type { WorkspaceChoice } from "../shell/model.js";
 import { STATS_PERIOD_DAYS } from "../stats/model.js";
 import { pickConditions } from "./conditions.js";
 import type { RunConditions } from "./conditions.js";
+import { currentPrState } from "./model.js";
 import type { RunCondition, RunView } from "./model.js";
-
-export const RUNNER_CARD_VISIBLE_RUNS = 4;
-export const WAITING_CARD_VISIBLE_RUNS = 5;
+import { DAY_MS, calendarDay } from "../time-zone.js";
+import type { AgentResult } from "@ganger/core";
 
 export const RUN_BOARD_DAYS = [1, ...STATS_PERIOD_DAYS] as const;
 export type RunBoardDays = (typeof RUN_BOARD_DAYS)[number];
@@ -27,8 +26,16 @@ export function pickBoardConditions(search: {
   return { ...pickConditions(rest), ...(days === undefined ? {} : { days }) };
 }
 
-export const ENDED_VIEWS = ["review", "all"] as const;
-export type EndedView = (typeof ENDED_VIEWS)[number];
+export const RUN_LIST_VIEWS = ["all", "now", "ended", "problem"] as const;
+export type RunListView = (typeof RUN_LIST_VIEWS)[number];
+export const DEFAULT_RUN_LIST_VIEW: RunListView = "all";
+export const runListViewSearchSchema = z.enum([...RUN_LIST_VIEWS, "review"]);
+export type RunListViewSearch = z.infer<typeof runListViewSearchSchema>;
+
+export function runListViewOf(value: RunListViewSearch | undefined): RunListView {
+  if (value === undefined) return DEFAULT_RUN_LIST_VIEW;
+  return value === "review" ? "problem" : value;
+}
 
 export type WaitingFor = "question" | "permission" | "human-check";
 
@@ -38,34 +45,43 @@ export type BoardRun = RunView & {
   runnerId: string | null;
   waitingFor: WaitingFor | null;
   handledInput: HandledInput | null;
-  nextStep: RunNextStep;
-  canContinue: boolean;
 };
 
-export interface RunnerSeats {
+export interface RunnerChoice {
   id: string;
   name: string;
-  online: boolean;
-  capacity: number;
-  used: number;
-  otherWorkspaces: OtherWorkspaceRuns;
 }
 
-export interface OtherWorkspaceRuns {
-  count: number;
-  onlyWorkspaceId: string | null;
+export type RunListCounts = Record<RunListView, number>;
+
+export interface RunsSummary {
+  ended: number;
+  merged: number;
+  problem: number;
+  medianWorkedMs: number | null;
 }
+
+export type RunGroup =
+  | { kind: "live" | "queued"; count: number; runs: BoardRun[] }
+  | {
+      kind: "day";
+      day: number;
+      relative: "today" | "yesterday" | null;
+      count: number;
+      runs: BoardRun[];
+    };
 
 export interface RunsBoardPage {
   workspace: WorkspaceChoice;
-  active: BoardRun[];
-  ended: BoardRun[];
-  endedCounts: { review: number; all: number };
-  endedView: EndedView;
+  view: RunListView;
+  groups: RunGroup[];
+  counts: RunListCounts;
+  summary: RunsSummary;
   failedOnly: boolean;
   days: RunBoardDays;
+  shownEnded: number;
   moreEnded: boolean;
-  runners: RunnerSeats[];
+  runners: RunnerChoice[];
   conditions: RunCondition[];
 }
 
@@ -79,25 +95,14 @@ export type RunWord =
   | "cancelling"
   | "paused"
   | "disconnected"
-  | "queued"
-  | "done"
-  | "needs-review"
-  | "failed"
-  | "canceled";
-
-export type PrProblem = "ci-failed" | "conflict";
-
-export function prProblemOf(run: BoardRun): PrProblem | null {
-  if (run.nextStep === "pr-ci-failed") return "ci-failed";
-  return run.nextStep === "pr-conflict" ? "conflict" : null;
-}
+  | "queued";
 
 export function isCancelling(run: BoardRun): boolean {
   return run.state !== "ended" && run.cancelling;
 }
 
-export function runWord(run: BoardRun): RunWord {
-  if (isCancelling(run)) return "cancelling";
+export function runWord(run: Exclude<BoardRun, { state: "ended" }>): RunWord {
+  if (run.cancelling) return "cancelling";
   switch (run.state) {
     case "running":
     case "paused":
@@ -108,98 +113,97 @@ export function runWord(run: BoardRun): RunWord {
       if (run.handledInput === "answered") return "answer-sent";
       if (run.handledInput === "denied") return "permission-denied";
       return run.waitingFor ?? "question";
-    case "ended":
-      switch (run.summary) {
-        case "failed":
-        case "canceled":
-          return run.summary;
-        case "succeeded":
-          return prProblemOf(run) === null ? "done" : "needs-review";
-      }
   }
 }
 
-export function needsReview(run: BoardRun): boolean {
-  if (run.state !== "ended" || run.summary === "canceled") return false;
-  return run.nextStep === "failed" || prProblemOf(run) !== null;
+export function isPrCiFailed(run: BoardRun): boolean {
+  if (run.state !== "ended" || run.pullRequest === null) return false;
+  if (currentPrState(run) === "merged") return false;
+  return run.pullRequest.ci === "failure" || run.pullRequest.signals?.ciFailed === true;
 }
 
-export interface RunnerCard extends RunnerSeats {
-  runs: BoardRun[];
-  dimmed: boolean;
+export function isProblemRun(run: BoardRun): boolean {
+  if (run.state !== "ended") return false;
+  return run.summary === "failed" || run.summary === "canceled" || isPrCiFailed(run);
 }
 
-function isWaitingForPerson(run: BoardRun): boolean {
-  return run.state === "waiting-for-input" && run.handledInput === null && !isCancelling(run);
+export type EndedPrResult = "merged" | "open" | "closed" | "ci-failed" | "unknown";
+
+export type EndedResult =
+  | { kind: "agent"; agentResult: AgentResult }
+  | { kind: "no-pr" }
+  | { kind: "pr"; pr: string; result: EndedPrResult };
+
+export function endedResultOf(run: Extract<BoardRun, { state: "ended" }>): EndedResult {
+  if (run.summary !== "succeeded") return { kind: "agent", agentResult: run.agentResult };
+  const pr = run.pullRequest;
+  if (pr === null || pr.displayId === "") return { kind: "no-pr" };
+  if (isPrCiFailed(run)) return { kind: "pr", pr: pr.displayId, result: "ci-failed" };
+  const state = currentPrState(run);
+  return { kind: "pr", pr: pr.displayId, result: state === "none" ? "unknown" : state };
 }
 
-function isCutOff(run: BoardRun): boolean {
-  return run.state === "disconnected" && !isCancelling(run);
+export function medianOf(values: ReadonlyArray<number>): number | null {
+  const sorted = values.toSorted((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  const upper = sorted[middle];
+  if (upper === undefined) return null;
+  if (sorted.length % 2 === 1) return upper;
+  const lower = sorted[middle - 1] ?? upper;
+  return Math.round((lower + upper) / 2);
 }
 
-function needsPerson(run: BoardRun): boolean {
-  return isWaitingForPerson(run) || isCutOff(run);
+export function summarizeEnded(ended: ReadonlyArray<BoardRun>): RunsSummary {
+  const finished = ended.filter((run) => run.state === "ended");
+  return {
+    ended: finished.length,
+    merged: finished.filter((run) => run.pullRequest !== null && currentPrState(run) === "merged")
+      .length,
+    problem: finished.filter(isProblemRun).length,
+    medianWorkedMs: medianOf(
+      finished.flatMap((run) => (run.executionMs === null ? [] : [run.executionMs])),
+    ),
+  };
 }
 
-function cardRunRank(run: BoardRun): number {
-  if (isCancelling(run)) return 4;
-  if (isWaitingForPerson(run)) return 0;
-  if (isCutOff(run)) return 1;
-  return run.state === "running" || run.state === "waiting-for-input" ? 2 : 3;
+export function isLive(run: BoardRun): boolean {
+  return run.state !== "ended" && run.state !== "queued";
 }
 
-function cardTier(card: { online: boolean; runs: ReadonlyArray<BoardRun> }): number {
-  if (card.runs.some(needsPerson)) return 0;
-  if (card.runs.length > 0) return 1;
-  return card.online ? 2 : 3;
-}
-
-export function runnerCards(
-  runners: ReadonlyArray<RunnerSeats>,
-  active: ReadonlyArray<BoardRun>,
-  conditions: ReadonlyArray<RunCondition> = [],
-  runnerId?: string,
-): RunnerCard[] {
-  const byRunner = new Map<string, BoardRun[]>();
-  for (const run of active) {
-    if (run.state === "queued" || run.runnerId === null) continue;
-    byRunner.set(run.runnerId, [...(byRunner.get(run.runnerId) ?? []), run]);
-  }
-  const known = new Set(runners.map((runner) => runner.id));
-  const removed = [...byRunner.entries()]
-    .filter(([id]) => !known.has(id))
-    .map(([id, runs]): RunnerSeats => ({
-      id,
-      name: runs[0]?.runner?.name ?? id,
-      online: false,
-      capacity: 0,
-      used: runs.length,
-      otherWorkspaces: { count: 0, onlyWorkspaceId: null },
-    }));
-  const narrowed = conditions.some((c) => c.key === "project" || c.key === "agent");
-  return [...runners, ...removed]
-    .filter((runner) => runnerId === undefined || runner.id === runnerId)
-    .map((runner): RunnerCard => {
-      const runs = (byRunner.get(runner.id) ?? []).toSorted(
-        (a, b) => cardRunRank(a) - cardRunRank(b) || (b.executionMs ?? 0) - (a.executionMs ?? 0),
-      );
-      return { ...runner, runs, dimmed: !runner.online && runs.length === 0 };
-    })
-    .filter((card) => !narrowed || card.runs.length > 0)
-    .toSorted((a, b) => cardTier(a) - cardTier(b) || a.name.localeCompare(b.name));
-}
-
-export function waitingRuns(active: ReadonlyArray<BoardRun>): BoardRun[] {
-  return active
+export function queuedOrder(runs: ReadonlyArray<BoardRun>): BoardRun[] {
+  return runs
     .filter((run) => run.state === "queued")
     .toSorted((a, b) => Number(isCancelling(a)) - Number(isCancelling(b)) || b.waitMs - a.waitMs);
 }
 
-export function foldRuns<T>(
-  runs: ReadonlyArray<T>,
-  limit: number,
-  expanded: boolean,
-): { shown: ReadonlyArray<T>; hidden: number } {
-  if (expanded || runs.length <= limit) return { shown: runs, hidden: 0 };
-  return { shown: runs.slice(0, limit), hidden: runs.length - limit };
+export function endedDayOf(run: BoardRun, timeZone: string): number | null {
+  return run.state === "ended" ? calendarDay(new Date(run.endedAt), timeZone) : null;
+}
+
+export function dayGroups(
+  shown: ReadonlyArray<BoardRun>,
+  all: ReadonlyArray<BoardRun>,
+  now: Date,
+  timeZone: string,
+): RunGroup[] {
+  const today = calendarDay(now, timeZone);
+  const totals = new Map<number, number>();
+  for (const run of all) {
+    const day = endedDayOf(run, timeZone);
+    if (day !== null) totals.set(day, (totals.get(day) ?? 0) + 1);
+  }
+  const groups = new Map<number, BoardRun[]>();
+  for (const run of shown) {
+    const day = endedDayOf(run, timeZone);
+    if (day !== null) groups.set(day, [...(groups.get(day) ?? []), run]);
+  }
+  return [...groups.entries()]
+    .toSorted(([a], [b]) => b - a)
+    .map(([day, runs]) => ({
+      kind: "day",
+      day,
+      relative: day === today ? "today" : day === today - DAY_MS ? "yesterday" : null,
+      count: totals.get(day) ?? runs.length,
+      runs,
+    }));
 }

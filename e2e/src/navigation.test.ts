@@ -74,8 +74,8 @@ describe("레일로 화면 옮기기(브라우저, 0117)", () => {
     const page = await newPage(context);
     await open(page, "/runs", "runs");
     await page
-      .locator("[data-waiting-card]")
-      .getByRole("button")
+      .locator('[data-run-group="queued"]')
+      .getByRole("option")
       .filter({ hasText: watchedTicket })
       .waitFor();
 
@@ -84,8 +84,8 @@ describe("레일로 화면 옮기기(브라우저, 0117)", () => {
     await navigateByRail(page, "runs", "again");
 
     const running = page
-      .locator("[data-runner-cards]")
-      .getByRole("button")
+      .locator('[data-run-group="live"]')
+      .getByRole("option")
       .filter({ hasText: watchedTicket });
     await running.waitFor();
     expect(await running.count()).toBe(1);

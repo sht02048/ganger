@@ -42,9 +42,10 @@ import {
 } from "@ganger/app/home/model";
 import { cardTag, RunCard } from "./run-card";
 import type { SheetMode } from "./run-card";
-import { RunSheet } from "./run-sheet";
+import { RunSheet, useSheetControl } from "./run-sheet";
 import type { CommitsLoader, MergeHandler } from "./sheet-pr-tab";
 import type { InputHistoryLoader } from "./sheet-input-history";
+import type { PanelTimelineLoader } from "./sheet-timeline";
 import type { ClearTodoHandler, SheetSentHandler, SheetTarget } from "./run-sheet";
 import { initialSheetTab, opensAnswer } from "./sheet-tabs";
 import type { SheetTab } from "./sheet-tabs";
@@ -92,6 +93,7 @@ export interface HomeScreenProps {
   onMerge: MergeHandler;
   onLoadCommits: CommitsLoader;
   onLoadInputHistory: InputHistoryLoader;
+  onLoadTimeline: PanelTimelineLoader;
   onClearTodo: ClearTodoHandler;
   openRunId?: RunId | undefined;
   onOpenRunShown?: () => void;
@@ -128,6 +130,7 @@ export function HomeScreen({
   onMerge,
   onLoadCommits,
   onLoadInputHistory,
+  onLoadTimeline,
   onClearTodo,
   openRunId,
   onOpenRunShown = () => {},
@@ -178,6 +181,7 @@ export function HomeScreen({
     }
   }, [page, open, workspaceScope]);
   useControlFailureToasts(page);
+  const sheetControl = useSheetControl(onControl, (run) => cards.current.get(run.id)?.focus());
   useEffect(() => {
     if (page.workspace.kind === "none") return;
     const { queued, running, done } = dashboardBoard(page);
@@ -236,25 +240,7 @@ export function HomeScreen({
       setSheetOpening((count) => count + 1);
       setOpen(true);
     },
-    onControl: (run, control, focusAfter) => {
-      const key = run.ticketKey;
-      return onControl({ runId: run.id, control }).then(
-        (outcome) => {
-          if (focusAfter === undefined) cards.current.get(run.id)?.focus();
-          else focusAfter();
-          showToast(
-            outcome === "requested"
-              ? t(`control.${control}Requested`, { key })
-              : t("control.stateChanged", { key }),
-          );
-          return true;
-        },
-        () => {
-          showToast(t(`control.${control}Rejected`, { key }));
-          return false;
-        },
-      );
-    },
+    onControl: sheetControl,
   };
   const columnHeadRef = (column: BoardColumn) => (element: HTMLElement | null) => {
     if (element === null) columnHeads.current.delete(column);
@@ -401,7 +387,6 @@ export function HomeScreen({
             if (sentCardFocus.current !== null) sentCardFocus.current.element = element;
             return element;
           }}
-          all={all}
           tab={sheetTab}
           onTabChange={setSheetTab}
           onAnswer={onAnswer}
@@ -412,6 +397,7 @@ export function HomeScreen({
           onMerge={onMerge}
           onLoadCommits={onLoadCommits}
           onLoadInputHistory={onLoadInputHistory}
+          onLoadTimeline={onLoadTimeline}
           onClearTodo={onClearTodo}
         />
       </div>

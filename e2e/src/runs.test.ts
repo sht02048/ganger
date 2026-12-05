@@ -8,6 +8,7 @@ import {
   toCodeHostKind,
   toLabelId,
   toPullRequestId,
+  toQuestionId,
   toRunnerId,
   toRunnerKind,
   toRunnerProjectId,
@@ -23,6 +24,7 @@ import {
   listRuns,
   migrate,
   openDatabase,
+  recordRunQuestions,
   recordRunnerCheck,
   saveAutoAssignLabel,
   saveCodeHostConnection,
@@ -41,6 +43,8 @@ import type { Browser, Page } from "playwright-core";
 import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
 import type { TestContext } from "vitest";
+import homeJson from "../../apps/web/messages/ko/home.json" with { type: "json" };
+import questionJson from "../../apps/web/messages/ko/question.json" with { type: "json" };
 import runsJson from "../../apps/web/messages/ko/runs.json" with { type: "json" };
 import runJson from "../../apps/web/messages/ko/run.json" with { type: "json" };
 import shellJson from "../../apps/web/messages/ko/shell.json" with { type: "json" };
@@ -66,6 +70,7 @@ const runsListKey = ["runs", "list"];
 const opsWorkspace = toWorkspaceId("ws-ops");
 const opsProject = toTrackerProjectId("tp-ops");
 const opsEndedKey = "OPS-END-1";
+const askKey = "ACME-ASK";
 
 let dir: string;
 let db: Database;
@@ -123,7 +128,7 @@ describe("Runs 화면(브라우저, 0056)", () => {
       Object.assign(globalThis, { runsDocumentMarker: true });
     });
 
-    await page.getByRole("link", { name: runsJson.panel.openDetail }).click();
+    await page.getByRole("link", { name: homeJson.sheet.runDetail }).click();
     await page.waitForURL(/\/runs\/[^/?]+/);
     await page.getByRole("heading", { name: runningTitle }).first().waitFor();
 
@@ -137,7 +142,7 @@ describe("Runs 화면(브라우저, 0056)", () => {
     const listUrl = page.url();
     const opened = page.context().waitForEvent("page");
     await page
-      .getByRole("link", { name: runsJson.panel.openDetail })
+      .getByRole("link", { name: homeJson.sheet.runDetail })
       .click({ modifiers: ["ControlOrMeta"] });
     const tab = await opened;
     await tab.waitForURL(/\/runs\/[^/?]+/);
@@ -148,42 +153,35 @@ describe("Runs 화면(브라우저, 0056)", () => {
   it("끝난 런은 50개부터 보이고, 아래로 내리면 이어서 불러온다(0173)", async (context) => {
     const page = await newPage(context, { width: 1280, height: 900 });
     await openRuns(page);
-    const endedRows = page.getByRole("option", { name: /^ACME-END-/ });
+    const endedRows = page.getByRole("option", { name: /ACME-END-/ });
     await expect.poll(() => endedRows.count()).toBeGreaterThanOrEqual(endedPageSize);
 
-    await page.getByRole("button", { name: runsJson.endedRuns.loadMore }).scrollIntoViewIfNeeded();
+    await page.getByRole("button", { name: runsJson.list.loadMore }).scrollIntoViewIfNeeded();
 
     await expect.poll(() => endedRows.count()).toBe(endedRunCount);
-    expect(await page.getByRole("button", { name: runsJson.endedRuns.loadMore }).count()).toBe(0);
+    expect(await page.getByRole("button", { name: runsJson.list.loadMore }).count()).toBe(0);
   });
 
-  it("넓으면 자리를 기다리는 카드가 오른쪽, 좁으면 맨 위이고 가로로 넘치지 않는다(0173)", async (context) => {
-    const layoutAt = async (width: number) => {
+  it("400px·320px 에서도 목록이 가로로 넘치지 않고 러너·일한 시간이 먼저 접힌다(GAN-43)", async (context) => {
+    for (const width of [1440, 400, 320]) {
       const page = await newPage(context, { width, height: 900 });
       await openRuns(page);
-      await page.locator("[data-waiting-card]").waitFor();
-      return page.evaluate(() => {
-        const box = (selector: string) => {
-          const element = document.querySelector(selector);
-          if (element === null) throw new Error(`${selector} not found`);
-          return element.getBoundingClientRect();
+      const row = runningLine(page);
+      await row.waitFor();
+      const shown = await row.evaluate((element) => {
+        const visible = (selector: string) => {
+          const cell = element.querySelector(selector)?.closest("[data-hide-when]");
+          return cell !== null && cell !== undefined && getComputedStyle(cell).display !== "none";
         };
-        const waiting = box("[data-waiting-card]");
-        const cards = box("[data-runner-cards]");
-        return {
-          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-          waitingRight: waiting.left >= cards.right,
-          waitingAbove: waiting.bottom <= cards.top,
-        };
+        return { worked: visible("[data-run-worked]") };
       });
-    };
-    expect(await layoutAt(1440)).toEqual({ overflow: 0, waitingRight: true, waitingAbove: false });
-    for (const width of [600, 400, 320])
-      expect(await layoutAt(width)).toEqual({
-        overflow: 0,
-        waitingRight: false,
-        waitingAbove: true,
-      });
+      expect(shown).toEqual({ worked: width === 1440 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBe(0);
+    }
   });
 
   it("런을 누르면 패널이 열리고 sel 로 남으며, 닫으면 누른 행으로 포커스가 돌아온다(0173)", async (context) => {
@@ -191,10 +189,10 @@ describe("Runs 화면(브라우저, 0056)", () => {
     await openRuns(page);
     await runningLine(page).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("link", { name: runsJson.panel.openDetail }).waitFor();
+    await dialog.getByRole("link", { name: homeJson.sheet.runDetail }).waitFor();
     await expect.poll(() => new URL(page.url()).searchParams.has("sel")).toBe(true);
 
-    await page.getByRole("button", { name: runsJson.panel.close }).click();
+    await page.getByRole("button", { name: homeJson.sheet.close }).click();
     await dialog.waitFor({ state: "detached" });
     await expect
       .poll(() => runningLine(page).evaluate((line) => line === document.activeElement))
@@ -204,22 +202,36 @@ describe("Runs 화면(브라우저, 0056)", () => {
     await expect.poll(() => new URL(page.url()).searchParams.has("sel")).toBe(true);
     await page.reload();
     await waitForScreenQuerySettled(page, runsListKey);
-    await dialog.getByRole("link", { name: runsJson.panel.openDetail }).waitFor();
+    await dialog.getByRole("link", { name: homeJson.sheet.runDetail }).waitFor();
 
-    await page.getByRole("button", { name: runsJson.panel.close }).click();
+    await page.getByRole("button", { name: homeJson.sheet.close }).click();
     await expect.poll(() => new URL(page.url()).searchParams.has("sel")).toBe(false);
     await page.getByRole("dialog").waitFor({ state: "detached" });
   });
 
-  it("끝난 런 행은 클릭·Space·Enter 로 패널을 열고, 방향키만으로는 열지 않는다(0173)", async (context) => {
+  it("Runs 에서 연 패널의 질문 탭에서 답을 보내면 목록 줄 상태가 바뀐다(GAN-45)", async (context) => {
     const page = await newPage(context, { width: 1280, height: 900 });
     await openRuns(page);
-    const rows = page
-      .getByRole("listbox", { name: runsJson.endedRuns.listLabel })
-      .getByRole("option");
+    const line = page.getByRole("option", { name: new RegExp(`${askKey}(\\D|$)`) });
+    await expect.poll(() => line.innerText()).toContain(runsJson.word.question);
+    await line.click();
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByRole("tab", { name: new RegExp(`^${homeJson.sheet.tabs.question}( |$)`) })
+      .click();
+    await dialog.getByRole("textbox").fill("왼쪽으로 가 주세요");
+    await dialog.getByRole("button", { name: questionJson.send, exact: true }).click();
+    await expect.poll(() => line.innerText()).toContain(runsJson.word["answer-sent"]);
+    expect(await line.innerText()).not.toContain(runsJson.word.question);
+  });
+
+  it("목록 줄은 클릭·Space·Enter 로 패널을 열고, 방향키만으로는 열지 않는다(0173)", async (context) => {
+    const page = await newPage(context, { width: 1280, height: 900 });
+    await openRuns(page);
+    const rows = page.getByRole("option", { name: /ACME-END-/ });
     const dialog = page.getByRole("dialog");
     const close = async () => {
-      await page.getByRole("button", { name: runsJson.panel.close }).click();
+      await page.getByRole("button", { name: homeJson.sheet.close }).click();
       await dialog.waitFor({ state: "detached" });
     };
 
@@ -284,99 +296,18 @@ describe("Runs 화면(브라우저, 0056)", () => {
 
     const page = await newPage(context, { width: 400, height: 900 });
     await openRuns(page);
-    const row = page.getByRole("option", { name: new RegExp(`^${key}(\\D|$)`) });
-    await row
-      .getByText(`${runsJson.word["needs-review"]} · ${runsJson.reason["ci-failed"]}`)
-      .first()
-      .waitFor();
+    const row = page.getByRole("option", { name: new RegExp(`${key}(\\D|$)`) });
+    await row.getByText(runsJson.result["ci-failed"].replace("{pr}", "#12")).first().waitFor();
     expect(await overflow(page)).toBe(0);
 
     await page.goto(`/runs/${id}`);
+    await page.getByRole("tab", { name: runJson.tabs.info }).click();
     await page.getByText(runJson.pr.hasConflict, { exact: true }).waitFor();
     await page
       .getByText(/browser-shard-with-a-long-check-name/)
       .first()
       .waitFor();
     expect(await overflow(page)).toBe(0);
-  });
-
-  it("끝난 런 표의 PR 링크는 새 탭으로 열고 패널을 열지 않으며, Tab 으로 닿는다(0184)", async (context) => {
-    const ended = listRuns(db)
-      .flatMap((run) => (run.state === "ended" ? [run] : []))
-      .sort((a, b) => b.endedAt.getTime() - a.endedAt.getTime())
-      .at(1);
-    if (ended === undefined) throw new Error("no ended run");
-    const prUrl = "https://code.example.com/acme/web/pull/184";
-    updateRunRecords(db, ended.id, {
-      pullRequest: {
-        id: toPullRequestId("184"),
-        displayId: "#184",
-        url: prUrl,
-        ci: "success",
-        checkedAt: new Date(),
-        signals: null,
-      },
-    });
-
-    const page = await newPage(context, { width: 1280, height: 900 });
-    await page
-      .context()
-      .route("https://code.example.com/**", (route) =>
-        route.fulfill({ contentType: "text/html", body: "<title>PR</title>" }),
-      );
-    await page.goto(`/runs?ws=${workspaceId}&view=all`);
-    await waitForScreenQuerySettled(page, runsListKey);
-    const row = page.getByRole("option", { name: new RegExp(`^${ended.ticket.key}(\\D|$)`) });
-    const link = row.getByRole("link", { name: "PR #184" });
-    await link.waitFor();
-
-    const [clicked] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
-    await clicked.waitForLoadState();
-    expect(clicked.url()).toBe(prUrl);
-    await clicked.close();
-    expect(await page.getByRole("dialog").count()).toBe(0);
-    expect(new URL(page.url()).searchParams.has("sel")).toBe(false);
-
-    await row.focus();
-    await page.keyboard.press("Tab");
-    await expect
-      .poll(() => page.evaluate(() => document.activeElement?.textContent))
-      .toBe("PR #184");
-    const [pressed] = await Promise.all([
-      page.context().waitForEvent("page"),
-      page.keyboard.press("Enter"),
-    ]);
-    await pressed.close();
-    expect(await page.getByRole("dialog").count()).toBe(0);
-    expect(new URL(page.url()).searchParams.has("sel")).toBe(false);
-  });
-
-  it("머리글과 첫 행 사이에 8px 을 두고, 머리글을 숨긴 좁은 폭에서는 빈 틈을 남기지 않는다(0141)", async (context) => {
-    const headGapAt = async (width: number) => {
-      const page = await newPage(context, { width, height: 900 });
-      await openRuns(page);
-      const list = page.getByRole("listbox", { name: runsJson.endedRuns.listLabel });
-      await list.getByRole("option").first().waitFor();
-      return list.evaluate((listbox) => {
-        const table = listbox.parentElement;
-        const head = listbox.previousElementSibling;
-        const firstRow = listbox.querySelector('[role="option"]');
-        if (table === null || head === null || firstRow === null)
-          throw new Error("runs table not found");
-        const rowTop = firstRow.getBoundingClientRect().top;
-        return {
-          headShown: getComputedStyle(head).display !== "none",
-          belowHead: Math.round(rowTop - head.getBoundingClientRect().bottom),
-          belowTableTop: Math.round(rowTop - table.getBoundingClientRect().top),
-        };
-      });
-    };
-
-    const wide = await headGapAt(1440);
-    expect(wide).toMatchObject({ headShown: true, belowHead: 8 });
-
-    const narrow = await headGapAt(400);
-    expect(narrow).toMatchObject({ headShown: false, belowTableTop: 0 });
   });
 
   it("Settings 메뉴는 1100px 에서 본문 왼쪽에, 800px 에서 본문 위 한 줄에 둔다(0119·0214)", async (context) => {
@@ -408,7 +339,7 @@ describe("Runs 화면(브라우저, 0056)", () => {
   it("레일의 Runner Issue 점은 글자와 바탕의 대비가 4.5:1 이상이다", async (context) => {
     const page = await newPage(context, { width: 1280, height: 900 });
     await openRuns(page);
-    const dot = page.locator("[data-issues]");
+    const dot = page.locator('[data-issues][data-badge="problem"]');
     expect(await dot.textContent()).toBe("1");
 
     const ratio = await dot.evaluate((element) => {
@@ -442,7 +373,7 @@ describe("Runs 조건(브라우저, 0075)", () => {
     const page = await newPage(context, { width: 1280, height: 900 });
     await page.goto(`/runs?ws=${workspaceId}&agent=codex`);
     await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
-    await page.getByText(runsJson.endedRuns.emptyWithConditions).waitFor();
+    await page.getByText(runsJson.list.emptyWithConditions).waitFor();
     expect(await page.getByRole("option").count()).toBe(0);
   });
 });
@@ -455,8 +386,9 @@ describe("Runs 전체 보기의 Workspace 탭(브라우저, GAN-31)", () => {
       name: fill(shellJson.workspace.switch, { workspace: shellJson.workspace.all }),
     });
   const acmeRow = (page: Page) =>
-    page.getByRole("option", { name: new RegExp(`^ACME-END-${endedRunCount - 1}\\b`) });
-  const opsRow = (page: Page) => page.getByRole("option", { name: new RegExp(`^${opsEndedKey}`) });
+    page.getByRole("option", { name: new RegExp(`ACME-END-${endedRunCount - 1}(\\D|$)`) });
+  const opsRow = (page: Page) =>
+    page.getByRole("option", { name: new RegExp(`${opsEndedKey}(\\D|$)`) });
   const selectedTab = (page: Page) => tabs(page).getByRole("tab", { selected: true }).textContent();
 
   async function openAll(page: Page, path = "/runs?ws=all"): Promise<void> {
@@ -547,12 +479,12 @@ describe("Runs 전체 보기의 Workspace 탭(브라우저, GAN-31)", () => {
     await opsRow(page).click();
     await expect.poll(() => new URL(page.url()).searchParams.get("sel")).not.toBeNull();
     expect(inParam(page)()).toBe(opsWorkspace);
-    await page.getByRole("button", { name: runsJson.panel.close }).click();
+    await page.getByRole("button", { name: homeJson.sheet.close }).click();
     await expect.poll(() => new URL(page.url()).searchParams.get("sel")).toBeNull();
     expect(inParam(page)()).toBe(opsWorkspace);
 
     await opsRow(page).click();
-    const detail = page.getByRole("link", { name: runsJson.panel.openDetail });
+    const detail = page.getByRole("link", { name: homeJson.sheet.runDetail });
     expect(new URL((await detail.getAttribute("href")) ?? "", baseUrl).searchParams.get("in")).toBe(
       opsWorkspace,
     );
@@ -638,7 +570,7 @@ async function newPage(
 }
 
 function runningLine(page: Page) {
-  return page.locator("[data-runner-cards]").getByRole("button", { name: runningKey });
+  return page.getByRole("option", { name: new RegExp(`${runningKey}(\\D|$)`) });
 }
 
 async function openRuns(page: Page): Promise<void> {
@@ -726,6 +658,21 @@ function seed(db: Database): void {
       opsAt,
     ),
   );
+  const asked = assign(db, askKey, new Date(Date.now() - 60_000), "Pick a retry policy");
+  ok(
+    changeRunState(db, asked, {
+      to: "running",
+      started: {
+        worktree: toWorktreeRef("wt-acme-ask"),
+        branch: "acme/wt-acme-ask",
+        agentRef: toAgentRef("agent-wt-acme-ask"),
+      },
+    }),
+  );
+  ok(changeRunState(db, asked, { to: "waiting-for-input" }));
+  recordRunQuestions(db, asked, [
+    { id: toQuestionId("q-ask"), body: "Which policy?", options: [], askedAt: new Date() },
+  ]);
   const running = assign(db, runningKey, new Date(), runningTitle);
   ok(
     changeRunState(db, running, {

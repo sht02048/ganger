@@ -308,6 +308,8 @@ export const runs = sqliteTable(
     prCheckedAt: timeMs("pr_checked_at"),
     prSignals: text("pr_signals", { mode: "json" }).$type<PullRequestSignals>(),
     prSignalsReadAt: timeMs("pr_signals_read_at"),
+    prOpenedAt: timeMs("pr_opened_at"),
+    prMergedAt: timeMs("pr_merged_at"),
     laterPrState: text("later_pr_state", { enum: LATER_PR_STATES }),
     laterPrStateAt: timeMs("later_pr_state_at"),
     worktreeRemovedAt: timeMs("worktree_removed_at"),
@@ -755,6 +757,7 @@ export const devices = sqliteTable(
       .notNull()
       .default(true),
     notifyRunnerIssue: integer("notify_runner_issue", { mode: "boolean" }).notNull().default(true),
+    pushBadge: integer("push_badge"),
   },
   (t) => [uniqueIndex("devices_token_hash").on(t.tokenHash)],
 );
@@ -777,4 +780,17 @@ export const devicePushDeliveries = sqliteTable(
     primaryKey({ columns: [t.deviceId, t.eventId] }),
     index("device_push_deliveries_event").on(t.eventId),
   ],
+);
+
+export const pushReceipts = sqliteTable(
+  "push_receipts",
+  {
+    ticketId: text("ticket_id").primaryKey(),
+    deviceId: text("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "cascade" }),
+    token: text("token").notNull(),
+    sentAt: timeMs("sent_at").notNull(),
+  },
+  (t) => [index("push_receipts_sent_at").on(t.sentAt)],
 );

@@ -7,6 +7,7 @@ import {
   toAgentRef,
   toCodeHostKind,
   toLabelId,
+  toQuestionId,
   toRunnerId,
   toRunnerKind,
   toRunnerProjectId,
@@ -24,6 +25,7 @@ import {
   migrate,
   openDatabase,
   recordAgentCheck,
+  recordRunQuestions,
   recordRunnerCheck,
   saveAutoAssignLabel,
   saveCodeHostConnection,
@@ -109,7 +111,7 @@ beforeEach(async (context) => {
 });
 
 describe("이어서 맡기기(브라우저, 0149)", () => {
-  it("키보드로 맡기면 새 런이 Queued 로 생기고 포커스가 결과 문장으로 간다", async () => {
+  it("키보드로 맡기면 새 런이 Queued 로 생기고 포커스가 새 런 구분선으로 간다", async () => {
     const source = keptRun();
     await open(source);
     await page.getByRole("button", { name: run.continue.trigger }).press("Enter");
@@ -118,7 +120,9 @@ describe("이어서 맡기기(브라우저, 0149)", () => {
     await dialog.getByLabel(run.continue.messageLabel).fill("남은 push와 PR을 마무리해 주세요.");
     await dialog.getByRole("button", { name: run.continue.confirm }).press("Enter");
 
-    const result = page.getByRole("status").filter({ hasText: "런 #2에 이어서 맡겼어요" });
+    const result = page.getByText(run.lane.continuedRun.replace("{number}", "2"), {
+      exact: true,
+    });
     await result.waitFor();
     await expect.poll(() => result.evaluate((e) => e === document.activeElement)).toBe(true);
     expect(await page.getByRole("dialog").count()).toBe(0);
@@ -131,8 +135,39 @@ describe("이어서 맡기기(브라우저, 0149)", () => {
     );
 
     await open(next.id);
-    await page.getByRole("link", { name: "런 #1을 이어서" }).waitFor();
+    await page
+      .getByRole("list", { name: run.lane.label })
+      .getByText(run.lane.run.replace("{number}", "1"), { exact: true })
+      .waitFor();
     await page.getByText(run.continuation.place.pending).waitFor();
+  });
+
+  it("답 없는 Human Check로 멈춘 런을 이어서 맡기면 새 런의 Run 상세에 앞 런의 질문과 이어서 맡기며 한 말이 함께 보인다", async () => {
+    const source = keptRun("stopped-waiting");
+    recordRunQuestions(db, source, [
+      {
+        id: toQuestionId(`hc-${source}`),
+        kind: "human-check",
+        body: "PR을 머지해도 될까요?",
+        options: [],
+        askedAt: new Date(Date.now() - 60_000),
+      },
+    ]);
+    await open(source);
+    await page.getByRole("button", { name: run.continue.trigger }).click();
+    const dialog = page.getByRole("dialog", { name: run.continue.title });
+    await dialog.getByLabel(run.continue.messageLabel).fill("확인했어요. 머지해 주세요.");
+    await dialog.getByRole("button", { name: run.continue.confirm }).click();
+    await page.getByText(run.lane.continuedRun.replace("{number}", "2"), { exact: true }).waitFor();
+
+    const next = listRuns(db, { order: "newest", limit: 1 })[0];
+    if (next === undefined) throw new Error("no continued run");
+    await open(next.id);
+    const lane = page.getByRole("list", { name: run.lane.label });
+    await lane.getByText("PR을 머지해도 될까요?").waitFor();
+    await lane.getByText(run.lane.continuedHumanCheck).waitFor();
+    await lane.getByText("확인했어요. 머지해 주세요.").waitFor();
+    expect(await lane.getByText(run.lane.continuedHumanCheck).count()).toBe(1);
   });
 
   it("할 말이 비어 있으면 대화상자를 닫지 않고 안내하며 런을 만들지 않는다", async () => {
@@ -191,7 +226,7 @@ async function open(runId: RunId): Promise<void> {
   await page.waitForLoadState("networkidle");
 }
 
-function keptRun(): RunId {
+function keptRun(ending: "reported" | "stopped-waiting" = "reported"): RunId {
   ticketNumber += 1;
   const key = `ACME-${ticketNumber}`;
   const assigned = assignRun(db, {
@@ -213,14 +248,25 @@ function keptRun(): RunId {
       },
     }),
   );
-  ok(
-    changeRunState(db, id, {
-      to: "ended",
-      agentResult: "reported-success",
-      prState: "none",
-      reportBody: "커밋했어요. push가 남았어요.",
-    }),
-  );
+  if (ending === "stopped-waiting") {
+    ok(changeRunState(db, id, { to: "waiting-for-input" }));
+    ok(
+      changeRunState(db, id, {
+        to: "ended",
+        agentResult: "stopped-waiting-for-input",
+        prState: "none",
+      }),
+    );
+  } else {
+    ok(
+      changeRunState(db, id, {
+        to: "ended",
+        agentResult: "reported-success",
+        prState: "none",
+        reportBody: "커밋했어요. push가 남았어요.",
+      }),
+    );
+  }
   updateRunRecords(db, id, { worktreeKept: "unpushed-commits" });
   recordAgentCheck(db, id, "gone", { stopHandled: true });
   return id;

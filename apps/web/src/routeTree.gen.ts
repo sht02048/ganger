@@ -34,6 +34,7 @@ import { Route as ApiChangeEventsStreamRouteImport } from './routes/api/change-e
 import { Route as ApiRunnerEnrollmentIndexRouteImport } from './routes/api/runner-enrollment/index'
 import { Route as ApiRunnerEnrollmentScriptRouteImport } from './routes/api/runner-enrollment/script'
 import { Route as ApiV1DashboardRouteImport } from './routes/api/v1/dashboard'
+import { Route as ApiV1NotificationsRouteImport } from './routes/api/v1/notifications'
 import { Route as ApiV1RunnersRouteImport } from './routes/api/v1/runners'
 import { Route as ApiV1WorkspacesRouteImport } from './routes/api/v1/workspaces'
 import { Route as RunsRunIdTicketRouteImport } from './routes/runs_.$runId_.ticket'
@@ -56,6 +57,7 @@ import { Route as ApiV1DevicesMeActivityRouteImport } from './routes/api/v1/devi
 import { Route as ApiV1DevicesMeNotificationsRouteImport } from './routes/api/v1/devices/me_.notifications'
 import { Route as ApiV1RunsIdIndexRouteImport } from './routes/api/v1/runs/$id/index'
 import { Route as ApiV1RunsIdActionRouteImport } from './routes/api/v1/runs/$id/$action'
+import { Route as ApiV1RunsIdInputHistoryRouteImport } from './routes/api/v1/runs/$id/input-history'
 import { Route as ApiV1RunsIdTicketLinkRouteImport } from './routes/api/v1/runs/$id/ticket-link'
 
 const AppRoute = AppRouteImport.update({
@@ -186,6 +188,11 @@ const ApiV1DashboardRoute = ApiV1DashboardRouteImport.update({
   path: '/api/v1/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1NotificationsRoute = ApiV1NotificationsRouteImport.update({
+  id: '/api/v1/notifications',
+  path: '/api/v1/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1RunnersRoute = ApiV1RunnersRouteImport.update({
   id: '/api/v1/runners',
   path: '/api/v1/runners',
@@ -308,6 +315,11 @@ const ApiV1RunsIdActionRoute = ApiV1RunsIdActionRouteImport.update({
   path: '/api/v1/runs/$id/$action',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1RunsIdInputHistoryRoute = ApiV1RunsIdInputHistoryRouteImport.update({
+  id: '/api/v1/runs/$id/input-history',
+  path: '/api/v1/runs/$id/input-history',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1RunsIdTicketLinkRoute = ApiV1RunsIdTicketLinkRouteImport.update({
   id: '/api/v1/runs/$id/ticket-link',
   path: '/api/v1/runs/$id/ticket-link',
@@ -337,6 +349,7 @@ export interface FileRoutesByFullPath {
   '/api/change-events/stream': typeof ApiChangeEventsStreamRoute
   '/api/runner-enrollment/script': typeof ApiRunnerEnrollmentScriptRoute
   '/api/v1/dashboard': typeof ApiV1DashboardRoute
+  '/api/v1/notifications': typeof ApiV1NotificationsRoute
   '/api/v1/runners': typeof ApiV1RunnersRoute
   '/api/v1/workspaces': typeof ApiV1WorkspacesRoute
   '/runs/$runId/ticket': typeof RunsRunIdTicketRoute
@@ -360,6 +373,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/devices/me/activity': typeof ApiV1DevicesMeActivityRoute
   '/api/v1/devices/me/notifications': typeof ApiV1DevicesMeNotificationsRoute
   '/api/v1/runs/$id/$action': typeof ApiV1RunsIdActionRoute
+  '/api/v1/runs/$id/input-history': typeof ApiV1RunsIdInputHistoryRoute
   '/api/v1/runs/$id/ticket-link': typeof ApiV1RunsIdTicketLinkRoute
   '/api/v1/runs/$id/': typeof ApiV1RunsIdIndexRoute
 }
@@ -385,6 +399,7 @@ export interface FileRoutesByTo {
   '/api/change-events/stream': typeof ApiChangeEventsStreamRoute
   '/api/runner-enrollment/script': typeof ApiRunnerEnrollmentScriptRoute
   '/api/v1/dashboard': typeof ApiV1DashboardRoute
+  '/api/v1/notifications': typeof ApiV1NotificationsRoute
   '/api/v1/runners': typeof ApiV1RunnersRoute
   '/api/v1/workspaces': typeof ApiV1WorkspacesRoute
   '/runs/$runId/ticket': typeof RunsRunIdTicketRoute
@@ -408,6 +423,7 @@ export interface FileRoutesByTo {
   '/api/v1/devices/me/activity': typeof ApiV1DevicesMeActivityRoute
   '/api/v1/devices/me/notifications': typeof ApiV1DevicesMeNotificationsRoute
   '/api/v1/runs/$id/$action': typeof ApiV1RunsIdActionRoute
+  '/api/v1/runs/$id/input-history': typeof ApiV1RunsIdInputHistoryRoute
   '/api/v1/runs/$id/ticket-link': typeof ApiV1RunsIdTicketLinkRoute
   '/api/v1/runs/$id': typeof ApiV1RunsIdIndexRoute
 }
@@ -436,6 +452,7 @@ export interface FileRoutesById {
   '/api/change-events/stream': typeof ApiChangeEventsStreamRoute
   '/api/runner-enrollment/script': typeof ApiRunnerEnrollmentScriptRoute
   '/api/v1/dashboard': typeof ApiV1DashboardRoute
+  '/api/v1/notifications': typeof ApiV1NotificationsRoute
   '/api/v1/runners': typeof ApiV1RunnersRoute
   '/api/v1/workspaces': typeof ApiV1WorkspacesRoute
   '/runs_/$runId_/ticket': typeof RunsRunIdTicketRoute
@@ -459,6 +476,7 @@ export interface FileRoutesById {
   '/api/v1/devices/me_/activity': typeof ApiV1DevicesMeActivityRoute
   '/api/v1/devices/me_/notifications': typeof ApiV1DevicesMeNotificationsRoute
   '/api/v1/runs/$id/$action': typeof ApiV1RunsIdActionRoute
+  '/api/v1/runs/$id/input-history': typeof ApiV1RunsIdInputHistoryRoute
   '/api/v1/runs/$id/ticket-link': typeof ApiV1RunsIdTicketLinkRoute
   '/api/v1/runs/$id/': typeof ApiV1RunsIdIndexRoute
 }
@@ -487,6 +505,7 @@ export interface FileRouteTypes {
     | '/api/change-events/stream'
     | '/api/runner-enrollment/script'
     | '/api/v1/dashboard'
+    | '/api/v1/notifications'
     | '/api/v1/runners'
     | '/api/v1/workspaces'
     | '/runs/$runId/ticket'
@@ -510,6 +529,7 @@ export interface FileRouteTypes {
     | '/api/v1/devices/me/activity'
     | '/api/v1/devices/me/notifications'
     | '/api/v1/runs/$id/$action'
+    | '/api/v1/runs/$id/input-history'
     | '/api/v1/runs/$id/ticket-link'
     | '/api/v1/runs/$id/'
   fileRoutesByTo: FileRoutesByTo
@@ -535,6 +555,7 @@ export interface FileRouteTypes {
     | '/api/change-events/stream'
     | '/api/runner-enrollment/script'
     | '/api/v1/dashboard'
+    | '/api/v1/notifications'
     | '/api/v1/runners'
     | '/api/v1/workspaces'
     | '/runs/$runId/ticket'
@@ -558,6 +579,7 @@ export interface FileRouteTypes {
     | '/api/v1/devices/me/activity'
     | '/api/v1/devices/me/notifications'
     | '/api/v1/runs/$id/$action'
+    | '/api/v1/runs/$id/input-history'
     | '/api/v1/runs/$id/ticket-link'
     | '/api/v1/runs/$id'
   id:
@@ -585,6 +607,7 @@ export interface FileRouteTypes {
     | '/api/change-events/stream'
     | '/api/runner-enrollment/script'
     | '/api/v1/dashboard'
+    | '/api/v1/notifications'
     | '/api/v1/runners'
     | '/api/v1/workspaces'
     | '/runs_/$runId_/ticket'
@@ -608,6 +631,7 @@ export interface FileRouteTypes {
     | '/api/v1/devices/me_/activity'
     | '/api/v1/devices/me_/notifications'
     | '/api/v1/runs/$id/$action'
+    | '/api/v1/runs/$id/input-history'
     | '/api/v1/runs/$id/ticket-link'
     | '/api/v1/runs/$id/'
   fileRoutesById: FileRoutesById
@@ -622,6 +646,7 @@ export interface RootRouteChildren {
   ApiChangeEventsStreamRoute: typeof ApiChangeEventsStreamRoute
   ApiRunnerEnrollmentScriptRoute: typeof ApiRunnerEnrollmentScriptRoute
   ApiV1DashboardRoute: typeof ApiV1DashboardRoute
+  ApiV1NotificationsRoute: typeof ApiV1NotificationsRoute
   ApiV1RunnersRoute: typeof ApiV1RunnersRoute
   ApiV1WorkspacesRoute: typeof ApiV1WorkspacesRoute
   RunsRunIdTicketRoute: typeof RunsRunIdTicketRoute
@@ -640,6 +665,7 @@ export interface RootRouteChildren {
   ApiV1DevicesMeActivityRoute: typeof ApiV1DevicesMeActivityRoute
   ApiV1DevicesMeNotificationsRoute: typeof ApiV1DevicesMeNotificationsRoute
   ApiV1RunsIdActionRoute: typeof ApiV1RunsIdActionRoute
+  ApiV1RunsIdInputHistoryRoute: typeof ApiV1RunsIdInputHistoryRoute
   ApiV1RunsIdTicketLinkRoute: typeof ApiV1RunsIdTicketLinkRoute
   ApiV1RunsIdIndexRoute: typeof ApiV1RunsIdIndexRoute
 }
@@ -821,6 +847,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1DashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/notifications': {
+      id: '/api/v1/notifications'
+      path: '/api/v1/notifications'
+      fullPath: '/api/v1/notifications'
+      preLoaderRoute: typeof ApiV1NotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/runners': {
       id: '/api/v1/runners'
       path: '/api/v1/runners'
@@ -975,6 +1008,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1RunsIdActionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/runs/$id/input-history': {
+      id: '/api/v1/runs/$id/input-history'
+      path: '/api/v1/runs/$id/input-history'
+      fullPath: '/api/v1/runs/$id/input-history'
+      preLoaderRoute: typeof ApiV1RunsIdInputHistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/runs/$id/ticket-link': {
       id: '/api/v1/runs/$id/ticket-link'
       path: '/api/v1/runs/$id/ticket-link'
@@ -1053,6 +1093,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiChangeEventsStreamRoute: ApiChangeEventsStreamRoute,
   ApiRunnerEnrollmentScriptRoute: ApiRunnerEnrollmentScriptRoute,
   ApiV1DashboardRoute: ApiV1DashboardRoute,
+  ApiV1NotificationsRoute: ApiV1NotificationsRoute,
   ApiV1RunnersRoute: ApiV1RunnersRoute,
   ApiV1WorkspacesRoute: ApiV1WorkspacesRoute,
   RunsRunIdTicketRoute: RunsRunIdTicketRoute,
@@ -1071,6 +1112,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1DevicesMeActivityRoute: ApiV1DevicesMeActivityRoute,
   ApiV1DevicesMeNotificationsRoute: ApiV1DevicesMeNotificationsRoute,
   ApiV1RunsIdActionRoute: ApiV1RunsIdActionRoute,
+  ApiV1RunsIdInputHistoryRoute: ApiV1RunsIdInputHistoryRoute,
   ApiV1RunsIdTicketLinkRoute: ApiV1RunsIdTicketLinkRoute,
   ApiV1RunsIdIndexRoute: ApiV1RunsIdIndexRoute,
 }

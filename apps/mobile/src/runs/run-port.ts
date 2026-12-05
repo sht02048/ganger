@@ -1,4 +1,11 @@
-import type { AppRunDetail, AppRunRefusal, V1HumanCheckDecision, V1MergeMethod } from "@ganger/api";
+import { INPUT_HISTORY_MIN_CONTRACT_VERSION } from "@ganger/api";
+import type {
+  AppInputHistoryItem,
+  AppRunDetail,
+  AppRunRefusal,
+  V1HumanCheckDecision,
+  V1MergeMethod,
+} from "@ganger/api";
 
 import type { V1Failure, V1RunActionBody, V1RunFailure, V1RunsClient } from "../connection/client";
 import type { DashboardRun } from "../dashboard/model";
@@ -30,6 +37,8 @@ export type RunRead<Value> =
   | { kind: "not-found" }
   | { kind: "unavailable" };
 
+export type InputHistoryRead = RunRead<AppInputHistoryItem[]> | { kind: "unsupported" };
+
 export interface CachedRunDetail {
   data: AppRunDetail;
   fetchedAt: number;
@@ -39,6 +48,7 @@ export interface RunPort {
   detail(run: DashboardRun): Promise<RunRead<AppRunDetail>>;
   cachedDetail?(run: DashboardRun): CachedRunDetail | null;
   ticketLink(run: DashboardRun): Promise<RunRead<string>>;
+  inputHistory(run: DashboardRun): Promise<InputHistoryRead>;
   write(run: DashboardRun, write: RunWrite, onConfirming?: () => void): Promise<RunWriteOutcome>;
 }
 
@@ -158,6 +168,23 @@ export function createLiveRunPort(
     ticketLink: async (run) => {
       const reply = await client.ticketLink(run.id);
       if (reply.ok) return { kind: "ok", value: reply.data.url };
+      if (reply.failure.kind === "token-rejected") session.noteFailure(reply.failure);
+      return readFailure(reply.failure);
+    },
+    inputHistory: async (run) => {
+      if (client.serverContractVersion() === null) {
+        const probe = await client.runDetail(run.id);
+        if (!probe.ok) {
+          note(probe.failure);
+          return readFailure(probe.failure);
+        }
+      }
+      const contractVersion = client.serverContractVersion();
+      if (contractVersion === null || contractVersion < INPUT_HISTORY_MIN_CONTRACT_VERSION) {
+        return { kind: "unsupported" };
+      }
+      const reply = await client.inputHistory(run.id);
+      if (reply.ok) return { kind: "ok", value: reply.data.items };
       if (reply.failure.kind === "token-rejected") session.noteFailure(reply.failure);
       return readFailure(reply.failure);
     },
@@ -310,7 +337,7 @@ export function demoRunDetail(run: DashboardRun): AppRunDetail {
     prReadDiagnosis: demoPrReadDiagnosis(run),
     input: demoInput(run),
     nextActions:
-      run.todoTag === "failed"
+      run.todoTag === "failed" || ended?.summary === "failed"
         ? { retry: "available", continue: "available" }
         : { retry: "not-offered", continue: "not-offered" },
     executionMs: run.executionMs,
@@ -319,8 +346,76 @@ export function demoRunDetail(run: DashboardRun): AppRunDetail {
   };
 }
 
+const MINUTE_MS = 60_000;
+
+export function demoInputHistory(now: number = Date.now()): AppInputHistoryItem[] {
+  const handled = (minutesAgo: number) => ({
+    handledAt: new Date(now - minutesAgo * MINUTE_MS).toISOString(),
+    handledAgoMs: minutesAgo * MINUTE_MS,
+  });
+  return [
+    {
+      kind: "question",
+      id: "demo-question-2",
+      title: "CI 러너 라벨을 바꿀까요?",
+      choices: ["바꾸기", "그대로 두기"],
+      picked: null,
+      written: "runs-on 만 맞춰 주세요",
+      note: null,
+      ...handled(4),
+    },
+    {
+      kind: "permission",
+      id: "demo-permission-2",
+      detail: "rm -rf .turbo",
+      outcome: "denied",
+      denyReason: "캐시는 지우지 말아 주세요",
+      ...handled(12),
+    },
+    {
+      kind: "human-check",
+      id: "demo-human-check-2",
+      title: "미리보기 화면을 확인해 주세요",
+      body: "미리보기 화면을 확인해 주세요\n\nCheck: 로그인 버튼, 빈 상태 문구",
+      decision: "changes-requested",
+      answer: "고쳐 주세요",
+      note: "로그인 버튼이 안 보여요",
+      ...handled(25),
+    },
+    {
+      kind: "permission",
+      id: "demo-permission-1",
+      detail: "gh run rerun 1234",
+      outcome: "allowed-on-runner",
+      denyReason: null,
+      ...handled(40),
+    },
+    {
+      kind: "human-check",
+      id: "demo-human-check-1",
+      title: "설계 문서를 확인해 주세요",
+      body: "설계 문서를 확인해 주세요",
+      decision: "confirmed",
+      answer: "확인했어요",
+      note: null,
+      ...handled(65),
+    },
+    {
+      kind: "question",
+      id: "demo-question-1",
+      title: "브라우저 시험을 몇 개로 나눌까요?",
+      choices: ["4개로 나누기", "2개 그대로"],
+      picked: "4개로 나누기",
+      written: null,
+      note: "느린 파일부터 나눠 주세요",
+      ...handled(90),
+    },
+  ];
+}
+
 export const demoRunPort: RunPort = {
   detail: (run) => Promise.resolve({ kind: "ok", value: demoRunDetail(run) }),
   ticketLink: () => Promise.resolve({ kind: "demo" }),
+  inputHistory: () => Promise.resolve({ kind: "ok", value: demoInputHistory() }),
   write: () => Promise.resolve({ kind: "demo" }),
 };

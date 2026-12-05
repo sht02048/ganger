@@ -1,65 +1,52 @@
 import * as stylex from "@stylexjs/stylex";
 import {
   Button,
-  CapacityCells,
-  Card,
+  GroupHeader,
   MotionList,
   NoticeLayout,
   PageHeader,
-  PanelList,
-  PanelListRow,
   RemovableChip,
   RowTitle,
   ScreenLayout,
-  Section,
   SegmentedTabs,
   Select,
-  StatusDot,
+  StatusPill,
   Table,
   TableCell,
   TableEmpty,
   TableFoldedOnly,
-  TableHead,
-  TableHeader,
   TableRow,
   TableRows,
   Text,
-  RowLink,
-  TextLink,
+  showToast,
 } from "@ganger/ui";
-import type { PillStatus } from "@ganger/ui";
 import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { useTime } from "../format/time";
-import { useAgentName } from "../labels";
-import { isPlainClick, RunSheet } from "./run-panel";
+import { useAgentName, useQueuedReasonText } from "../labels";
+import type { PanelRun } from "@ganger/app/home/load";
+import type { DashboardActions } from "../home/mutations";
+import { RunSheet, useSheetControl } from "../home/run-sheet";
+import type { SheetSentHandler } from "../home/run-sheet";
+import type { SheetMode } from "../home/run-card";
+import { initialSheetTab, opensAnswer } from "../home/sheet-tabs";
+import type { SheetTab } from "../home/sheet-tabs";
+import { runStatus, useStatusName } from "../status";
 import { workspacePickerHeader } from "../shell/workspace-picker";
 import type { WorkspacePick } from "../shell/workspace-picker";
-import {
-  ENDED_PERIOD_CHOICES,
-  RUNNER_CARD_VISIBLE_RUNS,
-  WAITING_CARD_VISIBLE_RUNS,
-  foldRuns,
-  isCancelling,
-  prProblemOf,
-  runWord,
-  runnerCards,
-  waitingRuns,
-} from "@ganger/app/runs/board";
+import { ENDED_PERIOD_CHOICES, endedResultOf, runWord } from "@ganger/app/runs/board";
 import type {
   BoardRun,
-  EndedView,
   RunBoardDays,
-  RunWord,
-  RunnerCard,
+  RunGroup,
+  RunListView,
   RunsBoardPage,
+  RunsSummary,
 } from "@ganger/app/runs/board";
 import type { ConditionKey } from "@ganger/app/runs/conditions";
-import { elapsedMs } from "@ganger/app/runs/model";
 import type { RunCondition } from "@ganger/app/runs/model";
-import { runnerRunsHref } from "./hrefs";
 
 export type ClearableCondition = ConditionKey | "f";
 
@@ -67,17 +54,25 @@ const ALL_RUNNERS = "all";
 
 const flexibleTitleColumn = "minmax(0, 1fr)";
 const columns = [
+  size.runStatusColumn,
   size.ticketKeyColumn,
   flexibleTitleColumn,
   size.runRunnerColumn,
   size.runResultColumn,
+  size.runWorkedColumn,
   size.timeColumn,
 ].join(" ");
 const foldedColumns = {
-  first: [size.ticketKeyColumn, flexibleTitleColumn, size.runResultColumn, size.timeColumn].join(
+  first: [
+    size.runStatusColumn,
+    size.ticketKeyColumn,
+    flexibleTitleColumn,
+    size.runResultColumn,
+    size.timeColumn,
+  ].join(" "),
+  second: [size.runStatusColumn, flexibleTitleColumn, size.runResultColumn, size.timeColumn].join(
     " ",
   ),
-  second: [flexibleTitleColumn, size.runResultColumn, size.timeColumn].join(" "),
 };
 const narrowColumns = "minmax(0, 1fr)";
 
@@ -85,19 +80,18 @@ export interface RunsScreenProps {
   page: RunsBoardPage;
   drawKey?: string;
   selectedId: string | undefined;
-  selectedRun?: BoardRun | null;
+  panelRun?: PanelRun | null | undefined;
+  panelActions: DashboardActions;
   runnerId?: string | undefined;
   onSelect: (runId: string | undefined) => void;
   onOpen: (runId: string) => void;
   allView?: WorkspacePick;
-  onOpenRunnerRuns: (workspaceId: string, runnerId: string) => void;
-  onEndedViewChange?: (view: EndedView) => void;
+  onViewChange?: (view: RunListView) => void;
   onPeriodChange?: (days: RunBoardDays) => void;
   onRunnerChange?: (runnerId: string | undefined) => void;
   onShowMoreEnded?: () => void;
   onClearConditions?: (keys: ReadonlyArray<ClearableCondition>) => void;
   runHref: (runId: string) => string;
-  runnerRunsHref?: (workspaceId: string, runnerId: string) => string;
 }
 
 export function RunsScreen(props: RunsScreenProps) {
@@ -126,7 +120,7 @@ function NoWorkspace() {
 }
 
 function RunsBoard(props: RunsScreenProps) {
-  const { page, selectedId, selectedRun, runnerId, onOpen, onClearConditions, runHref } = props;
+  const { page, onClearConditions } = props;
   const t = useTranslations("runs");
   const opener = useRef<HTMLElement | null>(null);
   const onSelect = (id: string | undefined) => {
@@ -137,12 +131,6 @@ function RunsBoard(props: RunsScreenProps) {
   const filterBar = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLDivElement>(null);
   const focusAfterClear = useRef(false);
-  const cards = runnerCards(page.runners, page.active, page.conditions, runnerId);
-  const queue = waitingRuns(page.active);
-  const read = selectedRun?.id === selectedId ? (selectedRun ?? undefined) : undefined;
-  const listed = [...page.active, ...page.ended].find((run) => run.id === selectedId);
-  const selected =
-    listed === undefined ? read : { ...listed, canContinue: read?.canContinue ?? false };
 
   useEffect(() => {
     if (!focusAfterClear.current) return;
@@ -155,7 +143,15 @@ function RunsBoard(props: RunsScreenProps) {
   const hasChips = page.conditions.length > 0 || page.failedOnly;
   return (
     <ScreenLayout
-      header={<PageHeader title={t("title")} {...workspacePickerHeader(props.allView)} />}
+      header={
+        <PageHeader
+          title={t("title")}
+          {...workspacePickerHeader(props.allView)}
+          {...(page.summary.ended === 0
+            ? {}
+            : { actions: <SummaryFigures summary={page.summary} days={page.days} /> })}
+        />
+      }
     >
       <div ref={heading} tabIndex={-1} {...stylex.props(styles.board)}>
         {hasChips ? (
@@ -170,287 +166,215 @@ function RunsBoard(props: RunsScreenProps) {
             />
           </div>
         ) : null}
-        <Section title={t("now.title")} titleRole="heading">
-          <div {...stylex.props(styles.nowGrid)}>
-            <div data-waiting-card {...stylex.props(styles.queue)}>
-              <Card padding="compact" label={t("now.queueTitle")}>
-                <div {...stylex.props(styles.cardBody)}>
-                  <span {...stylex.props(styles.cardHead)}>
-                    <Text variant="title">{t("now.queueTitle")}</Text>
-                    <Text variant="meta" numeric>
-                      {queue.length}
-                    </Text>
-                  </span>
-                  {queue.length === 0 ? (
-                    <Text variant="meta">{t("now.queueEmpty")}</Text>
-                  ) : (
-                    <FoldedRuns
-                      runs={queue}
-                      limit={WAITING_CARD_VISIBLE_RUNS}
-                      onSelect={onSelect}
-                      trailing="wait"
-                    />
-                  )}
-                </div>
-              </Card>
-            </div>
-            <div
-              data-runner-cards
-              {...stylex.props(styles.cards, styles.cardsWidthCap(Math.max(cards.length, 1)))}
-            >
-              {cards.length === 0 ? (
-                <Text variant="meta">
-                  {page.runners.length === 0 ? t("now.noRunners") : t("now.noMatch")}
-                </Text>
-              ) : (
-                cards.map((card) => (
-                  <RunnerRunsCard
-                    key={card.id}
-                    card={card}
-                    onSelect={onSelect}
-                    onOpenRunnerRuns={props.onOpenRunnerRuns}
-                    runnerRunsHref={props.runnerRunsHref ?? runnerRunsHref}
-                  />
-                ))
-              )}
-            </div>
-          </div>
-        </Section>
-        <EndedSection {...props} onSelect={onSelect} />
+        <ListTools {...props} />
+        <RunGroups {...props} onSelect={onSelect} />
       </div>
-      <RunSheet
-        run={selected ?? null}
+      <RunsRunSheet
+        {...props}
         returnFocus={() =>
           opener.current?.isConnected === true ? opener.current : heading.current
         }
-        detailHref={selected === undefined ? "" : runHref(selected.id)}
-        onOpenDetail={() => {
-          if (selected !== undefined) onOpen(selected.id);
-        }}
         onClose={() => onSelect(undefined)}
       />
     </ScreenLayout>
   );
 }
 
-function RunnerRunsCard({
-  card,
-  onSelect,
-  onOpenRunnerRuns,
-  runnerRunsHref,
-}: {
-  card: RunnerCard;
-  onSelect: (runId: string) => void;
-  onOpenRunnerRuns: (workspaceId: string, runnerId: string) => void;
-  runnerRunsHref: (workspaceId: string, runnerId: string) => string;
-}) {
-  const t = useTranslations("runs.now");
-  const elsewhere = card.otherWorkspaces;
-  return (
-    <div
-      data-runner-card={card.id}
-      data-dimmed={card.dimmed ? "" : undefined}
-      {...stylex.props(styles.runnerCard)}
-    >
-      <Card padding="compact" label={t("runnerLabel", { name: card.name })}>
-        <div {...stylex.props(styles.cardBody)}>
-          <span {...stylex.props(styles.cardHead)}>
-            <Text variant="title" truncate {...(card.dimmed ? { tone: "muted" as const } : {})}>
-              {card.name}
-            </Text>
-            {card.online ? (
-              <CapacityCells
-                used={card.used}
-                total={card.capacity}
-                overflow="meter"
-                label={t("seats", { used: card.used, total: card.capacity })}
-              />
-            ) : (
-              <Text variant="meta">{t("offline")}</Text>
-            )}
-          </span>
-          {card.runs.length === 0 ? (
-            card.online && elsewhere.count === 0 ? (
-              <Text variant="meta">{t("noRuns")}</Text>
-            ) : null
-          ) : (
-            <FoldedRuns
-              runs={card.runs}
-              limit={RUNNER_CARD_VISIBLE_RUNS}
-              onSelect={onSelect}
-              trailing="word"
-            />
-          )}
-          {elsewhere.count === 0 ? null : (
-            <OtherWorkspaceLine
-              count={elsewhere.count}
-              workspaceId={elsewhere.onlyWorkspaceId}
-              runnerId={card.id}
-              onOpenRunnerRuns={onOpenRunnerRuns}
-              runnerRunsHref={runnerRunsHref}
-            />
-          )}
-        </div>
-      </Card>
-    </div>
-  );
+interface HeldPanel {
+  panel: PanelRun;
+  mode: SheetMode;
+  tab: SheetTab;
+  closed: boolean;
+  opening: number;
 }
 
-function OtherWorkspaceLine({
-  count,
-  workspaceId,
-  runnerId,
-  onOpenRunnerRuns,
-  runnerRunsHref,
-}: {
-  count: number;
-  workspaceId: string | null;
-  runnerId: string;
-  onOpenRunnerRuns: (workspaceId: string, runnerId: string) => void;
-  runnerRunsHref: (workspaceId: string, runnerId: string) => string;
-}) {
-  const t = useTranslations("runs.now");
-  const sentence = t("otherWorkspace", { count });
-  return (
-    <Text variant="meta">
-      {workspaceId === null ? (
-        sentence
-      ) : (
-        <TextLink
-          href={runnerRunsHref(workspaceId, runnerId)}
-          onClick={(event) => {
-            if (!isPlainClick(event)) return;
-            event.preventDefault();
-            onOpenRunnerRuns(workspaceId, runnerId);
-          }}
-        >
-          {sentence}
-        </TextLink>
-      )}
-    </Text>
-  );
-}
-
-function FoldedRuns({
-  runs,
-  limit,
-  onSelect,
-  trailing,
-}: {
-  runs: ReadonlyArray<BoardRun>;
-  limit: number;
-  onSelect: (runId: string) => void;
-  trailing: "word" | "wait";
-}) {
-  const t = useTranslations("runs.now");
-  const word = useRunWordText();
-  const queueReason = useQueueReasonText();
-  const { duration, elapsed } = useTime();
-  const [expanded, setExpanded] = useState(false);
-  const list = useRef<HTMLDivElement>(null);
-  const focusAfterExpand = useRef(false);
-  const { shown, hidden } = foldRuns(runs, limit, expanded);
-  useEffect(() => {
-    if (!focusAfterExpand.current) return;
-    focusAfterExpand.current = false;
-    list.current?.querySelectorAll<HTMLElement>("button")[limit]?.focus();
-  }, [expanded, limit]);
-  return (
-    <div ref={list} {...stylex.props(styles.runLines)}>
-      <PanelList>
-        {shown.map((run) => (
-          <PanelListRow
-            key={run.id}
-            marker={
-              <StatusDot status={dotStatus(runWord(run))}>
-                {trailing === "word" && runWord(run) === "running" ? word("running") : undefined}
-              </StatusDot>
-            }
-            {...(run.ticketTitle === null
-              ? { title: run.ticketKey }
-              : { ticketKey: run.ticketKey, title: run.ticketTitle })}
-            {...(trailing === "wait"
-              ? { meta: `${queueReason(run)} · ${duration(run.waitMs)}` }
-              : {
-                  trailing:
-                    runWord(run) === "running" ? elapsed(elapsedMs(run)) : word(runWord(run)),
-                })}
-            onClick={() => onSelect(run.id)}
-          />
-        ))}
-      </PanelList>
-      {hidden === 0 ? null : (
-        <Button
-          variant="ghost"
-          onClick={() => {
-            focusAfterExpand.current = true;
-            setExpanded(true);
-          }}
-        >
-          {t("showMore", { count: hidden })}
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function dotStatus(word: RunWord): PillStatus {
-  switch (word) {
-    case "done":
-      return "succeeded";
-    case "needs-review":
-      return "failed";
-    case "answer-sent":
-    case "permission-denied":
-      return "queued";
-    case "cancelling":
-      return "canceled";
-    case "running":
-    case "question":
-    case "permission":
-    case "human-check":
-    case "paused":
-    case "disconnected":
-    case "queued":
-    case "failed":
-    case "canceled":
-      return word;
-  }
-}
-
-function useRunWordText(): (word: RunWord) => string {
-  const t = useTranslations("runs.word");
-  return (word) => t(word);
-}
-
-function useQueueReasonText(): (run: BoardRun) => string {
-  const t = useTranslations("runs");
-  return (run) => {
-    if (isCancelling(run)) return t("word.cancelling");
-    return run.state === "queued"
-      ? t(`now.queueReason.${run.queuedReason.kind}`)
-      : t("word.queued");
-  };
-}
-
-function EndedSection({
-  page,
-  drawKey = "",
+function RunsRunSheet({
   selectedId,
+  panelRun,
+  panelActions: actions,
+  onOpen,
+  runHref,
+  returnFocus,
+  onClose,
+}: RunsScreenProps & { returnFocus: () => HTMLElement | null; onClose: () => void }) {
+  const t = useTranslations("home");
+  const loaded = panelRun != null && panelRun.run.id === selectedId ? panelRun : null;
+  const [held, setHeld] = useState<HeldPanel | null>(null);
+  const liveOpening = useRef<number | null>(null);
+  if (loaded !== null) {
+    if (held === null || held.closed || held.panel.run.id !== loaded.run.id) {
+      const mode: SheetMode = opensAnswer(loaded.run) ? "answer" : "summary";
+      setHeld({
+        panel: loaded,
+        mode,
+        tab: initialSheetTab(loaded.run, mode),
+        closed: false,
+        opening: (held?.opening ?? 0) + 1,
+      });
+    } else if (held.panel !== loaded) {
+      setHeld({ ...held, panel: loaded });
+    }
+  } else if (held !== null && !held.closed) {
+    setHeld({ ...held, closed: true });
+  }
+  const open = loaded !== null;
+  const opening = held?.opening ?? 0;
+  useEffect(() => {
+    liveOpening.current = open ? opening : null;
+  }, [open, opening]);
+  const onControl = useSheetControl(actions.onControl);
+  const onSent: SheetSentHandler = (run, sent) => {
+    const showing = liveOpening.current === opening;
+    if (sent === "answered" && showing) return;
+    showToast(t(`sheetSent.${sent}`, { key: run.ticketKey }));
+    if (showing) onClose();
+  };
+  return (
+    <RunSheet
+      target={
+        held === null ? null : { run: held.panel.run, tagged: held.panel.tagged, mode: held.mode }
+      }
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      finalFocus={returnFocus}
+      tab={held?.tab ?? "run"}
+      onTabChange={(tab) => setHeld((current) => (current === null ? null : { ...current, tab }))}
+      onAnswer={actions.onAnswer}
+      onHumanCheck={actions.onHumanCheck}
+      onDeny={actions.onDeny}
+      onSent={onSent}
+      onControl={onControl}
+      onMerge={actions.onMerge}
+      onLoadCommits={actions.onLoadCommits}
+      onLoadInputHistory={actions.onLoadInputHistory}
+      onLoadTimeline={actions.onLoadTimeline}
+      onClearTodo={actions.onClearTodo}
+      detailLink={{ href: (run) => runHref(run.id), onOpen: (run) => onOpen(run.id) }}
+    />
+  );
+}
+
+function SummaryFigures({ summary, days }: { summary: RunsSummary; days: RunBoardDays }) {
+  const t = useTranslations("runs.summary");
+  const { duration } = useTime();
+  const figure =
+    (tone?: "problem") =>
+    (chunks: ReactNode): ReactNode => (
+      <Text variant="meta" as="span" tone={tone ?? "strong"} numeric>
+        {chunks}
+      </Text>
+    );
+  const items: Array<{ key: string; text: ReactNode; problem?: boolean }> = [
+    { key: "ended", text: t.rich("ended", { count: summary.ended, n: figure() }) },
+    { key: "merged", text: t.rich("merged", { count: summary.merged, n: figure() }) },
+    {
+      key: "problem",
+      problem: summary.problem > 0,
+      text: t.rich("problem", {
+        count: summary.problem,
+        n: figure(summary.problem > 0 ? "problem" : undefined),
+      }),
+    },
+    ...(summary.medianWorkedMs === null
+      ? []
+      : [
+          {
+            key: "median",
+            text: t.rich("median", { duration: duration(summary.medianWorkedMs), n: figure() }),
+          },
+        ]),
+  ];
+  return (
+    <div role="group" aria-label={t("label", { days })} {...stylex.props(styles.figures)}>
+      {items.map((item) => (
+        <span
+          key={item.key}
+          data-figure={item.key}
+          data-problem={item.problem === true ? "" : undefined}
+        >
+          <Text variant="meta">{item.text}</Text>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function ListTools({
+  page,
   runnerId,
-  onSelect,
-  onEndedViewChange,
+  onViewChange,
   onPeriodChange,
   onRunnerChange,
-  onShowMoreEnded,
 }: RunsScreenProps) {
-  const t = useTranslations("runs.endedRuns");
+  const t = useTranslations("runs");
+  const periodIsChoice = ENDED_PERIOD_CHOICES.some((days) => days === page.days);
+  const removedRunnerName = page.conditions.flatMap((condition) =>
+    condition.key === "runner" && condition.name !== null ? [condition.name] : [],
+  )[0];
+  const runnerValue = runnerId === undefined ? ALL_RUNNERS : runnerId === "" ? null : runnerId;
+  const views: ReadonlyArray<RunListView> = ["all", "now", "ended", "problem"];
+  return (
+    <div data-list-tools {...stylex.props(styles.tools)}>
+      <SegmentedTabs<RunListView>
+        value={page.view}
+        onValueChange={(view) => onViewChange?.(view)}
+        label={t("views.label")}
+        items={views.map((view) => ({
+          value: view,
+          label: t(`views.${view}`),
+          count: page.counts[view],
+          ...(view === "problem" ? { attention: true } : {}),
+        }))}
+      />
+      <span {...stylex.props(styles.menus)}>
+        <span {...stylex.props(styles.menu)}>
+          <Select
+            aria-label={t("list.runnerLabel")}
+            value={runnerValue}
+            placeholder={t("list.noRunner")}
+            options={[
+              { value: ALL_RUNNERS, label: t("list.allRunners") },
+              ...page.runners.map((runner) => ({ value: runner.id, label: runner.name })),
+              ...(runnerId === undefined ||
+              runnerId === "" ||
+              page.runners.some((runner) => runner.id === runnerId)
+                ? []
+                : [{ value: runnerId, label: removedRunnerName ?? runnerId }]),
+            ]}
+            onValueChange={(value) => onRunnerChange?.(value === ALL_RUNNERS ? undefined : value)}
+          />
+        </span>
+        <span {...stylex.props(styles.menu)}>
+          <Select
+            aria-label={t("list.periodLabel")}
+            value={periodIsChoice ? String(page.days) : null}
+            placeholder={t("list.periodOther", { days: page.days })}
+            options={ENDED_PERIOD_CHOICES.map((days) => ({
+              value: String(days),
+              label: t("list.period", { days }),
+            }))}
+            onValueChange={(value) => {
+              const days = ENDED_PERIOD_CHOICES.find((choice) => String(choice) === value);
+              if (days !== undefined) onPeriodChange?.(days);
+            }}
+          />
+        </span>
+      </span>
+    </div>
+  );
+}
+
+function RunGroups({ page, drawKey = "", selectedId, onSelect, onShowMoreEnded }: RunsScreenProps) {
+  const t = useTranslations("runs.list");
   const more = useRef<HTMLDivElement>(null);
-  const filtered = page.conditions.some((condition) => condition.key !== "days") || page.failedOnly;
+  const conditioned =
+    page.conditions.some((condition) => condition.key !== "days") || page.failedOnly;
   const canLoadMore = page.moreEnded && onShowMoreEnded !== undefined;
   const loadMore = useRef(onShowMoreEnded);
   loadMore.current = onShowMoreEnded;
-  const shownCount = page.ended.length;
+  const shownCount = page.shownEnded;
   useEffect(() => {
     if (!canLoadMore || more.current === null || typeof IntersectionObserver === "undefined")
       return;
@@ -462,109 +386,98 @@ function EndedSection({
     observer.observe(more.current);
     return () => observer.disconnect();
   }, [canLoadMore, shownCount]);
-  const periodIsChoice = ENDED_PERIOD_CHOICES.some((days) => days === page.days);
-  const removedRunnerName = page.conditions.flatMap((condition) =>
-    condition.key === "runner" && condition.name !== null ? [condition.name] : [],
-  )[0];
-  const runnerValue = runnerId === undefined ? ALL_RUNNERS : runnerId === "" ? null : runnerId;
+  if (page.groups.length === 0)
+    return (
+      <TableEmpty>
+        {conditioned
+          ? t("emptyWithConditions")
+          : page.view === "all"
+            ? t("empty")
+            : t("emptyInView")}
+      </TableEmpty>
+    );
+  const resetKey = JSON.stringify([page.view, page.days, page.conditions, page.failedOnly]);
   return (
-    <Section title={t("title")} titleRole="heading" count={page.endedCounts.all}>
-      <div data-ended-tools {...stylex.props(styles.endedTools)}>
-        {page.failedOnly || page.endedCounts.review === 0 ? null : (
-          <SegmentedTabs<EndedView>
-            value={page.endedView}
-            onValueChange={(view) => onEndedViewChange?.(view)}
-            label={t("viewLabel")}
-            items={[
-              {
-                value: "review",
-                label: t("review"),
-                count: page.endedCounts.review,
-                attention: true,
-              },
-              { value: "all", label: t("all"), count: page.endedCounts.all },
-            ]}
-          />
-        )}
-        <span {...stylex.props(styles.menus)}>
-          <span {...stylex.props(styles.menu)}>
-            <Select
-              aria-label={t("periodLabel")}
-              value={periodIsChoice ? String(page.days) : null}
-              placeholder={t("periodOther", { days: page.days })}
-              options={ENDED_PERIOD_CHOICES.map((days) => ({
-                value: String(days),
-                label: t("period", { days }),
-              }))}
-              onValueChange={(value) => {
-                const days = ENDED_PERIOD_CHOICES.find((choice) => String(choice) === value);
-                if (days !== undefined) onPeriodChange?.(days);
-              }}
-            />
-          </span>
-          <span {...stylex.props(styles.menu)}>
-            <Select
-              aria-label={t("runnerLabel")}
-              value={runnerValue}
-              placeholder={t("noRunner")}
-              options={[
-                { value: ALL_RUNNERS, label: t("allRunners") },
-                ...page.runners.map((runner) => ({ value: runner.id, label: runner.name })),
-                ...(runnerId === undefined ||
-                runnerId === "" ||
-                page.runners.some((runner) => runner.id === runnerId)
-                  ? []
-                  : [{ value: runnerId, label: removedRunnerName ?? runnerId }]),
-              ]}
-              onValueChange={(value) => onRunnerChange?.(value === ALL_RUNNERS ? undefined : value)}
-            />
-          </span>
-        </span>
-      </div>
-      <Card padding="compact" label={t("listLabel")}>
-        <>
-          <Table columns={columns} foldedColumns={foldedColumns} narrowColumns={narrowColumns}>
-            <TableHead>
-              <TableHeader hideWhen="second">{t("columns.key")}</TableHeader>
-              <TableHeader>{t("columns.title")}</TableHeader>
-              <TableHeader hideWhen="first">{t("columns.runner")}</TableHeader>
-              <TableHeader>{t("columns.state")}</TableHeader>
-              <TableHeader align="end">{t("columns.time")}</TableHeader>
-            </TableHead>
-            {page.ended.length === 0 ? (
-              <TableEmpty>{filtered ? t("emptyWithConditions") : t("empty")}</TableEmpty>
-            ) : null}
-            <TableRows
-              label={t("listLabel")}
-              value={page.ended.some((run) => run.id === selectedId) ? (selectedId ?? null) : null}
-              onValueChange={() => {}}
-              motionItems
-            >
-              <MotionList
-                key={drawKey}
-                items={page.ended}
-                getKey={(run) => run.id}
-                itemGap="row"
-                resetKey={JSON.stringify([page.endedView, page.days, page.conditions])}
-              >
-                {(run, { leaving }) => (
-                  <EndedRow run={run} leaving={leaving} onOpen={() => onSelect(run.id)} />
-                )}
-              </MotionList>
-            </TableRows>
-          </Table>
-        </>
-      </Card>
+    <div {...stylex.props(styles.groups)}>
+      {page.groups.map((group) => (
+        <GroupRuns
+          key={groupKey(group)}
+          group={group}
+          drawKey={drawKey}
+          resetKey={resetKey}
+          selectedId={selectedId}
+          onSelect={onSelect}
+        />
+      ))}
       {page.moreEnded ? (
         <div ref={more} {...stylex.props(styles.more)}>
           <Text variant="meta" as="p" role="status">
-            {t("loaded", { count: page.ended.length })}
+            {t("loaded", { count: page.shownEnded })}
           </Text>
           {canLoadMore ? <Button onClick={onShowMoreEnded}>{t("loadMore")}</Button> : null}
         </div>
       ) : null}
-    </Section>
+    </div>
   );
+}
+
+function groupKey(group: RunGroup): string {
+  return group.kind === "day" ? `day-${group.day}` : group.kind;
+}
+
+function GroupRuns({
+  group,
+  drawKey,
+  resetKey,
+  selectedId,
+  onSelect,
+}: {
+  group: RunGroup;
+  drawKey: string;
+  resetKey: string;
+  selectedId: string | undefined;
+  onSelect: (runId: string) => void;
+}) {
+  const title = useGroupTitle(group);
+  return (
+    <section data-run-group={groupKey(group)} {...stylex.props(styles.group)}>
+      <span {...stylex.props(styles.groupHead)}>
+        <GroupHeader title={title} count={group.count} headingLevel="h2" />
+      </span>
+      <Table columns={columns} foldedColumns={foldedColumns} narrowColumns={narrowColumns}>
+        <TableRows
+          label={title}
+          value={group.runs.some((run) => run.id === selectedId) ? (selectedId ?? null) : null}
+          onValueChange={() => {}}
+          motionItems
+        >
+          <MotionList
+            key={drawKey}
+            items={group.runs}
+            getKey={(run) => run.id}
+            itemGap="row"
+            resetKey={resetKey}
+          >
+            {(run, { leaving }) => (
+              <RunRow run={run} leaving={leaving} onOpen={() => onSelect(run.id)} />
+            )}
+          </MotionList>
+        </TableRows>
+      </Table>
+    </section>
+  );
+}
+
+function useGroupTitle(group: RunGroup): string {
+  const t = useTranslations("runs.groups");
+  const { statsDay } = useTime();
+  switch (group.kind) {
+    case "live":
+    case "queued":
+      return t(group.kind);
+    case "day":
+      return group.relative === null ? statsDay(group.day).long : t(group.relative);
+  }
 }
 
 function ConditionChips({
@@ -615,73 +528,98 @@ function ConditionChips({
   );
 }
 
-function EndedRow({
-  run,
-  leaving,
-  onOpen,
-}: {
-  run: BoardRun;
-  leaving: boolean;
-  onOpen: () => void;
-}) {
+function RunRow({ run, leaving, onOpen }: { run: BoardRun; leaving: boolean; onOpen: () => void }) {
   const t = useTranslations("runs");
-  const { ago } = useTime();
-  const word = runWord(run);
-  const reason = useEndedReason(run);
-  const wordText = reason === null ? t(`word.${word}`) : `${t(`word.${word}`)} · ${reason}`;
-  const pr = run.pullRequest;
-  const runner = run.runner?.name ?? t("endedRuns.noRunner");
+  const statusName = useStatusName();
+  const { clock, elapsed, duration } = useTime();
+  const status = runStatus(run);
+  const result = useResultText(run);
+  const runner = run.runner?.name ?? t("list.noRunner");
+  const worked =
+    run.state === "ended"
+      ? run.executionMs === null
+        ? null
+        : duration(run.executionMs)
+      : run.state === "queued"
+        ? duration(run.waitMs)
+        : elapsed(run.executionMs ?? 0);
   return (
     <TableRow value={run.id} label={ticketName(run)} onActivate={onOpen} disabled={leaving}>
+      <TableCell>
+        <StatusPill status={status}>{statusName(status)}</StatusPill>
+      </TableCell>
       <TableCell hideWhen="second">
-        {run.ticketTitle === null ? null : (
-          <Text variant="meta" numeric>
-            {run.ticketKey}
-          </Text>
-        )}
+        <Text variant="meta" numeric>
+          {run.ticketKey}
+        </Text>
       </TableCell>
       <TableCell>
-        <span {...stylex.props(styles.rowText)}>
-          {run.ticketTitle === null ? (
-            <RowTitle>{run.ticketKey}</RowTitle>
-          ) : (
+        {run.ticketTitle === null ? (
+          <RowTitle>{run.ticketKey}</RowTitle>
+        ) : (
+          <span {...stylex.props(styles.titleText)}>
+            <TableFoldedOnly when="second" block>
+              <Text variant="meta" numeric>
+                {run.ticketKey}
+              </Text>
+            </TableFoldedOnly>
             <RowTitle fullText={run.ticketTitle}>{run.ticketTitle}</RowTitle>
-          )}
-          <TableFoldedOnly when="first" block>
-            <Text variant="meta">{runner}</Text>
-          </TableFoldedOnly>
-        </span>
+          </span>
+        )}
       </TableCell>
       <TableCell hideWhen="first">
         <Text variant="meta">{runner}</Text>
       </TableCell>
       <TableCell>
-        <Text
-          variant="meta"
-          {...(word === "failed" || word === "needs-review" ? { tone: "problem" as const } : {})}
-        >
-          {wordText}
-          {pr === null || pr.displayId === "" ? null : (
-            <>
-              <Text variant="meta" as="span" tone="muted">
-                {" · "}
-              </Text>
-              <RowLink href={pr.url}>{t("pullRequest", { pr: pr.displayId })}</RowLink>
-            </>
-          )}
-        </Text>
+        <span data-run-result={result.problem ? "problem" : "plain"}>
+          <Text variant="meta" {...(result.problem ? { tone: "problem" as const } : {})}>
+            {result.text}
+          </Text>
+        </span>
+      </TableCell>
+      <TableCell hideWhen="first" align="end" numeric>
+        <span data-run-worked>{worked}</span>
       </TableCell>
       <TableCell align="end" numeric>
-        {run.state === "ended" ? ago(run.endedAt, run.endedAgoMs) : null}
+        {run.state === "ended" ? (
+          clock(run.endedAt)
+        ) : (
+          <TableFoldedOnly when="first">{worked}</TableFoldedOnly>
+        )}
       </TableCell>
     </TableRow>
   );
 }
 
-function useEndedReason(run: BoardRun): string | null {
-  const t = useTranslations("runs.reason");
-  const problem = prProblemOf(run);
-  return problem === null ? null : t(problem);
+function useResultText(run: BoardRun): { text: string; problem: boolean } {
+  const t = useTranslations("runs");
+  const domain = useTranslations("domain");
+  const queuedReason = useQueuedReasonText();
+  if (run.state === "ended") {
+    const result = endedResultOf(run);
+    switch (result.kind) {
+      case "agent":
+        return { text: domain(`agentResult.${result.agentResult}`), problem: true };
+      case "no-pr":
+        return { text: t("result.noPr"), problem: false };
+      case "pr":
+        return {
+          text: t(`result.${result.result}`, { pr: result.pr }),
+          problem: result.result === "ci-failed",
+        };
+    }
+  }
+  if (run.state === "queued" && !run.cancelling) {
+    const reason = run.queuedReason;
+    return {
+      text:
+        reason.kind === "blockers-waiting" || reason.kind === "blockers-stuck"
+          ? queuedReason(reason)
+          : t(`queueReason.${reason.kind}`),
+      problem: reason.kind === "blockers-stuck",
+    };
+  }
+  return { text: t(`word.${runWord(run)}`), problem: false };
 }
 
 function ticketName(run: BoardRun): string {
@@ -704,68 +642,28 @@ const styles = stylex.create({
     paddingInline: { default: space.s8, [breakpoints.narrowScreen]: space.s4 },
     paddingBottom: `max(${space.s10}, var(--pinned-toast-space, 0px) + ${space.s10})`,
   },
-  nowGrid: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: `minmax(0, 1fr) ${size.runsQueueWidth}`,
-      [breakpoints.runsBoardStacked]: "minmax(0, 1fr)",
-    },
-    alignItems: "start",
-    gap: space.s4,
-  },
-  cards: {
-    gridColumn: { default: 1, [breakpoints.runsBoardStacked]: "auto" },
-    gridRow: { default: 1, [breakpoints.runsBoardStacked]: "auto" },
-    display: "grid",
-    gridTemplateColumns: {
-      default: `repeat(auto-fit, minmax(${size.runnerCardMinWidth}, 1fr))`,
-      [breakpoints.runsBoardStacked]: "minmax(0, 1fr)",
-    },
-    alignItems: "start",
-    gap: space.s3,
-    minWidth: 0,
-  },
-  cardsWidthCap: (cardCount: number) => ({
-    maxWidth: {
-      default: `calc(${cardCount} * ${size.runnerCardMaxWidth} + ${cardCount - 1} * ${space.s3})`,
-      [breakpoints.runsBoardStacked]: "none",
-    },
-  }),
-  runnerCard: {
-    minWidth: 0,
-    maxWidth: { default: size.runnerCardMaxWidth, [breakpoints.runsBoardStacked]: "none" },
-  },
-  queue: {
-    gridColumn: { default: 2, [breakpoints.runsBoardStacked]: "auto" },
-    gridRow: { default: 1, [breakpoints.runsBoardStacked]: "auto" },
-    minWidth: 0,
-  },
-  cardBody: { display: "flex", flexDirection: "column", gap: space.s2, minWidth: 0 },
-  cardHead: {
+  figures: {
     display: "flex",
+    flexWrap: "wrap",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: space.s2,
-    minWidth: 0,
+    justifyContent: "flex-end",
+    columnGap: space.s4,
+    rowGap: space.s1,
   },
-  runLines: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "stretch",
-    gap: space.s1,
-    minWidth: 0,
-  },
-  endedTools: {
+  tools: {
     display: "flex",
     flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: space.s3,
-    marginBottom: space.s3,
   },
   menus: { display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: space.s2 },
   menu: { width: size.runsMenuWidth, maxWidth: "100%" },
   conditions: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.s2 },
+  groups: { display: "flex", flexDirection: "column", gap: space.s6, minWidth: 0 },
+  group: { display: "flex", flexDirection: "column", gap: space.s2, minWidth: 0 },
+  groupHead: { display: "block", paddingInline: space.s3 },
+  titleText: { display: "flex", flexDirection: "column", gap: space.px2, minWidth: 0 },
   more: {
     display: "flex",
     flexWrap: "wrap",
@@ -773,5 +671,4 @@ const styles = stylex.create({
     justifyContent: "space-between",
     gap: space.s3,
   },
-  rowText: { display: "flex", flexDirection: "column", gap: space.px2, minWidth: 0 },
 });

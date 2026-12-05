@@ -1,9 +1,19 @@
 import type { ReactNode } from "react";
-import { StyleSheet, Text as NativeText } from "react-native";
+import { Platform, StyleSheet, Text as NativeText } from "react-native";
 
 import { colors, fontFamily, fontSize, lineHeight } from "./tokens";
 
-export type TextVariant = "page" | "panel" | "title" | "body" | "control" | "meta" | "small";
+export type TextVariant =
+  | "page"
+  | "headline"
+  | "panel"
+  | "choice"
+  | "title"
+  | "body"
+  | "control"
+  | "meta"
+  | "small"
+  | "code";
 export type TextTone =
   | "primary"
   | "secondary"
@@ -35,12 +45,15 @@ export function toneColorOf(tone: TextTone): string {
 
 const variantTone: Record<TextVariant, TextTone> = {
   page: "primary",
+  headline: "primary",
   panel: "primary",
+  choice: "primary",
   title: "primary",
   body: "secondary",
   control: "primary",
   meta: "tertiary",
   small: "tertiary",
+  code: "primary",
 };
 
 export function Text({
@@ -51,7 +64,11 @@ export function Text({
   heading = false,
   underline = false,
   strikethrough = false,
+  tabular = false,
+  align,
+  maxFontSizeMultiplier,
   accessibilityRole,
+  selectable = false,
   children,
 }: {
   variant?: TextVariant;
@@ -61,12 +78,19 @@ export function Text({
   heading?: boolean;
   underline?: boolean;
   strikethrough?: boolean;
+  tabular?: boolean;
+  align?: "center";
+  maxFontSizeMultiplier?: number;
   accessibilityRole?: "alert";
+  selectable?: boolean;
   children: ReactNode;
 }) {
   return (
     <NativeText
+      lineBreakStrategyIOS="hangul-word"
+      {...(selectable ? { selectable } : {})}
       {...(numberOfLines === undefined ? {} : { numberOfLines })}
+      {...(maxFontSizeMultiplier === undefined ? {} : { maxFontSizeMultiplier })}
       {...(heading ? { accessibilityRole: "header" as const } : {})}
       {...(accessibilityRole === undefined ? {} : { accessibilityRole })}
       style={[
@@ -74,6 +98,8 @@ export function Text({
         weight === "semibold" ? styles.semibold : null,
         underline ? styles.link : null,
         strikethrough ? styles.struck : null,
+        tabular ? styles.tabular : null,
+        align === "center" ? styles.center : null,
         { color: toneColor[tone ?? variantTone[variant]] },
       ]}
     >
@@ -86,6 +112,7 @@ export function TextLink({ label, onPress }: { label: string; onPress: () => voi
   return (
     <NativeText
       accessibilityRole="link"
+      lineBreakStrategyIOS="hangul-word"
       onPress={onPress}
       style={[styles.body, styles.link, { color: colors.textPrimary }]}
     >
@@ -97,8 +124,20 @@ export function TextLink({ label, onPress }: { label: string; onPress: () => voi
 const styles = StyleSheet.create({
   link: { textDecorationLine: "underline" },
   struck: { textDecorationLine: "line-through" },
+  tabular: { fontVariant: ["tabular-nums"] },
+  center: { textAlign: "center" },
   semibold: { fontFamily: fontFamily.semibold },
   page: { fontFamily: fontFamily.semibold, fontSize: fontSize.page, lineHeight: lineHeight.page },
+  headline: {
+    fontFamily: fontFamily.semibold,
+    fontSize: fontSize.headline,
+    lineHeight: lineHeight.headline,
+  },
+  choice: {
+    fontFamily: fontFamily.semibold,
+    fontSize: fontSize.choice,
+    lineHeight: lineHeight.choice,
+  },
   panel: {
     fontFamily: fontFamily.semibold,
     fontSize: fontSize.panel,
@@ -113,4 +152,9 @@ const styles = StyleSheet.create({
   },
   meta: { fontFamily: fontFamily.regular, fontSize: fontSize.ui, lineHeight: lineHeight.ui },
   small: { fontFamily: fontFamily.medium, fontSize: fontSize.small, lineHeight: lineHeight.small },
+  code: {
+    fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }),
+    fontSize: fontSize.ui,
+    lineHeight: lineHeight.ui,
+  },
 });

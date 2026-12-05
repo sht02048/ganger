@@ -1,7 +1,7 @@
 import { ALL_WORKSPACES } from "../dashboard/model";
 import type { ChangeNotice } from "./change-stream";
 
-export type ReadPart = "dashboard" | "workspaces" | "runners" | "device";
+export type ReadPart = "dashboard" | "workspaces" | "runners" | "device" | "notifications";
 
 export type ReadScope = ReadonlySet<ReadPart>;
 
@@ -10,13 +10,27 @@ export const EVERYTHING: ReadScope = new Set<ReadPart>([
   "workspaces",
   "runners",
   "device",
+  "notifications",
 ]);
 export const NOTHING: ReadScope = new Set<ReadPart>();
-const SERVER_DATA: ReadScope = new Set<ReadPart>(["dashboard", "workspaces", "runners"]);
-const RUNNERS: ReadScope = new Set<ReadPart>(["runners"]);
-const RUNNERS_AND_DASHBOARD: ReadScope = new Set<ReadPart>(["runners", "dashboard"]);
-const WORKSPACE_LIST: ReadScope = new Set<ReadPart>(["workspaces"]);
-const WORKSPACE_AND_DASHBOARD: ReadScope = new Set<ReadPart>(["workspaces", "dashboard"]);
+export const SERVER_DATA: ReadScope = new Set<ReadPart>([
+  "dashboard",
+  "workspaces",
+  "runners",
+  "notifications",
+]);
+const RUNNERS: ReadScope = new Set<ReadPart>(["runners", "notifications"]);
+const RUNNERS_AND_DASHBOARD: ReadScope = new Set<ReadPart>([
+  "runners",
+  "dashboard",
+  "notifications",
+]);
+const WORKSPACE_LIST: ReadScope = new Set<ReadPart>(["workspaces", "notifications"]);
+const WORKSPACE_AND_DASHBOARD: ReadScope = new Set<ReadPart>([
+  "workspaces",
+  "dashboard",
+  "notifications",
+]);
 
 export interface ReadView {
   workspaceId: string;

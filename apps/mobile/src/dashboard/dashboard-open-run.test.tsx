@@ -99,7 +99,7 @@ describe("알림 본문으로 런 시트 열기(M22)", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(handled).toBe(1);
-    expect(document.body.textContent).toContain("보내면 되돌릴 수 없어요");
+    expect(document.body.textContent).toContain("다르게 답하기");
   });
 
   it("캐시에 런이 있으면 새 Dashboard 전에 「런」 탭을 먼저 보이고, 읽은 뒤 「질문」 탭으로 바꾼다", async () => {
@@ -142,13 +142,13 @@ describe("알림 본문으로 런 시트 열기(M22)", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(selectedTab()).toBe("런");
-    expect(document.body.textContent).not.toContain("보내면 되돌릴 수 없어요");
+    expect(document.body.textContent).not.toContain("다르게 답하기");
 
     await act(async () => {
       root.render(render(true));
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(document.body.textContent).toContain("보내면 되돌릴 수 없어요");
+    expect(document.body.textContent).toContain("다르게 답하기");
   });
 
   it("행동이 꺼져 있으면 캐시 상세를 보이고, 연결이 돌아오면 「질문」 탭으로 바꾼다", async () => {
@@ -200,7 +200,7 @@ describe("알림 본문으로 런 시트 열기(M22)", () => {
     });
     expect(handled).toBe(0);
     expect(document.body.textContent).toContain("런 내용을 새로 읽지 못했어요");
-    expect(document.body.textContent).not.toContain("보내면 되돌릴 수 없어요");
+    expect(document.body.textContent).not.toContain("다르게 답하기");
 
     online = true;
     await act(async () => {
@@ -208,7 +208,7 @@ describe("알림 본문으로 런 시트 열기(M22)", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(handled).toBe(1);
-    expect(document.body.textContent).toContain("보내면 되돌릴 수 없어요");
+    expect(document.body.textContent).toContain("다르게 답하기");
   });
 
   const allRuns = () => {
@@ -243,7 +243,7 @@ describe("알림 본문으로 런 시트 열기(M22)", () => {
           problems: [{ kind: "ci-failed" }],
         },
       }),
-      "PR",
+      "PR, PR에 문제가 있어요",
     ],
     ["끝난 런", () => failedRun(), "런"],
   ] as const)("%s 알림을 누르면 맞는 탭을 연다", async (_name, make, tab) => {

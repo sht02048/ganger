@@ -5,7 +5,7 @@ export function pullRequestRecord(
   checkedAt: Date,
   extra: Pick<PullRequestSignals, "operatorMergedAt"> = {},
 ) {
-  const { id, displayId, url, ci, signals, headCommit } = pr;
+  const { id, displayId, url, ci, signals, headCommit, createdAt, mergedAt } = pr;
   const read = signals ?? (isSettledPr(pr) ? settledSignals(pr) : null);
   return {
     id,
@@ -14,6 +14,8 @@ export function pullRequestRecord(
     ci,
     checkedAt,
     headCommit,
+    openedAt: createdAt,
+    mergedAt,
     signals: read === null ? null : { ...read, ...extra },
   };
 }

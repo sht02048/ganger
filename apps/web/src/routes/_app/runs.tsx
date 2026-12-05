@@ -7,12 +7,16 @@ import { ScreenMessages, defaultLocale } from "../../i18n";
 import { backState } from "../../navigation/back-target";
 import {
   DEFAULT_ENDED_DAYS,
-  ENDED_VIEWS,
+  DEFAULT_RUN_LIST_VIEW,
   pickBoardConditions,
   runBoardDaysSchema,
+  runListViewOf,
+  runListViewSearchSchema,
 } from "@ganger/app/runs/board";
-import type { RunBoardDays } from "@ganger/app/runs/board";
+import type { RunBoardDays, RunListView } from "@ganger/app/runs/board";
 import { runConditionsSearch } from "@ganger/app/runs/conditions";
+import { homeMessages } from "../../home/messages";
+import { useDashboardActions } from "../../home/mutations";
 import { runsMessages } from "../../runs/messages";
 import { ENDED_RUNS_PAGE_SIZE, MAX_ENDED_RUNS } from "@ganger/app/runs/model";
 import { RunsScreen } from "../../runs/runs-screen";
@@ -20,8 +24,7 @@ import type { ClearableCondition } from "../../runs/runs-screen";
 import { useFirstDrawKey } from "../../query/first-draw";
 import { loadInRequestTimeZone } from "../../query/request-time-zone";
 import { loadRouteQuery } from "../../query/route-query";
-import { runnerRunsHref } from "../../runs/hrefs";
-import { runsBoardRunQuery, runsListQuery } from "../../runs/queries";
+import { runPanelQuery, runsListQuery } from "../../runs/queries";
 import { shellQuery, useShell } from "../../shell/shell-query";
 import {
   allViewRedirect,
@@ -35,11 +38,13 @@ import { ScreenError } from "../../shell/screen-error";
 
 const t = createTranslator({ locale: defaultLocale, messages: runsMessages, namespace: "runs" });
 
+const screenMessages = { ...homeMessages, ...runsMessages };
+
 export const Route = createFileRoute("/_app/runs")({
   errorComponent: ScreenError,
   validateSearch: z.object({
     f: z.literal("failed").optional().catch(undefined),
-    view: z.enum(ENDED_VIEWS).optional().catch(undefined),
+    view: runListViewSearchSchema.optional().catch(undefined),
     sel: z.string().optional(),
     ended: z.number().int().min(1).max(MAX_ENDED_RUNS).optional().catch(undefined),
     ...runConditionsSearch,
@@ -64,7 +69,7 @@ export const Route = createFileRoute("/_app/runs")({
     in: search.in,
     list: {
       ended: search.ended,
-      ...(search.view === undefined ? {} : { view: search.view }),
+      view: runListViewOf(search.view),
       ...(search.f === undefined ? {} : { failedOnly: true }),
       ...pickBoardConditions(search),
     },
@@ -111,12 +116,13 @@ function RunsRoute() {
   );
   useAllViewWorkspace("runs", search, shell.workspaces, replaceIn);
   const nextEnded = (ended ?? ENDED_RUNS_PAGE_SIZE) + ENDED_RUNS_PAGE_SIZE;
-  const { data: selectedRun } = useQuery({
-    ...runsBoardRunQuery(ws, sel ?? ""),
+  const { data: panelRun } = useQuery({
+    ...runPanelQuery(ws, sel ?? ""),
     enabled: sel !== undefined,
   });
+  const panelActions = useDashboardActions();
   const narrow = (change: {
-    view?: (typeof ENDED_VIEWS)[number];
+    view?: RunListView | undefined;
     days?: RunBoardDays | undefined;
     runner?: string | undefined;
   }) => {
@@ -127,7 +133,7 @@ function RunsRoute() {
     });
   };
   return (
-    <ScreenMessages messages={runsMessages}>
+    <ScreenMessages messages={screenMessages}>
       <RunsScreen
         page={page}
         drawKey={drawKey}
@@ -155,7 +161,8 @@ function RunsRoute() {
             }
           : {})}
         selectedId={sel}
-        selectedRun={selectedRun ?? null}
+        panelRun={panelRun ?? null}
+        panelActions={panelActions}
         runnerId={runner}
         onSelect={(id) => {
           void navigate({
@@ -172,13 +179,7 @@ function RunsRoute() {
             state: backState("runs"),
           });
         }}
-        onOpenRunnerRuns={(workspaceId, runnerId) => {
-          void navigate({ search: { ...workspaceSearch(search, workspaceId), runner: runnerId } });
-        }}
-        runnerRunsHref={(workspaceId, runnerId) =>
-          runnerRunsHref(workspaceSearch(search, workspaceId), runnerId)
-        }
-        onEndedViewChange={(view) => narrow({ view })}
+        onViewChange={(view) => narrow({ view: view === DEFAULT_RUN_LIST_VIEW ? undefined : view })}
         onPeriodChange={(days) => narrow({ days: days === DEFAULT_ENDED_DAYS ? undefined : days })}
         onRunnerChange={(next) => narrow({ runner: next })}
         {...(nextEnded > MAX_ENDED_RUNS

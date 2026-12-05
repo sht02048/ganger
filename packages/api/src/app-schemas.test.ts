@@ -3,13 +3,17 @@ import { describe, expect, it } from "vitest";
 import {
   appDashboardRunSchema,
   appErrorSchema,
+  appInputHistoryResponseSchema,
+  appNotificationOverviewResponseSchema,
   appNotificationRecordSchema,
   appRunDetailSchema,
   appRunnerSchema,
 } from "./app-schemas.js";
+import { CONTRACT_VERSION } from "./contract.js";
 import { dashboardRunSchema } from "./dashboard.js";
+import { notificationOverviewResponseSchema } from "./notifications.js";
 import { runnerSchema } from "./runners.js";
-import { runDetailSchema } from "./runs.js";
+import { inputHistoryResponseSchema, runDetailSchema, v1RunInputHistoryPath } from "./runs.js";
 
 const base = {
   id: "run-1",
@@ -325,5 +329,156 @@ describe("앱의 응답 검사", () => {
       error: { reason: "future-reason" },
     });
     expect(refusal.error.reason).toBe("unknown");
+  });
+});
+
+describe("런 입력 기록(GAN-36)", () => {
+  const handled = { handledAt: "2026-12-01T00:09:00.000Z", handledAgoMs: 60_000 };
+  const items = [
+    {
+      kind: "question",
+      id: "q-2",
+      title: "라벨을 바꿀까요?",
+      choices: ["바꾸기", "그대로"],
+      picked: null,
+      written: "runs-on 만 맞춰 주세요",
+      note: null,
+      ...handled,
+    },
+    {
+      kind: "permission",
+      id: "p-1",
+      detail: "rm -rf .turbo",
+      outcome: "denied",
+      denyReason: "캐시는 지우지 말아 주세요",
+      ...handled,
+    },
+    {
+      kind: "human-check",
+      id: "hc-1",
+      title: "미리보기를 확인해 주세요",
+      body: "미리보기를 확인해 주세요",
+      decision: "changes-requested",
+      answer: "고쳐 주세요",
+      note: "로그인 버튼이 안 보여요",
+      ...handled,
+    },
+    {
+      kind: "permission",
+      id: "p-2",
+      detail: "gh run rerun 1",
+      outcome: "allowed-on-runner",
+      denyReason: null,
+      ...handled,
+    },
+  ];
+  const meta = { serverVersion: "0.10.0", contractVersion: CONTRACT_VERSION };
+
+  it("세 종류 항목이 섞인 응답을 서버와 앱 스키마가 같은 값으로 읽는다", () => {
+    const body = { meta, data: { items } };
+    expect(inputHistoryResponseSchema.parse(body).data.items).toEqual(items);
+    expect(appInputHistoryResponseSchema.parse(body).data.items).toEqual(items);
+    expect(v1RunInputHistoryPath("run/1")).toBe("/api/v1/runs/run%2F1/input-history");
+  });
+
+  it("앱은 모르는 항목 종류·결정·결과를 unknown으로 읽는다", () => {
+    const parsed = appInputHistoryResponseSchema.parse({
+      meta,
+      data: {
+        items: [
+          { kind: "future-kind" },
+          { ...items[1], outcome: "allowed-by-rule" },
+          { ...items[2], decision: "later" },
+        ],
+      },
+    });
+    expect(parsed.data.items).toEqual([
+      { kind: "unknown" },
+      expect.objectContaining({ kind: "permission", outcome: "unknown" }),
+      expect.objectContaining({ kind: "human-check", decision: "unknown" }),
+    ]);
+  });
+});
+
+describe("알림 모아보기(GAN-51)", () => {
+  const meta = { serverVersion: "0.10.0", contractVersion: CONTRACT_VERSION };
+  const failedRun = {
+    ...base,
+    todoTag: "failed",
+    state: "ended",
+    summary: "failed",
+    agentResult: "reported-failure",
+    prState: "none",
+    prReadError: null,
+    todoCleared: null,
+    endedAt: "2026-12-01T00:00:00.000Z",
+    endedAgoMs: 60_000,
+  };
+  const runnerEvent = {
+    id: 3,
+    seq: 9,
+    kind: "runner-offline",
+    target: { kind: "runner", runnerId: "runner-b" },
+    subject: "studio",
+    detail: null,
+    ticketTitle: null,
+    body: "09:00부터 Offline이에요. 러너를 확인해 주세요.",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    resolvedAt: null,
+  };
+  const resolved = {
+    id: 2,
+    kind: "question",
+    target: { kind: "run", runId: "run-0", workspaceId: "ws", ticketKey: "ACME-0" },
+    subject: "ACME-0",
+    title: "정산 리포트 시간대 수정",
+    createdAt: "2026-11-30T23:00:00.000Z",
+    resolvedAt: "2026-12-01T00:00:00.000Z",
+  };
+  const data = {
+    todoCount: 1,
+    todo: [{ kind: "failed", line: "에이전트가 실패를 보고했어요", run: failedRun }],
+    runners: [runnerEvent],
+    history: [resolved],
+  };
+
+  it("처리할 일·러너·지난 알림 묶음을 서버와 앱 스키마가 같은 값으로 읽는다", () => {
+    const body = { meta, data };
+    expect(notificationOverviewResponseSchema.parse(body).data).toEqual(data);
+    expect(appNotificationOverviewResponseSchema.parse(body).data).toEqual({
+      supported: true,
+      ...data,
+    });
+  });
+
+  it("앱은 모르는 종류·대상·런 상태를 거부하지 않고 unknown으로 읽는다", () => {
+    const parsed = appNotificationOverviewResponseSchema.parse({
+      meta,
+      data: {
+        ...data,
+        todo: [{ kind: "later", line: "", run: { ...base, state: "future" } }],
+        history: [{ ...resolved, kind: "future-kind", target: { kind: "device" } }],
+      },
+    });
+    expect(parsed.data).toMatchObject({
+      supported: true,
+      todo: [{ kind: "unknown", run: { state: "unknown" } }],
+      history: [{ kind: "future-kind", target: { kind: "unknown" } }],
+    });
+  });
+
+  it.each([
+    ["필드가 없는 data", { meta: { ...meta, contractVersion: 8 }, data: {} }],
+    ["data가 없는 응답", { meta: { ...meta, contractVersion: 8 } }],
+  ])("예전 서버의 %s는 지원 안 함으로 읽는다", (_name, body) => {
+    expect(appNotificationOverviewResponseSchema.parse(body).data).toEqual({ supported: false });
+  });
+
+  it.each([
+    ["처리할 일 수가 있는데 목록이 깨진 응답", { meta, data: { ...data, todo: null } }],
+    ["처리할 일 수만 빠진 응답", { meta, data: { ...data, todoCount: undefined } }],
+    ["거절 응답", { meta, error: { reason: "invalid-token" } }],
+  ])("%s는 지원 안 함으로 숨기지 않고 거부한다", (_name, body) => {
+    expect(appNotificationOverviewResponseSchema.safeParse(body).success).toBe(false);
   });
 });

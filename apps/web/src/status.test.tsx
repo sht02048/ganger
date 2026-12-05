@@ -85,10 +85,7 @@ describe("메시지 파일 낱말(ADR 0010 1·3번)", () => {
     expect(ds.typography.sampleHeading).toBe("To do");
     expect(home.view.todo).toBe("처리할 일만");
     expect(ds.tabs.todo).toBe(tickets.filter.todo);
-    expect([run.reason.canceled, runs.panel.reason.canceled]).toEqual([
-      "운영자가 취소한 런이에요. 처리할 일에 올리지 않아요.",
-      "운영자가 취소한 런이에요. 처리할 일에 올리지 않아요.",
-    ]);
+    expect(run.reason.canceled).toBe("운영자가 취소한 런이에요. 처리할 일에 올리지 않아요.");
   });
 
   it("useStatusName 은 상태 값마다 그 영어 용어를 준다", () => {
@@ -116,6 +113,7 @@ describe("화면의 상태 알약", () => {
             onMerge={() => Promise.resolve({ ok: true as const, replayed: false })}
             onLoadCommits={() => Promise.resolve([])}
             onLoadInputHistory={() => Promise.resolve([])}
+            onLoadTimeline={() => Promise.resolve({ now: "2026-11-23T00:00:00.000Z", events: [] })}
             onClearTodo={() => Promise.resolve()}
           />,
           homeMessages,

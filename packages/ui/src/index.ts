@@ -1,5 +1,6 @@
 export {
   GangerMark,
+  LinearMark,
   MASCOT_MOODS,
   Mascot,
   type GangerMarkProps,
@@ -101,7 +102,53 @@ export {
   type DefinitionItemProps,
 } from "./components/definition-list";
 export { Dialog, DialogClose, type DialogCloseProps, type DialogProps } from "./components/dialog";
+export {
+  CLAMPED_TEXT_LINES,
+  CLAMPED_TEXT_LINE_COUNTS,
+  ClampedText,
+  type ClampedTextLabels,
+  type ClampedTextLines,
+  type ClampedTextProps,
+} from "./components/clamped-text";
 export { Disclosure } from "./components/disclosure";
+export {
+  LANE_SIDES,
+  ExchangeLane,
+  LaneAxisEvent,
+  LaneCard,
+  LaneChoices,
+  LaneDivider,
+  LaneGap,
+  LaneQuote,
+  LaneSlot,
+  type ExchangeLaneProps,
+  type LaneAxisEventProps,
+  type LaneCardProps,
+  type LaneChoicesProps,
+  type LaneDividerProps,
+  type LaneGapProps,
+  type LaneRowElement,
+  type LaneSide,
+  type LaneSlotProps,
+} from "./components/exchange-lane";
+export {
+  EVENT_ICONS,
+  EVENT_TONES,
+  EventList,
+  type EventEntry,
+  type EventIcon,
+  type EventListProps,
+  type EventTone,
+} from "./components/event-list";
+export {
+  FOLDED_LIST_HEAD,
+  FOLDED_LIST_LIMIT,
+  FOLDED_LIST_TAIL,
+  FoldedList,
+  type FoldedListGap,
+  type FoldedListLabels,
+  type FoldedListProps,
+} from "./components/folded-list";
 export { DividedItem, DividedList } from "./components/divided-list";
 export {
   Field,
@@ -143,6 +190,7 @@ export {
   type SplitViewProps,
 } from "./components/layout";
 export {
+  ArrowUpRightIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,

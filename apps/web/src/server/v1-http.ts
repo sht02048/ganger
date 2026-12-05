@@ -6,9 +6,11 @@ import {
 import type { V1ErrorReason, V1Meta } from "@ganger/api";
 import { authenticateDevice, connectDevice, registerDesktop } from "@ganger/app/devices/connection";
 import { toV1Dashboard } from "@ganger/app/devices/dashboard";
+import { loadV1NotificationOverview } from "@ganger/app/devices/notification-overview";
 import {
   handleV1Merge,
   handleV1RunAction,
+  loadV1InputHistory,
   loadV1RunDetail,
   loadV1TicketLink,
   parseV1RunAction,
@@ -134,6 +136,12 @@ export function serveV1NotificationEvent(request: Request, id: string): Response
   return v1Data(toNotificationRecord(event, contents));
 }
 
+export function serveV1NotificationOverview(request: Request): Response {
+  if (requestDevice(request) === null) return v1Error(401, "invalid-token");
+  notificationSync();
+  return v1Data(loadV1NotificationOverview(getDatabase(), new Date()));
+}
+
 export function serveV1Dashboard(request: Request): Response {
   if (requestDevice(request) === null) return v1Error(401, "invalid-token");
   const params = new URL(request.url).searchParams;
@@ -217,6 +225,12 @@ export async function serveV1RunAction(
   return "message" in reply
     ? v1Error(reply.status, reply.reason, reply.message)
     : v1Error(reply.status, reply.reason);
+}
+
+export function serveV1InputHistory(request: Request, runId: string): Response {
+  if (requestDevice(request) === null) return v1Error(401, "invalid-token");
+  const history = loadV1InputHistory(getDatabase(), runId, new Date());
+  return history === null ? v1Error(404, "not-found") : v1Data(history);
 }
 
 export async function serveV1TicketLink(request: Request, runId: string): Promise<Response> {

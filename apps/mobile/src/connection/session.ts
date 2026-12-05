@@ -1,4 +1,10 @@
-import type { AppDashboard, AppRunner, V1ThisDevice, V1Workspaces } from "@ganger/api";
+import type {
+  AppDashboard,
+  AppNotificationOverview,
+  AppRunner,
+  V1ThisDevice,
+  V1Workspaces,
+} from "@ganger/api";
 import {
   CALM_IDLE,
   OUTAGE_REVEAL,
@@ -12,7 +18,7 @@ import type { CalmReveal } from "@ganger/core/freshness";
 
 import type { V1Client, V1Failure, V1Result } from "./client";
 import type { ChangeStreamHandlers } from "./change-stream";
-import { EVERYTHING, readScopeOf } from "./read-scope";
+import { EVERYTHING, SERVER_DATA, readScopeOf } from "./read-scope";
 import type { ReadPart, ReadScope } from "./read-scope";
 import { reuseRuns } from "./reuse-runs";
 import { sameValue } from "./same-value";
@@ -22,7 +28,6 @@ export const POLL_INTERVAL_MS = 15_000;
 export const STREAM_SILENCE_MS = 35_000;
 export const CHANGE_DEBOUNCE_MS = 300;
 
-const SERVER_DATA: ReadScope = new Set<ReadPart>(["dashboard", "workspaces", "runners"]);
 const DASHBOARD_ONLY: ReadScope = new Set<ReadPart>(["dashboard"]);
 
 function retryDelay(failures: number): number {
@@ -55,6 +60,7 @@ export interface SessionState {
   workspaces: V1Workspaces["workspaces"];
   runners: AppRunner[];
   runnersRead: boolean;
+  notifications: AppNotificationOverview | null;
   device: V1ThisDevice | null;
   serverVersion: string | null;
   fetchedAt: number | null;
@@ -145,6 +151,7 @@ export class LiveSession {
     workspaces: [],
     runners: [],
     runnersRead: false,
+    notifications: null,
     device: null,
     serverVersion: null,
     fetchedAt: null,
@@ -295,14 +302,23 @@ export class LiveSession {
     const trustEpoch = this.#trustEpoch;
     const workspaceId = this.#workspaceId;
     const { client, timeZone, now } = this.#deps;
-    const [dashboard, workspaces, runners, device] = await Promise.all([
+    const readNotifications = () => readIf(parts, "notifications", () => client.notifications());
+    const contractKnown = this.#readSucceeded;
+    const [dashboard, workspaces, runners, device, notificationsAlongside] = await Promise.all([
       readIf(parts, "dashboard", () => client.dashboard(workspaceId, timeZone)),
       readIf(parts, "workspaces", () => client.workspaces()),
       readIf(parts, "runners", () => client.runners()),
       readIf(parts, "device", () => client.thisDevice()),
+      contractKnown ? readNotifications() : Promise.resolve(null),
     ]);
     if (generation !== this.#generation || !this.#active) return;
-    const results = [dashboard, workspaces, runners, device];
+    const firstResults = [dashboard, workspaces, runners, device];
+    const notifications =
+      contractKnown || worstFailure(firstResults) !== null
+        ? notificationsAlongside
+        : await readNotifications();
+    if (generation !== this.#generation || !this.#active) return;
+    const results = [...firstResults, notifications];
     const failure = worstFailure(results);
     if (failure !== null) {
       this.#pollFailures += 1;
@@ -345,7 +361,14 @@ export class LiveSession {
       runners?.ok === true &&
       (!state.runnersRead || !sameValue(state.runners, runners.data.runners));
     const deviceChanged = device?.ok === true && !sameValue(state.device, device.data);
-    const changed = dashboardChanged || workspacesChanged || runnersChanged || deviceChanged;
+    const notificationsChanged =
+      notifications?.ok === true && !sameValue(state.notifications, notifications.data);
+    const changed =
+      dashboardChanged ||
+      workspacesChanged ||
+      runnersChanged ||
+      deviceChanged ||
+      notificationsChanged;
     const serverVersion = serverVersionOf(results) ?? state.serverVersion;
     const actionsReady = trustEpoch === this.#trustEpoch;
     const phase = this.#visiblePhase();
@@ -364,6 +387,8 @@ export class LiveSession {
         runners: runnersChanged && runners?.ok ? runners.data.runners : state.runners,
         runnersRead: state.runnersRead || runners !== null,
         device: deviceChanged && device?.ok ? device.data : state.device,
+        notifications:
+          notificationsChanged && notifications?.ok ? notifications.data : state.notifications,
         serverVersion,
         fetchedAt: changed || state.fetchedAt === null ? fetchedAt : state.fetchedAt,
         actionsReady,

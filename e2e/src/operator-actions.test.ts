@@ -184,7 +184,10 @@ describe("운영자 핵심 동작(브라우저)", () => {
 
     await page.goto(`/runs?ws=${workspaceId}`);
     await hydrated(page);
-    await page.locator("[data-waiting-card]").getByRole("button", { name: key }).waitFor();
+    await page
+      .locator('[data-run-group="queued"]')
+      .getByRole("option", { name: new RegExp(`${key}(\\D|$)`) })
+      .waitFor();
   });
 });
 

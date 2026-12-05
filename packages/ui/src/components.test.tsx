@@ -87,6 +87,20 @@ import {
   PullRequestIcon,
   FactCell,
   FactCells,
+  ClampedText,
+  ExchangeLane,
+  LaneAxisEvent,
+  LaneCard,
+  LaneChoices,
+  LaneDivider,
+  LaneGap,
+  LaneQuote,
+  LaneSlot,
+  EVENT_ICONS,
+  EventList,
+  FoldedList,
+  LinearMark,
+  ArrowUpRightIcon,
   Table,
   TableCell,
   TableHead,
@@ -147,6 +161,7 @@ describe("아이콘(GAN-33)", () => {
     ["GroupedViewIcon", icons.GroupedViewIcon, "list-tree"],
     ["FlatViewIcon", icons.FlatViewIcon, "align-justify"],
     ["AlertIcon", icons.AlertIcon, "circle-alert"],
+    ["ArrowUpRightIcon", icons.ArrowUpRightIcon, "arrow-up-right"],
   ] as const)("%s 은 화면 읽기에서 숨은 Lucide 아이콘을 그린다", (_, Icon, name) => {
     const html = renderToString(<Icon />);
     expect(svgClasses(html)).toContain(`lucide-${name}`);
@@ -154,7 +169,7 @@ describe("아이콘(GAN-33)", () => {
   });
 
   it("공용 아이콘을 빠짐없이 확인한다", () => {
-    expect(Object.keys(icons)).toHaveLength(19);
+    expect(Object.keys(icons)).toHaveLength(20);
   });
 
   it("16px 격자였던 아이콘은 화면에서 1.5px 선이고 24px 격자였던 아이콘은 선 2 다", () => {
@@ -1399,6 +1414,13 @@ describe("새 컴포넌트(티켓 0073)", () => {
     ).toMatch(/data-tone="problem"[^>]*>.*<h2/);
   });
 
+  it("GroupHeader 는 상태 없이 쓰면 점을 그리지 않는다(Runs 날짜 묶음, GAN-43)", () => {
+    const html = renderToString(<GroupHeader title="오늘" count={3} headingLevel="h2" />);
+    expect(html).not.toContain("data-tone");
+    expect(html).not.toContain('aria-hidden="true"');
+    expect(html).toMatch(/<h2[^>]*>오늘<span[^>]*> <!-- -->3<\/span><\/h2>/);
+  });
+
   it("CapacityBar 는 이름 있는 meter 이고 '쓰는/전체' 를 값 글로 읽는다", () => {
     const html = renderToString(<CapacityBar used={1} total={2} label="작업 칸" />);
     expect(html).toContain('role="meter"');
@@ -2125,5 +2147,165 @@ describe("IssueList(티켓 0171)", () => {
     );
     expect(html).toContain('data-issue-group-moving="opening"');
     expect(html).toContain('data-issue-line="still"');
+  });
+});
+
+describe("지나온 일 부품(GAN-44)", () => {
+  const foldLabels = { more: (hidden: number) => `${hidden}개 더 보기`, collapse: "접기" };
+  const event = (id: string) => ({
+    id,
+    icon: "started" as const,
+    title: `사건 ${id}`,
+    time: "10:00",
+  });
+
+  it("ClampedText 는 접힌 채 2줄로 자르고 「자세히」 단추를 달며, 더 볼 것은 펼치기 전에 그리지 않는다", () => {
+    const html = renderToString(
+      <ClampedText more={<p>남은 일</p>} labels={{ expand: "자세히", collapse: "접기" }}>
+        긴 보고
+      </ClampedText>,
+    );
+    expect(html).toContain('data-clamped-text="closed"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("자세히");
+    expect(html).not.toContain("남은 일");
+  });
+
+  it("ClampedText 는 더 볼 것이 없으면 넘치는지 재기 전에는 단추를 그리지 않는다", () => {
+    const html = renderToString(
+      <ClampedText labels={{ expand: "자세히", collapse: "접기" }}>짧은 보고</ClampedText>,
+    );
+    expect(html).toContain('data-clamped-text="closed"');
+    expect(html).not.toContain("<button");
+  });
+
+  it("ClampedText 는 lines 로 3줄까지 보이고, long 이면 재기 전에도 「전체 보기」 단추를 단다", () => {
+    const html = renderToString(
+      <ClampedText lines={3} long labels={{ expand: "전체 보기", collapse: "접기" }}>
+        긴 질문
+      </ClampedText>,
+    );
+    expect(html).toContain('data-clamped-lines="3"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("전체 보기");
+    const short = renderToString(
+      <ClampedText labels={{ expand: "자세히", collapse: "접기" }}>짧은 보고</ClampedText>,
+    );
+    expect(short).toContain('data-clamped-lines="2"');
+  });
+
+  it("ExchangeLane 은 에이전트 카드를 왼쪽, 운영자 카드를 오른쪽, 사건·공백·입력 자리를 가운데 축에 그린다", () => {
+    const html = renderToString(
+      <ExchangeLane
+        label="주고받은 말"
+        agentLabel="Claude Code"
+        operatorLabel="나"
+        footer={<p>에이전트에게 보내기</p>}
+      >
+        <LaneDivider>런 #1</LaneDivider>
+        <LaneAxisEvent title="시작" detail="runner-1" time="09:14" tone="progress" />
+        <LaneCard side="agent" title="질문했어요" time="09:20">
+          돌릴까요?
+          <LaneChoices
+            label="고를 수 있던 답"
+            choices={["돌려 주세요", "멈춰 주세요"]}
+            chosen="돌려 주세요"
+            chosenLabel="고른 답"
+          />
+        </LaneCard>
+        <LaneGap>6시간 51분</LaneGap>
+        <LaneCard side="operator" title="답했어요" time="16:11" meta="6시간 51분 뒤">
+          돌려 주세요
+        </LaneCard>
+        <LaneAxisEvent title="멈춤" time="16:30" tone="problem">
+          <LaneQuote label="마지막 출력">답을 기다릴게요</LaneQuote>
+        </LaneAxisEvent>
+        <LaneSlot side="operator">
+          <p>답하기 칸</p>
+        </LaneSlot>
+      </ExchangeLane>,
+    );
+    expect(html).toContain('aria-label="주고받은 말"');
+    expect(html.match(/data-lane-side="axis"/g)).toHaveLength(2);
+    expect(html).toContain('data-lane-card="agent"');
+    expect(html).toContain('data-lane-card="operator"');
+    expect(html).toContain("data-lane-gap");
+    expect(html).toMatch(/data-lane-divider[^>]*>[^]*?런 #1/);
+    expect(html.indexOf("data-lane-divider")).toBeLessThan(html.indexOf('data-lane-side="axis"'));
+    expect(html).toContain("6시간 51분 뒤");
+    expect(html).toContain('data-lane-tone="problem"');
+    expect(html).toContain("<blockquote");
+    expect(html).toContain('data-lane-slot="operator"');
+    expect(html.match(/data-lane-chosen/g)).toHaveLength(1);
+    expect(html.indexOf("data-lane-footer")).toBeGreaterThan(html.indexOf("</ol>"));
+    expect(html).toContain("고른 답");
+    expect(html.indexOf("Claude Code")).toBeLessThan(html.indexOf("나</span>"));
+  });
+
+  it("FoldedList 는 limit 을 넘으면 처음과 끝만 남기고 가운데를 「N개 더 보기」로 접는다", () => {
+    const items = ["a", "b", "c", "d", "e", "f", "g"];
+    const html = renderToString(
+      <FoldedList
+        items={items}
+        itemKey={(item) => item}
+        renderItem={(item) => <li>{`항목-${item}`}</li>}
+        labels={foldLabels}
+      />,
+    );
+    expect(html.match(/항목-/g)).toHaveLength(4);
+    expect(html).toContain("항목-a");
+    expect(html).not.toContain("항목-b");
+    expect(html).toContain("항목-e");
+    expect(html).toContain("항목-g");
+    expect(html).toContain("3개 더 보기");
+    expect(html).toContain('data-folded-list="folded"');
+  });
+
+  it("FoldedList 는 limit 이하면 모두 그리고 접기 단추가 없다", () => {
+    const html = renderToString(
+      <FoldedList
+        items={["a", "b"]}
+        itemKey={(item) => item}
+        renderItem={(item, { last }) => <li data-last={String(last)}>{item}</li>}
+        labels={foldLabels}
+      />,
+    );
+    expect(html).toContain('data-folded-list="open"');
+    expect(html).toContain('data-last="true"');
+    expect(html).not.toContain("접기");
+  });
+
+  it("EventList 는 사건마다 아이콘·제목·시각·본문을 그리고 7개면 점선 줄로 접는다", () => {
+    const events = ["1", "2", "3", "4", "5", "6", "7"].map(event);
+    const html = renderToString(
+      <EventList
+        events={[{ ...event("0"), body: "본문", tone: "problem", live: true }, ...events]}
+        labels={foldLabels}
+      />,
+    );
+    expect(html.match(/data-event="started"/g)).toHaveLength(4);
+    expect(html).toContain("data-folded-gap");
+    expect(html).toContain("4개 더 보기");
+    expect(html).toContain("본문");
+    expect(html).toContain("10:00");
+    expect(html).toContain('data-event-tone="problem"');
+    expect(html).toContain("data-event-live");
+    expect(html).toContain("lucide-play");
+  });
+
+  it("EventList 의 아이콘 종류는 모두 Lucide 모양으로 그린다", () => {
+    const html = renderToString(
+      <EventList
+        events={EVENT_ICONS.map((icon) => ({ id: icon, icon, title: icon, time: "" }))}
+        labels={foldLabels}
+        limit={EVENT_ICONS.length}
+      />,
+    );
+    expect(html.match(/<svg[^>]*class="lucide/g)).toHaveLength(EVENT_ICONS.length);
+  });
+
+  it("LinearMark 와 ArrowUpRightIcon 은 읽지 않는 그림이다", () => {
+    expect(renderToString(<LinearMark />)).toContain('aria-hidden="true"');
+    expect(renderToString(<ArrowUpRightIcon />)).toContain("lucide-arrow-up-right");
   });
 });

@@ -13,6 +13,7 @@ import type { SessionDeps } from "./session";
 const NOW = new Date("2026-11-23T03:00:00.000Z");
 const dashboard: V1Dashboard = busySnapshot(NOW).dashboardFor("all");
 const device = { id: "d", name: "iPhone", createdAt: NOW.toISOString() };
+const overview = busySnapshot(NOW).notifications;
 
 function fakeClient() {
   let failure: V1Failure | null = null;
@@ -25,6 +26,7 @@ function fakeClient() {
     runners: vi.fn<V1Client["runners"]>(() => reply({ runners: [] })),
     workspaces: vi.fn<V1Client["workspaces"]>(() => reply({ workspaces: [] })),
     thisDevice: vi.fn<V1Client["thisDevice"]>(() => reply(device)),
+    notifications: vi.fn<V1Client["notifications"]>(() => reply(overview)),
     disconnect: vi.fn<V1Client["disconnect"]>(() => reply({ disconnected: true as const })),
   };
   return { client, fail: (next: V1Failure | null) => (failure = next) };

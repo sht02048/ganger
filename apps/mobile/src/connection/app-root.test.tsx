@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { APP_CONTRACT_VERSION, CONTRACT_VERSION, V1_PATHS, connectionQrText } from "@ganger/api";
+import {
+  APP_CONTRACT_VERSION,
+  CONTRACT_VERSION,
+  V1_NOTIFICATION_PATHS,
+  V1_PATHS,
+  connectionQrText,
+} from "@ganger/api";
 import type { V1Dashboard } from "@ganger/api";
 import { OUTAGE_REVEAL } from "@ganger/core/freshness";
 import { Profiler, act } from "react";
@@ -12,6 +18,7 @@ import { colors, fontFamily } from "../design/tokens";
 import { pushDevice as webPushDevice } from "../notifications/push-device.web";
 import { todoCountOf } from "../notifications/app-badge";
 import { FirstPaintReady } from "../startup/first-paint";
+import { fakePushDevice } from "../testing/fake-push-device";
 import { SPLASH_MAX_MS, createSplashGate } from "../startup/splash-gate";
 import { EMPTY_PUSH_MEMORY } from "../notifications/push-port";
 import type { PushDevicePort, PushMemory } from "../notifications/push-port";
@@ -86,14 +93,21 @@ function fakeServer() {
     dashboard: V1Dashboard;
     pushEnabled: boolean;
     liveStream: boolean;
+    openNotifications: number[];
+    todoCount: number;
+    contractVersion: number;
   } = {
     mode: "ok",
     liveStream: false,
     pushEnabled: false,
+    openNotifications: [],
+    todoCount: 7,
+    contractVersion: CONTRACT_VERSION,
     requests: [],
     dashboard: busySnapshot(NOW).dashboardFor("all"),
   };
-  const ok = (data: unknown) => Response.json({ meta: META, data });
+  const ok = (data: unknown) =>
+    Response.json({ meta: { ...META, contractVersion: state.contractVersion }, data });
   const streams: Array<ReadableStreamDefaultController<Uint8Array>> = [];
   const emit = (block: string) => {
     for (const stream of streams) stream.enqueue(new TextEncoder().encode(`${block}\n\n`));
@@ -153,6 +167,12 @@ function fakeServer() {
             },
           }),
         );
+      case V1_NOTIFICATION_PATHS.overview: {
+        const { supported: _supported, ...overview } = busySnapshot(NOW).notifications;
+        return Promise.resolve(ok({ ...overview, todoCount: state.todoCount }));
+      }
+      case V1_NOTIFICATION_PATHS.feed:
+        return Promise.resolve(ok({ cursor: 0, open: state.openNotifications, events: [] }));
       case V1_PATHS.connect:
         return Promise.resolve(ok({ deviceId: "new", token: "new-token" }));
       case V1_PATHS.dashboard:
@@ -283,7 +303,7 @@ async function advance(ms: number) {
 }
 
 async function paste(text: string) {
-  if (byLabel("QR 내용 붙여 넣기") === null) await press("코드 붙여 넣어 연결");
+  if (byLabel("QR 내용 붙여 넣기") === null) await press("QR 내용 붙여 넣어 연결");
   const input = document.body.querySelector<HTMLInputElement>(
     'input[aria-label="QR 내용 붙여 넣기"]',
   );
@@ -423,6 +443,7 @@ describe("디스크 캐시(M56)", () => {
     await mount(memoryStore(STORED).store, server.fetcher, null, cache.files);
     await press("설정");
     await press("이 기기 연결 끊기");
+    await press("연결 끊기");
     await advance(0);
     expect(cache.saved.has(SERVER)).toBe(false);
   });
@@ -492,13 +513,10 @@ describe("연결", () => {
     expect(server.state.requests).toEqual([]);
   });
 
-  it("카메라를 쓸 수 없으면 QR 내용을 복사해 붙여 넣는 길을 알려 준다", async () => {
+  it("카메라가 없는 웹 빌드에서 QR 읽기를 누르면 붙여 넣기 칸을 바로 연다", async () => {
     const host = await mount(memoryStore(null).store, fakeServer().fetcher);
     await press("QR 읽기");
-    expect(host.textContent).toContain(
-      "서버 맥의 Settings › 모바일에서 QR 내용 복사를 누른 뒤 아래에서 코드를 붙여 넣으면 연결할 수 있어요.",
-    );
-    await press("코드 붙여 넣어 연결");
+    expect(host.textContent).not.toContain("카메라를 쓸 수 없어요");
     expect(byLabel("QR 내용 붙여 넣기")).not.toBeNull();
   });
 
@@ -521,6 +539,7 @@ describe("연결 끊기와 거절", () => {
     const host = await mount(memory.store, server.fetcher);
     await press("설정");
     await press("이 기기 연결 끊기");
+    await press("연결 끊기");
     expect(server.state.requests).toContainEqual({ path: V1_PATHS.thisDevice, method: "DELETE" });
     expect(memory.current()).toBeNull();
     expect(host.textContent).toContain("이 기기 연결을 끊었어요.");
@@ -533,9 +552,11 @@ describe("연결 끊기와 거절", () => {
     await press("설정");
     server.state.mode = "offline";
     await press("이 기기 연결 끊기");
+    await press("연결 끊기");
     expect(memory.current()).toEqual(STORED);
     expect(host.textContent).toContain("연결을 끊지 못했어요");
     await press("이 기기에서만 지우기");
+    await press("이 기기에서 지우기");
     expect(memory.current()).toBeNull();
     expect(host.textContent).toContain("맥의 Ganger와");
   });
@@ -547,8 +568,10 @@ describe("연결 끊기와 거절", () => {
     await press("설정");
     server.state.mode = "offline";
     await press("이 기기 연결 끊기");
+    await press("연결 끊기");
     memory.failing.clear = true;
     await press("이 기기에서만 지우기");
+    await press("이 기기에서 지우기");
     expect(memory.current()).toEqual(STORED);
     expect(host.textContent).toContain("이 기기에서 연결을 지우지 못했어요");
     expect(host.textContent).not.toContain("맥의 Ganger와");
@@ -755,8 +778,7 @@ describe("끊김 띠와 바로 다시 읽기(GAN-7)", () => {
   it("띠가 있는 동안 카드 경과 시간은 멈춘 채 흐린 회색이다", async () => {
     const { host } = await offlineFor(OUTAGE_REVEAL.delayMs * 2);
     expect(band()).not.toBeNull();
-    const time = host.querySelector('[data-testid="card-footer"]')?.firstElementChild
-      ?.firstElementChild;
+    const time = host.querySelector('[data-testid="card-time"]')?.firstElementChild;
     const before = time?.textContent;
     expect(before).toMatch(/\d+분/);
     await advance(5 * 60_000);
@@ -787,20 +809,19 @@ describe("앱 아이콘 배지", () => {
       ...webPushDevice,
       setBadgeCount: (count) => {
         counts.push(count);
-        return Promise.resolve();
+        return Promise.resolve(true);
       },
     };
     return { device, counts };
   }
 
-  it("알림을 켠 기기는 전체 Workspace Dashboard의 처리할 일 수를 배지로 단다", async () => {
+  it("알림을 켠 기기는 알림 모아보기의 서버 todoCount를 배지로 단다(GAN-52)", async () => {
     const server = fakeServer();
     server.state.pushEnabled = true;
     const { device, counts } = badgeDevice();
     await mount(memoryStore(STORED).store, server.fetcher, null, undefined, undefined, device);
-    const todo = todoCountOf(server.state.dashboard);
-    expect(todo).toBeGreaterThan(0);
-    expect(counts.at(-1)).toBe(todo);
+    expect(server.state.todoCount).not.toBe(todoCountOf(server.state.dashboard));
+    expect(counts.at(-1)).toBe(server.state.todoCount);
   });
 
   it("알림을 끈 기기는 배지를 지운다", async () => {
@@ -825,7 +846,40 @@ describe("앱 아이콘 배지", () => {
     expect(counts.at(-1)).toBeGreaterThan(0);
     await press("설정");
     await press("이 기기 연결 끊기");
+    await press("연결 끊기");
     expect(counts.at(-1)).toBe(0);
+  });
+
+  it("앱을 열면 해결된 알림을 지운 뒤 숫자를 맞추고 설정 화면에 결과를 보인다", async () => {
+    const server = fakeServer();
+    server.state.pushEnabled = true;
+    server.state.openNotifications = [7];
+    const { device, state } = fakePushDevice({
+      presented: [
+        { identifier: "resolved", data: { device: "d", eventId: 123 } },
+        { identifier: "open", data: { device: "d", eventId: 7 } },
+      ],
+      badge: 1,
+    });
+    await mount(memoryStore(STORED).store, server.fetcher, null, undefined, undefined, device);
+    const todo = server.state.todoCount;
+    expect(state.presented.map(({ identifier }) => identifier)).toEqual(["open"]);
+    const firstBadge = state.calls.findIndex(({ kind }) => kind === "badge");
+    expect(state.calls.findIndex(({ kind }) => kind === "dismiss")).toBeLessThan(firstBadge);
+    expect(state.badge).toBe(todo);
+    await press("설정");
+    expect(document.body.textContent).toContain(`아이콘 숫자: 마지막 맞춤 ${todo} · `);
+  });
+
+  it("숫자 맞추기가 실패하면 설정 화면 진단 줄에 실패와 이유를 보인다", async () => {
+    const server = fakeServer();
+    server.state.pushEnabled = true;
+    const { device } = fakePushDevice({ badge: 1, applies: false, badgeAllowed: false });
+    await mount(memoryStore(STORED).store, server.fetcher, null, undefined, undefined, device);
+    await press("설정");
+    const line = document.body.querySelector('[data-testid="badge-sync"]')?.textContent;
+    expect(line).toContain("실패");
+    expect(line).toContain("iPhone 설정에서 Ganger 배지가 꺼져 있어요");
   });
 
   it("연결 화면과 데모 모드에서는 배지를 지운다", async () => {
@@ -973,5 +1027,55 @@ describe("첫 화면과 스플래시(티켓 0226)", () => {
     expect(host.textContent).not.toContain("이 Workspace는 아직 받은 내용이 없어요.");
     expect(host.textContent).toContain("ACME-138");
     expect(band()?.textContent).toContain("마지막으로 읽음");
+  });
+});
+
+describe("연결한 앱의 종 아이콘과 알림 화면(GAN-52)", () => {
+  const overviewReads = (server: ReturnType<typeof fakeServer>) =>
+    server.state.requests.filter(({ path }) => path === V1_NOTIFICATION_PATHS.overview).length;
+  const screenTitle = () =>
+    document.body.querySelector('[data-testid="screen-header"]')?.textContent ?? "";
+
+  it("종 숫자는 서버 todoCount이고, 누르면 알림 화면에 「처리할 일 N」 묶음을 보인다", async () => {
+    const server = fakeServer();
+    await mount(memoryStore(STORED).store, server.fetcher);
+    expect(byLabel("알림, 처리할 일 7개")?.textContent).toBe("7");
+    await press("알림, 처리할 일 7개");
+    expect(screenTitle()).toContain("알림");
+    expect(document.body.textContent).toContain("처리할 일 7");
+    expect(document.body.textContent).toContain("ACME-138");
+  });
+
+  it("변경 스트림이 바뀜을 알리면 알림 모아보기를 저절로 다시 읽는다", async () => {
+    const { server } = await streamed();
+    const before = overviewReads(server);
+    server.state.todoCount = 2;
+    await serverChanged(server);
+    expect(overviewReads(server)).toBeGreaterThan(before);
+    expect(byLabel("알림, 처리할 일 2개")?.textContent).toBe("2");
+  });
+
+  it("서버에 닿지 않으면 마지막 목록을 그대로 두고 끊김 띠를 보인다", async () => {
+    const server = fakeServer();
+    await mount(memoryStore(STORED).store, server.fetcher);
+    await press("알림, 처리할 일 7개");
+    server.state.mode = "offline";
+    await advance(3 * 60_000);
+    expect(band()?.textContent).toContain("서버에 닿지 않아요");
+    expect(document.body.textContent).toContain("처리할 일 7");
+    expect(document.body.textContent).toContain("ACME-138");
+  });
+
+  it("예전 서버(계약 8)면 종 아이콘을 숨기고 알림 모아보기를 읽지 않는다", async () => {
+    const server = fakeServer();
+    server.state.contractVersion = 8;
+    await mount(memoryStore(STORED).store, server.fetcher);
+    expect(byLabel("Runners, 문제 러너 2대")).not.toBeNull();
+    expect(
+      [...document.body.querySelectorAll("[aria-label]")].some((element) =>
+        (element.getAttribute("aria-label") ?? "").startsWith("알림"),
+      ),
+    ).toBe(false);
+    expect(overviewReads(server)).toBe(0);
   });
 });

@@ -103,8 +103,9 @@ describe("Dashboard 데모", () => {
     );
   });
 
-  it("위쪽에는 Workspace 고르기와 Runners·설정 아이콘 버튼만 둔다", () => {
+  it("위쪽에는 Workspace 고르기와 알림·Runners·설정 아이콘 버튼만 둔다", () => {
     const host = mountApp();
+    expect(byLabel(host, "알림, 처리할 일 5개")?.textContent).toBe("5");
     const workspace = byLabel(host, "Workspace 고르기, 모든 Workspace");
     expect(workspace?.textContent).toBe("모든 Workspace");
     expect(byLabel(host, "설정")?.textContent).toBe("");
@@ -253,13 +254,121 @@ describe("화면 오가기", () => {
   it("설정에서 끈 알림 종류가 다시 들어가도 꺼져 있다", () => {
     const host = mountApp();
     press(byLabel(host, "설정"));
-    const permission = () =>
-      host.querySelector<HTMLInputElement>('input[type="checkbox"][aria-label="Permission"]');
+    const permission = () => host.querySelector('[role="switch"][aria-label="Permission"]');
     press(permission());
-    expect(permission()?.checked).toBe(false);
+    expect(permission()?.getAttribute("aria-checked")).toBe("false");
     press(byLabel(host, "뒤로"));
     press(byLabel(host, "설정"));
-    expect(permission()?.checked).toBe(false);
+    expect(permission()?.getAttribute("aria-checked")).toBe("false");
+  });
+});
+
+describe("알림 화면 데모(GAN-52)", () => {
+  async function settle(element: Element | null | undefined) {
+    if (element === null || element === undefined) throw new Error("element not found");
+    await act(async () => {
+      element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+
+  const selectedSheetTab = () =>
+    document.body
+      .querySelector('[data-testid="segmented"] [role="tab"][aria-selected="true"]')
+      ?.getAttribute("aria-label");
+
+  const notificationCard = (host: ParentNode, key: string) =>
+    host.querySelector(`[role="button"][aria-label*="${key}"]`);
+
+  const sectionOf = (host: HTMLElement, title: string) =>
+    [...host.querySelectorAll('[role="heading"]')].find((heading) => heading.textContent === title)
+      ?.parentElement;
+
+  function openNotifications() {
+    const host = mountApp();
+    press(byLabel(host, "알림, 처리할 일 5개"));
+    return host;
+  }
+
+  it("종을 누르면 「알림」 화면이 열리고, 뒤로 가면 보던 칸·Workspace의 Dashboard로 돌아간다", () => {
+    const host = mountApp();
+    press(tab(host, "Done"));
+    press(byLabel(host, "알림, 처리할 일 5개"));
+    expect(host.querySelector('[data-testid="screen-header"]')?.textContent).toContain("알림");
+    expect(
+      host.querySelector('[data-testid="dashboard-screen"]')?.getAttribute("aria-hidden"),
+    ).toBe("true");
+    press(byLabel(host, "뒤로"));
+    expect(host.querySelector('[data-testid="screen-header"]')).toBeNull();
+    expect(tab(host, "Done")?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("처리할 일은 최신순으로 「처리할 일 N」 묶음에 둔다", () => {
+    const host = openNotifications();
+    const todo = sectionOf(host, "처리할 일 5");
+    const keys = [...(todo?.querySelectorAll('[role="button"]') ?? [])].map(
+      (card) => /ACME-\d+/.exec(card.getAttribute("aria-label") ?? "")?.[0],
+    );
+    expect(keys).toEqual(["ACME-131", "ACME-142", "ACME-138", "ACME-127", "ACME-119"]);
+    expect(todo?.textContent).toContain("Growth · acme-runner");
+    expect(todo?.textContent).toContain("3분 전");
+  });
+
+  it("질문 카드는 그 런 시트 「질문」 탭을 연다", async () => {
+    const host = openNotifications();
+    await settle(notificationCard(sectionOf(host, "처리할 일 5") ?? host, "ACME-138"));
+    expect(selectedSheetTab()).toBe("질문, 답을 기다려요");
+    expect(host.querySelector('[data-testid="screen-header"]')?.textContent).toContain("알림");
+  });
+
+  it.each([
+    ["Human Check", "ACME-142", "질문, Human Check를 기다려요"],
+    ["Permission", "ACME-131", "질문, 답을 기다려요"],
+    ["Failed", "ACME-119", "런"],
+    ["Disconnected", "ACME-127", "런"],
+  ])("%s 카드는 그 런 시트의 맞는 탭을 연다", async (_kind, key, selected) => {
+    const host = openNotifications();
+    await settle(notificationCard(sectionOf(host, "처리할 일 5") ?? host, key));
+    expect(selectedSheetTab()).toBe(selected);
+  });
+
+  it("러너 알림은 「러너」 묶음에 있고 처리할 일 수에 세지 않으며, 누르면 Runners를 연다", () => {
+    const host = openNotifications();
+    const runners = sectionOf(host, "러너");
+    expect(runners?.textContent).toContain("studio");
+    expect(runners?.textContent).toContain("Offline");
+    expect(
+      sectionOf(host, "처리할 일 5")?.querySelector('[data-testid="pill-offline"]'),
+    ).toBeNull();
+    expect(sectionOf(host, "처리할 일 5")?.querySelectorAll('[role="button"]')).toHaveLength(5);
+    press(runners?.querySelector('[role="button"]'));
+    expect(host.textContent).toContain("고치기는 Ganger 웹이나 데스크톱 앱의 Runners에서 해요");
+    press(byLabel(host, "뒤로"));
+    expect(sectionOf(host, "러너")).not.toBeUndefined();
+  });
+
+  it("지난 알림은 회색 알약과 「해결됨 · 시각」을 보이고, 런이 있으면 그 런 시트를 연다", async () => {
+    const host = openNotifications();
+    const history = sectionOf(host, "지난 알림 · 7일");
+    expect(history?.textContent).toContain("해결됨 · 1시간 전");
+    expect(history?.querySelectorAll('[data-testid="pill-resolved"]')).toHaveLength(3);
+    expect(notificationCard(history ?? host, "ACME-120")).toBeNull();
+    expect(
+      history?.querySelector('[aria-label*="ACME-120"]')?.getAttribute("aria-label"),
+    ).toContain("해결됨 · 1시간 전");
+    await settle(notificationCard(history ?? host, "ACME-117"));
+    expect(selectedSheetTab()).toBe("런");
+  });
+
+  it("알림이 하나도 없으면 빈 화면 문구를 보인다", () => {
+    const host = mountApp();
+    press(byLabel(host, "설정"));
+    press(host.querySelector('[role="switch"][aria-label="빈 화면 미리 보기"]'));
+    press(byLabel(host, "뒤로"));
+    press(byLabel(host, "알림"));
+    expect(host.textContent).toContain(
+      "받은 알림이 없어요. 에이전트가 묻거나 멈추면 여기에 모아 둘게요.",
+    );
   });
 });
 
@@ -369,23 +478,22 @@ describe("데모 표시와 외부 링크(GAN-11)", () => {
     expect(demoChips(host)).toHaveLength(0);
   });
 
-  it("카드 시트의 PR 열기는 데모에서 Safari를 열지 않고 안내한다", async () => {
+  it("런 탭의 Linear 카드는 데모에서 열지 않고 안내한다", async () => {
     const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const host = mountApp();
-    await settle(host.querySelector('[role="button"][aria-label^="ACME-150 "]'));
-    await settle(inSheet("PR #212 GitHub에서 열기"));
+    await settle(host.querySelector('[role="button"][aria-label*="ACME-150"]'));
+    await settle(inSheet("Linear에서 ACME-150 열기"));
     expect(openURL).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("데모 모드에서는 링크를 열지 않아요");
     openURL.mockRestore();
   });
 
-  it("런 상세의 PR 링크도 데모에서 열지 않고 안내한다", async () => {
+  it("PR 탭의 GitHub에서 열기도 데모에서 열지 않고 안내한다", async () => {
     const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const host = mountApp();
-    await settle(host.querySelector('[role="button"][aria-label^="ACME-150 "]'));
-    await settle(inSheet("런 상세 보기"));
-    await settle(inSheet("PR"));
-    await settle(inSheet("PR #212 GitHub에서 열기"));
+    await settle(host.querySelector('[role="button"][aria-label*="ACME-150"]'));
+    await settle(inSheet("PR, PR에 문제가 있어요"));
+    await settle(inSheet("GitHub에서 열기"));
     expect(openURL).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("데모 모드에서는 링크를 열지 않아요");
     openURL.mockRestore();

@@ -27,7 +27,7 @@ function toInput(input: InputWait | null): V1Input | null {
     : input;
 }
 
-function toRun(run: HomeRun): V1DashboardRun {
+export function toV1DashboardRun(run: HomeRun): V1DashboardRun {
   const base = {
     id: run.id,
     ticketId: run.ticketId,
@@ -104,9 +104,15 @@ export function toV1Dashboard(page: HomePage): V1Dashboard {
       runnerIssues: runnerIssues(page.runners).length,
     },
     columns: {
-      queued: board.queued.map(toRun),
-      running: { todo: board.running.todo.map(toRun), rest: board.running.rest.map(toRun) },
-      done: { todo: board.done.todo.map(toRun), rest: board.done.rest.map(toRun) },
+      queued: board.queued.map(toV1DashboardRun),
+      running: {
+        todo: board.running.todo.map(toV1DashboardRun),
+        rest: board.running.rest.map(toV1DashboardRun),
+      },
+      done: {
+        todo: board.done.todo.map(toV1DashboardRun),
+        rest: board.done.rest.map(toV1DashboardRun),
+      },
     },
   });
 }
