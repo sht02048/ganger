@@ -8,6 +8,7 @@ import {
   removeDevice,
   saveDevicePushSettings,
   saveRunner,
+  settleRunTodo,
   syncNotificationEvents,
 } from "@ganger/db";
 import type { NotificationCause, NotificationEventKind } from "@ganger/db";
@@ -15,9 +16,11 @@ import { loadShell } from "@ganger/app/shell/load";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
+  PUSH_BADGE_INTERVAL_MS,
   PUSH_CLEAR_EVENTS_PER_MESSAGE,
   PUSH_FAILURE_BACKOFF_MS,
   PUSH_RECEIPT_DELAY_MS,
+  PUSH_RECEIPT_GIVE_UP_MS,
   PUSH_REMIND_AFTER_MS,
   createPushDelivery,
   withBadge,
@@ -318,14 +321,15 @@ describe("worker 의 Expo 푸시(M10~M16, M23, M33, M40)", () => {
 
     sync([]);
     await push.run();
-    const [clear, badge] = expo.take();
+    const [clear, ...rest] = expo.take();
     expect(clear).toEqual({
       to: TOKEN,
       contentAvailable: true,
       priority: "normal",
       data: { device: id, clear: ["event-1"] },
     });
-    expect(badge).toEqual({ to: TOKEN, badge: 0 });
+    expect(clear).not.toHaveProperty("mutableContent");
+    expect(rest).toEqual([]);
 
     await push.run();
     expect(expo.take()).toEqual([]);
@@ -576,76 +580,299 @@ describe("worker 의 Expo 푸시(M10~M16, M23, M33, M40)", () => {
     await push.run();
     expect(expo.take().map((message) => message.to)).toEqual(["ExponentPushToken[renewed]"]);
   });
+
+  describe("처리할 일 수 숫자 푸시", () => {
+    const endRun = (key: string) => {
+      const run = h.assign(key, projectA);
+      const ended = changeRunState(
+        h.db,
+        run.id,
+        { to: "ended", agentResult: "could-not-start", prState: "none" },
+        h.now,
+      );
+      expect(ended.ok).toBe(true);
+      return run.id;
+    };
+    const settle = (runId: ReturnType<typeof endRun>) => {
+      expect(settleRunTodo(h.db, runId, clock).ok).toBe(true);
+    };
+    const badgeOnly = (badge: number) => ({ to: TOKEN, badge });
+
+    it("알림 없이 처리할 일이 1 에서 0 이 되면 숫자 0 만 담은 푸시를 보내고 같은 값이면 다시 보내지 않는다", async () => {
+      addPushDevice();
+      const run = endRun("ACME-401");
+      const push = delivery();
+      await push.run();
+      expect(expo.take()).toEqual([badgeOnly(1)]);
+
+      advance(PUSH_BADGE_INTERVAL_MS);
+      settle(run);
+      await push.run();
+      expect(expo.take()).toEqual([badgeOnly(0)]);
+
+      advance(PUSH_BADGE_INTERVAL_MS);
+      await push.run();
+      await delivery().run();
+      expect(expo.take()).toEqual([]);
+    });
+
+    it("한 틱 사이에 1 → 2 → 0 으로 바뀌면 0 하나만 보낸다", async () => {
+      addPushDevice();
+      const first = endRun("ACME-411");
+      const push = delivery();
+      await push.run();
+      expect(expo.take()).toEqual([badgeOnly(1)]);
+
+      advance(PUSH_BADGE_INTERVAL_MS);
+      const second = endRun("ACME-412");
+      settle(first);
+      settle(second);
+      await push.run();
+      expect(expo.take()).toEqual([badgeOnly(0)]);
+    });
+
+    it("방금 숫자를 보냈으면 그사이 바뀐 값을 모았다가 마지막 값만 보낸다", async () => {
+      addPushDevice();
+      endRun("ACME-421");
+      const push = delivery();
+      await push.run();
+      expect(expo.take()).toEqual([badgeOnly(1)]);
+
+      advance(1_000);
+      endRun("ACME-422");
+      await push.run();
+      advance(1_000);
+      endRun("ACME-423");
+      await push.run();
+      expect(expo.take()).toEqual([]);
+
+      advance(PUSH_BADGE_INTERVAL_MS);
+      await push.run();
+      expect(expo.take()).toEqual([badgeOnly(3)]);
+    });
+
+    it("숫자 푸시가 실패하면 기록하지 않고 다음 틱에 다시 보낸다", async () => {
+      addPushDevice();
+      endRun("ACME-431");
+      expo.ticketFor = () => ({ status: "error", details: { error: "MessageRateExceeded" } });
+      const push = delivery();
+      await push.run();
+      expect(expo.take()).toEqual([badgeOnly(1)]);
+      expect(h.warnings.map((warning) => warning.event)).toContain("push.ticket_failed");
+
+      expo.ticketFor = () => null;
+      advance(PUSH_FAILURE_BACKOFF_MS);
+      await push.run();
+      expect(expo.take()).toEqual([badgeOnly(1)]);
+
+      advance(PUSH_BADGE_INTERVAL_MS);
+      await push.run();
+      expect(expo.take()).toEqual([]);
+    });
+
+    it("Expo 에 닿지 못해 숫자를 못 보냈으면 다음 틱에 다시 보낸다", async () => {
+      addPushDevice();
+      endRun("ACME-436");
+      expo.down = true;
+      const push = delivery();
+      await push.run();
+      expo.down = false;
+
+      advance(PUSH_FAILURE_BACKOFF_MS);
+      await push.run();
+      expect(expo.take()).toEqual([badgeOnly(1)]);
+    });
+
+    it("알림에 실은 숫자도 마지막 값으로 남겨 같은 숫자를 다시 보내지 않는다", async () => {
+      addPushDevice();
+      endRun("ACME-441");
+      sync([runCause(1)]);
+      const push = delivery();
+      await push.run();
+      expect(expo.take()).toMatchObject([{ title: "Ganger", badge: 1 }]);
+
+      advance(PUSH_BADGE_INTERVAL_MS);
+      await push.run();
+      expect(expo.take()).toEqual([]);
+    });
+
+    it("알림을 끈 기기에는 0 을 한 번만 보낸다", async () => {
+      const id = addPushDevice();
+      endRun("ACME-451");
+      const push = delivery();
+      await push.run();
+      expect(expo.take()).toEqual([badgeOnly(1)]);
+
+      saveDevicePushSettings(h.db, id, { enabled: false, groups: ALL_GROUPS });
+      advance(PUSH_BADGE_INTERVAL_MS);
+      await push.run();
+      expect(expo.take()).toEqual([badgeOnly(0)]);
+
+      endRun("ACME-452");
+      advance(PUSH_BADGE_INTERVAL_MS);
+      await push.run();
+      await delivery().run();
+      expect(expo.take()).toEqual([]);
+    });
+
+    it("새 주소로 알림을 켠 기기는 그 주소로 지금 숫자를 보낸다", async () => {
+      const id = addPushDevice();
+      const run = endRun("ACME-461");
+      const push = delivery();
+      await push.run();
+      expo.take();
+
+      const renewed = "ExponentPushToken[renewed]";
+      saveDevicePushSettings(h.db, id, {
+        enabled: true,
+        groups: ALL_GROUPS,
+        expoPushToken: renewed,
+      });
+      advance(PUSH_BADGE_INTERVAL_MS);
+      await push.run();
+      expect(expo.take()).toEqual([{ to: renewed, badge: 1 }]);
+      settle(run);
+    });
+  });
+
+  describe("발송 결과(receipt) 확인", () => {
+    it("worker 를 새로 만들어도 앞서 보낸 푸시의 결과를 확인한다", async () => {
+      const id = addPushDevice();
+      sync([runCause(1, "failed")]);
+      await delivery().run();
+      expo.take();
+
+      expo.receipts = {
+        "ticket-1": { status: "error", details: { error: "DeviceNotRegistered" } },
+      };
+      advance(PUSH_RECEIPT_DELAY_MS);
+      const restarted = delivery();
+      await restarted.run();
+      expect(expo.receiptRequests).toBe(1);
+      expect(getDevicePushSettings(h.db, id)).toMatchObject({
+        enabled: false,
+        hasPushAddress: false,
+      });
+
+      advance(PUSH_RECEIPT_DELAY_MS);
+      await restarted.run();
+      expect(expo.receiptRequests).toBe(1);
+    });
+
+    it("결과의 모든 오류를 오류 종류와 기기 id 와 함께 남긴다", async () => {
+      const id = addPushDevice();
+      sync([runCause(1), runCause(2, "failed"), runCause(3, "permission")]);
+      await delivery().run();
+      expect(expo.take()).toHaveLength(3);
+
+      expo.receipts = {
+        "ticket-1": { status: "error", details: { error: "MessageRateExceeded" } },
+        "ticket-2": { status: "error", details: { error: "InvalidCredentials" } },
+        "ticket-3": { status: "ok" },
+      };
+      advance(PUSH_RECEIPT_DELAY_MS);
+      await delivery().run();
+      expect(h.warnings.filter((warning) => warning.event === "push.receipt_failed")).toMatchObject(
+        [
+          { fields: { error: "MessageRateExceeded", deviceId: id } },
+          { fields: { error: "InvalidCredentials", deviceId: id } },
+        ],
+      );
+      expect(getDevicePushSettings(h.db, id)).toMatchObject({ enabled: true });
+      expect(JSON.stringify(h.warnings)).not.toContain(TOKEN);
+    });
+
+    it("결과 조회 실패는 발송 실패와 다른 이벤트로 남긴다", async () => {
+      addPushDevice();
+      sync([runCause(1)]);
+      const push = delivery();
+      await push.run();
+      expo.receiptsDown = true;
+      advance(PUSH_RECEIPT_DELAY_MS);
+      await push.run();
+      const events = h.warnings.map((warning) => warning.event);
+      expect(events).toContain("push.receipt_check_failed");
+      expect(events).not.toContain("push.send_failed");
+    });
+
+    it("결과 조회가 한 시간 넘게 실패하면 그 표는 버린다", async () => {
+      addPushDevice();
+      sync([runCause(1)]);
+      const push = delivery();
+      await push.run();
+      expo.receiptsDown = true;
+      advance(PUSH_RECEIPT_GIVE_UP_MS + 1);
+      await push.run();
+      expo.receiptsDown = false;
+      const before = expo.receiptRequests;
+      await delivery().run();
+      expect(expo.receiptRequests).toBe(before);
+    });
+  });
 });
 
 describe("withBadge", () => {
-  const device = (id: string) => ({
+  const device = (id: string, badge: number | null, enabled = true) => ({
     id,
     token: `ExponentPushToken[${id}]`,
-    enabled: true,
+    enabled,
     groups: ALL_GROUPS,
+    badge,
   });
 
-  it("알림에만 badge 를 싣고, 조용한 지우기 푸시는 그대로 두며 기기마다 배지만 담은 푸시를 하나 더한다", () => {
-    const a = device("a");
-    const b = device("b");
-    const planned = withBadge(
-      [
+  it("알림에는 badge 를 싣고, 알림이 없는 기기는 마지막 숫자와 다를 때만 숫자만 담은 푸시를 더한다", () => {
+    const alerted = device("alerted", 1);
+    const same = device("same", 3);
+    const stale = device("stale", 1);
+    const unknown = device("unknown", null);
+    const off = device("off", 2, false);
+    const offDone = device("off-done", 0, false);
+    const holding = device("holding", 0);
+    const planned = withBadge({
+      planned: [
         {
-          device: a,
+          device: alerted,
           message: {
-            to: a.token,
+            to: alerted.token,
             title: "Ganger",
             body: "처리할 일이 생겼어요",
-            data: { device: "a", eventId: 1 },
+            data: { device: "alerted", eventId: 1 },
           },
           effect: { kind: "sent", eventIds: [1], bundleId: null },
         },
         {
-          device: a,
+          device: stale,
           message: {
-            to: a.token,
+            to: stale.token,
             contentAvailable: true,
             priority: "normal",
-            data: { device: "a", clear: ["event-2"] },
+            data: { device: "stale", clear: ["event-2"] },
           },
           effect: { kind: "cleared", eventIds: [2] },
         },
-        {
-          device: a,
-          message: {
-            to: a.token,
-            contentAvailable: true,
-            priority: "normal",
-            data: { device: "a", clear: ["event-3"] },
-          },
-          effect: { kind: "cleared", eventIds: [3] },
-        },
-        {
-          device: b,
-          message: {
-            to: b.token,
-            contentAvailable: true,
-            priority: "normal",
-            data: { device: "b", clear: ["event-4"] },
-          },
-          effect: { kind: "cleared", eventIds: [4] },
-        },
       ],
-      3,
-    );
-    expect(planned.map((push) => push.message.badge)).toEqual([
-      3,
-      undefined,
-      undefined,
-      undefined,
-      3,
-      3,
+      devices: [alerted, same, stale, unknown, off, offDone, holding],
+      todo: 3,
+      holding: new Set(["holding"]),
+    });
+    expect(planned.map((push) => push.message)).toEqual([
+      {
+        to: alerted.token,
+        title: "Ganger",
+        body: "처리할 일이 생겼어요",
+        data: { device: "alerted", eventId: 1 },
+        badge: 3,
+      },
+      {
+        to: stale.token,
+        contentAvailable: true,
+        priority: "normal",
+        data: { device: "stale", clear: ["event-2"] },
+      },
+      { to: stale.token, badge: 3 },
+      { to: unknown.token, badge: 3 },
+      { to: off.token, badge: 0 },
     ]);
-    expect(planned.slice(4).map((push) => push.message)).toEqual([
-      { to: a.token, badge: 3 },
-      { to: b.token, badge: 3 },
-    ]);
-    expect(planned.slice(4).every((push) => push.effect.kind === "badge")).toBe(true);
+    expect(planned.slice(2).every((push) => push.effect.kind === "badge")).toBe(true);
   });
 });

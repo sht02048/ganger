@@ -3,11 +3,16 @@ import type { PushData } from "@ganger/api";
 import {
   deviceGroupOfKind,
   forgetInvalidPushAddress,
+  forgetPushReceipts,
+  forgetPushReceiptsSentBefore,
+  listDuePushReceipts,
   listOpenNotificationEvents,
   listPushDeliveries,
   listPushDevices,
   PUSH_REMIND_AFTER_MS,
+  recordPushBadge,
   recordPushCleared,
+  recordPushReceipts,
   recordPushReminded,
   recordPushSent,
   reopenClearedPushes,
@@ -17,6 +22,7 @@ import type {
   NotificationEventKind,
   PushDelivery,
   PushDevice,
+  PushReceipt,
   StoredNotificationEvent,
 } from "@ganger/db";
 import { loadShell } from "@ganger/app/shell/load";
@@ -33,6 +39,7 @@ export const PUSH_BUNDLE_AFTER = 3;
 export const PUSH_RECEIPT_DELAY_MS = 15 * 60_000;
 export const PUSH_RECEIPT_GIVE_UP_MS = 60 * 60_000;
 export const PUSH_FAILURE_BACKOFF_MS = 60_000;
+export const PUSH_BADGE_INTERVAL_MS = 5_000;
 const PUSH_REQUEST_TIMEOUT_MS = 5_000;
 const PUSH_BATCH_SIZE = 100;
 export const PUSH_CLEAR_EVENTS_PER_MESSAGE = 50;
@@ -245,20 +252,37 @@ export function planPushes(input: {
   });
 }
 
-export function withBadge(planned: ReadonlyArray<PlannedPush>, badge: number): PlannedPush[] {
-  const alerts = planned.map((push) =>
-    push.message.title === undefined ? push : { ...push, message: { ...push.message, badge } },
+function badgeOf(device: PushDevice, todo: number): number {
+  return device.enabled ? todo : 0;
+}
+
+export function withBadge(input: {
+  planned: ReadonlyArray<PlannedPush>;
+  devices: ReadonlyArray<PushDevice>;
+  todo: number;
+  holding: ReadonlySet<string>;
+}): PlannedPush[] {
+  const { todo } = input;
+  const alerts = input.planned.map((push) =>
+    push.message.title === undefined
+      ? push
+      : { ...push, message: { ...push.message, badge: badgeOf(push.device, todo) } },
   );
-  const clearedDevices = new Map(
-    planned.flatMap((push) =>
-      push.effect.kind === "cleared" ? [[push.device.id, push.device] as const] : [],
-    ),
+  const alerted = new Set(
+    alerts.flatMap((push) => (push.message.badge === undefined ? [] : [push.device.id])),
   );
-  const badgeOnly = [...clearedDevices.values()].map((device): PlannedPush => ({
-    device,
-    message: { to: device.token, badge: device.enabled ? badge : 0 },
-    effect: { kind: "badge" },
-  }));
+  const badgeOnly = input.devices
+    .filter(
+      (device) =>
+        !alerted.has(device.id) &&
+        !input.holding.has(device.id) &&
+        device.badge !== badgeOf(device, todo),
+    )
+    .map((device): PlannedPush => ({
+      device,
+      message: { to: device.token, badge: badgeOf(device, todo) },
+      effect: { kind: "badge" },
+    }));
   return [...alerts, ...badgeOnly];
 }
 
@@ -281,13 +305,6 @@ export interface PushTransport {
   fetch: typeof fetch;
 }
 
-interface PendingReceipt {
-  id: string;
-  deviceId: string;
-  token: string;
-  sentAt: number;
-}
-
 export interface PushDeliveryRunner {
   run(): Promise<void>;
   recordDeviceUse(deviceId: string, lastUsedAt: number): void;
@@ -306,8 +323,8 @@ export function createPushDelivery(options: {
   });
   const url = (options.transport.url ?? DEFAULT_EXPO_PUSH_URL).replace(/\/+$/u, "");
   const send = options.transport.fetch ?? fetch;
-  const receipts: PendingReceipt[] = [];
   const deviceRetryAt = new Map<string, number>();
+  const badgeTriedAt = new Map<string, number>();
   let retryAt = 0;
 
   const post = async (path: string, body: unknown): Promise<unknown> => {
@@ -357,19 +374,21 @@ export function createPushDelivery(options: {
     );
     if (tickets.length !== batch.length) throw new Error("expo push ticket count mismatch");
     const invalid = new Set<string>();
+    const sent: PushReceipt[] = [];
     batch.forEach((push, index) => {
       const ticket = tickets[index];
       if (ticket === undefined || invalid.has(push.device.id)) return;
       if (ticket.status === "ok" && ticket.id !== undefined) {
         apply(push, at);
-        if (receipts.length < MAX_PENDING_RECEIPTS) {
-          receipts.push({
-            id: ticket.id,
-            deviceId: push.device.id,
-            token: push.device.token,
-            sentAt: at.getTime(),
-          });
+        if (push.message.badge !== undefined) {
+          recordPushBadge(db, push.device.id, push.device.token, push.message.badge);
         }
+        sent.push({
+          ticketId: ticket.id,
+          deviceId: push.device.id,
+          token: push.device.token,
+          sentAt: at,
+        });
         return;
       }
       if (ticket.details?.error === "DeviceNotRegistered") {
@@ -378,42 +397,45 @@ export function createPushDelivery(options: {
         return;
       }
       deviceRetryAt.set(push.device.id, at.getTime() + PUSH_FAILURE_BACKOFF_MS);
-      logger.warn("push.ticket_failed", { error: ticket.details?.error ?? "unknown" });
+      logger.warn("push.ticket_failed", {
+        error: ticket.details?.error ?? "unknown",
+        deviceId: push.device.id,
+      });
     });
+    recordPushReceipts(db, sent, MAX_PENDING_RECEIPTS);
   };
 
   const checkReceipts = async (at: number): Promise<void> => {
-    const due = receipts
-      .filter((receipt) => at - receipt.sentAt >= PUSH_RECEIPT_DELAY_MS)
-      .slice(0, RECEIPT_BATCH_SIZE);
+    const due = listDuePushReceipts(db, new Date(at - PUSH_RECEIPT_DELAY_MS), RECEIPT_BATCH_SIZE);
     if (due.length === 0) return;
     let data: z.infer<typeof receiptsResponseSchema>["data"];
     try {
       ({ data } = receiptsResponseSchema.parse(
-        await post("getReceipts", { ids: due.map((receipt) => receipt.id) }),
+        await post("getReceipts", { ids: due.map((receipt) => receipt.ticketId) }),
       ));
     } catch (error) {
-      logger.warn("push.send_failed", {
+      logger.warn("push.receipt_check_failed", {
         error: error instanceof Error ? error.name : "unknown",
       });
-      const kept = receipts.filter((receipt) => at - receipt.sentAt < PUSH_RECEIPT_GIVE_UP_MS);
-      receipts.splice(0, receipts.length, ...kept);
+      forgetPushReceiptsSentBefore(db, new Date(at - PUSH_RECEIPT_GIVE_UP_MS));
       return;
     }
-    const settled = new Set<string>();
+    const settled: string[] = [];
     for (const receipt of due) {
-      const result = data[receipt.id];
+      const result = data[receipt.ticketId];
       if (result === undefined) {
-        if (at - receipt.sentAt >= PUSH_RECEIPT_GIVE_UP_MS) settled.add(receipt.id);
+        if (at - receipt.sentAt.getTime() >= PUSH_RECEIPT_GIVE_UP_MS) {
+          settled.push(receipt.ticketId);
+        }
         continue;
       }
-      settled.add(receipt.id);
-      if (result.status === "error" && result.details?.error === "DeviceNotRegistered") {
-        invalidate(receipt.deviceId, receipt.token);
-      }
+      settled.push(receipt.ticketId);
+      if (result.status === "ok") continue;
+      const error = result.details?.error ?? "unknown";
+      logger.warn("push.receipt_failed", { error, deviceId: receipt.deviceId });
+      if (error === "DeviceNotRegistered") invalidate(receipt.deviceId, receipt.token);
     }
-    const remaining = receipts.filter((receipt) => !settled.has(receipt.id));
-    receipts.splice(0, receipts.length, ...remaining);
+    forgetPushReceipts(db, settled);
   };
 
   return {
@@ -425,13 +447,35 @@ export function createPushDelivery(options: {
         reopenClearedPushes(db);
         const devices = listPushDevices(db);
         const deliveries = listPushDeliveries(db);
+        const ready = devices.filter(
+          (device) => (deviceRetryAt.get(device.id) ?? 0) <= at.getTime(),
+        );
         const plan = planPushes({
-          devices: devices.filter((device) => (deviceRetryAt.get(device.id) ?? 0) <= at.getTime()),
+          devices: ready,
           open: deferral.releasable(listOpenNotificationEvents(db), at),
           deliveries,
           reminders: deferral.releasableReminders(dueReminders(devices, deliveries, at), at),
         });
-        const planned = plan.length === 0 ? plan : withBadge(plan, loadShell(db).todo.all);
+        const planned =
+          ready.length === 0
+            ? plan
+            : withBadge({
+                planned: plan,
+                devices: ready,
+                todo: loadShell(db).todo.all,
+                holding: new Set(
+                  ready
+                    .filter(
+                      (device) =>
+                        at.getTime() - (badgeTriedAt.get(device.id) ?? -Infinity) <
+                        PUSH_BADGE_INTERVAL_MS,
+                    )
+                    .map((device) => device.id),
+                ),
+              });
+        for (const push of planned) {
+          if (push.effect.kind === "badge") badgeTriedAt.set(push.device.id, at.getTime());
+        }
         for (const pushes of Map.groupBy(planned, (push) => push.device.id).values()) {
           for (let start = 0; start < pushes.length; start += PUSH_BATCH_SIZE) {
             try {

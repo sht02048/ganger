@@ -338,6 +338,41 @@ describe("migrate", () => {
     });
   });
 
+  it("푸시 배지·영수증 마이그레이션이 기존 기기를 남긴 채 마지막 배지 칸을 비워 더하고 영수증 테이블을 만든다", () => {
+    const db = openDatabase(":memory:");
+    const all = loadMigrations();
+    const added = all.findIndex((m) => m.name.endsWith("_push_badges_receipts"));
+    expect(added).toBeGreaterThan(0);
+    migrate(db, all.slice(0, added));
+    db.$client.exec(`
+      INSERT INTO devices (id, name, token_hash, created_at, expo_push_token, notifications_enabled)
+        VALUES ('phone', 'Acme iPhone', 'h1', 0, 'ExponentPushToken[acme]', 1);
+    `);
+
+    expect(migrate(db)).toEqual(all.slice(added).map((m) => m.name));
+    expect(
+      db.$client
+        .prepare("SELECT id, expo_push_token, notifications_enabled, push_badge FROM devices")
+        .all(),
+    ).toEqual([
+      {
+        id: "phone",
+        expo_push_token: "ExponentPushToken[acme]",
+        notifications_enabled: 1,
+        push_badge: null,
+      },
+    ]);
+    db.$client.exec(`
+      INSERT INTO push_receipts (ticket_id, device_id, token, sent_at)
+        VALUES ('ticket-1', 'phone', 'ExponentPushToken[acme]', 5);
+    `);
+    expect(db.$client.prepare("SELECT * FROM push_receipts").all()).toEqual([
+      { ticket_id: "ticket-1", device_id: "phone", token: "ExponentPushToken[acme]", sent_at: 5 },
+    ]);
+    db.$client.exec("DELETE FROM devices WHERE id = 'phone'");
+    expect(db.$client.prepare("SELECT * FROM push_receipts").all()).toEqual([]);
+  });
+
   it("0230 마이그레이션 뒤 빈 DB 에 넣은 기기는 종류를 주지 않으면 phone 이다", () => {
     const db = openDatabase(":memory:");
     migrate(db);
