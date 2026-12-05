@@ -757,6 +757,7 @@ export const devices = sqliteTable(
       .notNull()
       .default(true),
     notifyRunnerIssue: integer("notify_runner_issue", { mode: "boolean" }).notNull().default(true),
+    pushBadge: integer("push_badge"),
   },
   (t) => [uniqueIndex("devices_token_hash").on(t.tokenHash)],
 );
@@ -779,4 +780,17 @@ export const devicePushDeliveries = sqliteTable(
     primaryKey({ columns: [t.deviceId, t.eventId] }),
     index("device_push_deliveries_event").on(t.eventId),
   ],
+);
+
+export const pushReceipts = sqliteTable(
+  "push_receipts",
+  {
+    ticketId: text("ticket_id").primaryKey(),
+    deviceId: text("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "cascade" }),
+    token: text("token").notNull(),
+    sentAt: timeMs("sent_at").notNull(),
+  },
+  (t) => [index("push_receipts_sent_at").on(t.sentAt)],
 );

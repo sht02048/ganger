@@ -53,6 +53,7 @@ export const DETAIL_KEYS = [
   "logLevel",
   "migrated",
   "followUpRef",
+  "deviceId",
 ] as const;
 
 export type ContextKey = (typeof CONTEXT_KEYS)[number];

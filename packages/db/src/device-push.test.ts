@@ -3,9 +3,14 @@ import { describe, expect, it } from "vitest";
 import { openDatabase } from "./database.js";
 import {
   forgetInvalidPushAddress,
+  forgetPushReceipts,
+  forgetPushReceiptsSentBefore,
   getDevicePushSettings,
+  listDuePushReceipts,
   listPushDeliveries,
   listPushDevices,
+  recordPushBadge,
+  recordPushReceipts,
   recordPushSent,
   saveDevicePushSettings,
 } from "./device-push.js";
@@ -97,5 +102,59 @@ describe("기기 푸시 설정과 보낸 기록", () => {
     expect(listPushDeliveries(db)).toHaveLength(1);
     removeDevice(db, id, at);
     expect(listPushDeliveries(db)).toEqual([]);
+  });
+});
+
+describe("기기의 마지막 배지와 발송 결과 대기", () => {
+  const pushDevice = (db: ReturnType<typeof database>, token = TOKEN) => {
+    const { id } = addDevice(db, { name: "폰", kind: "phone", tokenHash: `h-${token}` }, at);
+    saveDevicePushSettings(db, id, { enabled: true, groups: GROUPS, expoPushToken: token });
+    return id;
+  };
+
+  it("새 주소를 받으면 마지막 배지를 0 으로 두고, 보낸 숫자는 같은 주소일 때만 적는다", () => {
+    const db = database();
+    const id = pushDevice(db);
+    expect(listPushDevices(db)).toMatchObject([{ id, badge: 0 }]);
+
+    recordPushBadge(db, id, TOKEN, 4);
+    recordPushBadge(db, id, "ExponentPushToken[old]", 9);
+    expect(listPushDevices(db)).toMatchObject([{ id, badge: 4 }]);
+
+    saveDevicePushSettings(db, id, { enabled: false, groups: GROUPS });
+    expect(listPushDevices(db)).toMatchObject([{ id, badge: 4 }]);
+    saveDevicePushSettings(db, id, {
+      enabled: true,
+      groups: GROUPS,
+      expoPushToken: "ExponentPushToken[renewed]",
+    });
+    expect(listPushDevices(db)).toMatchObject([{ id, badge: 0 }]);
+  });
+
+  it("발송 결과 대기는 한도까지만 쌓고, 기한이 된 것을 오래된 순으로 꺼낸다", () => {
+    const db = database();
+    const id = pushDevice(db);
+    const receipt = (n: number) => ({
+      ticketId: `ticket-${n}`,
+      deviceId: id,
+      token: TOKEN,
+      sentAt: new Date(at.getTime() + n),
+    });
+    recordPushReceipts(db, [receipt(3), receipt(1)], 3);
+    recordPushReceipts(db, [receipt(2), receipt(4)], 3);
+
+    expect(listDuePushReceipts(db, new Date(at.getTime() + 10), 10)).toEqual([
+      receipt(1),
+      receipt(2),
+      receipt(3),
+    ]);
+    expect(listDuePushReceipts(db, new Date(at.getTime() + 2), 1)).toEqual([receipt(1)]);
+
+    forgetPushReceipts(db, ["ticket-1"]);
+    forgetPushReceiptsSentBefore(db, new Date(at.getTime() + 3));
+    expect(listDuePushReceipts(db, new Date(at.getTime() + 10), 10)).toEqual([receipt(3)]);
+
+    removeDevice(db, id, at);
+    expect(listDuePushReceipts(db, new Date(at.getTime() + 10), 10)).toEqual([]);
   });
 });
