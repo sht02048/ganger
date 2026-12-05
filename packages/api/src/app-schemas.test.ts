@@ -474,10 +474,11 @@ describe("알림 모아보기(GAN-51)", () => {
     expect(appNotificationOverviewResponseSchema.parse(body).data).toEqual({ supported: false });
   });
 
-  it("처리할 일 수가 있는데 목록이 깨졌으면 지원 안 함으로 숨기지 않고 거부한다", () => {
-    expect(
-      appNotificationOverviewResponseSchema.safeParse({ meta, data: { ...data, todo: null } })
-        .success,
-    ).toBe(false);
+  it.each([
+    ["처리할 일 수가 있는데 목록이 깨진 응답", { meta, data: { ...data, todo: null } }],
+    ["처리할 일 수만 빠진 응답", { meta, data: { ...data, todoCount: undefined } }],
+    ["거절 응답", { meta, error: { reason: "invalid-token" } }],
+  ])("%s는 지원 안 함으로 숨기지 않고 거부한다", (_name, body) => {
+    expect(appNotificationOverviewResponseSchema.safeParse(body).success).toBe(false);
   });
 });

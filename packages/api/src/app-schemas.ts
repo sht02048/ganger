@@ -424,12 +424,23 @@ const appNotificationOverviewSchema = z.union([
       history: z.array(appNotificationHistoryItemSchema),
     })
     .transform((overview) => ({ supported: true as const, ...overview })),
-  z.object({ todoCount: z.never().optional() }).transform(() => ({ supported: false as const })),
+  z
+    .object({
+      todoCount: z.never().optional(),
+      todo: z.never().optional(),
+      runners: z.never().optional(),
+      history: z.never().optional(),
+    })
+    .transform(() => ({ supported: false as const })),
 ]);
 export type AppNotificationOverview = z.infer<typeof appNotificationOverviewSchema>;
 
 export const appNotificationOverviewResponseSchema = z
-  .object({ meta: v1MetaSchema, data: appNotificationOverviewSchema.optional() })
+  .object({
+    meta: v1MetaSchema,
+    data: appNotificationOverviewSchema.optional(),
+    error: z.never().optional(),
+  })
   .transform(({ meta, data }) => ({ meta, data: data ?? { supported: false as const } }));
 
 export const appErrorSchema = z.object({
