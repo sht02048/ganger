@@ -11,7 +11,7 @@ import {
 } from "./dashboard.js";
 import { V1_ERROR_REASONS, v1MetaSchema, v1ResponseSchema } from "./envelope.js";
 import type { V1RunRefusal } from "./envelope.js";
-import { notificationRecordSchema } from "./notifications.js";
+import { notificationHistoryItemSchema, notificationRecordSchema } from "./notifications.js";
 import {
   GH_ACCOUNTS_KINDS,
   PROVIDER_USAGE_STATUSES,
@@ -382,23 +382,66 @@ export const appRunnersResponseSchema = v1ResponseSchema(
   z.object({ runners: z.array(appRunnerSchema) }),
 );
 
+const appNotificationTargetSchema = z.union([
+  z.discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("run"),
+      runId: z.string(),
+      workspaceId: z.string(),
+      ticketKey: z.string(),
+    }),
+    z.object({ kind: z.literal("runner"), runnerId: z.string() }),
+  ]),
+  z.object({ kind: unknownTag(["run", "runner"]) }),
+]);
+
 export const appNotificationRecordSchema = notificationRecordSchema.extend({
   kind: z.string(),
-  target: z.union([
-    z.discriminatedUnion("kind", [
-      z.object({
-        kind: z.literal("run"),
-        runId: z.string(),
-        workspaceId: z.string(),
-        ticketKey: z.string(),
-      }),
-      z.object({ kind: z.literal("runner"), runnerId: z.string() }),
-    ]),
-    z.object({ kind: unknownTag(["run", "runner"]) }),
-  ]),
+  target: appNotificationTargetSchema,
 });
 export type AppNotificationRecord = z.infer<typeof appNotificationRecordSchema>;
 export const appNotificationEventResponseSchema = v1ResponseSchema(appNotificationRecordSchema);
+
+const appNotificationTodoSchema = z.object({
+  kind: tolerantEnum(TODO_TAGS),
+  line: z.string(),
+  run: appDashboardRunSchema,
+});
+export type AppNotificationTodo = z.infer<typeof appNotificationTodoSchema>;
+
+const appNotificationHistoryItemSchema = notificationHistoryItemSchema.extend({
+  kind: z.string(),
+  target: appNotificationTargetSchema,
+});
+export type AppNotificationHistoryItem = z.infer<typeof appNotificationHistoryItemSchema>;
+
+const appNotificationOverviewSchema = z.union([
+  z
+    .object({
+      todoCount: z.number().int().nonnegative(),
+      todo: z.array(appNotificationTodoSchema),
+      runners: z.array(appNotificationRecordSchema),
+      history: z.array(appNotificationHistoryItemSchema),
+    })
+    .transform((overview) => ({ supported: true as const, ...overview })),
+  z
+    .object({
+      todoCount: z.never().optional(),
+      todo: z.never().optional(),
+      runners: z.never().optional(),
+      history: z.never().optional(),
+    })
+    .transform(() => ({ supported: false as const })),
+]);
+export type AppNotificationOverview = z.infer<typeof appNotificationOverviewSchema>;
+
+export const appNotificationOverviewResponseSchema = z
+  .object({
+    meta: v1MetaSchema,
+    data: appNotificationOverviewSchema.optional(),
+    error: z.never().optional(),
+  })
+  .transform(({ meta, data }) => ({ meta, data: data ?? { supported: false as const } }));
 
 export const appErrorSchema = z.object({
   meta: v1MetaSchema,

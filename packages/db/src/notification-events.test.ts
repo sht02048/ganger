@@ -5,6 +5,7 @@ import {
   RESOLVED_NOTIFICATION_KEEP_MS,
   listNotificationChanges,
   listOpenNotificationEvents,
+  listResolvedNotificationEvents,
   notificationCursor,
   syncNotificationEvents,
 } from "./notification-events.js";
@@ -145,5 +146,22 @@ describe("알림 사건 저장소", () => {
     syncNotificationEvents(db, [question], start);
     syncNotificationEvents(db, [question], after(2 * RESOLVED_NOTIFICATION_KEEP_MS));
     expect(listOpenNotificationEvents(db)).toHaveLength(1);
+  });
+});
+
+describe("해결된 알림 사건 읽기(GAN-51)", () => {
+  it("기준 시각 뒤에 해결된 사건만 해결 최신순으로 개수만큼 돌려준다", () => {
+    const { db, offline, question } = setup();
+    syncNotificationEvents(db, [offline], start);
+    syncNotificationEvents(db, [], after(MINUTE));
+    syncNotificationEvents(db, [question], after(20 * MINUTE));
+    syncNotificationEvents(db, [], after(30 * MINUTE));
+    syncNotificationEvents(db, [{ ...question, cause: "question:q-2" }], after(40 * MINUTE));
+
+    const resolved = (since: Date, limit: number) =>
+      listResolvedNotificationEvents(db, since, limit).map((event) => event.cause);
+    expect(resolved(start, 10)).toEqual(["question:q-1", offline.cause]);
+    expect(resolved(after(2 * MINUTE), 10)).toEqual(["question:q-1"]);
+    expect(resolved(start, 1)).toEqual(["question:q-1"]);
   });
 });

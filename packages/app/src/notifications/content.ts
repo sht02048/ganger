@@ -1,4 +1,5 @@
 import type { HomeRun, InputWait } from "../home/model.js";
+import { questionSummary } from "../question.js";
 import { calendarDay } from "../time-zone.js";
 import { notificationMessages as m } from "./messages.js";
 
@@ -149,4 +150,35 @@ export function runnerUsageLimitContent(
   return runnerContent(
     m.runnerUsageLimit(m.providerName(provider), formatNotificationClock(until, now, timeZone)),
   );
+}
+
+function oneLine(text: string, fallback: string): string {
+  return firstLine(text) ?? fallback;
+}
+
+function inputLine(run: HomeRun, input: InputWait | null): string {
+  if (input === null) return m.waitingForInput;
+  switch (input.kind) {
+    case "question":
+      return oneLine(questionSummary(input.body, input.choices), m.waitingForInput);
+    case "permission":
+      return oneLine(permissionContent(run, input).body, m.permission);
+    case "human-check":
+      return oneLine(humanCheckContent(run, input).body, m.humanCheck);
+  }
+}
+
+export function todoLine(run: HomeRun, report: string | null): string {
+  switch (run.state) {
+    case "waiting-for-input":
+      return inputLine(run, run.input);
+    case "disconnected":
+      return oneLine(disconnectedContent(run).body, m.disconnectedUnknownRunner);
+    case "ended":
+      return oneLine(failedContent(run, report).body, m.failed.fallback);
+    case "queued":
+    case "running":
+    case "paused":
+      return "";
+  }
 }
