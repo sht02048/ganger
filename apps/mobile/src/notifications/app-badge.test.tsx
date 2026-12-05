@@ -66,7 +66,7 @@ const PRESENTED = [
   { identifier: "resolved", data: { device: THIS_DEVICE, eventId: 123 } },
   { identifier: "open", data: { device: THIS_DEVICE, eventId: 7 } },
   { identifier: "resolved-bundle", data: { device: THIS_DEVICE, bundleId: "bundle-40" } },
-  { identifier: "open-bundle", data: { device: THIS_DEVICE, bundleId: "bundle-7" } },
+  { identifier: "open-bundle", data: { device: THIS_DEVICE, bundleId: "bundle-5" } },
   { identifier: "other-device", data: { device: "device-2", eventId: 123 } },
   { identifier: "not-ganger", data: { from: "elsewhere" } },
 ];
@@ -123,6 +123,36 @@ describe("앱이 앞으로 올 때 알림 정리와 아이콘 숫자(GAN-49)", (
       "other-device",
       "not-ganger",
     ]);
+  });
+
+  it("묶음의 첫 이벤트만 해결되고 뒤 이벤트가 열려 있으면 묶음 알림을 남긴다", async () => {
+    const { device, state } = fakePushDevice({
+      presented: [
+        { identifier: "partly-open", data: { device: THIS_DEVICE, bundleId: "bundle-5" } },
+        { identifier: "all-resolved", data: { device: THIS_DEVICE, bundleId: "bundle-9" } },
+      ],
+    });
+    const { render } = mountBadge(device, feed([6]).client);
+    await render();
+    expect(state.presented.map(({ identifier }) => identifier)).toEqual(["partly-open"]);
+  });
+
+  it("결과가 같으면 기기에 다시 쓰지 않는다", async () => {
+    const writes: BadgeSync[] = [];
+    const { device } = fakePushDevice({
+      overrides: {
+        rememberBadgeSync: (sync) => {
+          writes.push(sync);
+          return Promise.resolve();
+        },
+      },
+    });
+    const { render } = mountBadge(device, feed([]).client);
+    await render({ dashboard: withTodo(2) });
+    await render({ dashboard: withTodo(2) });
+    expect(writes).toHaveLength(1);
+    await render({ dashboard: withTodo(3) });
+    expect(writes).toHaveLength(2);
   });
 
   it("알림을 지운 뒤에 숫자를 맞춘다", async () => {

@@ -15,12 +15,13 @@ export function fakePushDevice(
     overrides?: Partial<PushDevicePort>;
   } = {},
 ) {
+  const calls: DeviceCall[] = [];
   const state = {
     presented: [...(options.presented ?? [])],
     badge: options.badge ?? 0,
     applies: options.applies ?? true,
     stored: options.stored ?? null,
-    calls: [] as DeviceCall[],
+    calls,
   };
   const device: PushDevicePort = {
     ...webPushDevice,

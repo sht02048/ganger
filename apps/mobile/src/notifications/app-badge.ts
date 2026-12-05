@@ -92,6 +92,16 @@ export async function tidyNotifications({
   return matchBadge(device, pushEnabled ? todoCount : 0, now);
 }
 
+function sameOutcome(previous: BadgeSync | null, next: BadgeSync): boolean {
+  return (
+    previous !== null &&
+    previous.target === next.target &&
+    previous.ok === next.ok &&
+    previous.after === next.after &&
+    previous.failure === next.failure
+  );
+}
+
 export function useAppBadge({
   device,
   client,
@@ -110,6 +120,7 @@ export function useAppBadge({
   const [lastSync, setLastSync] = useState<BadgeSync | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const mounted = useRef(true);
+  const remembered = useRef<BadgeSync | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -140,6 +151,8 @@ export function useAppBadge({
           todoCount: count,
         });
         if (mounted.current) setLastSync(sync);
+        if (sameOutcome(remembered.current, sync)) return;
+        remembered.current = sync;
         await device.rememberBadgeSync(sync);
       })
       .catch(() => undefined);
