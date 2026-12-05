@@ -280,6 +280,10 @@ _Avoid_: Attention, 알림(OS에 뜨는 알림 자체를 말할 때만 쓴다), 
 모바일 앱이 처리할 일, 열린 러너 알림 사건, 지난 7일 안에 해결된 알림 사건을 한 목록으로 읽는 v1 읽기(`/api/v1/notifications`, Linear GAN-51). 처리할 일 수는 알림 사건이 아니라 Dashboard 처리할 일과 같은 계산으로 센다. 러너 알림은 보이지만 수에 넣지 않는다. 읽음 표시는 두지 않는다.
 _Avoid_: Inbox, 알림함
 
+**알림 화면**:
+모바일 Dashboard 머리줄의 종 아이콘을 누르면 Dashboard 위로 열리는 화면. 알림 모아보기를 「처리할 일 N」·「러너」·「지난 알림 · 7일」 묶음으로 보이고, 카드를 누르면 그 런 시트나 Runners로 간다. 여기서 바로 답하지 않는다(Linear GAN-52, ADR 0010).
+_Avoid_: Inbox, 알림함, 알림 센터
+
 **변경 기록**:
 무엇이 바뀌었는지 남긴 줄. DB 표 `change_events`에 번호, 대상 종류(run, runner, assignment, workspace, settings, tracker), 대상 id, Workspace, 시각을 담는다. DB를 바꾸는 코드는 같은 트랜잭션에서 쓰고 트래커 API·설치 설정 쓰기는 그 뒤에 쓰며, 바뀐 것이 있을 때만 쓴다. web이 SSE(`/api/change-events/stream`)로 보내 열린 화면이 그 대상의 데이터만 다시 읽게 한다. 내용은 담지 않는다. 하루 지나면 지운다(ADR 0019). 운영자에게 알릴 일만 담는 알림 사건과 다르다.
 _Avoid_: 이벤트(단독으로), 알림 사건, 변경 로그(서버 로그와 헷갈린다)
