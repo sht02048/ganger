@@ -174,6 +174,13 @@ export function recordPushBadge(
     .run();
 }
 
+export function forgetPushBadge(db: Database, deviceId: string, token: string): void {
+  db.update(devices)
+    .set({ pushBadge: null })
+    .where(and(eq(devices.id, deviceId), eq(devices.expoPushToken, token)))
+    .run();
+}
+
 export interface PushReceipt {
   ticketId: string;
   deviceId: string;

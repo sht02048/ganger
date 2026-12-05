@@ -782,6 +782,30 @@ describe("worker 의 Expo 푸시(M10~M16, M23, M33, M40)", () => {
       expect(JSON.stringify(h.warnings)).not.toContain(TOKEN);
     });
 
+    it("결과가 실패로 오면 그 기기의 숫자를 다시 보낸다", async () => {
+      addPushDevice();
+      const run = h.assign("ACME-471", projectA);
+      expect(
+        changeRunState(
+          h.db,
+          run.id,
+          { to: "ended", agentResult: "could-not-start", prState: "none" },
+          h.now,
+        ).ok,
+      ).toBe(true);
+      const push = delivery();
+      await push.run();
+      expect(expo.take()).toEqual([{ to: TOKEN, badge: 1 }]);
+
+      expo.receipts = {
+        "ticket-1": { status: "error", details: { error: "MessageRateExceeded" } },
+      };
+      advance(PUSH_RECEIPT_DELAY_MS);
+      await push.run();
+      await push.run();
+      expect(expo.take()).toEqual([{ to: TOKEN, badge: 1 }]);
+    });
+
     it("결과 조회 실패는 발송 실패와 다른 이벤트로 남긴다", async () => {
       addPushDevice();
       sync([runCause(1)]);

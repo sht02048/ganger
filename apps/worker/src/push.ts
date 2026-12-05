@@ -3,6 +3,7 @@ import type { PushData } from "@ganger/api";
 import {
   deviceGroupOfKind,
   forgetInvalidPushAddress,
+  forgetPushBadge,
   forgetPushReceipts,
   forgetPushReceiptsSentBefore,
   listDuePushReceipts,
@@ -434,6 +435,7 @@ export function createPushDelivery(options: {
       const error = result.details?.error ?? "unknown";
       logger.warn("push.receipt_failed", { error, deviceId: receipt.deviceId });
       if (error === "DeviceNotRegistered") invalidate(receipt.deviceId, receipt.token);
+      else forgetPushBadge(db, receipt.deviceId, receipt.token);
     }
     forgetPushReceipts(db, settled);
   };
@@ -486,7 +488,7 @@ export function createPushDelivery(options: {
               if (deviceId !== undefined) {
                 deviceRetryAt.set(deviceId, at.getTime() + PUSH_FAILURE_BACKOFF_MS);
               }
-              logger.warn("push.ticket_failed", { error: error.name });
+              logger.warn("push.ticket_failed", { error: error.name, deviceId: deviceId ?? null });
               break;
             }
           }
