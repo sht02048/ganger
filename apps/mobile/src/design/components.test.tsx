@@ -426,6 +426,10 @@ describe("StatusPill", () => {
       dot: colors.textDisabled,
       surface: colors.bgControl,
     });
+    expect(pillColorsOf("resolved")).toEqual({
+      dot: colors.textTertiary,
+      surface: colors.bgControl,
+    });
     for (const status of ["queued", "paused", "canceled"] as const) {
       expect(pillColorsOf(status).dot).toBe(colors.idle);
     }

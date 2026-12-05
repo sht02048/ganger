@@ -165,7 +165,7 @@ function NotificationCard({ view, onPress }: { view: CardView; onPress: (() => v
           </Text>
         )}
         {view.line === null ? null : (
-          <Text variant="meta" tone="secondary" numberOfLines={2}>
+          <Text variant="meta" tone="secondary" numberOfLines={1}>
             {view.line}
           </Text>
         )}
@@ -217,7 +217,7 @@ function historyView(
   const workspaceId = item.target.kind === "run" ? item.target.workspaceId : null;
   const workspace = workspaces.find((candidate) => candidate.id === workspaceId)?.name ?? null;
   return {
-    pill: "unknown",
+    pill: "resolved",
     pillLabel: kindLabel(item.kind),
     name: item.subject,
     time: agoAt(item.createdAt, now),

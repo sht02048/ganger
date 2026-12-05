@@ -1003,6 +1003,7 @@ export type PillStatus =
   | "queued"
   | "paused"
   | "canceled"
+  | "resolved"
   | "unknown";
 
 const pillColors: Record<PillStatus, { dot: string; surface: string }> = {
@@ -1020,6 +1021,7 @@ const pillColors: Record<PillStatus, { dot: string; surface: string }> = {
   queued: { dot: colors.idle, surface: colors.idleSoft },
   paused: { dot: colors.idle, surface: colors.idleSoft },
   canceled: { dot: colors.idle, surface: colors.idleSoft },
+  resolved: { dot: colors.textTertiary, surface: colors.bgControl },
   unknown: { dot: colors.textDisabled, surface: colors.bgControl },
 };
 

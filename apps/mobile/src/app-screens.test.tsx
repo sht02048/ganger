@@ -321,10 +321,15 @@ describe("알림 화면 데모(GAN-52)", () => {
     expect(host.querySelector('[data-testid="screen-header"]')?.textContent).toContain("알림");
   });
 
-  it("Failed 카드는 그 런 시트 「런」 탭을 연다", async () => {
+  it.each([
+    ["Human Check", "ACME-142", "질문, Human Check를 기다려요"],
+    ["Permission", "ACME-131", "질문, 답을 기다려요"],
+    ["Failed", "ACME-119", "런"],
+    ["Disconnected", "ACME-127", "런"],
+  ])("%s 카드는 그 런 시트의 맞는 탭을 연다", async (_kind, key, selected) => {
     const host = openNotifications();
-    await settle(notificationCard(sectionOf(host, "처리할 일 5") ?? host, "ACME-119"));
-    expect(selectedSheetTab()).toBe("런");
+    await settle(notificationCard(sectionOf(host, "처리할 일 5") ?? host, key));
+    expect(selectedSheetTab()).toBe(selected);
   });
 
   it("러너 알림은 「러너」 묶음에 있고 처리할 일 수에 세지 않으며, 누르면 Runners를 연다", () => {
@@ -346,7 +351,7 @@ describe("알림 화면 데모(GAN-52)", () => {
     const host = openNotifications();
     const history = sectionOf(host, "지난 알림 · 7일");
     expect(history?.textContent).toContain("해결됨 · 1시간 전");
-    expect(history?.querySelectorAll('[data-testid="pill-unknown"]')).toHaveLength(3);
+    expect(history?.querySelectorAll('[data-testid="pill-resolved"]')).toHaveLength(3);
     expect(notificationCard(history ?? host, "ACME-120")).toBeNull();
     await settle(notificationCard(history ?? host, "ACME-117"));
     expect(selectedSheetTab()).toBe("런");

@@ -25,8 +25,12 @@ const RUNNERS_AND_DASHBOARD: ReadScope = new Set<ReadPart>([
   "dashboard",
   "notifications",
 ]);
-const WORKSPACE_LIST: ReadScope = new Set<ReadPart>(["workspaces"]);
-const WORKSPACE_AND_DASHBOARD: ReadScope = new Set<ReadPart>(["workspaces", "dashboard"]);
+const WORKSPACE_LIST: ReadScope = new Set<ReadPart>(["workspaces", "notifications"]);
+const WORKSPACE_AND_DASHBOARD: ReadScope = new Set<ReadPart>([
+  "workspaces",
+  "dashboard",
+  "notifications",
+]);
 
 export interface ReadView {
   workspaceId: string;
