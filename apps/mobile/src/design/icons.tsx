@@ -1,4 +1,5 @@
 import Activity from "lucide-react-native/icons/activity";
+import Bell from "lucide-react-native/icons/bell";
 import Check from "lucide-react-native/icons/check";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
@@ -16,9 +17,17 @@ import Terminal from "lucide-react-native/icons/terminal";
 import X from "lucide-react-native/icons/x";
 import type { LucideIcon } from "lucide-react-native";
 
-export type IconName = "runners" | "settings" | "queued" | "running" | "done" | "qr";
+export type IconName =
+  | "notifications"
+  | "runners"
+  | "settings"
+  | "queued"
+  | "running"
+  | "done"
+  | "qr";
 
 export const ICONS: Record<IconName, LucideIcon> = {
+  notifications: Bell,
   runners: Server,
   settings: Settings,
   queued: Clock,

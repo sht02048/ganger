@@ -6,9 +6,10 @@ import { Button, NoticeBand, Sheet } from "../design/components";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
 import { t } from "../i18n";
-import { ALL_WORKSPACES } from "../dashboard/model";
+import { ALL_WORKSPACES, runsOf } from "../dashboard/model";
 import { useAppBadge } from "../notifications/app-badge";
 import { destinationOf, pushOpenOf } from "../notifications/push-data";
+import { NotificationsScreen } from "../notifications/notifications-screen";
 import type { PushDevicePort, PushMemory, PushResponse } from "../notifications/push-port";
 import { useDeviceNotifications } from "../notifications/use-device-notifications";
 import type { PushNotice } from "../notifications/use-device-notifications";
@@ -135,7 +136,7 @@ function ConnectionBand({
   );
 }
 
-type Screen = "dashboard" | "runners" | "settings";
+type Screen = "dashboard" | "notifications" | "runners" | "settings";
 
 function pushNoticeText(notice: PushNotice | null): string | null {
   switch (notice) {
@@ -206,6 +207,7 @@ export function LiveScreens({
     [client, session, cache],
   );
   const [screen, setScreen] = useState<Screen>("dashboard");
+  const [runnersBack, setRunnersBack] = useState<Screen>("dashboard");
   const [view, setView] = useState(INITIAL_DASHBOARD_VIEW);
   const [disconnecting, setDisconnecting] = useState(false);
   const [disconnectFailed, setDisconnectFailed] = useState(false);
@@ -227,6 +229,7 @@ export function LiveScreens({
     deviceId: state.device?.id ?? null,
     pushEnabled: notifications.preferences?.enabled ?? null,
     allWorkspaces: state.dashboards.get(ALL_WORKSPACES)?.data ?? null,
+    notifications: state.notifications,
     foreground,
   });
 
@@ -248,6 +251,7 @@ export function LiveScreens({
       }
       const reply = await client.notificationEvent(target.eventId);
       const destination = destinationOf(reply.ok ? reply.data : null);
+      setRunnersBack("dashboard");
       setScreen(destination.screen);
       if (destination.screen === "dashboard" && destination.run !== null) {
         setView((current) => ({
@@ -308,9 +312,29 @@ export function LiveScreens({
       workspaces: state.workspaces,
       runners: state.runners,
       dashboardFor: (workspaceId) => state.dashboards.get(workspaceId)?.data ?? null,
+      notifications: state.notifications,
     }),
-    [state.workspaces, state.runners, state.dashboards],
+    [state.workspaces, state.runners, state.dashboards, state.notifications],
   );
+  const findRun = useCallback(
+    (runId: string) => {
+      for (const { data } of state.dashboards.values()) {
+        const run = runsOf(data).find((candidate) => candidate.id === runId);
+        if (run !== undefined) return run;
+      }
+      return null;
+    },
+    [state.dashboards],
+  );
+  const notificationsUnsupported = state.notifications?.supported === false;
+  useEffect(() => {
+    if (notificationsUnsupported)
+      setScreen((current) => (current === "notifications" ? "dashboard" : current));
+  }, [notificationsUnsupported]);
+  const openRunners = (from: Screen) => {
+    setRunnersBack(from);
+    setScreen("runners");
+  };
 
   const leaving = useRef(false);
   const readingNow = useRef(false);
@@ -429,8 +453,9 @@ export function LiveScreens({
           snapshot={snapshot}
           view={view}
           onViewChange={setView}
-          onOpenRunners={() => setScreen("runners")}
+          onOpenRunners={() => openRunners("dashboard")}
           onOpenSettings={() => setScreen("settings")}
+          onOpenNotifications={() => setScreen("notifications")}
           band={screen === "dashboard" ? band : null}
           actionsDisabled={state.phase !== "live" || !state.actionsReady}
           port={port}
@@ -441,13 +466,26 @@ export function LiveScreens({
         />
       </KeptScreen>
       {screen === "dashboard" ? askSheet : null}
+      {screen === "notifications" ? (
+        <NotificationsScreen
+          band={band}
+          overview={state.notifications?.supported === true ? state.notifications : null}
+          workspaces={state.workspaces}
+          findRun={findRun}
+          port={port}
+          actionsDisabled={state.phase !== "live" || !state.actionsReady}
+          onRefresh={() => session.refresh()}
+          onBack={() => setScreen("dashboard")}
+          onOpenRunners={() => openRunners("notifications")}
+        />
+      ) : null}
       {screen === "runners" ? (
         <RunnersScreen
           band={band}
           loading={state.phase === "loading"}
           unavailable={!state.runnersRead}
           runners={state.runners}
-          onBack={() => setScreen("dashboard")}
+          onBack={() => setScreen(runnersBack)}
         />
       ) : null}
       {screen === "settings" ? settings : null}

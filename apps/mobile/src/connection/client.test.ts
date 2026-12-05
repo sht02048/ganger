@@ -1,6 +1,7 @@
 import {
   APP_CONTRACT_VERSION,
   CONTRACT_VERSION,
+  V1_NOTIFICATION_PATHS,
   V1_PATHS,
   v1RunInputHistoryPath,
 } from "@ganger/api";
@@ -294,5 +295,37 @@ describe("서버 계약 버전 기억하기(GAN-36)", () => {
       failure: { kind: "refused", reason: "not-found" },
     });
     expect(reader.serverContractVersion()).toBe(8);
+  });
+});
+
+describe("알림 모아보기 읽기(GAN-52)", () => {
+  const overview = { todoCount: 0, todo: [], runners: [], history: [] };
+
+  it("계약 9 서버는 처리할 일 수와 묶음을 지원함으로 읽는다", async () => {
+    const reader = client(
+      routes({ [V1_NOTIFICATION_PATHS.overview]: () => json({ meta: META, data: overview }) }),
+    );
+    expect(await reader.notifications()).toEqual({
+      ok: true,
+      data: { supported: true, ...overview },
+      serverVersion: "0.4.0",
+    });
+  });
+
+  it("계약 8 이하 서버로 안 다른 읽기 뒤에는 요청하지 않고 지원 안 함으로 읽는다", async () => {
+    const fetcher = vi.fn<FetchLike>(
+      routes({
+        [V1_PATHS.runners]: () =>
+          json({ meta: { ...META, contractVersion: 8 }, data: { runners: [] } }),
+      }),
+    );
+    const reader = client(fetcher);
+    await reader.runners();
+    expect(await reader.notifications()).toEqual({
+      ok: true,
+      data: { supported: false },
+      serverVersion: "0.4.0",
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });

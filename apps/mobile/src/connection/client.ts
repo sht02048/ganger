@@ -1,10 +1,12 @@
 import {
+  NOTIFICATION_OVERVIEW_MIN_CONTRACT_VERSION,
   V1_NOTIFICATION_PATHS,
   V1_PATHS,
   appDashboardResponseSchema,
   appErrorSchema,
   appInputHistoryResponseSchema,
   appNotificationEventResponseSchema,
+  appNotificationOverviewResponseSchema,
   appRunDetailResponseSchema,
   appRunnersResponseSchema,
   connectResponseSchema,
@@ -25,6 +27,7 @@ import {
 import type {
   AppDashboard,
   AppInputHistoryItem,
+  AppNotificationOverview,
   AppNotificationRecord,
   AppRunDetail,
   AppRunRefusal,
@@ -279,6 +282,7 @@ export interface V1Client {
   runners(): Promise<V1Result<{ runners: AppRunner[] }>>;
   workspaces(): Promise<V1Result<V1Workspaces>>;
   thisDevice(): Promise<V1Result<V1ThisDevice>>;
+  notifications(): Promise<V1Result<AppNotificationOverview>>;
   disconnect(): Promise<V1Result<{ disconnected: true }>>;
 }
 
@@ -313,8 +317,10 @@ export function createV1Client(
 ): V1Client & V1RunsClient & V1PushClient {
   const authorized = { authorization: `Bearer ${token}` };
   let contractVersion: number | null = null;
+  let serverVersion: string | null = null;
   const remember = (meta: V1Meta) => {
     contractVersion = meta.contractVersion;
+    serverVersion = meta.serverVersion;
   };
   const send = <Data>(
     path: string,
@@ -331,6 +337,12 @@ export function createV1Client(
     runners: () => read(V1_PATHS.runners, appRunnersResponseSchema),
     workspaces: () => read(V1_PATHS.workspaces, workspacesResponseSchema),
     thisDevice: () => read(V1_PATHS.thisDevice, thisDeviceResponseSchema),
+    notifications: () =>
+      contractVersion !== null &&
+      serverVersion !== null &&
+      contractVersion < NOTIFICATION_OVERVIEW_MIN_CONTRACT_VERSION
+        ? Promise.resolve({ ok: true, data: { supported: false }, serverVersion })
+        : read(V1_NOTIFICATION_PATHS.overview, appNotificationOverviewResponseSchema),
     disconnect: async () =>
       asV1Result(
         await send(V1_PATHS.thisDevice, disconnectResponseSchema, {

@@ -85,9 +85,22 @@ export function Card({
   );
 }
 
-export function CardInfo({ children, grow = false }: { children: ReactNode; grow?: boolean }) {
-  return (
-    <View aria-hidden style={[styles.cardInfo, grow ? styles.cardInfoGrow : null]}>
+export function CardInfo({
+  children,
+  grow = false,
+  accessibilityLabel,
+}: {
+  children: ReactNode;
+  grow?: boolean;
+  accessibilityLabel?: string;
+}) {
+  const style = [styles.cardInfo, grow ? styles.cardInfoGrow : null];
+  return accessibilityLabel === undefined ? (
+    <View aria-hidden style={style}>
+      {children}
+    </View>
+  ) : (
+    <View accessible accessibilityLabel={accessibilityLabel} style={style}>
       {children}
     </View>
   );
@@ -744,11 +757,13 @@ export function IconButton({
   icon,
   accessibilityLabel,
   problemDot = false,
+  todoCount = 0,
   onPress,
 }: {
   icon: IconName;
   accessibilityLabel: string;
   problemDot?: boolean;
+  todoCount?: number;
   onPress: () => void;
 }) {
   return (
@@ -760,6 +775,11 @@ export function IconButton({
     >
       <NamedIcon name={icon} color={colors.textSecondary} iconSize={size.iconButtonIcon} />
       {problemDot ? <View testID="problem-dot" style={styles.problemDot} /> : null}
+      {todoCount === 0 ? null : (
+        <View aria-hidden style={styles.iconButtonBadge}>
+          <TodoBadge count={todoCount} label={accessibilityLabel} />
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -996,6 +1016,7 @@ export type PillStatus =
   | "queued"
   | "paused"
   | "canceled"
+  | "resolved"
   | "unknown";
 
 const pillColors: Record<PillStatus, { dot: string; surface: string }> = {
@@ -1013,6 +1034,7 @@ const pillColors: Record<PillStatus, { dot: string; surface: string }> = {
   queued: { dot: colors.idle, surface: colors.idleSoft },
   paused: { dot: colors.idle, surface: colors.idleSoft },
   canceled: { dot: colors.idle, surface: colors.idleSoft },
+  resolved: { dot: colors.textTertiary, surface: colors.bgControl },
   unknown: { dot: colors.textDisabled, surface: colors.bgControl },
 };
 
@@ -2074,6 +2096,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: radius.button,
+  },
+  iconButtonBadge: {
+    position: "absolute",
+    top: (size.touchTarget - size.iconButtonIcon) / 2 - space.s1,
+    left: (size.touchTarget + size.iconButtonIcon) / 2 - space.s2,
   },
   problemDot: {
     position: "absolute",

@@ -1,4 +1,4 @@
-import type { AppDashboard } from "@ganger/api";
+import type { AppDashboard, AppNotificationOverview } from "@ganger/api";
 import { useEffect, useRef, useState } from "react";
 
 import type { V1PushClient } from "../connection/client";
@@ -13,12 +13,16 @@ export function todoCountOf({ summary }: AppDashboard): number {
 export function appBadgeCount({
   pushEnabled,
   allWorkspaces,
+  notifications = null,
 }: {
   pushEnabled: boolean | null;
   allWorkspaces: AppDashboard | null;
+  notifications?: AppNotificationOverview | null;
 }): number | null {
   if (pushEnabled === false) return 0;
-  if (pushEnabled === null || allWorkspaces === null) return null;
+  if (pushEnabled === null) return null;
+  if (notifications?.supported === true) return notifications.todoCount;
+  if (allWorkspaces === null) return null;
   return todoCountOf(allWorkspaces);
 }
 
@@ -108,6 +112,7 @@ export function useAppBadge({
   deviceId,
   pushEnabled,
   allWorkspaces,
+  notifications = null,
   foreground,
 }: {
   device: PushDevicePort;
@@ -115,6 +120,7 @@ export function useAppBadge({
   deviceId: string | null;
   pushEnabled: boolean | null;
   allWorkspaces: AppDashboard | null;
+  notifications?: AppNotificationOverview | null;
   foreground: boolean;
 }): BadgeSync | null {
   const [lastSync, setLastSync] = useState<BadgeSync | null>(null);
@@ -137,7 +143,7 @@ export function useAppBadge({
     };
   }, [device]);
 
-  const count = appBadgeCount({ pushEnabled, allWorkspaces });
+  const count = appBadgeCount({ pushEnabled, allWorkspaces, notifications });
   useEffect(() => {
     if (!foreground || count === null || pushEnabled === null) return;
     const enabled = pushEnabled;
@@ -156,7 +162,7 @@ export function useAppBadge({
         await device.rememberBadgeSync(sync);
       })
       .catch(() => undefined);
-  }, [device, client, deviceId, pushEnabled, count, allWorkspaces, foreground]);
+  }, [device, client, deviceId, pushEnabled, count, allWorkspaces, notifications, foreground]);
 
   return lastSync;
 }

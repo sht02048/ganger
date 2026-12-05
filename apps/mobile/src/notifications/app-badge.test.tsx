@@ -35,6 +35,26 @@ describe("앱 아이콘 배지 수", () => {
     expect(appBadgeCount({ pushEnabled: true, allWorkspaces: null })).toBeNull();
   });
 
+  it("서버가 알림 모아보기를 주면 그 todoCount를 쓴다(GAN-52)", () => {
+    const overview = { ...busySnapshot(NOW).notifications, todoCount: 9 };
+    expect(appBadgeCount({ pushEnabled: true, allWorkspaces: busy, notifications: overview })).toBe(
+      9,
+    );
+    expect(appBadgeCount({ pushEnabled: true, allWorkspaces: null, notifications: overview })).toBe(
+      9,
+    );
+  });
+
+  it("예전 서버(알림 모아보기 없음)면 전체 Dashboard의 처리할 일 수로 맞춘다", () => {
+    expect(
+      appBadgeCount({
+        pushEnabled: true,
+        allWorkspaces: busy,
+        notifications: { supported: false },
+      }),
+    ).toBe(todoCountOf(busy));
+  });
+
   it("처리할 일이 없으면 0이다", () => {
     const empty = emptySnapshot().dashboardFor("all");
     expect(appBadgeCount({ pushEnabled: true, allWorkspaces: empty })).toBe(0);

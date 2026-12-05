@@ -231,6 +231,7 @@ export function DashboardScreen({
   onViewChange,
   onOpenRunners,
   onOpenSettings,
+  onOpenNotifications = () => undefined,
   band = null,
   actionsDisabled = false,
   port = demoRunPort,
@@ -247,6 +248,7 @@ export function DashboardScreen({
   onViewChange: (next: DashboardView) => void;
   onOpenRunners: () => void;
   onOpenSettings: () => void;
+  onOpenNotifications?: () => void;
   band?: ReactNode;
   actionsDisabled?: boolean;
   port?: RunPort;
@@ -317,6 +319,7 @@ export function DashboardScreen({
     if (next !== column) onViewChange({ ...view, column: next });
   };
   const issues = dashboard?.summary.runnerIssues ?? 0;
+  const notifications = snapshot.notifications ?? null;
   const openingColumn =
     view.column === null && dashboard !== null && board !== null && !hasNoRuns(dashboard)
       ? firstColumn(board)
@@ -371,6 +374,18 @@ export function DashboardScreen({
           />
         </View>
         {demo ? <Chip label={t("common.demoBadge")} /> : null}
+        {notifications?.supported === true ? (
+          <IconButton
+            icon="notifications"
+            accessibilityLabel={
+              notifications.todoCount === 0
+                ? t("dashboard.notifications")
+                : t("dashboard.notificationsWithTodo", { count: notifications.todoCount })
+            }
+            todoCount={notifications.todoCount}
+            onPress={onOpenNotifications}
+          />
+        ) : null}
         <IconButton
           icon="runners"
           accessibilityLabel={

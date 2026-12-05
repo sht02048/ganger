@@ -204,3 +204,42 @@ describe("Dashboard 첫 로딩(GAN-40)", () => {
     expect(host.querySelector('[data-testid="busy-text"]')?.textContent).toBe("불러오는 중이에요");
   });
 });
+
+describe("Dashboard 종 아이콘(GAN-52)", () => {
+  const bell = () =>
+    [...document.body.querySelectorAll('[role="button"][aria-label]')].find((button) =>
+      (button.getAttribute("aria-label") ?? "").startsWith("알림"),
+    );
+
+  it("처리할 일이 5면 Runners 왼쪽 종 아이콘에 노란 배지 5를 단다", async () => {
+    await mount();
+    expect(busy.notifications.supported && busy.notifications.todoCount).toBe(5);
+    expect(bell()?.getAttribute("aria-label")).toBe("알림, 처리할 일 5개");
+    expect(bell()?.querySelector('[data-testid="todo-badge"]')?.textContent).toBe("5");
+    expect(bell()?.nextElementSibling?.getAttribute("aria-label")).toBe("Runners, 문제 러너 2대");
+  });
+
+  it("처리할 일이 0이면 종 아이콘에 숫자를 달지 않는다", async () => {
+    await mount({
+      snapshot: {
+        ...busy,
+        notifications: { supported: true, todoCount: 0, todo: [], runners: [], history: [] },
+      },
+    });
+    expect(bell()?.getAttribute("aria-label")).toBe("알림");
+    expect(bell()?.querySelector('[data-testid="todo-badge"]')).toBeNull();
+  });
+
+  it("종 숫자는 Dashboard 칸 수가 아니라 서버 todoCount를 쓴다", async () => {
+    const overview = busy.notifications.supported ? busy.notifications : null;
+    if (overview === null) throw new Error("demo overview missing");
+    await mount({ snapshot: { ...busy, notifications: { ...overview, todoCount: 12 } } });
+    expect(bell()?.querySelector('[data-testid="todo-badge"]')?.textContent).toBe("12");
+  });
+
+  it("예전 서버(계약 8 이하)면 종 아이콘이 없다", async () => {
+    await mount({ snapshot: { ...busy, notifications: { supported: false } } });
+    expect(bell()).toBeUndefined();
+    expect(byLabel("Runners, 문제 러너 2대")).not.toBeNull();
+  });
+});

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { act } from "react";
 import type { ReactNode } from "react";
 import Activity from "lucide-react-native/icons/activity";
+import Bell from "lucide-react-native/icons/bell";
 import Check from "lucide-react-native/icons/check";
 import Clock from "lucide-react-native/icons/clock";
 import ScanLine from "lucide-react-native/icons/scan-line";
@@ -231,6 +232,24 @@ describe("TabBar", () => {
 });
 
 describe("IconButton", () => {
+  it("처리할 일 수가 있으면 노란 배지를 달고 수는 버튼 접근 이름으로 읽힌다", () => {
+    const host = mount(
+      <>
+        <IconButton
+          icon="notifications"
+          accessibilityLabel="알림, 처리할 일 3개"
+          todoCount={3}
+          onPress={() => {}}
+        />
+        <IconButton icon="notifications" accessibilityLabel="알림" onPress={() => {}} />
+      </>,
+    );
+    const [withTodo, without] = [...host.querySelectorAll('[role="button"]')];
+    expect(withTodo?.querySelector('[data-testid="todo-badge"]')?.textContent).toBe("3");
+    expect(withTodo?.getAttribute("aria-label")).toBe("알림, 처리할 일 3개");
+    expect(without?.querySelector('[data-testid="todo-badge"]')).toBeNull();
+  });
+
   it("접근 이름을 가진 44 버튼이고 문제가 있으면 점을 둔다", () => {
     const onPress = vi.fn<() => void>();
     const host = mount(
@@ -268,6 +287,7 @@ function drawnIcons(host: ParentNode): Array<string | null> {
 describe("Lucide 아이콘(GAN-34)", () => {
   it("이름마다 대응표의 Lucide 컴포넌트를 고른다", () => {
     expect(ICONS).toEqual({
+      notifications: Bell,
       runners: Server,
       settings: Settings,
       queued: Clock,
@@ -277,14 +297,15 @@ describe("Lucide 아이콘(GAN-34)", () => {
     });
   });
 
-  it("아이콘 버튼의 설정과 Runners는 톱니와 서버다", () => {
+  it("아이콘 버튼의 알림·설정·Runners는 종·톱니·서버다", () => {
     const host = mount(
       <>
+        <IconButton icon="notifications" accessibilityLabel="알림" onPress={() => {}} />
         <IconButton icon="settings" accessibilityLabel="설정" onPress={() => {}} />
         <IconButton icon="runners" accessibilityLabel="Runners" onPress={() => {}} />
       </>,
     );
-    expect(drawnIcons(host)).toEqual(["settings", "server"]);
+    expect(drawnIcons(host)).toEqual(["bell", "settings", "server"]);
   });
 
   it("Queued·Running·Done 탭은 시계·활동·체크다", () => {
@@ -403,6 +424,10 @@ describe("StatusPill", () => {
     expect(pillColorsOf("succeeded").dot).toBe(colors.merged);
     expect(pillColorsOf("unknown")).toEqual({
       dot: colors.textDisabled,
+      surface: colors.bgControl,
+    });
+    expect(pillColorsOf("resolved")).toEqual({
+      dot: colors.textTertiary,
       surface: colors.bgControl,
     });
     for (const status of ["queued", "paused", "canceled"] as const) {
