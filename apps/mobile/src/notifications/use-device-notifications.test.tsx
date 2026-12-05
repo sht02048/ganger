@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
-import type { V1DeviceNotifications, V1SaveDeviceNotifications } from "@ganger/api";
+import type { AppDashboard, V1DeviceNotifications, V1SaveDeviceNotifications } from "@ganger/api";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { V1PushClient } from "../connection/client";
+import { busySnapshot } from "../demo/data";
+import { fakePushDevice } from "../testing/fake-push-device";
+import { useAppBadge } from "./app-badge";
 import { EMPTY_PUSH_MEMORY } from "./push-port";
-import type { PushDevicePort, PushMemoryValue, PushPermission } from "./push-port";
+import type { PresentedPush, PushDevicePort, PushMemoryValue, PushPermission } from "./push-port";
 import { PUSH_CHECK_INTERVAL_MS, useDeviceNotifications } from "./use-device-notifications";
 import type { DeviceNotificationsState } from "./use-device-notifications";
 
@@ -21,12 +24,24 @@ const GROUPS = {
 };
 const OFF: V1DeviceNotifications = { enabled: false, groups: GROUPS, hasPushAddress: false };
 const NEW_ADDRESS = "ExponentPushToken[renewed]";
+const THIS_DEVICE = "device-1";
+const TODO_THREE: AppDashboard = (() => {
+  const dashboard = busySnapshot(new Date("2026-11-23T03:00:00.000Z")).dashboardFor("all");
+  dashboard.summary.todo = { check: 1, answer: 1, stopped: 1 };
+  return dashboard;
+})();
+const PRESENTED: PresentedPush[] = [
+  { identifier: "resolved", data: { device: THIS_DEVICE, eventId: 123 } },
+  { identifier: "open", data: { device: THIS_DEVICE, eventId: 7 } },
+  { identifier: "other-device", data: { device: "device-2", eventId: 123 } },
+];
 
 function setup(options: {
   server?: V1DeviceNotifications;
   memory?: PushMemoryValue;
   permission?: PushPermission;
   address?: string | null;
+  presented?: PresentedPush[];
 }) {
   let server = options.server ?? OFF;
   let stored = options.memory ?? EMPTY_PUSH_MEMORY;
@@ -52,8 +67,15 @@ function setup(options: {
       return Promise.resolve({ ok: true, data: server, serverVersion: "0.4.0" });
     },
     notificationEvent: () => Promise.resolve({ ok: false, failure: { kind: "unreachable" } }),
+    openNotificationEvents: () =>
+      Promise.resolve({ ok: true, data: { open: [7] }, serverVersion: "0.4.0" }),
   };
+  const { device: fakeDevice, state: deviceState } = fakePushDevice({
+    presented: options.presented ?? [],
+    badge: 1,
+  });
   const device: PushDevicePort = {
+    ...fakeDevice,
     supported: true,
     permission: () => Promise.resolve(options.permission ?? "granted"),
     requestPermission: () => Promise.resolve(options.permission ?? "granted"),
@@ -62,7 +84,6 @@ function setup(options: {
       return Promise.resolve(options.address === undefined ? NEW_ADDRESS : options.address);
     },
     subscribeResponses: () => () => undefined,
-    setBadgeCount: () => Promise.resolve(),
   };
   const memory = {
     load: () => Promise.resolve(stored),
@@ -75,12 +96,29 @@ function setup(options: {
   const current: { state: DeviceNotificationsState | null } = { state: null };
   function Probe({ foreground = true }: { foreground?: boolean }) {
     current.state = useDeviceNotifications({ client, device, memory, foreground });
+    useAppBadge({
+      device,
+      client,
+      deviceId: THIS_DEVICE,
+      pushEnabled: current.state.preferences?.enabled ?? null,
+      allWorkspaces: TODO_THREE,
+      foreground,
+    });
     return null;
   }
   const failReads = (fail: boolean) => {
     readsFail = fail;
   };
-  return { Probe, current, saves, device, counts, failReads, stored: () => stored };
+  return {
+    Probe,
+    current,
+    saves,
+    device,
+    deviceState,
+    counts,
+    failReads,
+    stored: () => stored,
+  };
 }
 
 const cleanups: Array<() => void> = [];
@@ -331,5 +369,38 @@ describe("전면 복귀 때 알림 설정·푸시 주소 확인 간격(티켓 02
     await render(true);
     expect(view.counts.addressReads).toBe(2);
     expect(view.saves).toMatchObject([{ expoPushToken: NEW_ADDRESS }]);
+  });
+});
+
+describe("알림 설정에 따라 앞으로 올 때 알림 정리(GAN-49)", () => {
+  const ON: V1DeviceNotifications = { enabled: true, groups: GROUPS, hasPushAddress: true };
+
+  it("알림을 켠 기기는 해결된 이 기기 알림만 지우고 처리할 일 수로 맞춘다", async () => {
+    const { Probe, deviceState } = setup({
+      server: ON,
+      memory: { asked: true, registered: true, address: NEW_ADDRESS },
+      presented: PRESENTED,
+    });
+    await mount(Probe);
+    expect(deviceState.presented.map(({ identifier }) => identifier)).toEqual([
+      "open",
+      "other-device",
+    ]);
+    expect(deviceState.calls).toEqual([
+      { kind: "dismiss", identifiers: ["resolved"] },
+      { kind: "badge", count: 3 },
+    ]);
+  });
+
+  it("알림을 꺼 둔 기기는 Ganger 알림을 모두 지우고 숫자를 0으로 둔다", async () => {
+    const { Probe, deviceState } = setup({
+      server: OFF,
+      memory: { asked: true, registered: false, address: null },
+      presented: PRESENTED,
+    });
+    await mount(Probe);
+    expect(deviceState.presented).toEqual([]);
+    expect(deviceState.calls.at(-1)).toEqual({ kind: "badge", count: 0 });
+    expect(deviceState.badge).toBe(0);
   });
 });

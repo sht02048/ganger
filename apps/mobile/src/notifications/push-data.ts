@@ -41,6 +41,31 @@ export function notificationsToDismiss(
   });
 }
 
+function stillOpen(pushId: string, open: ReadonlyArray<number>): boolean {
+  const [kind, id] = pushId.split("-");
+  const first = Number(id);
+  if (kind === "bundle") return open.some((eventId) => eventId >= first);
+  return open.includes(first);
+}
+
+export function resolvedNotifications(
+  presented: ReadonlyArray<{ identifier: string; data: unknown }>,
+  { device, open }: { device: string; open: ReadonlyArray<number> },
+): string[] {
+  return presented.flatMap(({ identifier, data }) => {
+    const id = presentedPushId(data, device);
+    return id !== null && !stillOpen(id, open) ? [identifier] : [];
+  });
+}
+
+export function gangerNotifications(
+  presented: ReadonlyArray<{ identifier: string; data: unknown }>,
+): string[] {
+  return presented.flatMap(({ identifier, data }) =>
+    parsePushData(data) === null ? [] : [identifier],
+  );
+}
+
 export type PushOpen =
   | { kind: "todo"; device: string }
   | { kind: "event"; device: string; eventId: number };

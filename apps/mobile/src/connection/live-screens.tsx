@@ -221,8 +221,10 @@ export function LiveScreens({
     foreground,
   });
   const clearOpenRun = useCallback(() => setOpenRun(null), []);
-  useAppBadge({
+  const badgeSync = useAppBadge({
     device: pushDevice,
+    client,
+    deviceId: state.device?.id ?? null,
     pushEnabled: notifications.preferences?.enabled ?? null,
     allWorkspaces: state.dashboards.get(ALL_WORKSPACES)?.data ?? null,
     foreground,
@@ -375,6 +377,7 @@ export function LiveScreens({
         disabled: notifications.busy || !notifications.supported,
         message: pushNoticeText(notifications.notice),
         hint: notifications.supported ? null : t("settings.pushUnsupported"),
+        badgeSync: notifications.supported ? badgeSync : null,
         onChange: notifications.change,
       }}
       onBack={() => setScreen("dashboard")}

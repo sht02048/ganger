@@ -6,7 +6,13 @@ export const pushDevice: PushDevicePort = {
   requestPermission: () => Promise.resolve("denied"),
   pushAddress: () => Promise.resolve(null),
   subscribeResponses: () => () => undefined,
-  setBadgeCount: () => Promise.resolve(),
+  presentedNotifications: () => Promise.resolve([]),
+  dismissNotifications: () => Promise.resolve(),
+  badgeCount: () => Promise.resolve(null),
+  badgeAllowed: () => Promise.resolve(null),
+  setBadgeCount: () => Promise.resolve(true),
+  lastBadgeSync: () => Promise.resolve(null),
+  rememberBadgeSync: () => Promise.resolve(),
 };
 
 export function setUpPushHandling(): void {

@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { APP_CONTRACT_VERSION, CONTRACT_VERSION, V1_PATHS, connectionQrText } from "@ganger/api";
+import {
+  APP_CONTRACT_VERSION,
+  CONTRACT_VERSION,
+  V1_NOTIFICATION_PATHS,
+  V1_PATHS,
+  connectionQrText,
+} from "@ganger/api";
 import type { V1Dashboard } from "@ganger/api";
 import { OUTAGE_REVEAL } from "@ganger/core/freshness";
 import { Profiler, act } from "react";
@@ -12,6 +18,7 @@ import { colors, fontFamily } from "../design/tokens";
 import { pushDevice as webPushDevice } from "../notifications/push-device.web";
 import { todoCountOf } from "../notifications/app-badge";
 import { FirstPaintReady } from "../startup/first-paint";
+import { fakePushDevice } from "../testing/fake-push-device";
 import { SPLASH_MAX_MS, createSplashGate } from "../startup/splash-gate";
 import { EMPTY_PUSH_MEMORY } from "../notifications/push-port";
 import type { PushDevicePort, PushMemory } from "../notifications/push-port";
@@ -86,10 +93,12 @@ function fakeServer() {
     dashboard: V1Dashboard;
     pushEnabled: boolean;
     liveStream: boolean;
+    openNotifications: number[];
   } = {
     mode: "ok",
     liveStream: false,
     pushEnabled: false,
+    openNotifications: [],
     requests: [],
     dashboard: busySnapshot(NOW).dashboardFor("all"),
   };
@@ -153,6 +162,8 @@ function fakeServer() {
             },
           }),
         );
+      case V1_NOTIFICATION_PATHS.feed:
+        return Promise.resolve(ok({ cursor: 0, open: state.openNotifications, events: [] }));
       case V1_PATHS.connect:
         return Promise.resolve(ok({ deviceId: "new", token: "new-token" }));
       case V1_PATHS.dashboard:
@@ -789,7 +800,7 @@ describe("앱 아이콘 배지", () => {
       ...webPushDevice,
       setBadgeCount: (count) => {
         counts.push(count);
-        return Promise.resolve();
+        return Promise.resolve(true);
       },
     };
     return { device, counts };
@@ -829,6 +840,38 @@ describe("앱 아이콘 배지", () => {
     await press("이 기기 연결 끊기");
     await press("연결 끊기");
     expect(counts.at(-1)).toBe(0);
+  });
+
+  it("앱을 열면 해결된 알림을 지운 뒤 숫자를 맞추고 설정 화면에 결과를 보인다", async () => {
+    const server = fakeServer();
+    server.state.pushEnabled = true;
+    server.state.openNotifications = [7];
+    const { device, state } = fakePushDevice({
+      presented: [
+        { identifier: "resolved", data: { device: "d", eventId: 123 } },
+        { identifier: "open", data: { device: "d", eventId: 7 } },
+      ],
+      badge: 1,
+    });
+    await mount(memoryStore(STORED).store, server.fetcher, null, undefined, undefined, device);
+    const todo = todoCountOf(server.state.dashboard);
+    expect(state.presented.map(({ identifier }) => identifier)).toEqual(["open"]);
+    const firstBadge = state.calls.findIndex(({ kind }) => kind === "badge");
+    expect(state.calls.findIndex(({ kind }) => kind === "dismiss")).toBeLessThan(firstBadge);
+    expect(state.badge).toBe(todo);
+    await press("설정");
+    expect(document.body.textContent).toContain(`아이콘 숫자: 마지막 맞춤 ${todo} · `);
+  });
+
+  it("숫자 맞추기가 실패하면 설정 화면 진단 줄에 실패와 이유를 보인다", async () => {
+    const server = fakeServer();
+    server.state.pushEnabled = true;
+    const { device } = fakePushDevice({ badge: 1, applies: false, badgeAllowed: false });
+    await mount(memoryStore(STORED).store, server.fetcher, null, undefined, undefined, device);
+    await press("설정");
+    const line = document.body.querySelector('[data-testid="badge-sync"]')?.textContent;
+    expect(line).toContain("실패");
+    expect(line).toContain("iPhone 설정에서 Ganger 배지가 꺼져 있어요");
   });
 
   it("연결 화면과 데모 모드에서는 배지를 지운다", async () => {
