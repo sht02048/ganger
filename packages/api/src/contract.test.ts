@@ -6,8 +6,8 @@ import { v1MetaSchema } from "./envelope.js";
 const app = { contractVersion: 5, minServerContractVersion: 3 };
 
 describe("계약 호환 범위", () => {
-  it("계약 버전은 9다(GAN-51 알림 모아보기)", () => {
-    expect(CONTRACT_VERSION).toBe(9);
+  it("계약 버전은 10이다(GAN-54 Human Check 새 칸)", () => {
+    expect(CONTRACT_VERSION).toBe(10);
   });
 
   it.each([

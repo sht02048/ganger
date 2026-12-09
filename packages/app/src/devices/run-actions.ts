@@ -217,6 +217,10 @@ function toRunInput(input: PendingInput): V1RunInput | null {
           : {
               structure: {
                 ...structure,
+                risk:
+                  structure.risk.length > 0
+                    ? structure.risk
+                    : [...structure.effect, ...structure.undo],
                 refs: structure.refs.map(({ text, href }) => ({ text, href })),
               },
             }),
