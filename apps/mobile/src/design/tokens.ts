@@ -45,7 +45,7 @@ export const glass = {
   solidBorder: colors.borderDefault,
   solidLens: colors.bgSelected,
   glassLens: "#ffffff1f",
-  edgeFade: [colors.bgCanvas, "#09090900"],
+  edgeFade: [colors.bgCanvas, `${colors.bgCanvas}00`],
 } as const;
 
 export const topChrome = {

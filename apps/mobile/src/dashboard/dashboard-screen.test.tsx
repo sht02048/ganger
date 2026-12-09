@@ -180,6 +180,7 @@ describe("떠 있는 글래스 머리(GAN-63)", () => {
     expect(content.contains(header)).toBe(false);
     expect(header.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(Number(headerStyle.zIndex)).toBeGreaterThan(0);
+    expect(headerStyle.pointerEvents).toBe("none");
     expect(getComputedStyle(content).paddingTop).toBe(`${topChrome.height}px`);
   });
 

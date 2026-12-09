@@ -2325,6 +2325,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space.px6,
     paddingHorizontal: space.s4,
+    flexShrink: 1,
   },
   choiceChips: { flexDirection: "row", flexWrap: "wrap", gap: space.s2 },
   choiceChip: {

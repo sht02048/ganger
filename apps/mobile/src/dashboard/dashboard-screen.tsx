@@ -565,6 +565,7 @@ const styles = StyleSheet.create({
   header: {
     position: "absolute",
     zIndex: 2,
+    pointerEvents: "box-none",
     top: 0,
     left: 0,
     right: 0,
