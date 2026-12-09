@@ -15,6 +15,7 @@ import {
   getRunWithRecords,
   listOpenNotificationEvents,
   listResolvedNotificationEvents,
+  NOTIFICATION_EVENT_KINDS,
 } from "@ganger/db";
 import type { Database, StoredNotificationEvent } from "@ganger/db";
 import { loadHomePage } from "../home/load.js";
@@ -119,7 +120,10 @@ export function loadV1NotificationOverview(
       db,
       new Date(now.getTime() - NOTIFICATION_HISTORY_DAYS * DAY_MS),
       NOTIFICATION_HISTORY_LIMIT,
-    ).filter(reaches),
+      NOTIFICATION_EVENT_KINDS.filter((kind) =>
+        notificationKindReaches(kind, clientContractVersion),
+      ),
+    ),
     ticketTitleOf: (runId) => getRun(db, runId)?.ticketTitle ?? null,
   });
 }

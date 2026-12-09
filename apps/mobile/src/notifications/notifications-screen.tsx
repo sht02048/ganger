@@ -81,8 +81,6 @@ function kindPill(kind: string): PillStatus {
     case "runner-auth":
     case "runner-usage-limit":
       return "runner-issue";
-    case "late-signal":
-      return "failed";
     case null:
       return "unknown";
     case "question":
@@ -91,6 +89,7 @@ function kindPill(kind: string): PillStatus {
     case "waiting-for-input":
     case "failed":
     case "disconnected":
+    case "late-signal":
       return known;
   }
 }

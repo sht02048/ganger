@@ -1088,8 +1088,10 @@ function hasNewerRun(
         and(
           eq(runs.trackerConnectionId, run.trackerConnectionId),
           eq(runs.ticketKey, run.ticketKey),
-          ne(runs.id, run.id),
-          gte(runs.assignedAt, run.assignedAt),
+          or(
+            gt(runs.assignedAt, run.assignedAt),
+            and(eq(runs.assignedAt, run.assignedAt), gt(runs.id, run.id)),
+          ),
         ),
       )
       .limit(1)

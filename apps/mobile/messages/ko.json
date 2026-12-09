@@ -26,6 +26,7 @@
     "waiting-for-input": "Waiting for Input",
     "failed": "Failed",
     "disconnected": "Disconnected",
+    "late-signal": "늦은 신호",
     "runner-issue": "Runner Issue",
     "offline": "Offline",
     "running": "Running",
