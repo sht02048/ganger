@@ -1507,6 +1507,44 @@ describe("「런」 탭의 지나온 일(GAN-44)", () => {
     expect(runPanel().querySelector('input[type="radio"], textarea')).toBeNull();
   });
 
+  it("Human Check 사건을 「자세히」로 펼치면 라벨 글자 대신 「확인할 것」 구조를 보인다(GAN-55)", async () => {
+    const body = [
+      "PR #12 머지 확인",
+      "설정 화면과 알림 연결 이전",
+      "",
+      "Status: 판정 통과, head 1a2b3c4",
+      "",
+      "Check:",
+      "- 설정 화면 캡처 (PR 본문)",
+      "",
+      "Risk: 되돌리기 쉬워요 · PR revert",
+      "",
+      "Refs: https://github.com/acme/app/pull/12, docs/guide/settings-guide.md",
+    ].join("\n");
+    await openRunning({
+      now: TIMELINE_NOW,
+      events: [{ kind: "human-check", title: "PR #12 머지 확인", body, at: iso(3) }],
+    });
+    const check = runPanel().querySelector('[data-event="human-check"]');
+    expect(check?.querySelector("[data-human-check-brief]")).toBeNull();
+    await press(dialogButton(timeline.expand));
+    const brief = check?.querySelector("[data-human-check-brief]");
+    expect(brief).not.toBeNull();
+    const text = brief?.textContent ?? "";
+    for (const label of ["Status:", "Check:", "Risk:", "Refs:"]) expect(text).not.toContain(label);
+    expect(text).not.toContain("PR #12 머지 확인");
+    expect(text).toContain("설정 화면과 알림 연결 이전");
+    expect(text).toContain(questionJson.humanCheck.checks);
+    expect(brief?.querySelector("ol")?.textContent).toContain("설정 화면 캡처");
+    expect(brief?.querySelector("[data-check-note]")?.textContent).toBe("PR 본문");
+    expect(brief?.querySelector('[data-status-look="result"]')?.textContent).toContain("✓");
+    expect(brief?.querySelector("[data-human-check-effect]")?.textContent).toBe(
+      "되돌리기 쉬워요 · PR revert",
+    );
+    expect(text).toContain("settings-guide.md");
+    expect(text).not.toContain("docs/guide/");
+  });
+
   it("긴 보고는 「자세히」로 펼치고, 「남은 일」 문장은 펼친 쪽 상자에 따로 묶는다", async () => {
     const succeededRun = endedRun("run-ended", "ACME-30");
     draw(

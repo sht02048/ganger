@@ -9,10 +9,12 @@ import { splitReport } from "@ganger/app/home/report-split";
 import type { PanelTimeline, PanelTimelineEvent } from "@ganger/app/home/panel-timeline";
 import type { HomePullRequest, HomeRun } from "@ganger/app/home/model";
 import { allBlockersOf, blockerReasonOf } from "@ganger/app/runs/model";
+import { readHumanCheck } from "@ganger/app/question";
 import type { RunId, SummaryOutcome } from "@ganger/core";
 import { BlockerChipList } from "../blockers";
 import { LabeledTime } from "../format/labeled-time";
 import { useTime } from "../format/time";
+import { HumanCheckRequest } from "../question/human-check-answer";
 import { useAgentName } from "../labels";
 import { useRunText } from "./run-text";
 import { useCiText } from "./sheet-pr-tab";
@@ -168,6 +170,17 @@ function useTimelineEntries(run: HomeRun, timeline: PanelTimeline | null): Event
     }
   }
 
+  function questionBody(body: string, title: string): { body: ReactNode } {
+    const rest = restAfter(body, title);
+    return {
+      body: (
+        <ClampedText labels={clampLabels} {...(rest === "" ? {} : { more: rest })}>
+          {title}
+        </ClampedText>
+      ),
+    };
+  }
+
   function bodyOf(event: PanelTimelineEvent): { body?: ReactNode } {
     switch (event.kind) {
       case "assigned":
@@ -190,17 +203,21 @@ function useTimelineEntries(run: HomeRun, timeline: PanelTimeline | null): Event
             </>
           ),
         };
+      case "human-check":
+        if (readHumanCheck(event.body) !== null)
+          return {
+            body: (
+              <ClampedText
+                labels={clampLabels}
+                more={<HumanCheckRequest body={event.body} withoutHeadline />}
+              >
+                {event.title}
+              </ClampedText>
+            ),
+          };
+        return questionBody(event.body, event.title);
       case "question":
-      case "human-check": {
-        const rest = restAfter(event.body, event.title);
-        return {
-          body: (
-            <ClampedText labels={clampLabels} {...(rest === "" ? {} : { more: rest })}>
-              {event.title}
-            </ClampedText>
-          ),
-        };
-      }
+        return questionBody(event.body, event.title);
       case "permission":
         return {
           body: (

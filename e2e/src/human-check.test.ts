@@ -67,6 +67,21 @@ const LABELLED_BODY = [
   "",
   "Refs: https://github.com/acme/widgets/pull/984",
 ].join("\n");
+const FIELDS_BODY = [
+  "PR #12 머지 확인",
+  "설정 화면과 알림 연결 이전",
+  "",
+  "Status: 판정 통과, 필수 CI 5개 통과, head 1a2b3c4",
+  "",
+  "Check:",
+  "- 설정 화면 캡처 (PR 본문)",
+  "",
+  "Effect: 앱이 시작할 때 옛 알림 연결 기록을 새 자리로 옮겨요",
+  "",
+  "Undo: revert 뒤 설정 › 알림에서 다시 연결",
+  "",
+  "Refs: https://github.com/acme/widgets/pull/12, docs/guide/settings-guide.md",
+].join("\n");
 
 let dir: string;
 let db: Database;
@@ -77,6 +92,7 @@ let page: Page;
 let detailRun: RunId;
 let sheetRun: RunId;
 let labelledRun: RunId;
+let fieldsRun: RunId;
 
 const fakeAdapters: Plugin = {
   name: "e2e-fake-adapters",
@@ -166,7 +182,7 @@ describe("Human Check 답하기(브라우저, 0148)", () => {
     expect(listRunQuestions(db, sheetRun)[0]?.answer?.text).toBe("확인했어요");
   });
 
-  it("라벨로 나눈 Human Check는 질문 탭에 제목·확인할 것·위험·근거 칩으로 보이고 답하기는 그대로다", async () => {
+  it("라벨로 나눈 Human Check는 질문 탭에 제목·확인할 것·회색 박스 속 옛 위험·근거 칩으로 보이고 답하기는 그대로다", async () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/?ws=${workspaceId}&run=${labelledRun}`);
     await hydrated(page);
@@ -184,7 +200,7 @@ describe("Human Check 답하기(브라우저, 0148)", () => {
       expect.stringContaining("문서·탭 이동 로딩"),
     ]);
     await panel
-      .getByRole("region", { name: question.humanCheck.risk })
+      .locator("[data-human-check-effect]")
       .getByText("되돌리기 쉬워요 · 위키 화면만 · PR revert")
       .waitFor();
     const refs = panel.getByRole("list", { name: question.structure.refs });
@@ -199,6 +215,37 @@ describe("Human Check 답하기(브라우저, 0148)", () => {
     expect(listRunQuestions(db, labelledRun)[0]?.answer?.text).toBe(
       "고쳐 주세요\n\n검색 결과가 달라요",
     );
+  });
+
+  it("새 칸 본문은 Dashboard 답하기 화면에 Status ✓ 줄과 머지하면 박스로 보인다(GAN-55)", async () => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/?ws=${workspaceId}&run=${fieldsRun}`);
+    await hydrated(page);
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("tab", { name: new RegExp(home.sheet.tabs.question) }).click();
+    const panel = sheet.getByRole("tabpanel");
+
+    await panel.getByText("PR #12 머지 확인", { exact: true }).waitFor();
+    const status = panel.locator("[data-human-check-status] li");
+    expect(await status.allInnerTexts()).toEqual([
+      expect.stringMatching(/✓\s*판정 통과/),
+      expect.stringMatching(/✓\s*필수 CI 5개 통과/),
+      expect.stringContaining("head 1a2b3c4"),
+    ]);
+    expect(await status.nth(2).innerText()).not.toContain("✓");
+    const box = panel.locator("[data-human-check-effect]");
+    await box.getByText(question.humanCheck.effect, { exact: true }).waitFor();
+    await box.getByText("앱이 시작할 때 옛 알림 연결 기록을 새 자리로 옮겨요").waitFor();
+    await box.getByText(question.humanCheck.undo, { exact: true }).waitFor();
+    const checks = panel.getByRole("region", { name: question.humanCheck.checks });
+    await checks.getByText("설정 화면 캡처", { exact: true }).waitFor();
+    await checks.getByText("PR 본문", { exact: true }).waitFor();
+    const refs = panel.getByRole("list", { name: question.structure.refs });
+    await refs.getByText("settings-guide.md", { exact: true }).waitFor();
+    for (const label of ["Status:", "Effect:", "Undo:", "Check:"])
+      expect(await panel.getByText(label).count()).toBe(0);
+    await panel.getByRole("button", { name: question.humanCheck.confirm }).waitFor();
+    await panel.getByRole("button", { name: question.humanCheck.requestChanges }).waitFor();
   });
 });
 
@@ -283,4 +330,5 @@ function seed(target: Database): void {
   detailRun = waitingRun("ACME-71", "msg-detail");
   sheetRun = waitingRun("ACME-72", "msg-sheet");
   labelledRun = waitingRun("ACME-73", "msg-labelled", LABELLED_BODY);
+  fieldsRun = waitingRun("ACME-74", "msg-fields", FIELDS_BODY);
 }

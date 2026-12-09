@@ -539,6 +539,59 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     },
   );
 
+  it("Human Check 카드는 새 칸 본문을 Status ✓ 줄, 머지하면·되돌리려면 박스, 확인할 것 순서로 보인다(GAN-55)", () => {
+    const { db, ids } = seedDatabase();
+    const id = ids.get("ACME-11");
+    if (id === undefined) throw new Error("no ACME-11");
+    const body = [
+      "PR #12 머지 확인",
+      "설정 화면과 알림 연결 이전",
+      "",
+      "Status: 판정 통과, 필수 CI 5개 통과, head 1a2b3c4",
+      "",
+      "Check:",
+      "- 설정 화면 캡처 (PR 본문)",
+      "",
+      "Effect: 옛 알림 연결 기록을 옮겨요",
+      "",
+      "Undo: revert 뒤 다시 연결",
+      "",
+      "Refs: https://github.com/acme/app/pull/12, docs/guide/settings-guide.md",
+    ].join("\n");
+    recordRunQuestions(db, id, [
+      { id: toQuestionId("q-55"), kind: "human-check", body, options: [], askedAt: minutes(50) },
+    ]);
+    const html = render(page(db, id));
+    const start = html.indexOf("data-human-check-brief");
+    expect(start).toBeGreaterThan(-1);
+    const brief = html.slice(start);
+    const statuses = [...brief.matchAll(/data-status-look="(\w+)"/g)].map((match) => match[1]);
+    expect(statuses).toEqual(["result", "result", "commit"]);
+    const order = [
+      "PR #12 머지 확인",
+      "설정 화면과 알림 연결 이전",
+      "✓",
+      "판정 통과",
+      "head 1a2b3c4",
+      "data-human-check-effect",
+      questionJson.humanCheck.effect,
+      "옛 알림 연결 기록을 옮겨요",
+      questionJson.humanCheck.undo,
+      "revert 뒤 다시 연결",
+      questionJson.humanCheck.checks,
+      "설정 화면 캡처",
+      "data-check-note",
+      "PR 본문",
+      "settings-guide.md",
+    ].map((part) => brief.indexOf(part));
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    const shown = text(brief);
+    for (const label of ["Status:", "Check:", "Effect:", "Undo:", "Refs:"])
+      expect(shown).not.toContain(label);
+    expect(shown).not.toContain("docs/guide/");
+  });
+
   it("Question 은 띠의 답하기가 보조 버튼이고 노란 버튼은 보내기 하나다", () => {
     const { db, ids } = seedDatabase();
     const id = ids.get("ACME-11");
