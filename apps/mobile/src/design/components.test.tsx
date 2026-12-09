@@ -68,6 +68,7 @@ import type { PanResponderCallbacks, PanResponderGestureState } from "react-nati
 import { KeptScreen } from "../kept-screen";
 import { WORDMARK } from "./wordmark";
 import { fakeKeyboard } from "../testing/keyboard";
+import { onIos, systemSheet } from "../testing/system-sheet";
 import { nativePropOf } from "../testing/native-props";
 import { Text, toneColorOf } from "./text";
 import { colors, floatingBar, glass, radius, size } from "./tokens";
@@ -626,6 +627,129 @@ describe("Sheet", () => {
   });
 });
 
+describe("Sheet (iOS 시스템 시트, GAN-64)", () => {
+  onIos();
+
+  it("시스템 시트를 열고 RN Modal 배경을 두지 않는다", () => {
+    mount(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={() => {}}>
+        시트 내용
+      </Sheet>,
+    );
+    expect(systemSheet().presented).toBe(true);
+    expect(document.body.textContent).toContain("시트 내용");
+    expect(document.body.querySelector('[aria-label="닫기"]')).toBeNull();
+  });
+
+  it("fixed가 아니면 내용 높이로 열고 그래버를 보인다", () => {
+    mount(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={() => {}}>
+        내용
+      </Sheet>,
+    );
+    const sheet = systemSheet();
+    expect(sheet.fitToContents).toBe(true);
+    expect(sheet.detents).toBeNull();
+    expect(sheet.modifiers).toContain("presentationDragIndicator");
+    expect(sheet.modifiers).not.toContain("interactiveDismissDisabled");
+  });
+
+  it("fixed 시트는 중간·큰 높이를 쓰고 중간에서 열며, 고른 높이를 지닌다", () => {
+    mount(
+      <Sheet visible fixed composed title="런" closeLabel="닫기" onClose={() => {}}>
+        <SheetBody>내용</SheetBody>
+      </Sheet>,
+    );
+    expect(systemSheet().fitToContents).toBe(false);
+    expect(systemSheet().detents).toEqual(["medium", "large"]);
+    expect(systemSheet().selection).toBe("medium");
+    act(() => systemSheet().selectDetent("large"));
+    expect(systemSheet().selection).toBe("large");
+  });
+
+  it("fill이면 큰 높이로 올리고, 풀리면 고른 높이로 돌아간다", () => {
+    const sheet = (fill: boolean) => (
+      <Sheet visible fixed composed fill={fill} title="런" closeLabel="닫기" onClose={() => {}}>
+        <SheetBody>내용</SheetBody>
+      </Sheet>
+    );
+    const { rerender } = mountRerendering(sheet(false));
+    rerender(sheet(true));
+    expect(systemSheet().selection).toBe("large");
+    rerender(sheet(false));
+    expect(systemSheet().selection).toBe("medium");
+  });
+
+  it("시스템 쪽 닫힘(그래버·밀기·바깥 탭·VoiceOver escape)이 onClose를 부른다", () => {
+    const onClose = vi.fn<() => void>();
+    mount(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={onClose}>
+        내용
+      </Sheet>,
+    );
+    act(() => systemSheet().startSystemClose());
+    expect(systemSheet().presented).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => systemSheet().finishDismiss());
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("닫기를 거절해 visible이 남으면 시스템 시트를 다시 연다", () => {
+    mount(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={() => {}}>
+        내용
+      </Sheet>,
+    );
+    act(() => systemSheet().startSystemClose());
+    act(() => systemSheet().finishDismiss());
+    expect(systemSheet().presented).toBe(true);
+  });
+
+  it("onClose가 없으면 밀어서 닫지 못하게 한다", () => {
+    mount(
+      <Sheet visible title="알림 받기">
+        내용
+      </Sheet>,
+    );
+    expect(systemSheet().modifiers).toContain("interactiveDismissDisabled");
+  });
+
+  it("KeptScreen으로 숨겼다 돌아와도 고른 높이를 지닌다", () => {
+    const screen = (shown: boolean) => (
+      <KeptScreen shown={shown}>
+        <Sheet visible fixed composed title="런" closeLabel="닫기" onClose={() => {}}>
+          <SheetBody>내용</SheetBody>
+        </Sheet>
+      </KeptScreen>
+    );
+    const { rerender } = mountRerendering(screen(true));
+    act(() => systemSheet().selectDetent("large"));
+    rerender(screen(false));
+    act(() => systemSheet().finishDismiss());
+    rerender(screen(true));
+    expect(systemSheet().presented).toBe(true);
+    expect(systemSheet().selection).toBe("large");
+  });
+
+  it("KeptScreen으로 숨기면 닫힌 상태로 보내고, 돌아오면 다시 연다", () => {
+    const onClose = vi.fn<() => void>();
+    const screen = (shown: boolean) => (
+      <KeptScreen shown={shown}>
+        <Sheet visible title="Workspace" closeLabel="닫기" onClose={onClose}>
+          시트 내용
+        </Sheet>
+      </KeptScreen>
+    );
+    const { rerender } = mountRerendering(screen(true));
+    expect(systemSheet().presented).toBe(true);
+    rerender(screen(false));
+    expect(systemSheet().presented).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+    rerender(screen(true));
+    expect(systemSheet().presented).toBe(true);
+  });
+});
+
 describe("RestingMascot", () => {
   it("브랜드 원본의 그림과 같고 화면 읽기에서 숨는다", () => {
     const source = readFileSync(
@@ -907,6 +1031,28 @@ describe("SegmentedControl", () => {
     expect(document.body.querySelector('[data-testid="segment-dot-check"]')).not.toBeNull();
     press(tabs[2] ?? null);
     expect(onChange).toHaveBeenCalledWith("pr");
+  });
+  it("바깥과 고른 칸 모두 캡슐 모서리다(GAN-64)", () => {
+    mount(
+      <SegmentedControl
+        label="런 패널 보기"
+        options={[
+          { value: "run", label: "런" },
+          { value: "pr", label: "PR" },
+        ]}
+        value="run"
+        onChange={() => {}}
+      />,
+    );
+    const segment = document.body.querySelector('[data-testid="segmented"]');
+    const selected = document.body.querySelector('[role="tab"][aria-selected="true"]');
+    if (!(segment instanceof HTMLElement) || !(selected instanceof HTMLElement)) {
+      throw new Error("segment not found");
+    }
+    for (const element of [segment, selected]) {
+      expect(getComputedStyle(element).borderTopLeftRadius).toBe(`${radius.full}px`);
+      expect(getComputedStyle(element).borderBottomRightRadius).toBe(`${radius.full}px`);
+    }
   });
 });
 

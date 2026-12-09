@@ -77,8 +77,6 @@ export const brandColors = {
 export const radius = {
   card: 10,
   button: 8,
-  segmentOuter: 8,
-  segmentInner: 6,
   sheet: 16,
   cameraFrame: 10,
   pill: 6,

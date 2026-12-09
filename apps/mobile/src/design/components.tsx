@@ -46,6 +46,7 @@ import type { InputKindIconName } from "./icons";
 import type { CheckMark } from "./icons";
 import type { IconName } from "./icons";
 import { useKeyboardVisible } from "./keyboard";
+import { SystemSheet } from "./system-sheet";
 import { Text, toneColorOf } from "./text";
 import type { TextTone } from "./text";
 import {
@@ -1348,7 +1349,70 @@ function useSwipeDown(onClose: (() => void) | undefined, visible: boolean, reduc
   return { offset, panHandlers };
 }
 
-export function Sheet({
+type SheetProps = {
+  visible: boolean;
+  title: string;
+  onDismiss?: () => void;
+  eyebrow?: ReactNode;
+  header?: ReactNode;
+  fill?: boolean;
+  fixed?: boolean;
+  composed?: boolean;
+  children: ReactNode;
+} & SheetClose;
+
+export function Sheet(props: SheetProps) {
+  return Platform.OS === "ios" ? <IosSheet {...props} /> : <ModalSheet {...props} />;
+}
+
+function IosSheet({
+  visible,
+  title,
+  onClose,
+  onDismiss,
+  eyebrow,
+  header,
+  fill = false,
+  fixed = false,
+  composed = false,
+  children,
+}: SheetProps) {
+  const screenShown = useContext(ScreenShown);
+  const keyboard = useKeyboardVisible();
+  return (
+    <SystemSheet
+      visible={visible}
+      screenShown={screenShown}
+      fixed={fixed}
+      fill={fill}
+      dismissible={onClose !== undefined}
+      onSystemClose={() => onClose?.()}
+      onDismiss={onDismiss}
+    >
+      <View
+        testID="sheet"
+        style={[
+          styles.systemSheet,
+          fixed ? styles.grow : null,
+          { paddingBottom: keyboard ? space.s2 : space.s4 },
+        ]}
+      >
+        <View testID="sheet-head" style={styles.systemSheetHead}>
+          {eyebrow === undefined ? null : eyebrow}
+          <Text variant="panel" heading>
+            {title}
+          </Text>
+          {header === undefined ? null : header}
+        </View>
+        <SheetFixed value={fixed}>
+          {composed ? children : <SheetBody>{children}</SheetBody>}
+        </SheetFixed>
+      </View>
+    </SystemSheet>
+  );
+}
+
+function ModalSheet({
   visible,
   title,
   closeLabel,
@@ -1360,17 +1424,7 @@ export function Sheet({
   fixed = false,
   composed = false,
   children,
-}: {
-  visible: boolean;
-  title: string;
-  onDismiss?: () => void;
-  eyebrow?: ReactNode;
-  header?: ReactNode;
-  fill?: boolean;
-  fixed?: boolean;
-  composed?: boolean;
-  children: ReactNode;
-} & SheetClose) {
+}: SheetProps) {
   const insets = useSafeAreaInsets();
   const screenShown = useContext(ScreenShown);
   const keyboard = useKeyboardVisible();
@@ -2437,10 +2491,12 @@ const styles = StyleSheet.create({
     paddingTop: space.s2,
     gap: space.s3,
   },
+  systemSheet: { paddingHorizontal: space.s4, paddingTop: space.s5, gap: space.s3 },
+  systemSheetHead: { gap: space.s1 },
   segment: {
     flexDirection: "row",
     padding: space.px2,
-    borderRadius: radius.segmentOuter,
+    borderRadius: radius.full,
     backgroundColor: colors.bgControl,
   },
   segmentItem: {
@@ -2450,7 +2506,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: space.px6,
-    borderRadius: radius.segmentInner,
+    borderRadius: radius.full,
     borderWidth: 1,
     borderColor: "transparent",
   },

@@ -69,8 +69,6 @@ describe("모바일 모양 토큰", () => {
     expect(radius).toMatchObject({
       card: 10,
       button: 8,
-      segmentOuter: 8,
-      segmentInner: 6,
       sheet: 16,
       pill: 6,
     });

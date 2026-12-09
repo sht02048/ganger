@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardRun } from "../dashboard/model";
 import { fakeKeyboard } from "../testing/keyboard";
+import { onIos, systemSheet, systemSheets } from "../testing/system-sheet";
 import { demoInputHistory, demoRunDetail, demoRunPort } from "./run-port";
 import type { InputHistoryRead, RunPort, RunWrite, RunWriteOutcome } from "./run-port";
 import { colors } from "../design/tokens";
@@ -1389,6 +1390,73 @@ describe("시트 높이", () => {
     expect(getComputedStyle(empty).justifyContent).toBe("center");
     expect(getComputedStyle(empty).alignItems).toBe("center");
     expect(getComputedStyle(empty).flexGrow).toBe("1");
+  });
+});
+
+describe("iOS 시스템 시트(GAN-64)", () => {
+  onIos();
+
+  it("런 시트는 중간·큰 높이로 중간에서 열고, 탭을 바꿔도 고른 높이를 지닌다", async () => {
+    await open({ kind: "run", run: failedRun, tab: "run" }, fakePort().port);
+    expect(systemSheet().fitToContents).toBe(false);
+    expect(systemSheet().detents).toEqual(["medium", "large"]);
+    expect(systemSheet().selection).toBe("medium");
+    await act(async () => {
+      systemSheet().selectDetent("large");
+      await Promise.resolve();
+    });
+    for (const tab of ["질문", "PR, PR에 문제가 있어요", "런"]) {
+      await press(tab);
+      expect(systemSheet().selection).toBe("large");
+    }
+  });
+
+  it("런 취소 확인은 내용 높이로 연다", async () => {
+    await open({ kind: "cancel", run: questionRun }, fakePort().port);
+    expect(systemSheet().fitToContents).toBe(true);
+    expect(systemSheet().detents).toBeNull();
+    expect(document.body.textContent).toContain("이 런을 취소할까요?");
+  });
+
+  it("시스템 쪽 닫힘이 onClose를 부른다", async () => {
+    const { onClose } = await open({ kind: "run", run: failedRun, tab: "run" }, fakePort().port);
+    await act(async () => {
+      systemSheet().startSystemClose();
+      await Promise.resolve();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => {
+      systemSheet().finishDismiss();
+      await Promise.resolve();
+    });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("런 시트 위의 취소 확인은 바깥 시트 내용 안에 중첩해 연다", async () => {
+    await open({ kind: "run", run: questionRun, tab: "run" }, fakePort().port);
+    expect(systemSheets()).toBe(1);
+    await press("런 취소");
+    expect(systemSheets()).toBe(2);
+    const [outer, inner] = document.body.querySelectorAll('[data-testid="system-sheet"]');
+    expect(inner !== undefined && outer?.contains(inner)).toBe(true);
+    expect(systemSheet().fitToContents).toBe(true);
+  });
+
+  it("답을 쓰는 중 키보드가 오르면 큰 높이로 올려 보내기 줄을 키보드 위에 둔다", async () => {
+    const keyboard = fakeKeyboard();
+    await open({ kind: "run", run: questionRun, tab: "question" }, fakePort().port);
+    await press("다르게 답하기");
+    await act(async () => {
+      keyboard.emit("keyboardWillShow");
+      await Promise.resolve();
+    });
+    expect(systemSheet().selection).toBe("large");
+    expect(document.body.querySelector('[data-testid="sheet-footer"]')).not.toBeNull();
+    await act(async () => {
+      keyboard.emit("keyboardWillHide");
+      await Promise.resolve();
+    });
+    expect(systemSheet().selection).toBe("medium");
   });
 });
 
