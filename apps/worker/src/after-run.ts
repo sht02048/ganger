@@ -15,6 +15,7 @@ import {
   getRunWithRecords,
   getWorkspaceTrackerProject,
   hasNewerRunOfTicket,
+  recordLateSignal,
   listRunners,
   listRuns,
   inTransaction,
@@ -145,7 +146,21 @@ async function followLateSignal(
     newerRun: hasNewerRunOfTicket(db, run.id),
     handled: { answered: sentQuestionIds(db, run.id), denied: sentDenialIds(db, run.id) },
   });
-  if (decision?.kind !== "revive") return false;
+  if (decision === null) return false;
+  if (decision.kind === "late-signal") {
+    const recorded = tryWrite(context, run.id, () =>
+      recordLateSignal(db, run.id, { signal: decision.signal, now }),
+    );
+    if (recorded?.ok === true) {
+      logger.info("run.late_signal", {
+        ...runLogContext(run),
+        signal: decision.signal,
+        ms: now.getTime() - run.endedAt.getTime(),
+        to: recorded.target.id,
+      });
+    }
+    return false;
+  }
   const revived = tryWrite(context, run.id, () =>
     reviveRun(db, run.id, { signal: decision.signal, now }),
   );

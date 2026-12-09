@@ -164,4 +164,16 @@ describe("해결된 알림 사건 읽기(GAN-51)", () => {
     expect(resolved(after(2 * MINUTE), 10)).toEqual(["question:q-1"]);
     expect(resolved(start, 1)).toEqual(["question:q-1"]);
   });
+
+  it("종류를 주면 그 종류만 골라 개수를 채운다", () => {
+    const { db, offline, question } = setup();
+    syncNotificationEvents(db, [offline], start);
+    syncNotificationEvents(db, [], after(MINUTE));
+    syncNotificationEvents(db, [{ ...question, kind: "late-signal" }], after(2 * MINUTE));
+    syncNotificationEvents(db, [], after(3 * MINUTE));
+
+    expect(
+      listResolvedNotificationEvents(db, start, 1, ["runner-offline"]).map((event) => event.cause),
+    ).toEqual([offline.cause]);
+  });
 });

@@ -1120,6 +1120,7 @@ export type PillStatus =
   | "human-check"
   | "failed"
   | "disconnected"
+  | "late-signal"
   | "runner-issue"
   | "offline"
   | "running"
@@ -1138,6 +1139,7 @@ const pillColors: Record<PillStatus, { dot: string; surface: string }> = {
   "human-check": { dot: colors.check, surface: colors.checkSoft },
   failed: { dot: colors.problem, surface: colors.problemSoft },
   disconnected: { dot: colors.problem, surface: colors.problemSoft },
+  "late-signal": { dot: colors.problem, surface: colors.problemSoft },
   "runner-issue": { dot: colors.problem, surface: colors.problemSoft },
   offline: { dot: colors.problem, surface: colors.problemSoft },
   running: { dot: colors.progress, surface: colors.progressSoft },

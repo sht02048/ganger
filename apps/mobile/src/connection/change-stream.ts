@@ -1,4 +1,4 @@
-import { V1_PATHS } from "@ganger/api";
+import { V1_PATHS, clientContractHeaders } from "@ganger/api";
 import { z } from "zod";
 
 import type { FetchLike } from "./client";
@@ -83,7 +83,11 @@ export function openChangeStream(
   };
   const run = async () => {
     const response = await fetcher(`${server}${V1_PATHS.changeStream}`, {
-      headers: { authorization: `Bearer ${token}`, accept: "text/event-stream" },
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...clientContractHeaders(),
+        accept: "text/event-stream",
+      },
       signal: abort.signal,
     });
     if (closed) return;

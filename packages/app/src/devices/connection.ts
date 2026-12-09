@@ -196,9 +196,12 @@ export function authenticateDevice(
   db: Database,
   authorization: string | null,
   now: Date,
+  contractVersion: number | null = null,
 ): string | null {
   const token = authorization === null ? undefined : BEARER.exec(authorization.trim())?.[1];
-  return token === undefined ? null : seeDeviceByTokenHash(db, hashToken(token), now);
+  return token === undefined
+    ? null
+    : seeDeviceByTokenHash(db, hashToken(token), now, contractVersion);
 }
 
 export interface DeviceRow {

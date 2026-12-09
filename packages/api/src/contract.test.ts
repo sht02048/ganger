@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { CONTRACT_VERSION, contractFit } from "./contract.js";
+import {
+  CLIENT_CONTRACT_HEADER,
+  CONTRACT_VERSION,
+  clientContractHeaders,
+  contractFit,
+  parseClientContractVersion,
+} from "./contract.js";
 import { v1MetaSchema } from "./envelope.js";
+import { notificationKindReaches } from "./notifications.js";
 
 const app = { contractVersion: 5, minServerContractVersion: 3 };
 
 describe("계약 호환 범위", () => {
-  it("계약 버전은 10이다(GAN-54 Human Check 새 칸)", () => {
-    expect(CONTRACT_VERSION).toBe(10);
+  it("계약 버전은 11이다(GAN-60 늦은 신호 알림 종류)", () => {
+    expect(CONTRACT_VERSION).toBe(11);
   });
 
   it.each([
@@ -26,5 +33,31 @@ describe("계약 호환 범위", () => {
       contractVersion: 1,
       minClientContractVersion: 1,
     });
+  });
+});
+
+describe("클라이언트 계약 버전", () => {
+  it("앱은 자기 계약 버전을 헤더로 보낸다", () => {
+    expect(clientContractHeaders()).toEqual({ [CLIENT_CONTRACT_HEADER]: "11" });
+  });
+
+  it.each([
+    [null, null],
+    ["11", 11],
+    [" 9 ", 9],
+    ["0", null],
+    ["-1", null],
+    ["11.5", null],
+    ["abc", null],
+    ["", null],
+  ] as const)("헤더 %j는 %j로 읽는다", (value, expected) => {
+    expect(parseClientContractVersion(value)).toBe(expected);
+  });
+
+  it("늦은 신호 알림은 계약 11 이상 클라이언트에만 닿고 다른 종류는 모두에게 닿는다", () => {
+    expect(notificationKindReaches("late-signal", null)).toBe(false);
+    expect(notificationKindReaches("late-signal", 10)).toBe(false);
+    expect(notificationKindReaches("late-signal", 11)).toBe(true);
+    expect(notificationKindReaches("failed", null)).toBe(true);
   });
 });

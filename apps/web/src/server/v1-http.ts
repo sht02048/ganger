@@ -1,8 +1,12 @@
 import {
+  CLIENT_CONTRACT_HEADER,
   CONTRACT_VERSION,
   MIN_CLIENT_CONTRACT_VERSION,
   deviceActivityRequestSchema,
+  notificationKindReaches,
+  parseClientContractVersion,
 } from "@ganger/api";
+import type { NotificationKind } from "@ganger/api";
 import type { V1ErrorReason, V1Meta } from "@ganger/api";
 import { authenticateDevice, connectDevice, registerDesktop } from "@ganger/app/devices/connection";
 import { toV1Dashboard } from "@ganger/app/devices/dashboard";
@@ -64,8 +68,22 @@ function v1Error(status: number, reason: V1ErrorReason, message?: string): Respo
   return Response.json({ meta: META, error }, { status, headers: NO_STORE });
 }
 
+function clientContractOf(request: Request): number | null {
+  return parseClientContractVersion(request.headers.get(CLIENT_CONTRACT_HEADER));
+}
+
 function requestDevice(request: Request): string | null {
-  return authenticateDevice(getDatabase(), request.headers.get("authorization"), new Date());
+  return authenticateDevice(
+    getDatabase(),
+    request.headers.get("authorization"),
+    new Date(),
+    clientContractOf(request),
+  );
+}
+
+function kindsReaching(request: Request): (kind: NotificationKind) => boolean {
+  const contract = clientContractOf(request);
+  return (kind) => notificationKindReaches(kind, contract);
 }
 
 async function readJson(request: Request, limitBytes?: number): Promise<unknown> {
@@ -108,16 +126,17 @@ export function serveV1NotificationFeed(request: Request): Response {
   if (requestDevice(request) === null) return v1Error(401, "invalid-token");
   notificationSync();
   const after = parseAfter(new URL(request.url).searchParams.get("after"));
-  return v1Data(readNotificationFeed(getDatabase(), after));
+  return v1Data(readNotificationFeed(getDatabase(), after, new Date(), kindsReaching(request)));
 }
 
 export function serveV1NotificationStream(request: Request): Response {
   const deviceId = requestDevice(request);
   if (deviceId === null) return v1Error(401, "invalid-token");
+  const reaches = kindsReaching(request);
   const source = notificationStream({
     after: parseAfter(lastEventId(request)),
     sync: notificationSync,
-    read: (after) => readNotificationFeed(getDatabase(), after),
+    read: (after) => readNotificationFeed(getDatabase(), after, new Date(), reaches),
   });
   return notificationStreamResponse(getDeviceStreams().track(deviceId, source));
 }
@@ -128,7 +147,7 @@ export function serveV1NotificationEvent(request: Request, id: string): Response
   if (requestDevice(request) === null) return v1Error(401, "invalid-token");
   const parsed = notificationEventId.safeParse(id);
   const event = parsed.success ? getNotificationEvent(getDatabase(), parsed.data) : null;
-  if (event === null) return v1Error(404, "not-found");
+  if (event === null || !kindsReaching(request)(event.kind)) return v1Error(404, "not-found");
   const contents =
     event.resolvedAt === null
       ? loadNotificationContents(getDatabase(), new Date())
@@ -139,7 +158,7 @@ export function serveV1NotificationEvent(request: Request, id: string): Response
 export function serveV1NotificationOverview(request: Request): Response {
   if (requestDevice(request) === null) return v1Error(401, "invalid-token");
   notificationSync();
-  return v1Data(loadV1NotificationOverview(getDatabase(), new Date()));
+  return v1Data(loadV1NotificationOverview(getDatabase(), new Date(), clientContractOf(request)));
 }
 
 export function serveV1Dashboard(request: Request): Response {

@@ -14,6 +14,7 @@ import {
   DEFAULT_MAX_RUN_MS,
   answerRunQuestion,
   changeRunState,
+  continueRun,
   denyPermissionWait,
   getRun,
   getRunControlRequest,
@@ -26,6 +27,7 @@ import {
   listNotificationChanges,
   listRunStateChanges,
   listRuns,
+  recordAgentCheck,
   runTimeline,
   requestRunCancel,
   requestRunControl,
@@ -1032,6 +1034,123 @@ describe("되살리기", () => {
       await worker.tick();
     }
     expect(resultComments(run)).toEqual([]);
+  });
+
+  describe("늦은 신호", () => {
+    function lateSignalsOf(run: StoredRun) {
+      return (runTimeline(h.db, run.id)?.entries ?? []).filter(
+        (entry) => entry.source === "run" && entry.event === "late-signal",
+      );
+    }
+
+    function lateSignalLines(run: StoredRun) {
+      const page = loadRunDetail(h.db, run.id, h.now);
+      if (page.kind !== "found") throw new Error(`run ${run.id} not found`);
+      return page.run.timeline.filter((event) => event.kind === "late-signal");
+    }
+
+    function lateSignalEvents() {
+      return listNotificationChanges(h.db, 0).filter((event) => event.kind === "late-signal");
+    }
+
+    it("R7. 같은 티켓에 새로 맡긴 런이 있으면 옛 런은 Ended 그대로이고 late_signal은 처음 본 시각으로 한 번만 쓰인다", async () => {
+      const { run, runnerId, worker } = await closeWithoutReport();
+      const next = h.assign("ENG-1", projectA);
+      await worker.tick();
+
+      h.advance(MINUTE);
+      h.runner(runnerId).reappear(worktreeOf(run));
+      await worker.tick();
+      const firstSeenAt = h.now;
+      for (let tick = 0; tick < 5; tick += 1) {
+        h.advance(MINUTE);
+        await worker.tick();
+      }
+
+      expect(ended(run).agentResult).toBe("ended-without-report");
+      expect(lateSignalsOf(run)).toEqual([
+        { at: firstSeenAt, source: "run", runId: run.id, event: "late-signal", signal: "live" },
+      ]);
+      expect(stateOf(next)).not.toBe("ended");
+      expect(
+        h.log.entries.filter((entry) => entry.event === "run.late_signal").map((e) => e.fields),
+      ).toMatchObject([{ runId: run.id, signal: "live", to: next.id }]);
+    });
+
+    it("R7. 이어서 맡긴 2회차가 있어도 1회차를 되살리지 않고 늦은 신호만 한 번 남긴다", async () => {
+      const { run, runnerId, worker } = await closeWithoutReport();
+      h.advance(SECOND);
+      recordAgentCheck(h.db, run.id, "gone", { stopHandled: true });
+      const result = continueRun(h.db, { from: run.id, message: "Keep going.", now: h.now });
+      if (!result.ok) throw new Error(`continue failed: ${result.reason}`);
+
+      h.advance(MINUTE);
+      h.runner(runnerId).reappear(worktreeOf(run));
+      await worker.tick();
+      h.advance(MINUTE);
+      await worker.tick();
+
+      expect(ended(run).agentResult).toBe("ended-without-report");
+      expect(lateSignalsOf(run)).toHaveLength(1);
+      expect(lateSignalLines(result.run)).toMatchObject([{ kind: "late-signal", fromNumber: 1 }]);
+    });
+
+    it("N4·T3. 새 런을 대상으로 late-signal 사건이 하나 열리고 신호가 이어져도 더 열리지 않으며, 새 런 타임라인에 한 줄이 있다", async () => {
+      const { run, runnerId, worker } = await closeWithoutReport();
+      const next = h.assign("ENG-1", projectA);
+      await worker.tick();
+
+      h.advance(MINUTE);
+      h.runner(runnerId).reappear(worktreeOf(run));
+      await worker.tick();
+      for (let tick = 0; tick < 5; tick += 1) {
+        h.advance(MINUTE);
+        await worker.tick();
+      }
+
+      expect(
+        listOpenNotificationEvents(h.db).filter((event) => event.kind === "late-signal"),
+      ).toMatchObject([
+        {
+          kind: "late-signal",
+          cause: `late-signal:${run.id}`,
+          target: { kind: "run", runId: next.id, ticketKey: next.ticket.key },
+          detail: "live",
+        },
+      ]);
+      expect(lateSignalEvents()).toHaveLength(1);
+      expect(lateSignalLines(next)).toMatchObject([
+        { kind: "late-signal", signal: "live", fromNumber: 1 },
+      ]);
+      expect(lateSignalLines(run)).toEqual([]);
+    });
+
+    it("D3. 늦은 신호 사건은 옛 런의 30분 창이 끝날 때 해결된다", async () => {
+      const { run, runnerId, worker, closedAt } = await closeWithoutReport();
+      h.assign("ENG-1", projectA);
+      await worker.tick();
+      h.advance(MINUTE);
+      h.runner(runnerId).reappear(worktreeOf(run));
+      await worker.tick();
+
+      h.advance(closedAt.getTime() + REVIVE_WINDOW_MS - SECOND - h.now.getTime());
+      await worker.tick();
+      expect(lateSignalEvents()).toMatchObject([{ resolvedAt: null }]);
+
+      h.advance(SECOND);
+      await worker.tick();
+      expect(lateSignalEvents()).toMatchObject([{ resolvedAt: h.now }]);
+    });
+
+    it("새 런이 없으면 늦은 신호를 남기지 않고 되살린다", async () => {
+      const { run, runnerId, worker } = await closeWithoutReport();
+      h.advance(MINUTE);
+      h.runner(runnerId).reappear(worktreeOf(run));
+      await worker.tick();
+
+      expect(stateOf(run)).toBe("running");
+      expect(lateSignalEvents()).toEqual([]);
+    });
   });
 });
 

@@ -39,6 +39,7 @@ export type TimelineFact = { at: string } & (
   | { kind: "ended"; agentResult: AgentResult; lastLine?: string }
   | { kind: "closed"; agentResult: AgentResult }
   | { kind: "revived"; signal: RevivalSignal }
+  | { kind: "late-signal"; signal: RevivalSignal; fromNumber: number }
   | { kind: "later-pr"; state: "merged" | "closed" }
   | { kind: "pr-opened" | "merged"; displayId: string }
   | { kind: "continued"; body: string; answers: ContinueAnswer | null }
@@ -85,6 +86,7 @@ export function timelineSideOf(kind: TimelineFact["kind"]): TimelineSide {
     case "ended":
     case "closed":
     case "revived":
+    case "late-signal":
     case "later-pr":
     case "pr-opened":
     case "merged":

@@ -1,4 +1,4 @@
-import type { AgentResult } from "@ganger/core";
+import type { AgentResult, RevivalSignal } from "@ganger/core";
 
 export const notificationMessages = {
   separator: " · ",
@@ -19,6 +19,17 @@ export const notificationMessages = {
       "worktree-missing": "워크트리를 찾지 못했어요",
       "could-not-start": "런을 시작하지 못했어요",
     } satisfies Partial<Record<AgentResult, string>>,
+  },
+  lateSignal: {
+    title: (number: number) => `${number}회차 에이전트가 늦게 보고했어요`,
+    signals: {
+      report: "완료 보고를 보냈어요",
+      question: "질문을 보냈어요",
+      permission: "Permission을 보냈어요",
+      "human-check": "Human Check를 보냈어요",
+      live: "다시 보여요",
+    } satisfies Record<RevivalSignal, string>,
+    advice: "같은 브랜치를 두 에이전트가 건드렸는지 확인해 주세요.",
   },
   disconnected: (runner: string) => `${runner} 러너에 닿지 않아요. 다시 닿으면 이어 가요.`,
   disconnectedUnknownRunner: "러너에 닿지 않아요. 다시 닿으면 이어 가요.",

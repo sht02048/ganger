@@ -1,4 +1,5 @@
 import type {
+  LateSignal,
   RunRecords,
   RunStateChangeRecord,
   StoredAgentMessage,
@@ -24,6 +25,7 @@ export interface TimelineSources {
   mcpActions?: ReadonlyArray<StoredMcpAction>;
   agentMessages?: ReadonlyArray<{ message: StoredAgentMessage; delivery: AgentMessageDelivery }>;
   continuation?: ReadonlyArray<TimelineFact>;
+  lateSignals?: ReadonlyArray<LateSignal>;
 }
 
 export type TimelineEntry =
@@ -40,6 +42,14 @@ export function timelineEntriesOf(sources: TimelineSources): TimelineEntry[] {
   const entries: TimelineEntry[] = [];
   const plain = (fact: TimelineFact) => entries.push({ event: sided(fact), source: null });
   for (const event of sources.continuation ?? []) plain(event);
+  for (const late of sources.lateSignals ?? []) {
+    plain({
+      kind: "late-signal",
+      signal: late.signal,
+      fromNumber: late.fromNumber,
+      at: late.at.toISOString(),
+    });
+  }
   for (const { message, delivery } of sources.agentMessages ?? []) {
     plain({
       kind: "operator-message",
