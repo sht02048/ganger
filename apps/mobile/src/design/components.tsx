@@ -2325,7 +2325,7 @@ const styles = StyleSheet.create({
     height: floatingBar.height,
     flexDirection: "row",
     padding: floatingBar.inset,
-    borderRadius: radius.full,
+    borderRadius: floatingBar.radius,
   },
   tabItem: {
     flex: 1,

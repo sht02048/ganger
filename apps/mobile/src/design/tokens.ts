@@ -49,6 +49,7 @@ export const glass = {
 
 export const floatingBar = {
   height: 60,
+  radius: 30,
   inset: 6,
   float: 8,
   sideMargin: 20,

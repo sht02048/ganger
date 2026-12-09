@@ -1488,8 +1488,9 @@ describe("떠 있는 TabBar(GAN-62)", () => {
     expect(bar.left).toBe("20px");
     expect(bar.right).toBe("20px");
     expect(bar.height).toBe(`${floatingBar.height}px`);
-    expect(bar.borderTopLeftRadius).toBe(`${radius.full}px`);
-    expect(bar.borderBottomRightRadius).toBe(`${radius.full}px`);
+    expect(floatingBar.radius * 2).toBe(floatingBar.height);
+    expect(bar.borderTopLeftRadius).toBe(`${floatingBar.radius}px`);
+    expect(bar.borderBottomRightRadius).toBe(`${floatingBar.radius}px`);
     expect(bar.paddingBottom).toBe(`${floatingBar.inset}px`);
   });
 

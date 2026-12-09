@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
-import { isLiquidGlassAvailable } from "expo-glass-effect";
+import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 
 export type ChromeMaterial = "glass" | "solid";
 
@@ -49,15 +49,21 @@ export function watchChromeMaterial(
     Object.assign(settings, next);
     if (live) onChange(chromeMaterialOf(settings));
   };
-  const reduce = source.onReduceTransparencyChange((enabled) =>
-    update({ reduceTransparency: enabled }),
-  );
-  const contrast = source.onIncreaseContrastChange((enabled) =>
-    update({ increaseContrast: enabled }),
-  );
+  const heard = { reduceTransparency: false, increaseContrast: false };
+  const reduce = source.onReduceTransparencyChange((enabled) => {
+    heard.reduceTransparency = true;
+    update({ reduceTransparency: enabled });
+  });
+  const contrast = source.onIncreaseContrastChange((enabled) => {
+    heard.increaseContrast = true;
+    update({ increaseContrast: enabled });
+  });
   void Promise.all([source.reduceTransparency(), source.increaseContrast()])
     .then(([reduceTransparency, increaseContrast]) =>
-      update({ reduceTransparency, increaseContrast }),
+      update({
+        ...(heard.reduceTransparency ? {} : { reduceTransparency }),
+        ...(heard.increaseContrast ? {} : { increaseContrast }),
+      }),
     )
     .catch(() => undefined);
   return () => {
@@ -69,7 +75,8 @@ export function watchChromeMaterial(
 
 const nativeChromeSource: ChromeSource = {
   web: Platform.OS === "web",
-  glassAvailable: () => Platform.OS === "ios" && isLiquidGlassAvailable(),
+  glassAvailable: () =>
+    Platform.OS === "ios" && isLiquidGlassAvailable() && isGlassEffectAPIAvailable(),
   reduceTransparency: () => AccessibilityInfo.isReduceTransparencyEnabled(),
   increaseContrast: () => AccessibilityInfo.isDarkerSystemColorsEnabled(),
   onReduceTransparencyChange: (listener) =>

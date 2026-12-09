@@ -91,6 +91,28 @@ describe("크롬 재질 설정 변경", () => {
     expect(latest()).toBe("solid");
   });
 
+  it("처음 읽기가 끝나기 전에 받은 설정 변경을 처음 읽은 값으로 덮지 않는다", async () => {
+    let resolveReduce: (enabled: boolean) => void = () => undefined;
+    const { source, emit } = fakeSource({
+      reduceTransparency: () =>
+        new Promise<boolean>((resolve) => {
+          resolveReduce = resolve;
+        }),
+    });
+    const { latest } = watch(source);
+    emit("reduce", true);
+    resolveReduce(false);
+    await settle();
+    expect(latest()).toBe("solid");
+  });
+
+  it("처음 읽기가 실패하면 재질을 바꾸지 않아 처음 값 solid에 머문다", async () => {
+    const { source } = fakeSource({ increaseContrast: () => Promise.reject(new Error("no")) });
+    const { latest } = watch(source);
+    await settle();
+    expect(latest()).toBeUndefined();
+  });
+
   it("멈추면 이벤트를 더 받지 않는다", async () => {
     const { source, emit, listeners } = fakeSource();
     const { latest, stop } = watch(source);
