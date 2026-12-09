@@ -4,6 +4,7 @@ import { space } from "@ganger/ui/tokens.stylex";
 import type { HumanCheckDecision } from "@ganger/app/home/actions";
 import {
   HUMAN_CHECK_NOTE_MAX,
+  humanCheckRiskOf,
   isHumanCheckNoteTooLong,
   readHumanCheck,
 } from "@ganger/app/question";
@@ -69,6 +70,10 @@ function linked(texts: ReadonlyArray<string>) {
   return texts.map((text, index) => <Linked key={index} text={text} />);
 }
 
+function statusLine(status: ReadonlyArray<string>): string[] {
+  return status.length === 0 ? [] : [status.join(" · ")];
+}
+
 export function HumanCheckRequest({ body }: { body: string }) {
   const t = useTranslations("question");
   const structure = readHumanCheck(body);
@@ -76,9 +81,9 @@ export function HumanCheckRequest({ body }: { body: string }) {
     return (
       <HumanCheckBrief
         headline={structure.headline}
-        rest={linked(structure.rest)}
+        rest={linked([...structure.rest, ...statusLine(structure.status)])}
         checks={linked(structure.checks)}
-        risk={linked(structure.risk)}
+        risk={linked(humanCheckRiskOf(structure))}
         refs={structure.refs.map((ref) => ({ text: refNameText(ref.name, t), href: ref.href }))}
         labels={{
           checks: t("humanCheck.checks"),
