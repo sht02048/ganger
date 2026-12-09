@@ -99,6 +99,7 @@ info 줄 목록:
 | `run.assigned`                       | db `assignRun`                 | 할당 결정: 런·티켓·Workspace·러너·저장소, `reason`(picked·chosen)                                                                                       |
 | `run.runner_chosen`                  | db `setQueuedRunRunner`        | Queued 런의 러너가 바뀜                                                                                                                                 |
 | `run.state_changed`                  | db `changeRunState`            | 런 상태 옮김 `from`·`to`, Ended면 에이전트 결과, 비정상 종료면 닫은 조건 `detail`                                                                       |
+| `run.revived`                        | worker `followLateSignal`      | 비정상 종료로 닫힌 런을 30분 안에 다시 Running으로: 런 문맥, 되살린 신호 `signal`, 닫힌 뒤 지난 `ms`                                                    |
 | `runner.online_changed`              | db `recordRunnerCheck`         | 러너 Online↔Offline이 바뀜                                                                                                                              |
 | `runner.call`                        | runner-orca `OrcaRunner.run()` | 러너 쓰기 호출. 쓰기 동사는 `runner-call-log.ts`의 `WRITE_VERBS` 목록(worker-start, 답 보내기, 멈추기, 워크트리 지우기 등)이고 목록에 없는 호출은 debug |
 | `process.alive`                      | worker, 10분마다               | 지켜보는 런 수, 마지막 tick ms, 가동 초                                                                                                                 |

@@ -1,6 +1,8 @@
 import {
   AdapterError,
   DISCONNECT_AFTER_MS,
+  ENDING_SIGNAL_GRACE_MS,
+  REVIVE_WINDOW_MS,
   summarizeRunOutcome,
   toTrackerStateId,
 } from "@ganger/core";
@@ -583,6 +585,78 @@ describe("워크트리 정리", () => {
     await worker.tick();
     expect(recordsOf(run).worktreeRemovedAt).toEqual(h.now);
     expect(h.runner(runnerId).removed).toEqual([]);
+  });
+});
+
+describe("되살리기 창의 워크트리 (GAN-59)", () => {
+  async function closeWithOpenPullRequest(): Promise<{
+    run: StoredRun;
+    runnerId: RunnerId;
+    worker: Worker;
+  }> {
+    const started = await startOne();
+    const { run, runnerId, worker } = started;
+    h.putPullRequest(current(run), "open");
+    h.runner(runnerId).vanish(worktreeOf(run));
+    await worker.tick();
+    h.advance(ENDING_SIGNAL_GRACE_MS);
+    await worker.tick();
+    expect(ended(run)).toMatchObject({ agentResult: "ended-without-report", prState: "open" });
+    return started;
+  }
+
+  it("W1·W2. 창 안에서 PR이 머지돼도 지우지 않고, 창이 끝난 뒤 첫 바퀴에 머지를 기록하고 지운다", async () => {
+    const { run, runnerId, worker } = await closeWithOpenPullRequest();
+    await settlePullRequest(run, "merged");
+    for (let minute = 1; minute < 30; minute += 1) {
+      h.advance(60_000);
+      await worker.tick();
+    }
+    expect(h.runner(runnerId).removed).toEqual([]);
+    expect(ended(run).agentResult).toBe("ended-without-report");
+
+    h.advance(REVIVE_WINDOW_MS - 29 * 60_000);
+    await worker.tick();
+    expect(recordsOf(run).laterPrState?.state).toBe("merged");
+    expect(h.runner(runnerId).removed).toEqual([worktreeOf(run)]);
+  });
+
+  it("W1. PR이 없는 비정상 종료 런도 창 안에서는 지우지 않는다", async () => {
+    const { run, runnerId, worker } = await startOne();
+    h.runner(runnerId).vanish(worktreeOf(run));
+    await worker.tick();
+    h.advance(ENDING_SIGNAL_GRACE_MS);
+    await worker.tick();
+    expect(ended(run)).toMatchObject({ agentResult: "ended-without-report", prState: "none" });
+    expect(h.runner(runnerId).removed).toEqual([]);
+
+    h.advance(REVIVE_WINDOW_MS);
+    await worker.tick();
+    expect(h.runner(runnerId).removed).toEqual([worktreeOf(run)]);
+  });
+
+  it("W3. 창 안에서 되살아나 완료 보고(성공)로 끝나면 그 결과의 규칙대로 PR 머지 때 지운다", async () => {
+    const { run, runnerId, worker } = await closeWithOpenPullRequest();
+    h.advance(10 * 60_000);
+    report(run, runnerId);
+    await worker.tick();
+    expect(current(run).state).toBe("running");
+    await worker.tick();
+    expect(ended(run)).toMatchObject({ agentResult: "reported-success", prState: "open" });
+
+    await settlePullRequest(run, "merged");
+    h.advance(PR_POLL_INTERVAL_MS);
+    await worker.tick();
+    expect(recordsOf(run).laterPrState?.state).toBe("merged");
+    expect(h.runner(runnerId).removed).toEqual([worktreeOf(run)]);
+  });
+
+  it("D6. 창 안이어도 운영자가 지우라고 하면 지운다", async () => {
+    const { run, runnerId, worker } = await closeWithOpenPullRequest();
+    updateRunRecords(h.db, run.id, { worktreeKept: "uncommitted-changes" });
+    expect(requestWorktreeRemoval(h.db, run.id, h.now)).toEqual({ ok: true });
+    await worker.tick();
+    expect(h.runner(runnerId).removed).toEqual([worktreeOf(run)]);
   });
 });
 

@@ -2,9 +2,12 @@ import {
   AdapterError,
   DISCONNECT_AFTER_MS,
   ENDING_SIGNAL_GRACE_MS,
+  REVIVE_WINDOW_MS,
   summarizeRunOutcome,
 } from "@ganger/core";
+import { loadHomePage } from "@ganger/app/home/load";
 import { loadRunDetail } from "@ganger/app/run-detail/load";
+import { loadStatsPage } from "@ganger/app/stats/load";
 import { useLogger } from "@ganger/log";
 import type { RunnerErrorDetail, RunnerId, WorktreeRef } from "@ganger/core";
 import {
@@ -20,11 +23,15 @@ import {
   listRunQuestions,
   listRunners,
   listOpenNotificationEvents,
+  listNotificationChanges,
   listRunStateChanges,
   listRuns,
+  runTimeline,
   requestRunCancel,
   requestRunControl,
+  requestWorktreeRemoval,
   saveWorkspace,
+  updateRunRecords,
 } from "@ganger/db";
 import type { StoredRun } from "@ganger/db";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -32,7 +39,7 @@ import { Harness, projectA, projectB } from "./test-fixtures.js";
 import { RUNNER_CHECK_INTERVAL_MS } from "./runner-check.js";
 import type { Worker } from "./worker.js";
 import { FAKE_AGENT_PROTOCOL } from "@ganger/core/testing";
-import type { FakeRunnerRun } from "@ganger/core/testing";
+import type { FakeRunner, FakeRunnerRun } from "@ganger/core/testing";
 
 let h: Harness;
 
@@ -626,6 +633,385 @@ describe("판정 유예", () => {
     h.advance(ENDING_SIGNAL_GRACE_MS);
     await worker.tick();
     expect(ended(run).agentResult).toBe("ended-without-report");
+  });
+});
+
+describe("되살리기", () => {
+  const SECOND = 1000;
+
+  async function closeWithoutReport(): Promise<{
+    run: StoredRun;
+    runnerId: RunnerId;
+    worker: Worker;
+    closedAt: Date;
+  }> {
+    const started = await startOne();
+    const { run, runnerId, worker } = started;
+    h.runner(runnerId).vanish(worktreeOf(run), "agent exited: lost", "liveness-exited");
+    await worker.tick();
+    h.advance(ENDING_SIGNAL_GRACE_MS);
+    await worker.tick();
+    expect(ended(run).agentResult).toBe("ended-without-report");
+    return { ...started, closedAt: h.now };
+  }
+
+  function timelineKinds(run: StoredRun): string[] {
+    const page = loadRunDetail(h.db, run.id, h.now);
+    if (page.kind !== "found") throw new Error(`run ${run.id} not found`);
+    return page.run.timeline
+      .filter((event) => ["closed", "revived", "ended"].includes(event.kind))
+      .map((event) => event.kind);
+  }
+
+  function todoRunIds(): string[] {
+    return loadHomePage(h.db, undefined, h.now, "UTC").attention.map((item) => item.run.id);
+  }
+
+  function resultComments(run: StoredRun): string[] {
+    return (h.tracker.comments.get(run.ticket.key) ?? [])
+      .map((comment) => comment.body)
+      .filter((body) => body.includes(run.id));
+  }
+
+  it("R1·T2·T5·C2. 10분 뒤 완료 보고(성공)가 오면 Running을 거쳐 Succeeded로 끝나고 결과 댓글은 Succeeded 하나다", async () => {
+    const { run, runnerId, worker } = await closeWithoutReport();
+    expect(resultComments(run)).toEqual([]);
+
+    h.advance(10 * MINUTE);
+    h.runner(runnerId).report(worktreeOf(run), { outcome: "succeeded", body: "끝났어요" });
+    await worker.tick();
+    expect(stateOf(run)).toBe("running");
+    expect(timelineKinds(run)).toEqual(["closed", "revived"]);
+
+    await worker.tick();
+    const found = ended(run);
+    expect(found.agentResult).toBe("reported-success");
+    expect(summarizeRunOutcome(found).outcome).toBe("succeeded");
+    expect(timelineKinds(run)).toEqual(["closed", "revived", "ended"]);
+
+    const comments = resultComments(run);
+    expect(comments).toHaveLength(1);
+    expect(comments[0]).toContain("Succeeded");
+    expect(comments.join("\n")).not.toContain("Failed");
+
+    const detail = loadRunDetail(h.db, run.id, h.now);
+    if (detail.kind !== "found") throw new Error("run not found");
+    expect(detail.run.status).toMatchObject({ state: "ended", summary: "succeeded" });
+    const stats = loadStatsPage(h.db, undefined, h.now, "UTC", 7);
+    if (!("total" in stats)) throw new Error("no stats");
+    expect(stats.total.outcomes).toMatchObject({ succeeded: 1, failed: 0 });
+  });
+
+  it.each([
+    {
+      signal: "permission",
+      send: (runner: FakeRunner, wt: WorktreeRef) =>
+        void runner.requestPermission(wt, "rm -rf node_modules"),
+    },
+    {
+      signal: "question",
+      send: (runner: FakeRunner, wt: WorktreeRef) =>
+        void runner.ask(wt, { body: "어떻게 할까요?" }),
+    },
+    {
+      signal: "human-check",
+      send: (runner: FakeRunner, wt: WorktreeRef) =>
+        void runner.ask(wt, { body: "PR을 확인해 주세요", kind: "human-check" }),
+    },
+  ])(
+    "R2·N3. 닫힌 런의 에이전트가 $signal을 보내면 되살아나 Waiting for Input이 되고 To do에 오른다",
+    async ({ signal, send }) => {
+      const { run, runnerId, worker } = await closeWithoutReport();
+      expect(listOpenNotificationEvents(h.db).map((event) => event.kind)).toEqual(["failed"]);
+
+      h.advance(MINUTE);
+      h.runner(runnerId).reappear(worktreeOf(run), "unverifiable");
+      send(h.runner(runnerId), worktreeOf(run));
+      await worker.tick();
+      expect(stateOf(run)).toBe("running");
+      expect(listRunStateChanges(h.db, run.id).at(-1)).toMatchObject({
+        from: "ended",
+        to: "running",
+        detail: signal,
+      });
+
+      await worker.tick();
+      expect(stateOf(run)).toBe("waiting-for-input");
+      expect(todoRunIds()).toContain(run.id);
+      const kind = signal === "human-check" ? "human-check" : signal;
+      expect(listOpenNotificationEvents(h.db).map((event) => event.kind)).toEqual([kind]);
+    },
+  );
+
+  it("R3. 닫힌 런이 live로 보이면 Running으로 돌아와 그대로 Running이다", async () => {
+    const { run, runnerId, worker } = await closeWithoutReport();
+
+    h.advance(MINUTE);
+    h.runner(runnerId).reappear(worktreeOf(run), "live");
+    await worker.tick();
+    expect(stateOf(run)).toBe("running");
+    await worker.tick();
+    expect(stateOf(run)).toBe("running");
+  });
+
+  it("다시 보여도 live가 아니고 질문도 없으면 되살리지 않는다", async () => {
+    const { run, runnerId, worker } = await closeWithoutReport();
+
+    h.advance(MINUTE);
+    h.runner(runnerId).reappear(worktreeOf(run), "unverifiable");
+    await worker.tick();
+    expect(stateOf(run)).toBe("ended");
+  });
+
+  it("R4·C3. 29분 59초에 온 신호로는 되살아난다", async () => {
+    const { run, runnerId, worker } = await closeWithoutReport();
+
+    h.advance(REVIVE_WINDOW_MS - SECOND);
+    h.runner(runnerId).reappear(worktreeOf(run));
+    await worker.tick();
+    expect(stateOf(run)).toBe("running");
+  });
+
+  it("R4·C3. 30분이 지난 뒤 온 신호로는 되살아나지 않고, 창이 끝날 때 Failed 결과 댓글을 한 번 단다", async () => {
+    const { run, runnerId, worker } = await closeWithoutReport();
+    h.advance(REVIVE_WINDOW_MS - SECOND);
+    await worker.tick();
+    expect(resultComments(run)).toEqual([]);
+
+    h.advance(SECOND);
+    h.runner(runnerId).reappear(worktreeOf(run));
+    await worker.tick();
+    expect(ended(run).agentResult).toBe("ended-without-report");
+    const comments = resultComments(run);
+    expect(comments).toHaveLength(1);
+    expect(comments[0]).toContain("Failed");
+
+    h.advance(MINUTE);
+    await worker.tick();
+    expect(resultComments(run)).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      agentResult: "reported-failure",
+      end: async (run: StoredRun, runnerId: RunnerId, worker: Worker) => {
+        h.runner(runnerId).report(worktreeOf(run), { outcome: "failed" });
+        await worker.tick();
+      },
+    },
+    {
+      agentResult: "canceled",
+      end: async (run: StoredRun, _runnerId: RunnerId, worker: Worker) => {
+        requestRunCancel(h.db, run.id, h.now);
+        await worker.tick();
+      },
+    },
+    {
+      agentResult: "timed-out",
+      end: async (_run: StoredRun, _runnerId: RunnerId, worker: Worker) => {
+        h.advance(DEFAULT_MAX_RUN_MS);
+        await worker.tick();
+      },
+    },
+  ])(
+    "R5. 에이전트 결과가 $agentResult 인 런은 신호가 와도 되살아나지 않는다",
+    async ({ agentResult, end }) => {
+      const { run, runnerId, worker } = await startOne();
+      h.runner(runnerId).worktreeWork.set(worktreeOf(run), {
+        uncommittedChanges: true,
+        unpushedCommits: false,
+      });
+      await end(run, runnerId, worker);
+      expect(ended(run).agentResult).toBe(agentResult);
+      expect(h.runner(runnerId).removed).toEqual([]);
+
+      h.advance(MINUTE);
+      h.runner(runnerId).reappear(worktreeOf(run));
+      h.runner(runnerId).ask(worktreeOf(run), { body: "아직 있어요" });
+      await worker.tick();
+      expect(ended(run).agentResult).toBe(agentResult);
+    },
+  );
+
+  it("R6. 되살린 런에는 PR 기록과 마지막 로그가 남는다", async () => {
+    const { run, runnerId, worker } = await startOne();
+    h.putPullRequest(current(run), "open");
+    h.runner(runnerId).appendLog(worktreeOf(run), "[assistant] 테스트를 돌려요");
+    h.runner(runnerId).vanish(worktreeOf(run));
+    await worker.tick();
+    h.advance(ENDING_SIGNAL_GRACE_MS);
+    await worker.tick();
+    expect(ended(run).prState).toBe("open");
+
+    h.advance(MINUTE);
+    h.runner(runnerId).reappear(worktreeOf(run));
+    await worker.tick();
+    const found = getRunWithRecords(h.db, run.id);
+    expect(found?.run.state).toBe("running");
+    expect(found?.records.pullRequest).toMatchObject({ displayId: "#1" });
+    expect(found?.records.lastLog).toEqual(["[assistant] 테스트를 돌려요"]);
+  });
+
+  it("R8. 닫힌 런을 보는 동안 worker를 다시 띄워도 창은 ended_at 기준으로 이어진다", async () => {
+    const { run, runnerId, worker } = await closeWithoutReport();
+    h.advance(20 * MINUTE);
+    await worker.tick();
+    await worker.close();
+
+    const restarted = h.worker();
+    h.advance(10 * MINUTE);
+    h.runner(runnerId).reappear(worktreeOf(run));
+    await restarted.tick();
+    expect(ended(run).agentResult).toBe("ended-without-report");
+
+    const other = await closeAnotherAndRestart();
+    h.advance(29 * MINUTE);
+    h.runner(other.runnerId).reappear(worktreeOf(other.run));
+    await other.restarted.tick();
+    expect(stateOf(other.run)).toBe("running");
+  });
+
+  async function closeAnotherAndRestart(): Promise<{
+    run: StoredRun;
+    runnerId: RunnerId;
+    restarted: Worker;
+  }> {
+    const runnerId = h.addRunner({ id: "runner-b", capacity: 1, projects: [projectB] });
+    const run = h.assign("ENG-2", projectB);
+    const worker = h.worker();
+    await worker.tick();
+    expect(stateOf(run)).toBe("running");
+    h.runner(runnerId).vanish(worktreeOf(run));
+    await worker.tick();
+    h.advance(ENDING_SIGNAL_GRACE_MS);
+    await worker.tick();
+    expect(ended(run).agentResult).toBe("ended-without-report");
+    await worker.close();
+    return { run, runnerId, restarted: h.worker() };
+  }
+
+  it("R9. 운영자가 워크트리를 지운 런은 되살아나지 않는다", async () => {
+    const { run, worker } = await closeWithoutReport();
+    updateRunRecords(h.db, run.id, { worktreeKept: "uncommitted-changes" });
+    expect(requestWorktreeRemoval(h.db, run.id, h.now)).toEqual({ ok: true });
+    await worker.tick();
+    expect(getRunWithRecords(h.db, run.id)?.records.worktreeRemovedAt).not.toBeNull();
+
+    h.advance(MINUTE);
+    await worker.tick();
+    expect(stateOf(run)).toBe("ended");
+  });
+
+  it("R10·T2. 되살아난 런이 다시 사라지면 유예를 거쳐 닫히고 다시 30분 창이 열린다", async () => {
+    const { run, runnerId, worker } = await closeWithoutReport();
+    h.advance(MINUTE);
+    h.runner(runnerId).reappear(worktreeOf(run));
+    await worker.tick();
+    expect(stateOf(run)).toBe("running");
+
+    h.advance(MINUTE);
+    h.runner(runnerId).vanish(worktreeOf(run));
+    await worker.tick();
+    expect(stateOf(run)).toBe("running");
+    h.advance(ENDING_SIGNAL_GRACE_MS - SECOND);
+    await worker.tick();
+    expect(stateOf(run)).toBe("running");
+    h.advance(SECOND);
+    await worker.tick();
+    expect(ended(run).agentResult).toBe("ended-without-report");
+    expect(timelineKinds(run)).toEqual(["closed", "revived", "ended"]);
+
+    h.advance(REVIVE_WINDOW_MS - SECOND);
+    h.runner(runnerId).reappear(worktreeOf(run));
+    await worker.tick();
+    expect(stateOf(run)).toBe("running");
+    expect(timelineKinds(run)).toEqual(["closed", "revived", "closed", "revived"]);
+  });
+
+  it("D4. 닫힌 사이 그 자리에서 다른 런이 시작됐어도 되살리고, 새 런 시작만 자리가 날 때까지 기다린다", async () => {
+    const { run, runnerId, worker } = await closeWithoutReport();
+    const next = h.assign("ENG-2", projectA);
+    await worker.tick();
+    expect(stateOf(next)).toBe("running");
+
+    h.advance(MINUTE);
+    h.runner(runnerId).reappear(worktreeOf(run));
+    await worker.tick();
+    expect(stateOf(run)).toBe("running");
+    expect(stateOf(next)).toBe("running");
+
+    const waiting = h.assign("ENG-3", projectA);
+    await worker.tick();
+    expect(stateOf(waiting)).toBe("queued");
+  });
+
+  it("같은 티켓을 뒤에 다시 맡긴 런이 있으면 되살리지 않는다", async () => {
+    const { run, runnerId, worker } = await closeWithoutReport();
+    h.assign("ENG-1", projectA);
+
+    h.advance(MINUTE);
+    h.runner(runnerId).reappear(worktreeOf(run));
+    await worker.tick();
+    expect(stateOf(run)).toBe("ended");
+  });
+
+  it("N1·N2. 닫히면 failed 사건이 열리고, 되살아난 틱에 그 사건이 해결되며 새 사건은 없다", async () => {
+    const { run, runnerId, worker } = await closeWithoutReport();
+    const opened = listOpenNotificationEvents(h.db);
+    expect(opened).toMatchObject([{ kind: "failed", cause: `failed:${run.id}` }]);
+    const seq = Math.max(...listNotificationChanges(h.db, 0).map((event) => event.seq));
+
+    h.advance(MINUTE);
+    h.runner(runnerId).reappear(worktreeOf(run));
+    await worker.tick();
+    expect(listOpenNotificationEvents(h.db)).toEqual([]);
+    expect(listNotificationChanges(h.db, seq)).toMatchObject([
+      { kind: "failed", cause: `failed:${run.id}`, resolvedAt: h.now },
+    ]);
+  });
+
+  it("T4. db runTimeline에 ended → running 상태 줄과 detail이 실린다", async () => {
+    const { run, runnerId, worker } = await closeWithoutReport();
+    h.advance(MINUTE);
+    h.runner(runnerId).reappear(worktreeOf(run));
+    await worker.tick();
+
+    const states = (runTimeline(h.db, run.id)?.entries ?? []).filter(
+      (entry) => entry.source === "state",
+    );
+    expect(states.slice(-2)).toMatchObject([
+      { from: "running", to: "ended", detail: "ended-without-report" },
+      { from: "ended", to: "running", detail: "live" },
+    ]);
+  });
+
+  it("T6b. 되살리면 run.revived를 런 문맥 키와 신호 종류와 함께 남긴다", async () => {
+    const { run, runnerId, worker } = await closeWithoutReport();
+    h.advance(MINUTE);
+    h.runner(runnerId).reappear(worktreeOf(run));
+    await worker.tick();
+
+    expect(
+      h.log.entries.filter((entry) => entry.event === "run.revived").map((entry) => entry.fields),
+    ).toMatchObject([
+      {
+        runId: run.id,
+        ticketKey: run.ticket.key,
+        runnerId,
+        workspaceId: run.workspaceId,
+        worktreeName: run.worktreeName,
+        signal: "live",
+      },
+    ]);
+  });
+
+  it("C1. 창 동안에는 결과 댓글을 달지 않는다", async () => {
+    const { run, worker } = await closeWithoutReport();
+    for (let minute = 0; minute < 29; minute += 1) {
+      h.advance(MINUTE);
+      await worker.tick();
+    }
+    expect(resultComments(run)).toEqual([]);
   });
 });
 

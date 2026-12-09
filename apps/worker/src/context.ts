@@ -50,6 +50,7 @@ export interface TickContext {
   prPolledAt: Map<RunId, number>;
   prReadRetries: Map<RunId, PrReadRetry>;
   agentCheckedAt: Map<RunId, number>;
+  revivalCheckedAt: Map<RunId, number>;
   unrecordedComments: Map<RunId, { id: CommentId; at: Date }>;
   ticketsGone: Set<RunId>;
   confirmedMerges: Set<RunId>;

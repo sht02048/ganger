@@ -1,19 +1,29 @@
 import { withLogContext } from "@ganger/log";
 import type { LogEvent } from "@ganger/log";
-import { AdapterError, summarizeRunOutcome } from "@ganger/core";
-import type { AgentCheck, PullRequestSnapshot, Tracker, WorktreeKeptReason } from "@ganger/core";
+import { AdapterError, decideRevival, summarizeRunOutcome, withinReviveWindow } from "@ganger/core";
+import type {
+  AgentCheck,
+  PullRequestSnapshot,
+  RunProgress,
+  Tracker,
+  WorktreeKeptReason,
+} from "@ganger/core";
 import {
   continueRunBlock,
   fillUnreadPrState,
   getRun,
   getRunWithRecords,
   getWorkspaceTrackerProject,
+  hasNewerRunOfTicket,
   listRunners,
   listRuns,
   inTransaction,
   markTrackerChanged,
   recordAgentCheck,
   recordPrReadError,
+  reviveRun,
+  sentDenialIds,
+  sentQuestionIds,
   updateRunRecords,
   worktreeTakenOverBy,
 } from "@ganger/db";
@@ -71,17 +81,81 @@ async function afterRun(
     await attempt(context, run, "run.tracker_update_failed", () => markMerged(context, run));
     return;
   }
-  await attempt(context, run, "run.result_comment_failed", () =>
-    commentResult(context, run, records),
-  );
+  if (run.startedAt !== null && (await followLateSignal(context, run, records, runnersById))) {
+    return;
+  }
+  const reviveWindowOpen = inReviveWindow(context, run, records);
+  if (!reviveWindowOpen) {
+    await attempt(context, run, "run.result_comment_failed", () =>
+      commentResult(context, run, records),
+    );
+  }
   if (run.startedAt !== null) {
     await attempt(context, run, "run.worktree_follow_up_failed", () =>
-      followWorktree(context, run, records, runnersById),
+      followWorktree(context, run, records, runnersById, reviveWindowOpen),
     );
   } else {
     context.prPolledAt.delete(run.id);
   }
   await attempt(context, run, "run.tracker_update_failed", () => markMerged(context, run));
+}
+
+function inReviveWindow(context: TickContext, run: EndedRun, records: RunRecords): boolean {
+  return (
+    run.startedAt !== null &&
+    records.worktreeRemovedAt === null &&
+    withinReviveWindow({ agentResult: run.agentResult, endedAt: run.endedAt, now: context.now() })
+  );
+}
+
+async function followLateSignal(
+  context: TickContext,
+  run: StartedEndedRun,
+  records: RunRecords,
+  runnersById: ReadonlyMap<StoredRunner["id"], StoredRunner>,
+): Promise<boolean> {
+  const { db, logger } = context;
+  if (!inReviveWindow(context, run, records)) {
+    context.revivalCheckedAt.delete(run.id);
+    return false;
+  }
+  const now = context.now();
+  const checkedAt = context.revivalCheckedAt.get(run.id);
+  if (checkedAt !== undefined && now.getTime() - checkedAt < AGENT_CHECK_INTERVAL_MS) return false;
+  context.revivalCheckedAt.set(run.id, now.getTime());
+  const stored = runnersById.get(run.runnerId);
+  if (stored === undefined || !stored.online) return false;
+  const runner = context.adapters.runner(stored);
+  let progress: RunProgress;
+  try {
+    const mailbox = await mailboxFor(context, stored, runner);
+    progress = await runner.pollRun({ mailbox, worktree: run.worktree, agentRef: run.agentRef });
+  } catch (error) {
+    logger.warn("run.agent_check_failed", { runId: run.id, error });
+    return false;
+  }
+  const decision = decideRevival({
+    progress,
+    endedAt: run.endedAt,
+    now,
+    newerRun: hasNewerRunOfTicket(db, run.id),
+    handled: { answered: sentQuestionIds(db, run.id), denied: sentDenialIds(db, run.id) },
+  });
+  if (decision?.kind !== "revive") return false;
+  const revived = tryWrite(context, run.id, () =>
+    reviveRun(db, run.id, { signal: decision.signal, now }),
+  );
+  if (revived?.ok !== true) return false;
+  context.revivalCheckedAt.delete(run.id);
+  context.agentCheckedAt.delete(run.id);
+  context.prPolledAt.delete(run.id);
+  context.unrecordedComments.delete(run.id);
+  logger.info("run.revived", {
+    ...runLogContext(run),
+    signal: decision.signal,
+    ms: now.getTime() - run.endedAt.getTime(),
+  });
+  return true;
 }
 
 async function attempt(
@@ -287,6 +361,7 @@ async function followWorktree(
   ended: StartedEndedRun,
   endedRecords: RunRecords,
   runnersById: ReadonlyMap<StoredRunner["id"], StoredRunner>,
+  reviveWindowOpen: boolean,
 ): Promise<void> {
   await followPreviousAgent(context, ended, endedRecords, runnersById.get(ended.runnerId));
   if (endedRecords.worktreeRemovedAt === null && endedRecords.worktreeRemoveRequestedAt !== null) {
@@ -304,6 +379,7 @@ async function followWorktree(
     context.prPolledAt.delete(run.id);
   }
   if (records.worktreeRemovedAt !== null || records.worktreeKept !== null) return;
+  if (reviveWindowOpen) return;
   switch (disposition) {
     case "remove-now":
       await removeWorktreeWithoutWork(context, run, runnersById.get(run.runnerId));

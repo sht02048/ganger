@@ -404,6 +404,7 @@ export const runStateChanges = sqliteTable(
     fromState: text("from_state", { enum: RUN_STATES }),
     toState: text("to_state", { enum: RUN_STATES }).notNull(),
     changedAt: timeMs("changed_at").notNull(),
+    detail: text("detail"),
   },
   (t) => [index("run_state_changes_run").on(t.runId, t.id)],
 );

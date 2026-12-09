@@ -5,6 +5,7 @@ import {
   checkManualRunnerChoice,
   pickRunner,
   summarizeRunOutcome,
+  withinReviveWindow,
   toRunId,
   transitionRun,
 } from "@ganger/core";
@@ -24,6 +25,7 @@ import type {
   PullRequestId,
   PullRequestSignals,
   ReadPrState,
+  RevivalSignal,
   Run,
   RunId,
   RunPlacement,
@@ -801,7 +803,14 @@ export function changeRunState(
         .where(where)
         .run();
     }
-    recordStateChange(db, runId, current.state, change.to, now);
+    recordStateChange(
+      db,
+      runId,
+      current.state,
+      change.to,
+      now,
+      change.to === "ended" ? change.agentResult : null,
+    );
     recordRunChange(db, runId, { now });
     onCommit(db, () =>
       log().info("run.state_changed", {
@@ -982,14 +991,105 @@ function recordStateChange(
   from: RunState | null,
   to: RunState,
   now: Date,
+  detail: string | null = null,
 ): void {
-  db.insert(runStateChanges).values({ runId, fromState: from, toState: to, changedAt: now }).run();
+  db.insert(runStateChanges)
+    .values({ runId, fromState: from, toState: to, changedAt: now, detail })
+    .run();
 }
 
 export interface RunStateChangeRecord {
   from: RunState | null;
   to: RunState;
   at: Date;
+  detail: string | null;
+}
+
+export type ReviveRunResult =
+  | { ok: true; run: StoredRun }
+  | {
+      ok: false;
+      reason:
+        | "not-found"
+        | "not-ended-without-report"
+        | "window-over"
+        | "worktree-removed"
+        | "newer-run";
+    };
+
+export function reviveRun(
+  db: Database,
+  runId: RunId,
+  input: { signal: RevivalSignal; now: Date },
+): ReviveRunResult {
+  return inTransaction(db, (): ReviveRunResult => {
+    const row = db.select().from(runs).where(eq(runs.id, runId)).get();
+    if (row === undefined) return { ok: false, reason: "not-found" };
+    if (
+      row.state !== "ended" ||
+      row.agentResult !== "ended-without-report" ||
+      row.startedAt === null ||
+      row.endedAt === null
+    ) {
+      return { ok: false, reason: "not-ended-without-report" };
+    }
+    if (
+      !withinReviveWindow({ agentResult: row.agentResult, endedAt: row.endedAt, now: input.now })
+    ) {
+      return { ok: false, reason: "window-over" };
+    }
+    if (row.worktreeRemovedAt !== null) return { ok: false, reason: "worktree-removed" };
+    if (hasNewerRun(db, row)) return { ok: false, reason: "newer-run" };
+    db.update(runs)
+      .set({
+        state: "running",
+        endedAt: null,
+        agentResult: null,
+        prState: null,
+        prReadError: null,
+        laterPrState: null,
+        laterPrStateAt: null,
+        worktreeKept: null,
+        worktreeRemoveRequestedAt: null,
+        reportBody: null,
+        todoSettledAt: null,
+        agentCheck: null,
+        agentStopRequestedAt: null,
+      })
+      .where(and(eq(runs.id, runId), eq(runs.state, "ended")))
+      .run();
+    recordStateChange(db, runId, "ended", "running", input.now, input.signal);
+    recordRunChange(db, runId, { now: input.now });
+    const run = getRun(db, runId);
+    if (run === null) throw new RunRowError(runId, "missing right after update");
+    return { ok: true, run };
+  });
+}
+
+export function hasNewerRunOfTicket(db: Database, runId: RunId): boolean {
+  const row = db.select().from(runs).where(eq(runs.id, runId)).get();
+  return row !== undefined && hasNewerRun(db, row);
+}
+
+function hasNewerRun(
+  db: Database,
+  run: Pick<RunRow, "id" | "trackerConnectionId" | "ticketKey" | "assignedAt">,
+): boolean {
+  return (
+    db
+      .select({ id: runs.id })
+      .from(runs)
+      .where(
+        and(
+          eq(runs.trackerConnectionId, run.trackerConnectionId),
+          eq(runs.ticketKey, run.ticketKey),
+          ne(runs.id, run.id),
+          gte(runs.assignedAt, run.assignedAt),
+        ),
+      )
+      .limit(1)
+      .get() !== undefined
+  );
 }
 
 export function listRunStateChanges(db: Database, runId: RunId): RunStateChangeRecord[] {
@@ -998,6 +1098,7 @@ export function listRunStateChanges(db: Database, runId: RunId): RunStateChangeR
       from: runStateChanges.fromState,
       to: runStateChanges.toState,
       at: runStateChanges.changedAt,
+      detail: runStateChanges.detail,
     })
     .from(runStateChanges)
     .where(eq(runStateChanges.runId, runId))

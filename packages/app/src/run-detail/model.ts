@@ -6,6 +6,7 @@ import type {
   PrReadError,
   PrState,
   QuestionKind,
+  RevivalSignal,
   RunId,
   RunnerId,
   RunState,
@@ -36,6 +37,8 @@ export type TimelineFact = { at: string } & (
   | { kind: "cancel-requested" }
   | { kind: "operator-message"; body: string; delivery: AgentMessageDelivery }
   | { kind: "ended"; agentResult: AgentResult; lastLine?: string }
+  | { kind: "closed"; agentResult: AgentResult }
+  | { kind: "revived"; signal: RevivalSignal }
   | { kind: "later-pr"; state: "merged" | "closed" }
   | { kind: "pr-opened" | "merged"; displayId: string }
   | { kind: "continued"; body: string; answers: ContinueAnswer | null }
@@ -80,6 +83,8 @@ export function timelineSideOf(kind: TimelineFact["kind"]): TimelineSide {
     case "checking-agent":
     case "cancel-requested":
     case "ended":
+    case "closed":
+    case "revived":
     case "later-pr":
     case "pr-opened":
     case "merged":

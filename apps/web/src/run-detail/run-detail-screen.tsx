@@ -1869,6 +1869,26 @@ function LaneEvent({
           )}
         </LaneAxisEvent>
       );
+    case "closed":
+      return (
+        <LaneAxisEvent
+          as="div"
+          title={timeline("closed")}
+          detail={domain(`agentResult.${event.agentResult}`)}
+          time={time}
+          tone="problem"
+        />
+      );
+    case "revived":
+      return (
+        <LaneAxisEvent
+          as="div"
+          title={timeline("revived")}
+          detail={timeline(`revivedBy.${event.signal}`)}
+          time={time}
+          tone="neutral"
+        />
+      );
     case "paused":
       return (
         <LaneAxisEvent

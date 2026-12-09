@@ -192,6 +192,15 @@
     "disconnected": "Disconnected",
     "reconnected": "다시 연결",
     "checking-agent": "에이전트 연결 확인 중",
+    "closed": "닫힘",
+    "revived": "되살림",
+    "revivedBy": {
+      "report": "에이전트가 늦게 완료 보고를 보냈어요",
+      "question": "에이전트가 질문을 보냈어요",
+      "permission": "에이전트가 Permission을 보냈어요",
+      "human-check": "에이전트가 Human Check를 보냈어요",
+      "live": "에이전트가 다시 보여요"
+    },
     "cancel-requested": "취소 요청",
     "ended": "종료",
     "later-pr": "이후 PR 상태",

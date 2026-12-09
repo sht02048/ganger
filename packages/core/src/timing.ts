@@ -81,6 +81,70 @@ export function decideEndingSignal(input: { signalSince: Date; now: Date }): "en
   return seenMs >= ENDING_SIGNAL_GRACE_MS ? "end" : "wait";
 }
 
+export const REVIVE_WINDOW_MS = 30 * 60 * 1000;
+
+export const REVIVAL_SIGNALS = ["report", "question", "permission", "human-check", "live"] as const;
+export type RevivalSignal = (typeof REVIVAL_SIGNALS)[number];
+
+export function withinReviveWindow(input: {
+  agentResult: AgentResult;
+  endedAt: Date;
+  now: Date;
+}): boolean {
+  return (
+    input.agentResult === "ended-without-report" &&
+    input.now.getTime() - input.endedAt.getTime() < REVIVE_WINDOW_MS
+  );
+}
+
+export type RevivalDecision =
+  | { kind: "revive"; signal: RevivalSignal }
+  | { kind: "late-signal"; signal: RevivalSignal }
+  | null;
+
+export function decideRevival(input: {
+  progress: RunProgress;
+  endedAt: Date;
+  now: Date;
+  newerRun: boolean;
+  handled: { answered: ReadonlySet<QuestionId>; denied: ReadonlySet<PermissionRequestId> };
+}): RevivalDecision {
+  if (
+    !withinReviveWindow({
+      agentResult: "ended-without-report",
+      endedAt: input.endedAt,
+      now: input.now,
+    })
+  ) {
+    return null;
+  }
+  const signal = revivalSignalOf(input.progress, input.handled);
+  if (signal === null) return null;
+  return { kind: input.newerRun ? "late-signal" : "revive", signal };
+}
+
+function revivalSignalOf(
+  progress: RunProgress,
+  handled: { answered: ReadonlySet<QuestionId>; denied: ReadonlySet<PermissionRequestId> },
+): RevivalSignal | null {
+  switch (progress.kind) {
+    case "reported":
+      return "report";
+    case "active": {
+      if (progress.permissionWaits.some((wait) => !handled.denied.has(wait.id))) {
+        return "permission";
+      }
+      const open = progress.questions.filter((question) => !handled.answered.has(question.id));
+      if (open.some((question) => question.kind === "human-check")) return "human-check";
+      if (open.length > 0) return "question";
+      return progress.liveness === "live" ? "live" : null;
+    }
+    case "ended-without-report":
+    case "worktree-gone":
+      return null;
+  }
+}
+
 export type ProgressResolution =
   | { kind: "continue"; state: "running" }
   | {
