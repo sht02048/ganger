@@ -372,6 +372,118 @@ export function DashList({ label, items }: { label: string; items: ReadonlyArray
   );
 }
 
+export type StatusKind = "result" | "commit";
+
+export interface StatusItem {
+  text: string;
+  kind: StatusKind;
+}
+
+export function StatusList({ label, items }: { label: string; items: ReadonlyArray<StatusItem> }) {
+  return (
+    <View testID="status-list" role="list" aria-label={label} style={styles.statusList}>
+      {items.map((item, index) => (
+        <View
+          key={`${index}:${item.text}`}
+          testID={`status-${item.kind}`}
+          role="listitem"
+          style={styles.statusRow}
+        >
+          <View aria-hidden style={styles.statusMark}>
+            {item.kind === "commit" ? (
+              <Text variant="code" tone="tertiary">
+                #
+              </Text>
+            ) : (
+              <CheckMarkIcon mark="ok" color={colors.progress} iconSize={size.checkIcon} />
+            )}
+          </View>
+          <View style={styles.statusText}>
+            {item.kind === "commit" ? (
+              <Text variant="code" tone="tertiary">
+                {item.text}
+              </Text>
+            ) : (
+              <Text variant="control" tone="primary">
+                {item.text}
+              </Text>
+            )}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export interface NumberedItem {
+  text: string;
+  note: string | null;
+}
+
+export function NumberedList({
+  label,
+  items,
+}: {
+  label: string;
+  items: ReadonlyArray<NumberedItem>;
+}) {
+  return (
+    <View testID="numbered-list" role="list" aria-label={label} style={styles.numberedList}>
+      {items.map((item, index) => (
+        <View
+          key={`${index}:${item.text}`}
+          accessible
+          role="listitem"
+          aria-label={[`${index + 1}. ${item.text}`, item.note]
+            .filter((part) => part !== null)
+            .join(", ")}
+          style={styles.numberedRow}
+        >
+          <View style={styles.listNumber}>
+            <Text variant="small" tone="secondary">
+              {index + 1}
+            </Text>
+          </View>
+          <View style={styles.numberedText}>
+            <Text variant="control" tone="primary">
+              {item.text}
+            </Text>
+            {item.note === null ? null : (
+              <Text variant="small" tone="tertiary">
+                {item.note}
+              </Text>
+            )}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export interface NoteItem {
+  label: string | null;
+  text: string;
+}
+
+export function NoteBox({ items, testID }: { items: ReadonlyArray<NoteItem>; testID: string }) {
+  return (
+    <View testID={testID} style={styles.noteBox}>
+      {items.map((item, index) => (
+        <View key={`${index}:${item.label ?? ""}`} style={styles.noteItem}>
+          {item.label === null ? null : (
+            <Text variant="small" tone="tertiary" weight="semibold">
+              {item.label}
+            </Text>
+          )}
+          <Text variant="meta" tone="secondary">
+            {item.text}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export interface TagItem {
   text: string;
   onPress: (() => void) | null;
@@ -1999,6 +2111,28 @@ const styles = StyleSheet.create({
   dashList: { gap: space.s1 },
   dashItem: { flexDirection: "row", gap: space.s2 },
   dashText: { flex: 1 },
+  statusList: { gap: space.px6 },
+  statusRow: { flexDirection: "row", alignItems: "center", gap: space.s2 },
+  statusMark: { width: size.checkIcon, alignItems: "center" },
+  statusText: { flex: 1 },
+  numberedList: { gap: space.s3 },
+  numberedRow: { flexDirection: "row", alignItems: "flex-start", gap: space.s3 },
+  listNumber: {
+    width: size.listNumber,
+    height: size.listNumber,
+    borderRadius: radius.full,
+    backgroundColor: colors.bgControl,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  numberedText: { flex: 1, gap: space.px2 },
+  noteBox: {
+    gap: space.s2,
+    padding: space.s3,
+    borderRadius: radius.card,
+    backgroundColor: colors.bgControl,
+  },
+  noteItem: { gap: space.px2 },
   tagList: { flexDirection: "row", flexWrap: "wrap", gap: space.px6 },
   tagListLinked: { rowGap: size.touchTarget - TAG_HEIGHT },
   tag: {

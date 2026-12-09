@@ -9,6 +9,7 @@ import {
   readHumanCheck,
   readQuestion,
   sentAnswerOf,
+  shortRefName,
 } from "./question.js";
 
 const OPERATOR_QUESTION =
@@ -486,6 +487,25 @@ describe("readHumanCheck", () => {
       kind: "pull-request",
       number: "12",
     });
+  });
+
+  test("gives a short name from the href, or the last path segment for a plain ref", () => {
+    expect(
+      shortRefName({
+        text: "https://github.com/acme/app/pull/12",
+        href: "https://github.com/acme/app/pull/12",
+      }),
+    ).toEqual({ kind: "pull-request", number: "12" });
+    expect(shortRefName({ text: "docs/guide/settings-guide.md", href: null })).toEqual({
+      kind: "text",
+      text: "settings-guide.md",
+    });
+    expect(shortRefName({ text: "apps/web/", href: null })).toEqual({ kind: "text", text: "web" });
+    expect(shortRefName({ text: "AGENTS.md", href: null })).toEqual({
+      kind: "text",
+      text: "AGENTS.md",
+    });
+    expect(shortRefName({ text: "/", href: null })).toEqual({ kind: "text", text: "/" });
   });
 
   test("names refs by the same rules as a question", () => {

@@ -10,6 +10,7 @@ import type { DashboardRun } from "../dashboard/model";
 import { fakeKeyboard } from "../testing/keyboard";
 import { demoInputHistory, demoRunDetail, demoRunPort } from "./run-port";
 import type { InputHistoryRead, RunPort, RunWrite, RunWriteOutcome } from "./run-port";
+import { colors } from "../design/tokens";
 import { RunSheets } from "./run-sheets";
 import type { OpenRunSheet } from "./run-sheets";
 
@@ -762,6 +763,135 @@ describe("Human Check 바로 답하기(GAN-38)", () => {
     expect(byLabel("에이전트에게 함께 보낼 말(선택)")).toBeNull();
     expect(footerLabels()).toEqual(["고쳐 주세요", "확인했어요"]);
     expect(write).not.toHaveBeenCalled();
+  });
+
+  const withFields = (
+    fields: Partial<
+      NonNullable<Extract<AppRunDetail["input"], { kind: "human-check" }>["structure"]>
+    >,
+  ): AppRunDetail => ({
+    ...demoRunDetail(checkRun),
+    input: {
+      kind: "human-check",
+      questionId: "q-2",
+      body: "PR #12 머지 확인",
+      answered: false,
+      structure: {
+        headline: "PR #12 머지 확인",
+        rest: ["설정 화면과 알림 연결 이전"],
+        checks: ["설정 화면 캡처 (PR 본문)", "리뷰 지적 2건은 다음 티켓으로"],
+        risk: ["옛 알림 연결 기록을 옮겨요", "revert 뒤 다시 연결"],
+        refs: [
+          {
+            text: "https://github.com/acme/app/pull/12",
+            href: "https://github.com/acme/app/pull/12",
+          },
+          { text: "docs/guide/settings-guide.md", href: null },
+        ],
+        status: ["판정 통과", "필수 CI 5개 통과", "head 1a2b3c4"],
+        effect: ["옛 알림 연결 기록을 옮겨요", "옛 줄을 지워요"],
+        undo: ["revert 뒤 다시 연결"],
+        checkItems: [
+          { text: "설정 화면 캡처", note: "PR 본문" },
+          { text: "리뷰 지적 2건은 다음 티켓으로", note: null },
+        ],
+        ...fields,
+      },
+    },
+  });
+  const testId = (id: string) => document.body.querySelector(`[data-testid="${id}"]`);
+  const PROBLEM_RGB = [colors.problem, colors.problemSoft, colors.problemBorder].map((hex) => {
+    const probe = document.createElement("div");
+    probe.style.color = hex;
+    return probe.style.color;
+  });
+  const usesProblemColor = (element: Element) =>
+    [element, ...element.querySelectorAll("*")].some((node) => {
+      if (!(node instanceof HTMLElement)) return false;
+      const style = getComputedStyle(node);
+      return [style.color, style.backgroundColor, style.borderColor].some((value) =>
+        PROBLEM_RGB.includes(value),
+      );
+    });
+
+  it("새 칸이 있으면 ✓ 줄, 회색 박스, 번호 붙은 확인할 것, 짧은 참고 칩을 차례로 보인다", async () => {
+    await open(
+      { kind: "run", run: checkRun, tab: "question" },
+      fakePort({ kind: "sent" }, withFields({})).port,
+    );
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("PR #12 머지 확인");
+    expect(text).toContain("설정 화면과 알림 연결 이전");
+    const status = byLabel("상태");
+    expect(
+      [...(status?.querySelectorAll('[data-testid="status-result"]') ?? [])].map(
+        (row) => row.textContent,
+      ),
+    ).toEqual(["판정 통과", "필수 CI 5개 통과"]);
+    const commit = status?.querySelector('[data-testid="status-commit"]');
+    expect(commit?.textContent).toBe("#head 1a2b3c4");
+    expect(commit?.querySelector('[aria-hidden="true"]')?.textContent).toBe("#");
+    const notes = testId("human-check-notes");
+    expect(notes?.textContent).toBe(
+      "머지하면옛 알림 연결 기록을 옮겨요 · 옛 줄을 지워요되돌리려면revert 뒤 다시 연결",
+    );
+    if (notes === null) throw new Error("no notes box");
+    expect(usesProblemColor(notes)).toBe(false);
+    expect(testId("human-check-risk")).toBeNull();
+    const checks = byLabel("확인할 것");
+    expect(
+      [...(checks?.querySelectorAll('[role="listitem"]') ?? [])].map((item) =>
+        item.getAttribute("aria-label"),
+      ),
+    ).toEqual(["1. 설정 화면 캡처, PR 본문", "2. 리뷰 지적 2건은 다음 티켓으로"]);
+    expect(checks?.textContent).toBe("1설정 화면 캡처PR 본문2리뷰 지적 2건은 다음 티켓으로");
+    const refs = byLabel("참고");
+    expect(
+      [...(refs?.querySelectorAll('[role="link"]') ?? [])].map((link) => link.textContent),
+    ).toEqual(["PR #12 ↗"]);
+    expect(refs?.textContent).toBe("PR #12 ↗settings-guide.md");
+    expect(text).not.toContain("docs/guide/");
+    expect(text.indexOf("판정 통과")).toBeLessThan(text.indexOf("머지하면"));
+    expect(text.indexOf("되돌리려면")).toBeLessThan(text.indexOf("확인할 것"));
+    expect(text.indexOf("확인할 것")).toBeLessThan(text.indexOf("참고"));
+    expect(footerLabels()).toEqual(["고쳐 주세요", "확인했어요"]);
+  });
+
+  it("참고 칩 링크를 누르면 원래 주소를 연다", async () => {
+    const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await open(
+      { kind: "run", run: checkRun, tab: "question" },
+      fakePort({ kind: "sent" }, withFields({})).port,
+    );
+    await press("PR #12 ↗");
+    expect(openURL).toHaveBeenCalledWith("https://github.com/acme/app/pull/12");
+  });
+
+  it("새 칸 응답에 옛 Risk만 있으면 회색 박스 안에 한 줄로 보인다", async () => {
+    await open(
+      { kind: "run", run: checkRun, tab: "question" },
+      fakePort(
+        { kind: "sent" },
+        withFields({ risk: ["되돌리기 쉬워요", "PR revert"], effect: [], undo: [], status: [] }),
+      ).port,
+    );
+    const notes = testId("human-check-notes");
+    expect(notes?.textContent).toBe("되돌리기 쉬워요 · PR revert");
+    if (notes === null) throw new Error("no notes box");
+    expect(usesProblemColor(notes)).toBe(false);
+    expect(byLabel("상태")).toBeNull();
+    expect(document.body.textContent).not.toContain("머지하면");
+  });
+
+  it("옛 서버 응답(새 칸 없음)이면 지금처럼 문단과 위험 줄을 보인다", async () => {
+    await open(
+      { kind: "run", run: checkRun, tab: "question" },
+      fakePort({ kind: "sent" }, structured(["하나"])).port,
+    );
+    expect(testId("human-check-risk")?.textContent).toBe("위험 · 되돌리기 쉬워요 · PR revert");
+    expect(testId("human-check-notes")).toBeNull();
+    expect(testId("numbered-list")).toBeNull();
+    expect(byLabel("근거")?.textContent).toContain("docs/plan.md");
   });
 
   it("구조가 없으면 첫 줄을 제목으로, 링크를 눌러 열 수 있게 보인다", async () => {

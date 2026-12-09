@@ -593,7 +593,18 @@
     "humanCheck": {
       "checks": "확인할 것",
       "refs": "근거",
-      "riskLine": "위험 · {risk}"
+      "riskLine": "위험 · {risk}",
+      "status": "상태",
+      "effect": "머지하면",
+      "undo": "되돌리려면",
+      "notes": "참고",
+      "linkRef": "{name} ↗",
+      "refName": {
+        "pullRequest": "PR #{number}",
+        "issue": "Issue #{number}",
+        "ciRun": "CI 실행 기록",
+        "commit": "커밋 {sha}"
+      }
     },
     "prDot": "PR에 문제가 있어요",
     "ticketCard": {
