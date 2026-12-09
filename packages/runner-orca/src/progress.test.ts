@@ -40,6 +40,7 @@ describe("decideProgress", () => {
       kind: "active",
       activity: { kind: "unknown" },
       unreportedStop: null,
+      liveness: "live",
       questions: [],
       permissionWaits: [
         {
@@ -63,6 +64,7 @@ describe("decideProgress", () => {
       permissionWaits: [],
       activity: { kind: "unknown" },
       unreportedStop: null,
+      liveness: "live",
     });
   });
 
@@ -79,6 +81,7 @@ describe("decideProgress", () => {
       permissionWaits: [],
       activity: { kind: "unknown" },
       unreportedStop: null,
+      liveness: "live",
     });
   });
 
@@ -96,6 +99,7 @@ describe("decideProgress", () => {
     expect(progress).toEqual({
       kind: "ended-without-report",
       detail: "agent exited and only its shell is left in the worktree",
+      signal: "shell-only",
     });
   });
 
@@ -120,7 +124,50 @@ describe("decideProgress", () => {
         worker: worker("worker-show-after-stop.json"),
         mails: [],
       }),
-    ).toEqual({ kind: "ended-without-report", detail: "agent exited: process_stopped" });
+    ).toEqual({
+      kind: "ended-without-report",
+      detail: "agent exited: process_stopped",
+      signal: "liveness-exited",
+    });
+  });
+
+  test("a lost or exited escalation ends the run while the agent is not live", () => {
+    for (const [liveness, signal] of [
+      ["unverifiable", "mail-lost"],
+      ["exited", "mail-lost"],
+    ] as const) {
+      expect(
+        decideProgress({
+          ...r2,
+          dispatchId: "ctx_000000000003",
+          worker: { ...r2.worker, liveness },
+          mails: mails("escalation-lost-full.json"),
+        }),
+      ).toEqual({
+        kind: "ended-without-report",
+        detail: "lost: Worker lost without reporting",
+        signal,
+      });
+    }
+  });
+
+  test("a live agent is active and carries its liveness, even behind a lost or exited mail (Q13)", () => {
+    const lost = mails("escalation-lost-full.json");
+    const exited = lost.map((mail) => ({
+      ...mail,
+      id: `${mail.id}_exited`,
+      payload:
+        typeof mail.payload === "string"
+          ? mail.payload.replace('"lost"', '"exited"')
+          : mail.payload,
+    }));
+    const progress = decideProgress({
+      ...r2,
+      dispatchId: "ctx_000000000003",
+      worker: { ...r2.worker, liveness: "live" },
+      mails: [...lost, ...exited],
+    });
+    expect(progress).toMatchObject({ kind: "active", liveness: "live" });
   });
 
   test("a report wins over every other signal; an unknown outcome is passed on", () => {

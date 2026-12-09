@@ -7,6 +7,8 @@ import type { RunnerLoadReading } from "../runner-load.js";
 import type {
   AgentSendResult,
   AgentActivity,
+  AgentLiveness,
+  EndingSignal,
   AgentQuestion,
   QuestionKind,
   CodeHost,
@@ -225,6 +227,8 @@ export interface FakeRunnerRun {
   log: string[];
   activity: AgentActivity;
   unreportedStop: UnreportedStop | null;
+  liveness: AgentLiveness | null;
+  endingSignal?: EndingSignal;
 }
 
 export const FAKE_AGENT_PROTOCOL = "## Fake protocol\n\n- ask the operator with ask.";
@@ -346,8 +350,20 @@ export class FakeRunner implements Runner {
     };
   }
 
-  vanish(worktree: WorktreeRef, detail = "agent terminal is gone"): void {
-    this.runAt(worktree).endedWithoutReport = detail;
+  vanish(
+    worktree: WorktreeRef,
+    detail = "agent terminal is gone",
+    signal: EndingSignal = "liveness-exited",
+  ): void {
+    const run = this.runAt(worktree);
+    run.endedWithoutReport = detail;
+    run.endingSignal = signal;
+  }
+
+  reappear(worktree: WorktreeRef): void {
+    const run = this.runAt(worktree);
+    run.endedWithoutReport = null;
+    run.liveness = "live";
   }
 
   interruptOnRunner(worktree: WorktreeRef, at: Date = new Date()): void {
@@ -461,6 +477,7 @@ export class FakeRunner implements Runner {
         log: [],
         activity: { kind: "unknown" },
         unreportedStop: null,
+        liveness: null,
       });
       if (this.loseNextStartResponse) {
         this.loseNextStartResponse = false;
@@ -548,7 +565,11 @@ export class FakeRunner implements Runner {
       if (found === null) return { kind: "worktree-gone" };
       if (found.report !== null) return { kind: "reported", report: found.report };
       if (found.endedWithoutReport !== null) {
-        return { kind: "ended-without-report", detail: found.endedWithoutReport };
+        return {
+          kind: "ended-without-report",
+          detail: found.endedWithoutReport,
+          ...(found.endingSignal === undefined ? {} : { signal: found.endingSignal }),
+        };
       }
       return {
         kind: "active",
@@ -556,6 +577,7 @@ export class FakeRunner implements Runner {
         permissionWaits: [...found.permissionWaits],
         activity: found.activity,
         unreportedStop: found.unreportedStop,
+        ...(found.liveness === null ? {} : { liveness: found.liveness }),
       };
     });
   }

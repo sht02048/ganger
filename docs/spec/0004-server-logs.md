@@ -98,7 +98,7 @@ info 줄 목록:
 | `webhook.received`                   | web `receive.ts`               | webhook 하나 처리 끝: `deliveryId`, `ticketKey`, 종류, `outcome`(recorded·duplicate), `ms`. 본문은 쓰지 않는다                                          |
 | `run.assigned`                       | db `assignRun`                 | 할당 결정: 런·티켓·Workspace·러너·저장소, `reason`(picked·chosen)                                                                                       |
 | `run.runner_chosen`                  | db `setQueuedRunRunner`        | Queued 런의 러너가 바뀜                                                                                                                                 |
-| `run.state_changed`                  | db `changeRunState`            | 런 상태 옮김 `from`·`to`, Ended면 에이전트 결과                                                                                                         |
+| `run.state_changed`                  | db `changeRunState`            | 런 상태 옮김 `from`·`to`, Ended면 에이전트 결과, 비정상 종료면 닫은 조건 `detail`                                                                       |
 | `runner.online_changed`              | db `recordRunnerCheck`         | 러너 Online↔Offline이 바뀜                                                                                                                              |
 | `runner.call`                        | runner-orca `OrcaRunner.run()` | 러너 쓰기 호출. 쓰기 동사는 `runner-call-log.ts`의 `WRITE_VERBS` 목록(worker-start, 답 보내기, 멈추기, 워크트리 지우기 등)이고 목록에 없는 호출은 debug |
 | `process.alive`                      | worker, 10분마다               | 지켜보는 런 수, 마지막 tick ms, 가동 초                                                                                                                 |

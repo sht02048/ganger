@@ -109,6 +109,7 @@ export interface RunRecords {
   mergedStateSetAt: Date | null;
   trackerComment: { id: CommentId; at: Date } | null;
   unreachableSince: Date | null;
+  endingSignalSince: Date | null;
   pausedSince: Date | null;
   pausedMs: number;
   pauseSource: PauseSource | null;
@@ -240,6 +241,7 @@ function toRunRecords(row: RunRow): RunRecords {
         ? null
         : { id: row.trackerCommentId, at: row.trackerCommentedAt },
     unreachableSince: row.unreachableSince,
+    endingSignalSince: row.endingSignalSince,
     pausedSince: row.pausedSince,
     pausedMs: row.pausedMs,
     pauseSource: row.pauseSource,
@@ -725,6 +727,7 @@ export type RunStateChange =
       prReadError?: PrReadError;
       runnerUnreached?: boolean;
       reportBody?: string;
+      detail?: string;
     };
 
 export type ChangeRunStateResult =
@@ -755,6 +758,7 @@ export function changeRunState(
     const pauseClock = {
       ...pauseClockAfter(db, runId, change.to, now),
       ...pauseSourceAfter(db, runId, change),
+      ...endingSignalAfter(change.to),
     };
     if (change.to === "ended") {
       const notStarted = current.state === "queued";
@@ -807,6 +811,7 @@ export function changeRunState(
         from: current.state,
         to: change.to,
         ...(change.to === "ended" ? { outcome: change.agentResult } : {}),
+        ...(change.to === "ended" && change.detail !== undefined ? { detail: change.detail } : {}),
       }),
     );
 
@@ -835,6 +840,10 @@ function pauseClockAfter(
       ? {}
       : { pausedMs: (row?.pausedMs ?? 0) + Math.max(0, now.getTime() - since.getTime()) };
   return { pausedSince: null, ...counted };
+}
+
+function endingSignalAfter(to: RunState): { endingSignalSince: null } | Record<string, never> {
+  return to === "running" || to === "waiting-for-input" ? {} : { endingSignalSince: null };
 }
 
 function pauseSourceAfter(
@@ -1051,6 +1060,7 @@ export function updateRunRecords(
     set.trackerCommentedAt = patch.trackerComment?.at ?? null;
   }
   if (patch.unreachableSince !== undefined) set.unreachableSince = patch.unreachableSince;
+  if (patch.endingSignalSince !== undefined) set.endingSignalSince = patch.endingSignalSince;
   if (patch.lastLog !== undefined) {
     set.lastLog = patch.lastLog === null ? null : patch.lastLog.slice(-LAST_LOG_LINES);
   }

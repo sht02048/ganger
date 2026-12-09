@@ -27,7 +27,7 @@ export type TimelineFact = { at: string } & (
   | { kind: "assigned" | "started" | "waiting-for-input" | "resumed" }
   | { kind: "paused"; lastLine?: string }
   | { kind: "unpaused" }
-  | { kind: "unreachable" | "disconnected" | "reconnected" }
+  | { kind: "unreachable" | "disconnected" | "reconnected" | "checking-agent" }
   | { kind: "question"; body: string; fullBody: string; choices: string[]; chosen: string | null }
   | { kind: "human-check" | "permission"; body: string }
   | { kind: "answer"; body: string; askedAt: string }
@@ -77,6 +77,7 @@ export function timelineSideOf(kind: TimelineFact["kind"]): TimelineSide {
     case "unreachable":
     case "disconnected":
     case "reconnected":
+    case "checking-agent":
     case "cancel-requested":
     case "ended":
     case "later-pr":

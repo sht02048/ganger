@@ -126,10 +126,14 @@ function orcaInbox(
   };
 }
 
-function polling(mails: ReadonlyArray<Mail>) {
+function polling(mails: ReadonlyArray<Mail>, liveness = "live") {
   const limits: number[] = [];
+  const workerShow = own("worker-show-working.json").replace(
+    /"liveness": *"live"/,
+    `"liveness": "${liveness}"`,
+  );
   const exec = new ScriptedExec()
-    .orca("orchestration worker-show", stdout(own("worker-show-working.json")))
+    .orca("orchestration worker-show", stdout(workerShow))
     .orca("orchestration task-list", stdout(own("task-list-full-dispatched.json")))
     .orca("orchestration inbox", orcaInbox(mails, limits))
     .orca("worktree ps", stdout(own("worktree-ps-agent-wait-working.json")));
@@ -186,10 +190,11 @@ describe.each(MAILBOXES)("mail behind an unread backlog over 100 ($path, 0231)",
   });
 
   test("a lost escalation behind the backlog ends the run without a report", async () => {
-    const { runner } = polling([...backlog(300, -86_400), LOST]);
+    const { runner } = polling([...backlog(300, -86_400), LOST], "unverifiable");
     expect(await runner.pollRun(runOn(mailbox))).toEqual({
       kind: "ended-without-report",
       detail: "lost: Worker lost without reporting",
+      signal: "mail-lost",
     });
   });
 

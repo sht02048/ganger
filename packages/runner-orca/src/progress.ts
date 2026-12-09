@@ -3,6 +3,7 @@ import type {
   AgentActivity,
   AgentQuestion,
   CompletionReport,
+  EndingSignal,
   PermissionWait,
   QuestionId,
   RunProgress,
@@ -43,7 +44,7 @@ export function decideProgress(input: ProgressInput): RunProgress {
     .filter(({ payload }) => payload?.dispatchId === input.dispatchId);
 
   const gone = endedWithoutReport(input, mails);
-  if (gone !== null) return { kind: "ended-without-report", detail: gone };
+  if (gone !== null) return { kind: "ended-without-report", ...gone };
 
   if (input.worktreeExists === false) return { kind: "worktree-gone" };
 
@@ -57,6 +58,9 @@ export function decideProgress(input: ProgressInput): RunProgress {
     permissionWaits: openPermissionWaits(mails),
     activity: activityOf(agentRowOf(input.worktreeRow, input.agentPaneKey ?? null)),
     unreportedStop: latestUnreportedStop(mails),
+    ...(input.worker.liveness === null || input.worker.liveness === undefined
+      ? {}
+      : { liveness: input.worker.liveness }),
   };
 }
 
@@ -169,17 +173,25 @@ export function completionReport(
 function endedWithoutReport(
   input: ProgressInput,
   mails: ReadonlyArray<{ mail: MailRow; payload: MailPayload | null }>,
-): string | null {
+): { detail: string; signal: EndingSignal } | null {
+  if (input.worker.liveness === "live") return null;
   const escalation = mails.find(
     ({ mail, payload }) =>
       mail.type === "escalation" &&
       (payload?.stopReason === "lost" || payload?.stopReason === "exited"),
   );
   if (escalation !== undefined) {
-    return `${escalation.payload?.stopReason ?? "lost"}: ${escalation.mail.subject ?? firstLine(escalation.mail.body)}`;
+    const reason = escalation.payload?.stopReason === "exited" ? "exited" : "lost";
+    return {
+      detail: `${reason}: ${escalation.mail.subject ?? firstLine(escalation.mail.body)}`,
+      signal: reason === "exited" ? "mail-exited" : "mail-lost",
+    };
   }
   if (input.worker.liveness === "exited") {
-    return `agent exited: ${input.worker.lastError ?? input.worker.stage ?? input.worker.state}`;
+    return {
+      detail: `agent exited: ${input.worker.lastError ?? input.worker.stage ?? input.worker.state}`,
+      signal: "liveness-exited",
+    };
   }
   const row = input.worktreeRow;
   if (
@@ -189,7 +201,10 @@ function endedWithoutReport(
     (row.agents ?? []).length === 0 &&
     (row.liveTerminalCount ?? 0) > 0
   ) {
-    return "agent exited and only its shell is left in the worktree";
+    return {
+      detail: "agent exited and only its shell is left in the worktree",
+      signal: "shell-only",
+    };
   }
   return null;
 }

@@ -680,6 +680,7 @@ describe("pollRun", () => {
       kind: "active",
       activity: { kind: "working", since: new Date("2026-11-17T16:08:15.671Z") },
       unreportedStop: null,
+      liveness: "live",
       questions: [],
       permissionWaits: [],
     });
@@ -699,6 +700,7 @@ describe("pollRun", () => {
       kind: "active",
       activity: { kind: "working", since: new Date("2026-11-17T16:08:15.671Z") },
       unreportedStop: null,
+      liveness: "live",
       questions: [
         {
           id: toQuestionId("msg_49acb8390fb2"),
@@ -765,6 +767,7 @@ describe("pollRun", () => {
     expect(await runnerWith(exec).pollRun(r3)).toEqual({
       kind: "ended-without-report",
       detail: "lost: Worker lost without reporting",
+      signal: "mail-lost",
     });
     expectNoConsumingCheck(exec);
   });

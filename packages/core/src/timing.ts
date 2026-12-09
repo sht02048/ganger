@@ -3,6 +3,7 @@ import type { PermissionRequestId, QuestionId } from "./ids.js";
 import type { AgentResult, RunState } from "./run.js";
 
 export const DISCONNECT_AFTER_MS = 5 * 60 * 1000;
+export const ENDING_SIGNAL_GRACE_MS = 5 * 60 * 1000;
 
 export interface TimeoutDecision {
   agentResult: Extract<
@@ -73,6 +74,11 @@ export function decideConnection(input: {
   if (input.unreachableSince === null) return "keep-watching";
   const failingMs = input.now.getTime() - input.unreachableSince.getTime();
   return failingMs >= DISCONNECT_AFTER_MS ? "disconnect" : "keep-watching";
+}
+
+export function decideEndingSignal(input: { signalSince: Date; now: Date }): "end" | "wait" {
+  const seenMs = input.now.getTime() - input.signalSince.getTime();
+  return seenMs >= ENDING_SIGNAL_GRACE_MS ? "end" : "wait";
 }
 
 export type ProgressResolution =
