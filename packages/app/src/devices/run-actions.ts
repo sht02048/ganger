@@ -30,7 +30,7 @@ import { prProblemsOf } from "../home/model.js";
 import { mergeViewOf } from "../pr-signals-view.js";
 import { availableRunControl } from "../run-control-view.js";
 import type { ServerGitHub } from "../pr-read-diagnosis.js";
-import { paragraphsOf, readHumanCheck, readQuestion } from "../question.js";
+import { humanCheckRiskOf, paragraphsOf, readHumanCheck, readQuestion } from "../question.js";
 import {
   answerOnceInput,
   cancelRunOnce,
@@ -217,10 +217,7 @@ function toRunInput(input: PendingInput): V1RunInput | null {
           : {
               structure: {
                 ...structure,
-                risk:
-                  structure.risk.length > 0
-                    ? structure.risk
-                    : [...structure.effect, ...structure.undo],
+                risk: humanCheckRiskOf(structure),
                 refs: structure.refs.map(({ text, href }) => ({ text, href })),
               },
             }),

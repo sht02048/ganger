@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   paragraphsOf,
   questionSummary,
+  humanCheckRiskOf,
   humanCheckStatusKind,
   linkName,
   readHumanCheck,
@@ -544,10 +545,10 @@ describe("readHumanCheck", () => {
       "PR #12 설정 화면 확인\n\nStatus: 판정 통과, 필수 CI 5개 통과, head 1a2b3c4",
     );
     expect(check?.status).toEqual(["판정 통과", "필수 CI 5개 통과", "head 1a2b3c4"]);
-    expect(check?.status.map(humanCheckStatusKind)).toEqual(["done", "done", "commit"]);
-    expect(humanCheckStatusKind("head 1a2b3c")).toBe("done");
+    expect(check?.status.map(humanCheckStatusKind)).toEqual(["result", "result", "commit"]);
+    expect(humanCheckStatusKind("head 1a2b3c")).toBe("result");
     expect(humanCheckStatusKind(`head ${"a".repeat(40)}`)).toBe("commit");
-    expect(humanCheckStatusKind(`head ${"a".repeat(41)}`)).toBe("done");
+    expect(humanCheckStatusKind(`head ${"a".repeat(41)}`)).toBe("result");
   });
 
   test("reads Effect and Undo apart from the old Risk", () => {
@@ -577,6 +578,23 @@ describe("readHumanCheck", () => {
     });
   });
 
+  test("falls back to splitting at every comma when a bracket is left open", () => {
+    expect(readHumanCheck("확인해 주세요\n\nCheck: 화면 (설정, 알림, 문구")?.checks).toEqual([
+      "화면 (설정",
+      "알림",
+      "문구",
+    ]);
+  });
+
+  test("gives screens without Effect and Undo sections the old risk, or Effect then Undo", () => {
+    const fresh = readHumanCheck("확인해 주세요\n\nEffect: 옛 기록을 옮겨요\n\nUndo: revert");
+    const old = readHumanCheck(REVIEW_BEFORE_MERGE);
+    expect(fresh === null ? null : humanCheckRiskOf(fresh)).toEqual(["옛 기록을 옮겨요", "revert"]);
+    expect(old === null ? null : humanCheckRiskOf(old)).toEqual([
+      "되돌리기 쉬워요 · 위키 화면만 · PR revert",
+    ]);
+  });
+
   test("reads an old Risk-only body as risk with no Effect or Undo", () => {
     const check = readHumanCheck(REVIEW_BEFORE_MERGE);
     expect(check?.risk).toEqual(["되돌리기 쉬워요 · 위키 화면만 · PR revert"]);
@@ -594,7 +612,12 @@ describe("readHumanCheck", () => {
     const check = readHumanCheck(body);
     expect(check?.headline).toBe("PR #12 설정 화면 확인");
     expect(check?.rest).toEqual(["설정 화면과 알림 연결 이전"]);
-    expect(check?.status.map(humanCheckStatusKind)).toEqual(["done", "done", "done", "commit"]);
+    expect(check?.status.map(humanCheckStatusKind)).toEqual([
+      "result",
+      "result",
+      "result",
+      "commit",
+    ]);
     expect(check?.checkItems.map((item) => item.note)).toEqual([
       "PR 본문",
       "꺼진 알림에도 요청, 만료 뒤 연결됨 표시",

@@ -78,7 +78,7 @@ export interface HumanCheckItem {
   note: string | null;
 }
 
-export type HumanCheckStatusKind = "commit" | "done";
+export type HumanCheckStatusKind = "commit" | "result";
 
 export interface HumanCheckStructure {
   headline: string;
@@ -147,7 +147,12 @@ const CLOSING = new Set([")", "）", "]"]);
 const SEPARATORS = new Set([",", "，"]);
 
 export function humanCheckStatusKind(item: string): HumanCheckStatusKind {
-  return STATUS_COMMIT.test(item.trim()) ? "commit" : "done";
+  return STATUS_COMMIT.test(item.trim()) ? "commit" : "result";
+}
+
+export function humanCheckRiskOf(structure: HumanCheckStructure): string[] {
+  if (structure.risk.length > 0) return structure.risk;
+  return [...structure.effect, ...structure.undo];
 }
 
 function listOf(lines: ReadonlyArray<string>): string[] {
@@ -174,6 +179,7 @@ function splitOutsideBrackets(line: string): string[] {
     offset += char.length;
   }
   parts.push(line.slice(start));
+  if (depth > 0) return line.split(/[,，]/);
   return parts;
 }
 
