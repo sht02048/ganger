@@ -106,7 +106,7 @@ describe("크롬 재질 설정 변경", () => {
     expect(latest()).toBe("solid");
   });
 
-  it("처음 읽기가 실패하면 재질을 바꾸지 않아 처음 값 solid에 머문다", async () => {
+  it("처음 읽기가 실패하면 재질을 알리지 않는다", async () => {
     const { source } = fakeSource({ increaseContrast: () => Promise.reject(new Error("no")) });
     const { latest } = watch(source);
     await settle();
