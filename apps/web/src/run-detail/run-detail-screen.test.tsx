@@ -592,6 +592,30 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     expect(shown).not.toContain("docs/guide/");
   });
 
+  it("Effect·Undo 가 있으면 옛 Risk 줄은 박스에 붙이지 않는다(GAN-55)", () => {
+    const { db, ids } = seedDatabase();
+    const id = ids.get("ACME-11");
+    if (id === undefined) throw new Error("no ACME-11");
+    const body = [
+      "PR #12 머지 확인",
+      "",
+      "Effect: 옛 기록을 옮겨요",
+      "",
+      "Risk: 되돌리기 쉬워요",
+      "",
+      "Refs: N/A, docs/guide/settings-guide.md",
+    ].join("\n");
+    recordRunQuestions(db, id, [
+      { id: toQuestionId("q-56"), kind: "human-check", body, options: [], askedAt: minutes(50) },
+    ]);
+    const brief = text(render(page(db, id)).split("data-human-check-brief")[1] ?? "");
+    expect(brief).toContain("옛 기록을 옮겨요");
+    expect(brief).not.toContain("되돌리기 쉬워요");
+    expect(brief).toContain("N/A");
+    expect(brief).toContain("settings-guide.md");
+    expect(brief).not.toContain("docs/guide/");
+  });
+
   it("Question 은 띠의 답하기가 보조 버튼이고 노란 버튼은 보내기 하나다", () => {
     const { db, ids } = seedDatabase();
     const id = ids.get("ACME-11");

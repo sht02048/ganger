@@ -8,7 +8,7 @@ import {
   isHumanCheckNoteTooLong,
   readHumanCheck,
 } from "@ganger/app/question";
-import type { QuestionRef } from "@ganger/app/question";
+import type { HumanCheckStructure, QuestionRef } from "@ganger/app/question";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { refNameText } from "./question-answer";
@@ -71,7 +71,12 @@ function linked(texts: ReadonlyArray<string>) {
   return texts.map((text, index) => <Linked key={index} text={text} />);
 }
 
-const FILE_PATH = /^[^\s/]*(?:\/[^\s/]+)+$/;
+const FILE_PATH = /^[^\s/]*(?:\/[^\s/]+)*\/[^\s/]+\.[A-Za-z0-9]+$/;
+
+function legacyRiskLine(structure: HumanCheckStructure): string[] {
+  if (structure.effect.length > 0 || structure.undo.length > 0) return [];
+  return structure.risk.length === 0 ? [] : [structure.risk.join(" · ")];
+}
 
 function refText(ref: QuestionRef, t: ReturnType<typeof useTranslations<"question">>): string {
   if (ref.name.kind === "text" && FILE_PATH.test(ref.text)) return ref.text.split("/").at(-1) ?? "";
@@ -102,7 +107,7 @@ export function HumanCheckRequest({
         }))}
         effect={linked(structure.effect)}
         undo={linked(structure.undo)}
-        risk={linked(structure.risk.length === 0 ? [] : [structure.risk.join(" · ")])}
+        risk={linked(legacyRiskLine(structure))}
         refs={structure.refs.map((ref) => ({ text: refText(ref, t), href: ref.href }))}
         labels={{
           checks: t("humanCheck.checks"),
