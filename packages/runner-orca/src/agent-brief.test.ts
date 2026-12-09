@@ -59,25 +59,55 @@ describe("ASK_GUIDE", () => {
     expect(ASK_GUIDE).toContain("`thread_id`가 기억한 `messageId`인 메일만 이 요청의 답이다");
   });
 
-  test("tells the agent to write a Human Check as headline, then Check, Risk and Refs", () => {
+  test("tells the agent to write a Human Check as headline, description, Status, Check, Effect, Undo and Refs", () => {
     const section = ASK_GUIDE.slice(ASK_GUIDE.indexOf("## 사람의 확인을 요청할 때"));
     const order = [
-      "첫 줄에 무엇을 확인하고 무엇을 할지 한 줄 제목",
-      "`Check:` 뒤에 확인할 것",
-      "`Risk:` 뒤에 위험과 되돌리는 법",
+      "첫 줄에 무엇을 확인할지 짧은 한 줄 제목",
+      "둘째 줄에 짧은 설명 한 줄(선택). 제목을 되풀이하지 않는다",
+      "`Status:` 뒤에 판정·필수 CI·독립 리뷰 결과",
+      "`Check:` 아래에 사람이 볼 것만 `- ` 줄로 쓴다",
+      "`Effect:` 뒤에 이 일이 끝나면 무엇이 바뀌는지",
+      "`Undo:` 뒤에 되돌리는 법",
       "`Refs:` 뒤에 링크·파일 경로",
     ].map((part) => section.indexOf(part));
     expect(order.every((index) => index >= 0)).toBe(true);
     expect(order).toEqual(order.toSorted((a, b) => a - b));
-    expect(section).toContain("라벨 `Check:` `Risk:` `Refs:`는 영어 그대로 줄 맨 앞에 쓰고");
+    expect(section).toContain(
+      "라벨 `Status:` `Check:` `Effect:` `Undo:` `Refs:`는 영어 그대로 줄 맨 앞에 쓰고",
+    );
+    expect(section).not.toContain("`Risk:`");
+  });
+
+  test("keeps risk out of Check, results in Status and degree words out of the body", () => {
+    const section = ASK_GUIDE.slice(ASK_GUIDE.indexOf("## 사람의 확인을 요청할 때"));
+    expect(section).toContain("`Effect:` `Undo:`에만 쓰고 `Check:`에 다시 쓰지 않는다");
+    expect(section).toContain(
+      "판정·필수 CI·독립 리뷰 결과는 설명이나 `Check:`가 아니라 `Status:`에 쓴다",
+    );
+    expect(section).toContain(
+      "쉬워요/어려워요, 영향 큼 같은 정도 표현은 쓰지 않는다. 바뀌는 것과 되돌리는 법만 쓴다",
+    );
+  });
+
+  test("tells the agent to ask instead of sending a Human Check while a failure remains", () => {
+    expect(ASK_GUIDE).toContain(
+      "실패가 남아 있으면 Human Check를 보내지 않고 질문(`ask`)으로 묻는다",
+    );
   });
 
   test("shows one Human Check body example that the screen splits into sections", () => {
     const section = ASK_GUIDE.slice(ASK_GUIDE.indexOf("## 사람의 확인을 요청할 때"));
     const example = /- 확인 본문 예:\n\n {2}```\n([\s\S]*?)\n {2}```/.exec(section)?.[1];
     const lines = (example ?? "").split("\n").map((line) => line.replace(/^ {2}/, ""));
-    expect(lines[0]).toBe("PR #12 설정 화면을 확인해 주세요");
-    expect(lines.filter((line) => /^(Check|Risk|Refs): \S/.test(line))).toHaveLength(3);
+    const body = lines.join("\n");
+    expect(lines.slice(0, 2)).toEqual(["PR #12 설정 화면 확인", "설정 화면과 알림 연결 이전"]);
+    expect(lines.filter((line) => /^(Status|Effect|Undo|Refs): \S/.test(line))).toHaveLength(4);
+    expect(lines).toContain("Check:");
+    expect(lines.filter((line) => line.startsWith("- "))).toHaveLength(2);
+    expect(body).toMatch(/^Status: .*, head [0-9a-f]{7}$/m);
+    expect(body).toContain("https://github.com/acme/app/pull/12");
+    expect(body).not.toMatch(/^Risk:/m);
+    expect(body).not.toMatch(/쉬워요|어려워요|영향 큼/);
   });
 
   test("does not ask the agent to spell out what each answer does", () => {
