@@ -1,5 +1,6 @@
 import {
   NOTIFICATION_OVERVIEW_MIN_CONTRACT_VERSION,
+  clientContractHeaders,
   V1_NOTIFICATION_PATHS,
   V1_PATHS,
   appDashboardResponseSchema,
@@ -315,7 +316,7 @@ export function createV1Client(
   fetcher: FetchLike,
   { server, token }: { server: string; token: string },
 ): V1Client & V1RunsClient & V1PushClient {
-  const authorized = { authorization: `Bearer ${token}` };
+  const authorized = { authorization: `Bearer ${token}`, ...clientContractHeaders() };
   let contractVersion: number | null = null;
   let serverVersion: string | null = null;
   const remember = (meta: V1Meta) => {

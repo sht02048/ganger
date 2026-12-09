@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   NOT_STARTED_AGENT_RESULTS,
+  REVIVE_WINDOW_MS,
   checkAssignment,
   checkManualRunnerChoice,
   pickRunner,
@@ -1094,6 +1095,116 @@ function hasNewerRun(
       .limit(1)
       .get() !== undefined
   );
+}
+
+export type RecordLateSignalResult =
+  | { ok: true; target: StoredRun }
+  | {
+      ok: false;
+      reason: "not-found" | "not-ended-without-report" | "already-recorded" | "no-newer-run";
+    };
+
+export function recordLateSignal(
+  db: Database,
+  runId: RunId,
+  input: { signal: RevivalSignal; now: Date },
+): RecordLateSignalResult {
+  return inTransaction(db, (): RecordLateSignalResult => {
+    const row = getRunRow(db, runId);
+    if (row === undefined) return { ok: false, reason: "not-found" };
+    if (row.state !== "ended" || row.agentResult !== "ended-without-report") {
+      return { ok: false, reason: "not-ended-without-report" };
+    }
+    if (row.lateSignal !== null) return { ok: false, reason: "already-recorded" };
+    const target = lateSignalTargetOf(
+      listRuns(db, { ticket: { connection: row.trackerConnectionId, key: row.ticketKey } }),
+      row.id,
+      input.now,
+    );
+    if (target === null) return { ok: false, reason: "no-newer-run" };
+    db.update(runs)
+      .set({ lateSignal: input.signal, lateSignalAt: input.now })
+      .where(and(eq(runs.id, runId), isNull(runs.lateSignal)))
+      .run();
+    recordRunChange(db, runId, { now: input.now });
+    recordRunChange(db, target.id, { now: input.now });
+    return { ok: true, target };
+  });
+}
+
+export interface LateSignal {
+  from: StoredRun;
+  fromNumber: number;
+  to: StoredRun;
+  signal: RevivalSignal;
+  at: Date;
+}
+
+function lateSignalTargetOf(
+  ticketRuns: ReadonlyArray<StoredRun>,
+  fromId: RunId,
+  at: Date,
+): StoredRun | null {
+  const index = ticketRuns.findIndex((run) => run.id === fromId);
+  if (index === -1) return null;
+  const later = ticketRuns
+    .slice(index + 1)
+    .filter((run) => run.assignedAt.getTime() <= at.getTime());
+  return later.at(-1) ?? null;
+}
+
+function lateSignalsOf(db: Database, rows: ReadonlyArray<RunRow>): LateSignal[] {
+  const ticketRuns = new Map<string, StoredRun[]>();
+  return rows.flatMap((row) => {
+    if (row.lateSignal === null || row.lateSignalAt === null) return [];
+    const key = `${row.trackerConnectionId}\u0000${row.ticketKey}`;
+    let siblings = ticketRuns.get(key);
+    if (siblings === undefined) {
+      siblings = listRuns(db, {
+        ticket: { connection: row.trackerConnectionId, key: row.ticketKey },
+      });
+      ticketRuns.set(key, siblings);
+    }
+    const to = lateSignalTargetOf(siblings, row.id, row.lateSignalAt);
+    if (to === null) return [];
+    return [
+      {
+        from: toStoredRun(row),
+        fromNumber: siblings.findIndex((run) => run.id === row.id) + 1,
+        to,
+        signal: row.lateSignal,
+        at: row.lateSignalAt,
+      },
+    ];
+  });
+}
+
+export function listLateSignalsTo(db: Database, runId: RunId): LateSignal[] {
+  const target = getRunRow(db, runId);
+  if (target === undefined) return [];
+  const rows = db
+    .select()
+    .from(runs)
+    .where(
+      and(
+        eq(runs.trackerConnectionId, target.trackerConnectionId),
+        eq(runs.ticketKey, target.ticketKey),
+        isNotNull(runs.lateSignal),
+      ),
+    )
+    .all();
+  return lateSignalsOf(db, rows).filter((signal) => signal.to.id === runId);
+}
+
+export function listOpenLateSignals(db: Database, now: Date): LateSignal[] {
+  const rows = db
+    .select()
+    .from(runs)
+    .where(
+      and(isNotNull(runs.lateSignal), gt(runs.endedAt, new Date(now.getTime() - REVIVE_WINDOW_MS))),
+    )
+    .all();
+  return lateSignalsOf(db, rows);
 }
 
 export function listRunStateChanges(db: Database, runId: RunId): RunStateChangeRecord[] {

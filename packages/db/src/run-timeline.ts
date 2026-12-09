@@ -4,6 +4,7 @@ import type {
   PermissionRequestId,
   PrState,
   QuestionId,
+  RevivalSignal,
   RunControl,
   RunId,
   RunnerId,
@@ -56,9 +57,11 @@ export type RunTimelineEntry =
         | "unreachable"
         | "checking-agent"
         | "paused"
+        | "late-signal"
         | "ended";
       agentResult?: AgentResult;
       prState?: PrState;
+      signal?: RevivalSignal;
     }
   | {
       at: Date;
@@ -169,6 +172,8 @@ function selectRuns(db: Database, where: SQL): Array<TimelineRun & RunTimes> {
       startedAt: runs.startedAt,
       unreachableSince: runs.unreachableSince,
       endingSignalSince: runs.endingSignalSince,
+      lateSignal: runs.lateSignal,
+      lateSignalAt: runs.lateSignalAt,
       pausedSince: runs.pausedSince,
       endedAt: runs.endedAt,
     })
@@ -185,6 +190,8 @@ interface RunTimes {
   startedAt: Date | null;
   unreachableSince: Date | null;
   endingSignalSince: Date | null;
+  lateSignal: RevivalSignal | null;
+  lateSignalAt: Date | null;
   pausedSince: Date | null;
   endedAt: Date | null;
 }
@@ -267,6 +274,15 @@ function runEntries(run: TimelineRun & RunTimes): RunTimelineEntry[] {
   moment(run.unreachableSince, "unreachable");
   moment(run.endingSignalSince, "checking-agent");
   moment(run.pausedSince, "paused");
+  if (run.lateSignal !== null && run.lateSignalAt !== null) {
+    entries.push({
+      at: run.lateSignalAt,
+      source: "run",
+      runId: run.id,
+      event: "late-signal",
+      signal: run.lateSignal,
+    });
+  }
   if (run.endedAt !== null) {
     entries.push({
       at: run.endedAt,

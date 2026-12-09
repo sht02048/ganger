@@ -289,6 +289,7 @@ Testers may run an older or newer Ganger server than the app was built with. The
 - The server sends its contract version (`CONTRACT_VERSION`) and the oldest app contract it accepts (`MIN_CLIENT_CONTRACT_VERSION`, sent as `minClientContractVersion`) with every response.
 - The app has its own contract version (`APP_CONTRACT_VERSION`, the same number when the app was built) and the oldest server contract it needs (`MIN_SERVER_CONTRACT_VERSION`).
 - They work together when the server's contract version is at least the app's `MIN_SERVER_CONTRACT_VERSION` and the app's contract version is at least the server's `MIN_CLIENT_CONTRACT_VERSION`. Otherwise the app asks to update the app or the server, keeps the last data it showed, and turns off actions.
+- From contract 11 the app also sends its own contract version in the `x-ganger-contract-version` header with every request. The server remembers the last version each device sent for push, reads the header for each request, and sends a value an older app cannot read only to apps that sent a high enough version. The late signal notification (`late-signal`, contract 11) works this way: older apps don't see it in the notification feed, the notification overview, or push. Requests without the header count as an older app.
 
 Raise the numbers in the change that changes the mobile API, not at release time:
 

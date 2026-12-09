@@ -8,6 +8,7 @@ import {
   removeDevice,
   saveDevicePushSettings,
   saveRunner,
+  seeDeviceByTokenHash,
   settleRunTodo,
   syncNotificationEvents,
 } from "@ganger/db";
@@ -175,6 +176,23 @@ describe("worker 의 Expo 푸시(M10~M16, M23, M33, M40)", () => {
 
     const sent = expo.take();
     expect(sent.map((message) => message.to)).toEqual(["ExponentPushToken[no-question]"]);
+  });
+
+  it("늦은 신호 사건은 계약 11 이상으로 접속한 기기에만 보내고, 헤더 없는 요청은 기록한 계약을 낮추지 않는다(D5)", async () => {
+    addPushDevice("ExponentPushToken[old]");
+    addPushDevice("ExponentPushToken[new]");
+    seeDeviceByTokenHash(h.db, "hash-ExponentPushToken[old]", clock, 10);
+    seeDeviceByTokenHash(h.db, "hash-ExponentPushToken[new]", clock, 11);
+    seeDeviceByTokenHash(h.db, "hash-ExponentPushToken[new]", clock, null);
+    sync([runCause(1, "late-signal"), runCause(2, "failed")]);
+    await delivery().run();
+
+    const sent = expo.take().map((message) => [message.to, message.data]);
+    expect(sent).toEqual([
+      ["ExponentPushToken[old]", expect.objectContaining({ eventId: 2 })],
+      ["ExponentPushToken[new]", expect.objectContaining({ eventId: 1 })],
+      ["ExponentPushToken[new]", expect.objectContaining({ eventId: 2 })],
+    ]);
   });
 
   it("지운 기기로는 보내지 않는다", async () => {
@@ -842,6 +860,7 @@ describe("withBadge", () => {
     enabled,
     groups: ALL_GROUPS,
     badge,
+    contractVersion: null,
   });
 
   it("알림에는 badge 를 싣고, 알림이 없는 기기는 마지막 숫자와 다를 때만 숫자만 담은 푸시를 더한다", () => {

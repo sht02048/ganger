@@ -52,6 +52,7 @@ export function groupOf(kind: NotificationKind): NotificationGroup {
       return "humanCheckRequest";
     case "failed":
     case "disconnected":
+    case "late-signal":
       return "failedDisconnected";
     case "runner-offline":
     case "runner-auth":

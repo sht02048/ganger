@@ -194,6 +194,7 @@
     "checking-agent": "에이전트 연결 확인 중",
     "closed": "닫힘",
     "revived": "되살림",
+    "late-signal": "{number}회차 에이전트가 늦게 보고함",
     "revivedBy": {
       "report": "에이전트가 늦게 완료 보고를 보냈어요",
       "question": "에이전트가 질문을 보냈어요",

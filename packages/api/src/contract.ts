@@ -1,4 +1,5 @@
-export const CONTRACT_VERSION = 10;
+export const CONTRACT_VERSION = 11;
+export const CLIENT_CONTRACT_HEADER = "x-ganger-contract-version";
 export const MIN_CLIENT_CONTRACT_VERSION = 1;
 
 export const APP_CONTRACT_VERSION = CONTRACT_VERSION;
@@ -25,4 +26,13 @@ export function contractFit(server: ServerContract, app: AppContract = THIS_APP)
   if (app.contractVersion < server.minClientContractVersion) return "update-app";
   if (server.contractVersion < app.minServerContractVersion) return "update-server";
   return "compatible";
+}
+
+export function parseClientContractVersion(value: string | null): number | null {
+  if (value === null || !/^[1-9]\d{0,8}$/u.test(value.trim())) return null;
+  return Number(value.trim());
+}
+
+export function clientContractHeaders(): Record<string, string> {
+  return { [CLIENT_CONTRACT_HEADER]: String(APP_CONTRACT_VERSION) };
 }

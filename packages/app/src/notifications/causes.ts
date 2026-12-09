@@ -1,7 +1,13 @@
 import { usageLimitsAt } from "@ganger/core";
 import type { RunId } from "@ganger/core";
-import { getRunWithRecords, listRunners, toWorkspaceId } from "@ganger/db";
-import type { Database, NotificationCause, NotificationTarget, StoredRunner } from "@ganger/db";
+import { getRunWithRecords, listOpenLateSignals, listRunners, toWorkspaceId } from "@ganger/db";
+import type {
+  Database,
+  LateSignal,
+  NotificationCause,
+  NotificationTarget,
+  StoredRunner,
+} from "@ganger/db";
 import { loadHomePage } from "../home/load.js";
 import type { HomePage, HomeRun } from "../home/model.js";
 import { ALL_WORKSPACES, runnerIssueCause } from "../shell/model.js";
@@ -10,6 +16,7 @@ import {
   disconnectedContent,
   failedContent,
   humanCheckContent,
+  lateSignalContent,
   permissionContent,
   questionContent,
   runnerAuthContent,
@@ -144,17 +151,40 @@ function runnerCauses(
   return causes;
 }
 
+function lateSignalCause(signal: LateSignal): NotificationCauseWithContent {
+  const { from, to } = signal;
+  return {
+    kind: "late-signal",
+    cause: `late-signal:${from.id}`,
+    target: {
+      kind: "run",
+      runId: to.id,
+      workspaceId: to.workspaceId,
+      ticketKey: to.ticket.key,
+    },
+    subject: to.ticket.key,
+    detail: signal.signal,
+    content: lateSignalContent({
+      ticketTitle: to.ticketTitle,
+      fromNumber: signal.fromNumber,
+      signal: signal.signal,
+    }),
+  };
+}
+
 export function notificationCauses(
   page: HomePage,
   runners: ReadonlyArray<StoredRunner>,
   now: Date,
   context: NotificationCauseContext = { timeZone: localTimeZone(), reportOf: NO_REPORTS },
+  lateSignals: ReadonlyArray<LateSignal> = [],
 ): NotificationCauseWithContent[] {
   return [
     ...page.attention.flatMap(({ run }) => {
       const cause = runCause(run, context);
       return cause === null ? [] : [cause];
     }),
+    ...lateSignals.map(lateSignalCause),
     ...runners.flatMap((runner) => runnerCauses(runner, now, context)),
   ];
 }
@@ -165,10 +195,13 @@ export function loadNotificationCauses(
   reportOf: NotificationCauseContext["reportOf"] = NO_REPORTS,
 ): NotificationCauseWithContent[] {
   const timeZone = localTimeZone();
-  return notificationCauses(loadHomePage(db, ALL_WORKSPACES, now, timeZone), listRunners(db), now, {
-    timeZone,
-    reportOf,
-  });
+  return notificationCauses(
+    loadHomePage(db, ALL_WORKSPACES, now, timeZone),
+    listRunners(db),
+    now,
+    { timeZone, reportOf },
+    listOpenLateSignals(db, now),
+  );
 }
 
 export function loadNotificationContents(

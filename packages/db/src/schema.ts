@@ -8,6 +8,7 @@ import {
   PR_READ_ERRORS,
   PR_STATES,
   QUESTION_KINDS,
+  REVIVAL_SIGNALS,
   RUN_STATES,
   TICKET_PRIORITIES,
   WORKTREE_KEPT_REASONS,
@@ -321,6 +322,8 @@ export const runs = sqliteTable(
     trackerCommentedAt: timeMs("tracker_commented_at"),
     unreachableSince: timeMs("unreachable_since"),
     endingSignalSince: timeMs("ending_signal_since"),
+    lateSignal: text("late_signal", { enum: REVIVAL_SIGNALS }),
+    lateSignalAt: timeMs("late_signal_at"),
     pausedSince: timeMs("paused_since"),
     pausedMs: integer("paused_ms").notNull().default(0),
     pauseSource: text("pause_source", { enum: PAUSE_SOURCES }),
@@ -383,6 +386,9 @@ export const runs = sqliteTable(
       "runs_ending_signal_while_active",
       sql`${t.endingSignalSince} IS NULL OR ${t.state} IN ('running', 'waiting-for-input')`,
     ),
+    check("runs_late_signal", sql`${t.lateSignal} IN ${inList(REVIVAL_SIGNALS)}`),
+    check("runs_late_signal_at", sql`(${t.lateSignal} IS NULL) = (${t.lateSignalAt} IS NULL)`),
+    check("runs_late_signal_ended", sql`${t.lateSignal} IS NULL OR ${t.state} = 'ended'`),
     uniqueIndex("runs_one_active_per_ticket")
       .on(t.trackerConnectionId, t.ticketKey)
       .where(sql`${t.state} <> 'ended'`),
@@ -764,6 +770,7 @@ export const devices = sqliteTable(
       .default(true),
     notifyRunnerIssue: integer("notify_runner_issue", { mode: "boolean" }).notNull().default(true),
     pushBadge: integer("push_badge"),
+    contractVersion: integer("contract_version"),
   },
   (t) => [uniqueIndex("devices_token_hash").on(t.tokenHash)],
 );

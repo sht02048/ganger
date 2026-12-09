@@ -43,6 +43,7 @@ const KINDS = [
   "waiting-for-input",
   "failed",
   "disconnected",
+  "late-signal",
   "runner-offline",
   "runner-auth",
   "runner-usage-limit",
@@ -80,6 +81,8 @@ function kindPill(kind: string): PillStatus {
     case "runner-auth":
     case "runner-usage-limit":
       return "runner-issue";
+    case "late-signal":
+      return "failed";
     case null:
       return "unknown";
     case "question":

@@ -12,6 +12,7 @@ import {
   getRunCancelRequest,
   continueRunBlock,
   listRunAgentMessages,
+  listLateSignalsTo,
   listRunMcpActions,
   listRunPermissionWaits,
   listRunQuestions,
@@ -101,6 +102,7 @@ export function loadRunDetail(
     cancelRequestedAt: cancelRequest?.requestedAt ?? null,
     mcpActions: listRunMcpActions(db, run.id),
     agentMessages,
+    lateSignals: listLateSignalsTo(db, run.id),
   });
 
   const detail: RunDetail = {
@@ -426,6 +428,7 @@ function chainOf(
         message,
         delivery: deliveryOf(message, run, records),
       })),
+      lateSignals: listLateSignalsTo(db, run.id),
       continuation:
         previous === null || records.continueMessage === null
           ? []

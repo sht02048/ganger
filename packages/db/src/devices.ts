@@ -94,16 +94,36 @@ export function replaceDeviceToken(db: Database, id: string, tokenHash: string):
   return replaced.length > 0;
 }
 
-export function seeDeviceByTokenHash(db: Database, tokenHash: string, now: Date): string | null {
+export function seeDeviceByTokenHash(
+  db: Database,
+  tokenHash: string,
+  now: Date,
+  contractVersion: number | null = null,
+): string | null {
   const device = db
-    .select({ id: devices.id, lastSeenAt: devices.lastSeenAt })
+    .select({
+      id: devices.id,
+      lastSeenAt: devices.lastSeenAt,
+      contractVersion: devices.contractVersion,
+    })
     .from(devices)
     .where(eq(devices.tokenHash, tokenHash))
     .get();
   if (device === undefined) return null;
   const seenAt = device.lastSeenAt?.getTime() ?? null;
-  if (seenAt === null || now.getTime() - seenAt >= DEVICE_LAST_SEEN_INTERVAL_MS) {
-    db.update(devices).set({ lastSeenAt: now }).where(eq(devices.id, device.id)).run();
+  const seen =
+    seenAt === null || now.getTime() - seenAt >= DEVICE_LAST_SEEN_INTERVAL_MS
+      ? { lastSeenAt: now }
+      : {};
+  const contract =
+    contractVersion === null || device.contractVersion === contractVersion
+      ? {}
+      : { contractVersion };
+  if (Object.keys(seen).length > 0 || Object.keys(contract).length > 0) {
+    db.update(devices)
+      .set({ ...seen, ...contract })
+      .where(eq(devices.id, device.id))
+      .run();
   }
   return device.id;
 }

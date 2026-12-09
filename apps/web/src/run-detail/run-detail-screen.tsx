@@ -1889,6 +1889,16 @@ function LaneEvent({
           tone="neutral"
         />
       );
+    case "late-signal":
+      return (
+        <LaneAxisEvent
+          as="div"
+          title={timeline("late-signal", { number: event.fromNumber })}
+          detail={timeline(`revivedBy.${event.signal}`)}
+          time={time}
+          tone="problem"
+        />
+      );
     case "paused":
       return (
         <LaneAxisEvent

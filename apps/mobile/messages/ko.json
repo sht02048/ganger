@@ -224,6 +224,7 @@
       "waiting-for-input": "Waiting for Input",
       "failed": "Failed",
       "disconnected": "Disconnected",
+      "late-signal": "늦은 신호",
       "runner-offline": "Offline",
       "runner-auth": "Runner Issue",
       "runner-usage-limit": "Runner Issue",
