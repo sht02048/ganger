@@ -23,6 +23,7 @@ import type {
   ViewProps,
 } from "react-native";
 import { GlassContainer, GlassView } from "expo-glass-effect";
+import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BlockerChipState } from "@ganger/core/blockers";
 
@@ -59,6 +60,7 @@ import {
   radius,
   size,
   space,
+  topChrome,
 } from "./tokens";
 
 type CardPress =
@@ -636,6 +638,7 @@ export function useBottomInset(): { paddingBottom: number } {
 
 export function usePullRefresh(
   onRefresh: (() => Promise<void>) | undefined,
+  topOffset = 0,
 ): ReactElement<RefreshControlProps> | undefined {
   const [refreshing, setRefreshing] = useState(false);
   if (onRefresh === undefined) return undefined;
@@ -649,6 +652,7 @@ export function usePullRefresh(
     <RefreshControl
       testID="pull-refresh"
       refreshing={refreshing}
+      progressViewOffset={topOffset}
       tintColor={colors.textTertiary}
       onRefresh={pull}
     />
@@ -695,14 +699,16 @@ export function NoticeBand({
 
 export function BackButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => [styles.backButton, pressed ? styles.pressed : null]}
-    >
-      <BackIcon color={colors.textSecondary} iconSize={size.backIcon} />
-    </Pressable>
+    <Glass testID="back-button" style={styles.backButton}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onPress}
+        style={({ pressed }) => [styles.backButtonPress, pressed ? styles.pressed : null]}
+      >
+        <BackIcon color={colors.textSecondary} iconSize={size.backIcon} />
+      </Pressable>
+    </Glass>
   );
 }
 
@@ -915,17 +921,19 @@ export function PickerButton({
   onPress: () => void;
 }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
-      style={({ pressed }) => [styles.pickerButton, pressed ? styles.pressed : null]}
-    >
-      <Text variant="title" weight="semibold" numberOfLines={1}>
-        {label}
-      </Text>
-      <ExpandIcon color={colors.textSecondary} iconSize={size.chevron} />
-    </Pressable>
+    <Glass testID="picker-capsule" style={styles.pickerCapsule}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        onPress={onPress}
+        style={({ pressed }) => [styles.pickerButton, pressed ? styles.pressed : null]}
+      >
+        <Text variant="title" weight="semibold" numberOfLines={1}>
+          {label}
+        </Text>
+        <ExpandIcon color={colors.textSecondary} iconSize={size.chevron} />
+      </Pressable>
+    </Glass>
   );
 }
 
@@ -1015,6 +1023,24 @@ export function GlassGroup({ children, ...rest }: ViewProps) {
     );
   }
   return <View {...rest}>{children}</View>;
+}
+
+export function IconButtonGroup({ testID, children }: { testID?: string; children: ReactNode }) {
+  return (
+    <GlassGroup {...(testID === undefined ? {} : { testID })}>
+      <Glass style={styles.iconButtonGroup}>{children}</Glass>
+    </GlassGroup>
+  );
+}
+
+export function TopEdgeFade({ height }: { height: number }) {
+  return (
+    <LinearGradient
+      testID="top-edge-fade"
+      colors={glass.edgeFade}
+      style={[styles.topEdgeFade, { height: height + topChrome.fadeExtent }]}
+    />
+  );
 }
 
 export function useFloatingBarInset(): { paddingBottom: number } {
@@ -2098,9 +2124,12 @@ const styles = StyleSheet.create({
   backButton: {
     width: size.touchTarget,
     height: size.touchTarget,
+    borderRadius: radius.full,
+  },
+  backButtonPress: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: radius.button,
   },
   pressed: { opacity: 0.8 },
   disabled: { opacity: 0.5 },
@@ -2296,11 +2325,16 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: colors.problem,
   },
+  pickerCapsule: {
+    flexShrink: 1,
+    borderRadius: radius.full,
+  },
   pickerButton: {
     minHeight: size.touchTarget,
     flexDirection: "row",
     alignItems: "center",
     gap: space.px6,
+    paddingHorizontal: space.s4,
     flexShrink: 1,
   },
   choiceChips: { flexDirection: "row", flexWrap: "wrap", gap: space.s2 },
@@ -2313,6 +2347,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   choiceChipSelected: { backgroundColor: colors.bgSelected, borderColor: colors.bgSelected },
+  iconButtonGroup: { flexDirection: "row", borderRadius: radius.full },
+  topEdgeFade: {
+    position: "absolute",
+    zIndex: 1,
+    top: 0,
+    left: 0,
+    right: 0,
+    pointerEvents: "none",
+  },
   glassSolid: {
     backgroundColor: glass.solidFace,
     borderWidth: StyleSheet.hairlineWidth,

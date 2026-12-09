@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppScreens } from "./app-screens";
 import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "./dashboard/dashboard-screen";
 import { busySnapshot } from "./demo/data";
+import { topChrome } from "./design/tokens";
 
 vi.mock("react-native", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-native")>();
@@ -20,15 +21,21 @@ vi.mock("react-native", async (importOriginal) => {
     RefreshControl: ({
       refreshing,
       onRefresh,
+      progressViewOffset,
       children,
     }: {
       refreshing: boolean;
       onRefresh?: () => void;
+      progressViewOffset?: number;
       children?: ReactNode;
     }) =>
       createElement(
         "div",
-        { "data-testid": "pull-refresh", "aria-busy": refreshing },
+        {
+          "data-testid": "pull-refresh",
+          "aria-busy": refreshing,
+          "data-offset": progressViewOffset,
+        },
         createElement("button", { "aria-label": "pull", onClick: onRefresh }),
         children,
       ),
@@ -233,6 +240,13 @@ describe("당겨서 새로고침(GAN-7)", () => {
     expect(control()?.getAttribute("aria-busy")).toBe("false");
   });
 
+  it("Dashboard 새로고침 표시는 떠 있는 머리 아래에 나온다(GAN-63)", () => {
+    const host = mountDashboard(vi.fn<() => Promise<void>>(() => Promise.resolve()));
+    expect(host.querySelector('[data-testid="pull-refresh"]')?.getAttribute("data-offset")).toBe(
+      String(topChrome.height),
+    );
+  });
+
   it("다시 읽을 곳이 없는 데모 Dashboard는 당겨서 새로고침을 달지 않는다", () => {
     const host = mountDashboard();
     expect(host.querySelector('[data-testid="pull-refresh"]')).toBeNull();
@@ -423,7 +437,7 @@ describe("데모 표시와 외부 링크(GAN-11)", () => {
       (chip) => chip.textContent === "데모",
     );
   const dashboardTop = (host: HTMLElement) =>
-    byLabel(host, "Workspace 고르기, 모든 Workspace")?.parentElement?.parentElement;
+    host.querySelector('[data-testid="dashboard-header"]');
 
   async function settle(element: Element | null | undefined) {
     if (element === null || element === undefined) throw new Error("element not found");
@@ -435,9 +449,11 @@ describe("데모 표시와 외부 링크(GAN-11)", () => {
   const inSheet = (label: string) =>
     document.body.querySelector(`[data-testid="sheet"] [aria-label="${label}"]`);
 
-  it("Dashboard 위쪽 줄에 데모 칩을 둔다", () => {
+  it("Dashboard 머리에 데모 칩을 두되 글래스 캡슐 밖에 둔다", () => {
     const host = mountApp();
     expect(demoChips(dashboardTop(host))).toHaveLength(1);
+    expect(demoChips(host.querySelector('[data-testid="dashboard-actions"]'))).toHaveLength(0);
+    expect(demoChips(host.querySelector('[data-testid="picker-capsule"]'))).toHaveLength(0);
   });
 
   it("Runners와 설정 머리에도 데모 칩을 둔다", () => {

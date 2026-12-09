@@ -10,17 +10,19 @@ import {
   Chip,
   ChoiceChips,
   IconButton,
+  IconButtonGroup,
   PickerButton,
   RadioRow,
   Sheet,
   TabBar,
+  TopEdgeFade,
   useBottomInset,
   useFloatingBarInset,
   usePullRefresh,
 } from "../design/components";
 import type { IconName } from "../design/icons";
 import { Text } from "../design/text";
-import { space } from "../design/tokens";
+import { space, topChrome } from "../design/tokens";
 import { dashboardSummary } from "../format";
 import { t } from "../i18n";
 import { demoRunPort } from "../runs/run-port";
@@ -262,7 +264,6 @@ export function DashboardScreen({
   demo?: boolean;
 }) {
   const [picking, setPicking] = useState(false);
-  const refreshControl = usePullRefresh(onRefresh);
   const [sheet, setSheet] = useState<OpenRunSheet | null>(null);
   const previewedOpenRun = useRef<{ id: string } | null>(null);
   const [noticeSheet, setNoticeSheet] = useState<OpenRunSheet | null>(null);
@@ -363,19 +364,24 @@ export function DashboardScreen({
   const showBoard = dashboard !== null && board !== null && !hasNoRuns(dashboard);
   const bottomInset = useBottomInset();
   const floatingBarInset = useFloatingBarInset();
+  const [headerHeight, setHeaderHeight] = useState<number>(topChrome.height);
+  const refreshControl = usePullRefresh(onRefresh, headerHeight);
 
-  return (
-    <View style={styles.root}>
-      {band}
-      <View style={styles.topBar}>
-        <View style={styles.workspace}>
-          <PickerButton
-            label={workspaceName}
-            accessibilityLabel={t("dashboard.workspaceButton", { name: workspaceName })}
-            onPress={() => setPicking(true)}
-          />
-        </View>
-        {demo ? <Chip label={t("common.demoBadge")} /> : null}
+  const header = (
+    <View
+      testID="dashboard-header"
+      style={styles.header}
+      onLayout={(event) => setHeaderHeight(Math.ceil(event.nativeEvent.layout.height))}
+    >
+      <View style={styles.workspace}>
+        <PickerButton
+          label={workspaceName}
+          accessibilityLabel={t("dashboard.workspaceButton", { name: workspaceName })}
+          onPress={() => setPicking(true)}
+        />
+      </View>
+      {demo ? <Chip label={t("common.demoBadge")} /> : null}
+      <IconButtonGroup testID="dashboard-actions">
         {notifications?.supported === true ? (
           <IconButton
             icon="notifications"
@@ -403,83 +409,98 @@ export function DashboardScreen({
           accessibilityLabel={t("dashboard.settings")}
           onPress={onOpenSettings}
         />
-      </View>
-      <ScrollView
-        ref={scroll}
-        contentContainerStyle={[styles.content, showBoard ? floatingBarInset : bottomInset]}
-        {...(refreshControl === undefined ? {} : { refreshControl })}
-      >
-        {showBoard ? (
-          <>
-            <View testID="dashboard-count-row" style={styles.heading}>
-              <Text variant="page" heading>
-                {t(`dashboard.column.${column}`)}
-              </Text>
-              <Text variant="meta" tone="secondary">
-                {countLine(board, column)}
-              </Text>
-            </View>
-            {column === "queued" ? null : (
-              <ChoiceChips<CardFilter>
-                label={t("dashboard.filter.label")}
-                options={[
-                  { value: "all", label: t("dashboard.filter.all") },
-                  {
-                    value: "todo",
-                    label: t("dashboard.filter.todo", { count: columnTodoCount(board, column) }),
-                    accessibilityLabel: t("dashboard.filter.todoLabel", {
-                      count: columnTodoCount(board, column),
-                    }),
-                  },
-                ]}
-                value={todoOnly ? "todo" : "all"}
-                onChange={(next) => onViewChange({ ...view, todoOnly: next === "todo" })}
-              />
-            )}
-            <ColumnBody
-              board={board}
-              column={column}
-              todoOnly={todoOnly}
-              showWorkspace={workspaceId === ALL_WORKSPACES}
-              actionsDisabled={actionsDisabled}
-              resumingRunIds={resumingRunIds}
-              confirmingRunIds={confirmingRunIds}
-              onAction={runAction}
-              onOpen={openCard}
-            />
-          </>
-        ) : (
-          <>
-            <View style={styles.heading}>
-              <Text variant="page" heading>
-                {t("dashboard.title")}
-              </Text>
-              {dashboard === null && onRetry === undefined ? (
-                <BusyText label={t("common.loading")} />
-              ) : (
-                <Text variant="meta" tone="secondary">
-                  {dashboard === null
-                    ? t("connection.noWorkspaceData")
-                    : dashboardSummary(dashboard)}
+      </IconButtonGroup>
+    </View>
+  );
+
+  return (
+    <View style={styles.root}>
+      {band}
+      <View style={styles.stage}>
+        {header}
+        <TopEdgeFade height={headerHeight} />
+        <ScrollView
+          ref={scroll}
+          contentContainerStyle={[
+            styles.content,
+            { paddingTop: headerHeight },
+            showBoard ? floatingBarInset : bottomInset,
+          ]}
+          scrollIndicatorInsets={{ top: headerHeight }}
+          {...(refreshControl === undefined ? {} : { refreshControl })}
+        >
+          {showBoard ? (
+            <>
+              <View testID="dashboard-count-row" style={styles.heading}>
+                <Text variant="page" heading>
+                  {t(`dashboard.column.${column}`)}
                 </Text>
-              )}
-            </View>
-            {dashboard === null && onRetry !== undefined ? (
-              <Button
-                label={retrying ? t("connection.band.reading") : t("common.retry")}
-                disabled={retrying}
-                onPress={onRetry}
-              />
-            ) : null}
-            {dashboard === null ? null : (
-              <View style={styles.empty}>
-                <RestingMascot />
-                <Text variant="body">{t("dashboard.empty")}</Text>
+                <Text variant="meta" tone="secondary">
+                  {countLine(board, column)}
+                </Text>
               </View>
-            )}
-          </>
-        )}
-      </ScrollView>
+              {column === "queued" ? null : (
+                <ChoiceChips<CardFilter>
+                  label={t("dashboard.filter.label")}
+                  options={[
+                    { value: "all", label: t("dashboard.filter.all") },
+                    {
+                      value: "todo",
+                      label: t("dashboard.filter.todo", { count: columnTodoCount(board, column) }),
+                      accessibilityLabel: t("dashboard.filter.todoLabel", {
+                        count: columnTodoCount(board, column),
+                      }),
+                    },
+                  ]}
+                  value={todoOnly ? "todo" : "all"}
+                  onChange={(next) => onViewChange({ ...view, todoOnly: next === "todo" })}
+                />
+              )}
+              <ColumnBody
+                board={board}
+                column={column}
+                todoOnly={todoOnly}
+                showWorkspace={workspaceId === ALL_WORKSPACES}
+                actionsDisabled={actionsDisabled}
+                resumingRunIds={resumingRunIds}
+                confirmingRunIds={confirmingRunIds}
+                onAction={runAction}
+                onOpen={openCard}
+              />
+            </>
+          ) : (
+            <>
+              <View style={styles.heading}>
+                <Text variant="page" heading>
+                  {t("dashboard.title")}
+                </Text>
+                {dashboard === null && onRetry === undefined ? (
+                  <BusyText label={t("common.loading")} />
+                ) : (
+                  <Text variant="meta" tone="secondary">
+                    {dashboard === null
+                      ? t("connection.noWorkspaceData")
+                      : dashboardSummary(dashboard)}
+                  </Text>
+                )}
+              </View>
+              {dashboard === null && onRetry !== undefined ? (
+                <Button
+                  label={retrying ? t("connection.band.reading") : t("common.retry")}
+                  disabled={retrying}
+                  onPress={onRetry}
+                />
+              ) : null}
+              {dashboard === null ? null : (
+                <View style={styles.empty}>
+                  <RestingMascot />
+                  <Text variant="body">{t("dashboard.empty")}</Text>
+                </View>
+              )}
+            </>
+          )}
+        </ScrollView>
+      </View>
       {showBoard ? (
         <TabBar
           label={t("dashboard.tabBar")}
@@ -537,14 +558,22 @@ export function DashboardScreen({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  topBar: {
+  stage: { flex: 1 },
+  header: {
+    position: "absolute",
+    zIndex: 2,
+    pointerEvents: "box-none",
+    top: 0,
+    left: 0,
+    right: 0,
+    minHeight: topChrome.height,
     flexDirection: "row",
     alignItems: "center",
-    gap: space.s1,
-    paddingLeft: space.s4,
-    paddingRight: space.s2,
+    gap: space.s2,
+    paddingHorizontal: space.s4,
+    paddingVertical: topChrome.inset,
   },
-  workspace: { flex: 1, alignItems: "flex-start" },
+  workspace: { flex: 1, alignItems: "flex-start", pointerEvents: "box-none" },
   content: { padding: space.s4, gap: space.s3 },
   heading: { gap: space.s1 },
   workspaceList: { gap: space.s2 },

@@ -1559,6 +1559,35 @@ describe("Glass와 GlassGroup(GAN-62)", () => {
   });
 });
 
+describe("글래스 뒤로 버튼과 Workspace 캡슐(GAN-63)", () => {
+  it("BackButton은 44×44 원형이고 solid일 때 단색 면이며 누르면 onPress를 부른다", () => {
+    const onPress = vi.fn<() => void>();
+    const host = mount(<BackButton label="뒤로" onPress={onPress} />);
+    const face = getComputedStyle(element(host, '[data-testid="back-button"]'));
+    expect(face.width).toBe(`${size.touchTarget}px`);
+    expect(face.height).toBe(`${size.touchTarget}px`);
+    expect(face.borderTopLeftRadius).toBe(`${radius.full}px`);
+    expect(face.backgroundColor).toBe(cssColor(glass.solidFace));
+    expect(face.borderTopColor).toBe(cssColor(glass.solidBorder));
+    press(element(host, '[role="button"][aria-label="뒤로"]'));
+    expect(onPress).toHaveBeenCalledOnce();
+  });
+
+  it("PickerButton은 solid일 때 단색 면의 캡슐 안에 있다", () => {
+    const host = mount(
+      <PickerButton
+        label="acme"
+        accessibilityLabel="Workspace acme"
+        onPress={vi.fn<() => void>()}
+      />,
+    );
+    const capsule = element(host, '[data-testid="picker-capsule"]');
+    expect(getComputedStyle(capsule).borderTopLeftRadius).toBe(`${radius.full}px`);
+    expect(getComputedStyle(capsule).backgroundColor).toBe(cssColor(glass.solidFace));
+    expect(capsule.querySelector('[role="button"][aria-label="Workspace acme"]')).not.toBeNull();
+  });
+});
+
 describe("읽히는 묶음과 누르는 곳(GAN-39)", () => {
   it("BlockerChip은 키와 상태 이름을 한 요소로 읽는다", () => {
     const host = mount(<BlockerChip state="active" ticketKey="ACME-3" stateName="In Progress" />);

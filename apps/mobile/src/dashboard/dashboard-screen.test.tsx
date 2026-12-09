@@ -6,7 +6,7 @@ import { SafeAreaInsetsContext, SafeAreaProvider } from "react-native-safe-area-
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { busySnapshot, emptySnapshot } from "../demo/data";
-import { floatingBar, space } from "../design/tokens";
+import { floatingBar, space, topChrome } from "../design/tokens";
 import { demoRunPort } from "../runs/run-port";
 import type { RunPort } from "../runs/run-port";
 import type { MobileSnapshot } from "../screen-model";
@@ -149,6 +149,53 @@ describe("떠 있는 막대와 스크롤 아래 여백(GAN-62)", () => {
     expect(host.querySelector('[data-testid="tab-bar"]')).toBeNull();
     const content = getComputedStyle(scrollContentOf(host, "Dashboard"));
     expect(content.paddingBottom).toBe(`${34 + space.s4}px`);
+  });
+});
+
+describe("떠 있는 글래스 머리(GAN-63)", () => {
+  it("알림·Runners·설정 버튼은 한 묶음 안에 있고 이름과 배지·점은 그대로다", async () => {
+    const host = await mount();
+    const group = host.querySelector('[data-testid="dashboard-actions"]');
+    if (group === null) throw new Error("actions group not found");
+    const buttons = [...group.querySelectorAll('[role="button"]')];
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+      "알림, 처리할 일 5개",
+      "Runners, 문제 러너 2대",
+      "설정",
+    ]);
+    expect(buttons[0]?.querySelector('[data-testid="todo-badge"]')?.textContent).toBe("5");
+    expect(buttons[1]?.querySelector('[data-testid="problem-dot"]')).not.toBeNull();
+    expect(group.querySelector('[aria-label^="Workspace"]')).toBeNull();
+  });
+
+  it("머리는 읽는 순서로 스크롤 내용 앞이고 화면에서는 그 위에 떠 있으며 스크롤 내용의 첫 줄은 머리 아래에서 시작한다", async () => {
+    const host = await mount();
+    const header = host.querySelector('[data-testid="dashboard-header"]');
+    if (header === null) throw new Error("header not found");
+    const headerStyle = getComputedStyle(header);
+    expect(headerStyle.position).toBe("absolute");
+    expect(headerStyle.top).toBe("0px");
+    expect(headerStyle.minHeight).toBe(`${topChrome.height}px`);
+    const content = scrollContentOf(host, "Running");
+    expect(content.contains(header)).toBe(false);
+    expect(header.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(Number(headerStyle.zIndex)).toBeGreaterThan(0);
+    expect(headerStyle.pointerEvents).toBe("none");
+    const workspace = host.querySelector('[data-testid="picker-capsule"]')?.parentElement;
+    if (!(workspace instanceof HTMLElement)) throw new Error("workspace slot not found");
+    expect(getComputedStyle(workspace).pointerEvents).toBe("none");
+    expect(getComputedStyle(content).paddingTop).toBe(`${topChrome.height}px`);
+  });
+
+  it("머리 뒤 위 가장자리에 머리보다 조금 긴 페이드를 깐다", async () => {
+    const host = await mount({ snapshot: emptySnapshot() });
+    const fade = host.querySelector('[data-testid="top-edge-fade"]');
+    if (fade === null) throw new Error("fade not found");
+    const style = getComputedStyle(fade);
+    expect(style.position).toBe("absolute");
+    expect(style.top).toBe("0px");
+    expect(style.height).toBe(`${topChrome.height + topChrome.fadeExtent}px`);
+    expect(style.pointerEvents).toBe("none");
   });
 });
 
