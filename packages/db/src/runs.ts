@@ -1014,6 +1014,7 @@ export type ReviveRunResult =
         | "not-ended-without-report"
         | "window-over"
         | "worktree-removed"
+        | "operator-requested"
         | "newer-run";
     };
 
@@ -1039,6 +1040,9 @@ export function reviveRun(
       return { ok: false, reason: "window-over" };
     }
     if (row.worktreeRemovedAt !== null) return { ok: false, reason: "worktree-removed" };
+    if (row.worktreeRemoveRequestedAt !== null || row.agentStopRequestedAt !== null) {
+      return { ok: false, reason: "operator-requested" };
+    }
     if (hasNewerRun(db, row)) return { ok: false, reason: "newer-run" };
     db.update(runs)
       .set({

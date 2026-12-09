@@ -1364,8 +1364,6 @@ describe("reviveRun (GAN-59)", () => {
         reportBody: "남은 본문",
         todoSettledAt: at(1),
         agentCheck: "alive",
-        agentStopRequestedAt: at(1),
-        worktreeRemoveRequestedAt: at(1),
       })
       .run();
 
@@ -1436,6 +1434,23 @@ describe("reviveRun (GAN-59)", () => {
       ok: false,
       reason: "worktree-removed",
     });
+  });
+
+  it.each([
+    { requested: "worktreeRemoveRequestedAt" as const },
+    { requested: "agentStopRequestedAt" as const },
+  ])("운영자 요청($requested)이 있는 런은 되살리지 않고 요청을 남긴다", ({ requested }) => {
+    const db = seededDatabase();
+    const id = closedWithoutReport(db);
+    db.update(runs)
+      .set({ [requested]: at(1) })
+      .run();
+
+    expect(reviveRun(db, id, { signal: "live", now: at(2) })).toEqual({
+      ok: false,
+      reason: "operator-requested",
+    });
+    expect(db.select({ at: runs[requested] }).from(runs).get()).toEqual({ at: at(1) });
   });
 
   it("같은 티켓을 뒤에 맡긴 런이 있으면 되살리지 않는다", () => {

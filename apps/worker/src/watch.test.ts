@@ -29,6 +29,7 @@ import {
   runTimeline,
   requestRunCancel,
   requestRunControl,
+  requestPreviousAgentStop,
   requestWorktreeRemoval,
   saveWorkspace,
   updateRunRecords,
@@ -900,6 +901,25 @@ describe("되살리기", () => {
     h.advance(MINUTE);
     await worker.tick();
     expect(stateOf(run)).toBe("ended");
+  });
+
+  it("운영자가 이전 에이전트를 멈추라고 한 런은 에이전트가 다시 보여도 되살리지 않고 멈춘다", async () => {
+    const { run, runnerId, worker } = await startOne();
+    const found = current(run);
+    if (found.state !== "running") throw new Error("run is not running");
+    h.runner(runnerId).liveAgents.add(found.agentRef);
+    h.runner(runnerId).vanish(worktreeOf(run));
+    await worker.tick();
+    h.advance(ENDING_SIGNAL_GRACE_MS);
+    await worker.tick();
+    expect(ended(run).agentResult).toBe("ended-without-report");
+    await worker.tick();
+    expect(requestPreviousAgentStop(h.db, run.id, h.now)).toEqual({ ok: true });
+
+    h.runner(runnerId).reappear(worktreeOf(run));
+    await worker.tick();
+    expect(stateOf(run)).toBe("ended");
+    expect(h.runner(runnerId).liveAgents.has(found.agentRef)).toBe(false);
   });
 
   it("R10·T2. 되살아난 런이 다시 사라지면 유예를 거쳐 닫히고 다시 30분 창이 열린다", async () => {

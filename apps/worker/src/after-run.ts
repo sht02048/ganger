@@ -115,7 +115,11 @@ async function followLateSignal(
   runnersById: ReadonlyMap<StoredRunner["id"], StoredRunner>,
 ): Promise<boolean> {
   const { db, logger } = context;
-  if (!inReviveWindow(context, run, records)) {
+  if (
+    !inReviveWindow(context, run, records) ||
+    records.worktreeRemoveRequestedAt !== null ||
+    records.agentStopRequestedAt !== null
+  ) {
     context.revivalCheckedAt.delete(run.id);
     return false;
   }
