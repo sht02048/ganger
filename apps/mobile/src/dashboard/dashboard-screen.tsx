@@ -15,6 +15,7 @@ import {
   Sheet,
   TabBar,
   useBottomInset,
+  useFloatingBarInset,
   usePullRefresh,
 } from "../design/components";
 import type { IconName } from "../design/icons";
@@ -361,6 +362,7 @@ export function DashboardScreen({
 
   const showBoard = dashboard !== null && board !== null && !hasNoRuns(dashboard);
   const bottomInset = useBottomInset();
+  const floatingBarInset = useFloatingBarInset();
 
   return (
     <View style={styles.root}>
@@ -404,7 +406,7 @@ export function DashboardScreen({
       </View>
       <ScrollView
         ref={scroll}
-        contentContainerStyle={[styles.content, showBoard ? null : bottomInset]}
+        contentContainerStyle={[styles.content, showBoard ? floatingBarInset : bottomInset]}
         {...(refreshControl === undefined ? {} : { refreshControl })}
       >
         {showBoard ? (

@@ -2,10 +2,11 @@
 import type { AppDashboard } from "@ganger/api";
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaInsetsContext, SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { busySnapshot } from "../demo/data";
+import { busySnapshot, emptySnapshot } from "../demo/data";
+import { floatingBar, space } from "../design/tokens";
 import { demoRunPort } from "../runs/run-port";
 import type { RunPort } from "../runs/run-port";
 import type { MobileSnapshot } from "../screen-model";
@@ -48,10 +49,12 @@ function Harness({
   snapshot,
   column,
   port,
+  bottomInset,
 }: {
   snapshot: MobileSnapshot;
   column: ColumnKey;
   port: RunPort;
+  bottomInset: number;
 }) {
   const [view, setView] = useState<DashboardView>({
     ...INITIAL_DASHBOARD_VIEW,
@@ -65,14 +68,16 @@ function Harness({
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <DashboardScreen
-        snapshot={snapshot}
-        view={view}
-        onViewChange={setView}
-        onOpenRunners={() => undefined}
-        onOpenSettings={() => undefined}
-        port={port}
-      />
+      <SafeAreaInsetsContext.Provider value={{ top: 0, left: 0, right: 0, bottom: bottomInset }}>
+        <DashboardScreen
+          snapshot={snapshot}
+          view={view}
+          onViewChange={setView}
+          onOpenRunners={() => undefined}
+          onOpenSettings={() => undefined}
+          port={port}
+        />
+      </SafeAreaInsetsContext.Provider>
     </SafeAreaProvider>
   );
 }
@@ -81,7 +86,13 @@ async function mount({
   snapshot = busy,
   column = "running",
   port = demoRunPort,
-}: { snapshot?: MobileSnapshot; column?: ColumnKey; port?: RunPort } = {}) {
+  bottomInset = 0,
+}: {
+  snapshot?: MobileSnapshot;
+  column?: ColumnKey;
+  port?: RunPort;
+  bottomInset?: number;
+} = {}) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -90,7 +101,9 @@ async function mount({
     host.remove();
   });
   await act(async () => {
-    root.render(<Harness snapshot={snapshot} column={column} port={port} />);
+    root.render(
+      <Harness snapshot={snapshot} column={column} port={port} bottomInset={bottomInset} />,
+    );
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
   return host;
@@ -110,6 +123,34 @@ const tab = (name: string) =>
   );
 
 const byLabel = (label: string) => document.body.querySelector(`[aria-label="${label}"]`);
+
+const scrollContentOf = (host: HTMLElement, heading: string) => {
+  const title = [...host.querySelectorAll('[role="heading"]')].find(
+    (node) => node.textContent === heading,
+  );
+  const content = title?.parentElement?.parentElement;
+  if (!(content instanceof HTMLElement)) throw new Error("scroll content not found");
+  return content;
+};
+
+describe("떠 있는 막대와 스크롤 아래 여백(GAN-62)", () => {
+  it("막대가 있으면 아래 여백은 막대 높이와 띄움 간격, 안전 영역을 더한 값이라 마지막 카드가 덮이지 않는다", async () => {
+    const host = await mount({ column: "running", bottomInset: 34 });
+    expect(host.querySelector('[data-testid="tab-bar"]')).not.toBeNull();
+    const content = getComputedStyle(scrollContentOf(host, "Running"));
+    const covered = floatingBar.height + floatingBar.float + 34;
+    expect(content.paddingBottom).toBe(`${covered}px`);
+    const bar = getComputedStyle(host.querySelector('[data-testid="tab-bar"]') ?? host);
+    expect(parseFloat(bar.bottom) + parseFloat(bar.height)).toBe(covered);
+  });
+
+  it("막대가 없으면 지금처럼 안전 영역에 16을 더한다", async () => {
+    const host = await mount({ snapshot: emptySnapshot(), bottomInset: 34 });
+    expect(host.querySelector('[data-testid="tab-bar"]')).toBeNull();
+    const content = getComputedStyle(scrollContentOf(host, "Dashboard"));
+    expect(content.paddingBottom).toBe(`${34 + space.s4}px`);
+  });
+});
 
 describe("Dashboard 탭과 목록(GAN-40)", () => {
   it("Queued에서는 「처리할 일만」 칩을 숨기고 처리할 일만 골라 둔 필터도 적용하지 않는다", async () => {

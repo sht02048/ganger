@@ -31,6 +31,8 @@ import {
   CardInfo,
   CheckList,
   Chip,
+  Glass,
+  GlassGroup,
   ChoiceChips,
   HistoryEntry,
   HistoryRow,
@@ -67,8 +69,8 @@ import { KeptScreen } from "../kept-screen";
 import { WORDMARK } from "./wordmark";
 import { fakeKeyboard } from "../testing/keyboard";
 import { nativePropOf } from "../testing/native-props";
-import { toneColorOf } from "./text";
-import { colors, size } from "./tokens";
+import { Text, toneColorOf } from "./text";
+import { colors, floatingBar, glass, radius, size } from "./tokens";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -1441,15 +1443,119 @@ describe("TabBar 굵기와 아래 안전 영역(GAN-39)", () => {
     expect(chosen.color).not.toBe(other.color);
   });
 
-  it("아래 안전 영역을 탭 막대 바탕으로 채운다", () => {
+  it("solid일 때 막대는 bgCard 단색 면과 hairline 테두리다", () => {
     const host = mount(
-      <SafeAreaInsetsContext.Provider value={{ top: 47, left: 0, right: 0, bottom: 34 }}>
-        <TabBar label="런 상태" options={options} value="queued" onChange={() => {}} />
-      </SafeAreaInsetsContext.Provider>,
+      <TabBar label="런 상태" options={options} value="queued" onChange={() => {}} />,
     );
     const bar = getComputedStyle(element(host, '[data-testid="tab-bar"]'));
-    expect(bar.paddingBottom).toBe("34px");
     expect(bar.backgroundColor).toBe(cssColor(colors.bgCard));
+    expect(bar.borderTopColor).toBe(cssColor(colors.borderDefault));
+    expect(parseFloat(bar.borderTopWidth)).toBeGreaterThan(0);
+  });
+});
+
+describe("떠 있는 TabBar(GAN-62)", () => {
+  const options = [
+    {
+      value: "queued",
+      label: "Queued",
+      icon: "queued",
+      todoCount: 0,
+      todoLabel: "처리할 일 0개",
+      accessibilityLabel: "Queued",
+    },
+    {
+      value: "running",
+      label: "Running",
+      icon: "running",
+      todoCount: 2,
+      todoLabel: "처리할 일 2개",
+      accessibilityLabel: "Running, 처리할 일 2개",
+    },
+  ] as const;
+
+  const renderBar = () =>
+    mount(
+      <SafeAreaInsetsContext.Provider value={{ top: 47, left: 0, right: 0, bottom: 34 }}>
+        <TabBar label="런 상태" options={options} value="running" onChange={() => {}} />
+      </SafeAreaInsetsContext.Provider>,
+    );
+
+  it("아래 안전 영역 위에 띄우고 좌우 20, 캡슐 모서리다", () => {
+    const bar = getComputedStyle(element(renderBar(), '[data-testid="tab-bar"]'));
+    expect(bar.position).toBe("absolute");
+    expect(bar.bottom).toBe(`${34 + floatingBar.float}px`);
+    expect(bar.left).toBe("20px");
+    expect(bar.right).toBe("20px");
+    expect(bar.height).toBe(`${floatingBar.height}px`);
+    expect(floatingBar.radius * 2).toBe(floatingBar.height);
+    expect(bar.borderTopLeftRadius).toBe(`${floatingBar.radius}px`);
+    expect(bar.borderBottomRightRadius).toBe(`${floatingBar.radius}px`);
+    expect(bar.paddingBottom).toBe(`${floatingBar.inset}px`);
+  });
+
+  it("고른 칸만 안쪽 밝은 캡슐이고 노란 글자와 배지를 유지한다", () => {
+    const host = renderBar();
+    const tabs = [...host.querySelectorAll('[role="tab"]')];
+    const [queued, running] = tabs;
+    if (!(queued instanceof HTMLElement) || !(running instanceof HTMLElement)) {
+      throw new Error("tabs not found");
+    }
+    expect(element(host, '[data-testid="tab-lens"]')).toBe(running);
+    const lens = getComputedStyle(running);
+    expect(lens.backgroundColor).toBe(cssColor(glass.solidLens));
+    expect(lens.borderTopLeftRadius).toBe(`${radius.full}px`);
+    expect(getComputedStyle(queued).backgroundColor).not.toBe(cssColor(glass.solidLens));
+    const runningLabel = [...running.querySelectorAll("*")].find(
+      (node) => node.textContent === "Running" && node.children.length === 0,
+    );
+    if (!(runningLabel instanceof HTMLElement)) throw new Error("label not found");
+    expect(getComputedStyle(runningLabel).color).toBe(cssColor(toneColorOf("accent")));
+    expect(running.querySelector('[data-testid="todo-badge"]')?.textContent).toBe("2");
+  });
+
+  it("tablist와 tab 역할, 이름을 유지한다", () => {
+    const host = renderBar();
+    const list = element(host, '[data-testid="tab-bar"]');
+    expect(list.getAttribute("role")).toBe("tablist");
+    expect(list.getAttribute("aria-label")).toBe("런 상태");
+    const tabs = [...list.querySelectorAll('[role="tab"]')];
+    expect(tabs.map((tab) => tab.getAttribute("aria-label"))).toEqual([
+      "Queued",
+      "Running, 처리할 일 2개",
+    ]);
+    expect(tabs.map((tab) => tab.getAttribute("aria-selected"))).toEqual(["false", "true"]);
+  });
+});
+
+describe("Glass와 GlassGroup(GAN-62)", () => {
+  it("solid일 때 Glass는 단색 면과 hairline 테두리를 그린다", () => {
+    const host = mount(
+      <Glass testID="glass" style={{ borderRadius: radius.full }}>
+        <Text>안</Text>
+      </Glass>,
+    );
+    const face = getComputedStyle(element(host, '[data-testid="glass"]'));
+    expect(face.backgroundColor).toBe(cssColor(glass.solidFace));
+    expect(face.borderTopColor).toBe(cssColor(glass.solidBorder));
+    expect(parseFloat(face.borderTopWidth)).toBeGreaterThan(0);
+    expect(face.borderTopLeftRadius).toBe(`${radius.full}px`);
+    expect(face.opacity === "" || face.opacity === "1").toBe(true);
+  });
+
+  it("solid일 때 GlassGroup 안의 Glass마다 단색 면과 테두리를 그린다", () => {
+    const host = mount(
+      <GlassGroup testID="glass-group">
+        <Glass testID="glass-a" />
+        <Glass testID="glass-b" />
+      </GlassGroup>,
+    );
+    const group = element(host, '[data-testid="glass-group"]');
+    for (const id of ["glass-a", "glass-b"]) {
+      const piece = element(group, `[data-testid="${id}"]`);
+      expect(getComputedStyle(piece).backgroundColor).toBe(cssColor(glass.solidFace));
+      expect(getComputedStyle(piece).borderTopColor).toBe(cssColor(glass.solidBorder));
+    }
   });
 });
 

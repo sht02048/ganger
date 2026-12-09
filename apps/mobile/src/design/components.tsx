@@ -16,11 +16,18 @@ import {
   TextInput,
   View,
 } from "react-native";
-import type { GestureResponderHandlers, RefreshControlProps, TextInputProps } from "react-native";
+import type {
+  GestureResponderHandlers,
+  RefreshControlProps,
+  TextInputProps,
+  ViewProps,
+} from "react-native";
+import { GlassContainer, GlassView } from "expo-glass-effect";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BlockerChipState } from "@ganger/core/blockers";
 
 import { useAnnounce, useReduceMotion } from "./accessibility";
+import { useChromeMaterial } from "./chrome-material";
 import { BrandMark } from "./brand";
 import type { BrandMarkName } from "./brand";
 import {
@@ -42,8 +49,10 @@ import { Text, toneColorOf } from "./text";
 import type { TextTone } from "./text";
 import {
   colors,
+  floatingBar,
   fontFamily,
   fontSize,
+  glass,
   lineHeight,
   maxFontScale,
   motion,
@@ -980,6 +989,39 @@ export interface TabOption<Value extends string> {
   accessibilityLabel: string;
 }
 
+export function Glass({ style, children, ...rest }: ViewProps) {
+  const material = useChromeMaterial();
+  if (material === "glass") {
+    return (
+      <GlassView glassEffectStyle="regular" colorScheme="dark" style={style} {...rest}>
+        {children}
+      </GlassView>
+    );
+  }
+  return (
+    <View style={[styles.glassSolid, style]} {...rest}>
+      {children}
+    </View>
+  );
+}
+
+export function GlassGroup({ children, ...rest }: ViewProps) {
+  const material = useChromeMaterial();
+  if (material === "glass") {
+    return (
+      <GlassContainer spacing={space.s2} {...rest}>
+        {children}
+      </GlassContainer>
+    );
+  }
+  return <View {...rest}>{children}</View>;
+}
+
+export function useFloatingBarInset(): { paddingBottom: number } {
+  const insets = useContext(SafeAreaInsetsContext);
+  return { paddingBottom: floatingBar.height + floatingBar.float + (insets?.bottom ?? 0) };
+}
+
 export function TabBar<Value extends string>({
   label,
   options,
@@ -992,12 +1034,14 @@ export function TabBar<Value extends string>({
   onChange: (next: Value) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const material = useChromeMaterial();
+  const lens = material === "glass" ? glass.glassLens : glass.solidLens;
   return (
-    <View
+    <Glass
       testID="tab-bar"
       accessibilityRole="tablist"
       accessibilityLabel={label}
-      style={[styles.tabBar, { paddingBottom: insets.bottom }]}
+      style={[styles.tabBar, { bottom: insets.bottom + floatingBar.float }]}
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -1005,11 +1049,16 @@ export function TabBar<Value extends string>({
         return (
           <Pressable
             key={option.value}
+            testID={selected ? "tab-lens" : undefined}
             accessibilityRole="tab"
             accessibilityLabel={option.accessibilityLabel}
             aria-selected={selected}
             onPress={() => onChange(option.value)}
-            style={({ pressed }) => [styles.tabItem, pressed ? styles.pressed : null]}
+            style={({ pressed }) => [
+              styles.tabItem,
+              selected ? { backgroundColor: lens } : null,
+              pressed ? styles.pressed : null,
+            ]}
           >
             <View style={styles.tabIcon}>
               <NamedIcon name={option.icon} color={toneColorOf(tone)} iconSize={size.tabIcon} />
@@ -1025,7 +1074,7 @@ export function TabBar<Value extends string>({
           </Pressable>
         );
       })}
-    </View>
+    </Glass>
   );
 }
 
@@ -2264,17 +2313,24 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   choiceChipSelected: { backgroundColor: colors.bgSelected, borderColor: colors.bgSelected },
+  glassSolid: {
+    backgroundColor: glass.solidFace,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: glass.solidBorder,
+  },
   tabBar: {
+    position: "absolute",
+    left: floatingBar.sideMargin,
+    right: floatingBar.sideMargin,
+    height: floatingBar.height,
     flexDirection: "row",
-    paddingHorizontal: space.s2,
-    paddingTop: space.s1,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderDefault,
-    backgroundColor: colors.bgCard,
+    padding: floatingBar.inset,
+    borderRadius: floatingBar.radius,
   },
   tabItem: {
     flex: 1,
     minHeight: size.tabItem,
+    borderRadius: radius.full,
     alignItems: "center",
     justifyContent: "center",
     gap: space.px2,
