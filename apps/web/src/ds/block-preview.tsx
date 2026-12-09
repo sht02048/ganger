@@ -463,12 +463,23 @@ export function BlockSections() {
               <HumanCheckBrief
                 headline={t("question.checkHeadline")}
                 rest={[t("question.checkRest")]}
-                checks={[t("question.checkSearch"), t("question.checkLoading")]}
-                risk={[t("question.checkRisk")]}
+                status={[
+                  { text: t("question.checkStatusGates"), look: "result" },
+                  { text: t("question.checkStatusCi"), look: "result" },
+                  { text: t("question.checkStatusHead"), look: "commit" },
+                ]}
+                checks={[
+                  { text: t("question.checkSearch"), note: t("question.checkSearchNote") },
+                  { text: t("question.checkLoading"), note: null },
+                ]}
+                effect={[t("question.checkEffect")]}
+                undo={[t("question.checkUndo")]}
+                risk={[]}
                 refs={[{ text: t("question.refLinkName"), href: t("question.refLink") }]}
                 labels={{
                   checks: t("question.checkChecks"),
-                  risk: t("question.checkRiskLabel"),
+                  effect: t("question.checkEffectLabel"),
+                  undo: t("question.checkUndoLabel"),
                   refs: t("question.refs"),
                 }}
               />

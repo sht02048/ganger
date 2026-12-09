@@ -4,10 +4,11 @@ import { space } from "@ganger/ui/tokens.stylex";
 import type { HumanCheckDecision } from "@ganger/app/home/actions";
 import {
   HUMAN_CHECK_NOTE_MAX,
-  humanCheckRiskOf,
+  humanCheckStatusKind,
   isHumanCheckNoteTooLong,
   readHumanCheck,
 } from "@ganger/app/question";
+import type { HumanCheckStructure, QuestionRef } from "@ganger/app/question";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { refNameText } from "./question-answer";
@@ -70,24 +71,48 @@ function linked(texts: ReadonlyArray<string>) {
   return texts.map((text, index) => <Linked key={index} text={text} />);
 }
 
-function statusLine(status: ReadonlyArray<string>): string[] {
-  return status.length === 0 ? [] : [status.join(" · ")];
+const FILE_PATH = /^[^\s/]*(?:\/[^\s/]+)*\/[^\s/]+\.[A-Za-z0-9]+$/;
+
+function legacyRiskLine(structure: HumanCheckStructure): string[] {
+  if (structure.effect.length > 0 || structure.undo.length > 0) return [];
+  return structure.risk.length === 0 ? [] : [structure.risk.join(" · ")];
 }
 
-export function HumanCheckRequest({ body }: { body: string }) {
+function refText(ref: QuestionRef, t: ReturnType<typeof useTranslations<"question">>): string {
+  if (ref.name.kind === "text" && FILE_PATH.test(ref.text)) return ref.text.split("/").at(-1) ?? "";
+  return refNameText(ref.name, t);
+}
+
+export function HumanCheckRequest({
+  body,
+  withoutHeadline = false,
+}: {
+  body: string;
+  withoutHeadline?: boolean;
+}) {
   const t = useTranslations("question");
   const structure = readHumanCheck(body);
   if (structure !== null)
     return (
       <HumanCheckBrief
-        headline={structure.headline}
-        rest={linked([...structure.rest, ...statusLine(structure.status)])}
-        checks={linked(structure.checks)}
-        risk={linked(humanCheckRiskOf(structure))}
-        refs={structure.refs.map((ref) => ({ text: refNameText(ref.name, t), href: ref.href }))}
+        headline={withoutHeadline ? "" : structure.headline}
+        rest={linked(structure.rest)}
+        status={structure.status.map((item) => ({
+          text: <Linked text={item} />,
+          look: humanCheckStatusKind(item),
+        }))}
+        checks={structure.checkItems.map((item) => ({
+          text: <Linked text={item.text} />,
+          note: item.note === null ? null : <Linked text={item.note} />,
+        }))}
+        effect={linked(structure.effect)}
+        undo={linked(structure.undo)}
+        risk={linked(legacyRiskLine(structure))}
+        refs={structure.refs.map((ref) => ({ text: refText(ref, t), href: ref.href }))}
         labels={{
           checks: t("humanCheck.checks"),
-          risk: t("humanCheck.risk"),
+          effect: t("humanCheck.effect"),
+          undo: t("humanCheck.undo"),
           refs: t("structure.refs"),
         }}
       />
