@@ -45,6 +45,13 @@ export const glass = {
   solidBorder: colors.borderDefault,
   solidLens: colors.bgSelected,
   glassLens: "#ffffff1f",
+  edgeFade: [colors.bgCanvas, "#09090900"],
+} as const;
+
+export const topChrome = {
+  height: 60,
+  inset: 8,
+  fadeExtent: 16,
 } as const;
 
 export const floatingBar = {

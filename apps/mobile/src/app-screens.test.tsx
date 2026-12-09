@@ -423,7 +423,7 @@ describe("데모 표시와 외부 링크(GAN-11)", () => {
       (chip) => chip.textContent === "데모",
     );
   const dashboardTop = (host: HTMLElement) =>
-    byLabel(host, "Workspace 고르기, 모든 Workspace")?.parentElement?.parentElement;
+    host.querySelector('[data-testid="dashboard-header"]');
 
   async function settle(element: Element | null | undefined) {
     if (element === null || element === undefined) throw new Error("element not found");
@@ -435,9 +435,11 @@ describe("데모 표시와 외부 링크(GAN-11)", () => {
   const inSheet = (label: string) =>
     document.body.querySelector(`[data-testid="sheet"] [aria-label="${label}"]`);
 
-  it("Dashboard 위쪽 줄에 데모 칩을 둔다", () => {
+  it("Dashboard 머리에 데모 칩을 두되 글래스 캡슐 밖에 둔다", () => {
     const host = mountApp();
     expect(demoChips(dashboardTop(host))).toHaveLength(1);
+    expect(demoChips(host.querySelector('[data-testid="dashboard-actions"]'))).toHaveLength(0);
+    expect(demoChips(host.querySelector('[data-testid="picker-capsule"]'))).toHaveLength(0);
   });
 
   it("Runners와 설정 머리에도 데모 칩을 둔다", () => {
