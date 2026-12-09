@@ -1,4 +1,11 @@
-import { AdapterError, DISCONNECT_AFTER_MS, summarizeRunOutcome } from "@ganger/core";
+import {
+  AdapterError,
+  DISCONNECT_AFTER_MS,
+  ENDING_SIGNAL_GRACE_MS,
+  summarizeRunOutcome,
+} from "@ganger/core";
+import { loadRunDetail } from "@ganger/app/run-detail/load";
+import { useLogger } from "@ganger/log";
 import type { RunnerErrorDetail, RunnerId, WorktreeRef } from "@ganger/core";
 import {
   DEFAULT_MAX_RUN_MS,
@@ -12,6 +19,7 @@ import {
   listRunPermissionWaits,
   listRunQuestions,
   listRunners,
+  listOpenNotificationEvents,
   listRunStateChanges,
   listRuns,
   requestRunCancel,
@@ -19,7 +27,7 @@ import {
   saveWorkspace,
 } from "@ganger/db";
 import type { StoredRun } from "@ganger/db";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Harness, projectA, projectB } from "./test-fixtures.js";
 import { RUNNER_CHECK_INTERVAL_MS } from "./runner-check.js";
 import type { Worker } from "./worker.js";
@@ -396,10 +404,12 @@ describe("완료 보고와 보고 없이 사라짐", () => {
     expect(close).toHaveBeenCalledTimes(2);
   });
 
-  it("보고 없이 사라지면 비정상 종료로 끝낸다", async () => {
+  it("보고 없이 사라진 채 5분이 지나면 비정상 종료로 끝낸다", async () => {
     const { run, runnerId, worker } = await startOne();
     h.runner(runnerId).vanish(worktreeOf(run));
 
+    await worker.tick();
+    h.advance(ENDING_SIGNAL_GRACE_MS);
     await worker.tick();
     expect(ended(run)).toMatchObject({ agentResult: "ended-without-report", prState: "none" });
     expect(agentOf(run, runnerId).agentClosed).toBe(false);
@@ -413,6 +423,209 @@ describe("완료 보고와 보고 없이 사라짐", () => {
     const found = ended(run);
     expect(found.agentResult).toBe("worktree-missing");
     expect(summarizeRunOutcome(found).worktree).toBe("nothing-to-remove");
+  });
+});
+
+describe("판정 유예", () => {
+  const SECOND = 1000;
+
+  function endingSignalSince(run: StoredRun): Date | null {
+    return getRunWithRecords(h.db, run.id)?.records.endingSignalSince ?? null;
+  }
+
+  function checkingAgentLines(run: StoredRun): number {
+    const page = loadRunDetail(h.db, run.id, h.now);
+    if (page.kind !== "found") throw new Error(`run ${run.id} not found`);
+    return page.run.timeline.filter((event) => event.kind === "checking-agent").length;
+  }
+
+  async function vanishAndTick(run: StoredRun, runnerId: RunnerId, worker: Worker): Promise<Date> {
+    h.runner(runnerId).vanish(worktreeOf(run), "lost: Worker lost without reporting", "mail-lost");
+    await worker.tick();
+    return h.now;
+  }
+
+  it("G1·T1·T6a. 처음 본 틱에는 Running 그대로 두고 유예 시작 시각과 타임라인 줄·로그를 남긴다", async () => {
+    const { run, runnerId, worker } = await startOne();
+    const seenAt = await vanishAndTick(run, runnerId, worker);
+
+    expect(stateOf(run)).toBe("running");
+    expect(endingSignalSince(run)).toEqual(seenAt);
+    expect(checkingAgentLines(run)).toBe(1);
+    expect(
+      h.log.entries
+        .filter((entry) => entry.event === "run.ending_signal_seen")
+        .map((entry) => entry.fields),
+    ).toMatchObject([
+      {
+        runId: run.id,
+        ticketKey: run.ticket.key,
+        runnerId,
+        signal: "mail-lost",
+        detail: "lost: Worker lost without reporting",
+      },
+    ]);
+  });
+
+  it("G2·N5·T6a. 신호가 4분 59초 이어져도 Running이고 알림 사건이 없으며, 5분이 되면 비정상 종료로 닫고 닫은 조건을 로그에 남긴다", async () => {
+    const restore = useLogger(h.log);
+    onTestFinished(restore);
+    const { run, runnerId, worker } = await startOne();
+    await vanishAndTick(run, runnerId, worker);
+
+    h.advance(ENDING_SIGNAL_GRACE_MS - SECOND);
+    await worker.tick();
+    expect(stateOf(run)).toBe("running");
+    expect(listOpenNotificationEvents(h.db)).toEqual([]);
+
+    h.advance(SECOND);
+    await worker.tick();
+    expect(ended(run)).toMatchObject({ agentResult: "ended-without-report" });
+    expect(endingSignalSince(run)).toBeNull();
+    expect(checkingAgentLines(run)).toBe(0);
+    expect(
+      h.log.entries.find(
+        (entry) => entry.event === "run.state_changed" && entry.fields.to === "ended",
+      )?.fields,
+    ).toMatchObject({
+      outcome: "ended-without-report",
+      detail: "lost: Worker lost without reporting",
+    });
+  });
+
+  it("G3·T1. 유예 중 다시 보이면 시각과 타임라인 줄을 지우고, 다시 사라지면 그때부터 5분을 센다", async () => {
+    const { run, runnerId, worker } = await startOne();
+    await vanishAndTick(run, runnerId, worker);
+
+    h.advance(3 * MINUTE);
+    h.runner(runnerId).reappear(worktreeOf(run));
+    await worker.tick();
+    expect(stateOf(run)).toBe("running");
+    expect(endingSignalSince(run)).toBeNull();
+    expect(checkingAgentLines(run)).toBe(0);
+    expect(h.log.entries.map((entry) => entry.event)).toContain("run.ending_signal_cleared");
+
+    h.advance(MINUTE);
+    const seenAgainAt = await vanishAndTick(run, runnerId, worker);
+    expect(endingSignalSince(run)).toEqual(seenAgainAt);
+
+    h.advance(ENDING_SIGNAL_GRACE_MS - SECOND);
+    await worker.tick();
+    expect(stateOf(run)).toBe("running");
+
+    h.advance(SECOND);
+    await worker.tick();
+    expect(ended(run).agentResult).toBe("ended-without-report");
+  });
+
+  it("G4. 유예 2분째에 worker를 다시 띄워도 시계가 이어져 3분 뒤에 닫는다", async () => {
+    const { run, runnerId, worker } = await startOne();
+    await vanishAndTick(run, runnerId, worker);
+    h.advance(2 * MINUTE);
+    await worker.tick();
+    await worker.close();
+
+    const restarted = h.worker();
+    h.advance(3 * MINUTE);
+    await restarted.tick();
+    expect(ended(run).agentResult).toBe("ended-without-report");
+  });
+
+  it("G5. Waiting for Input 런은 유예 중 Waiting for Input 그대로다", async () => {
+    const { run, runnerId, worker } = await startOne();
+    h.runner(runnerId).ask(worktreeOf(run), { body: "어떻게 할까요?" });
+    await worker.tick();
+    expect(stateOf(run)).toBe("waiting-for-input");
+
+    const seenAt = await vanishAndTick(run, runnerId, worker);
+    expect(stateOf(run)).toBe("waiting-for-input");
+    expect(endingSignalSince(run)).toEqual(seenAt);
+
+    h.advance(ENDING_SIGNAL_GRACE_MS - SECOND);
+    await worker.tick();
+    expect(stateOf(run)).toBe("waiting-for-input");
+  });
+
+  it("G6. Paused 런은 신호가 와도 Paused이고 유예 시계를 쓰지 않는다", async () => {
+    const { run, runnerId, worker } = await startOne();
+    expect(requestRunControl(h.db, run.id, "pause", h.now)).toMatchObject({ ok: true });
+    await worker.tick();
+    expect(stateOf(run)).toBe("paused");
+
+    await vanishAndTick(run, runnerId, worker);
+    h.advance(ENDING_SIGNAL_GRACE_MS);
+    await worker.tick();
+    expect(stateOf(run)).toBe("paused");
+    expect(endingSignalSince(run)).toBeNull();
+  });
+
+  it("G7. 유예 중 취소 요청이 오면 기다리지 않고 운영자가 취소함으로 끝낸다", async () => {
+    const { run, runnerId, worker } = await startOne();
+    await vanishAndTick(run, runnerId, worker);
+
+    requestRunCancel(h.db, run.id, h.now);
+    await worker.tick();
+    expect(ended(run).agentResult).toBe("canceled");
+    expect(endingSignalSince(run)).toBeNull();
+  });
+
+  it("G7. 유예 중 최대 실행 시간이 지나면 시간 초과로 끝낸다", async () => {
+    const { run, runnerId, worker } = await startOne();
+    h.advance(DEFAULT_MAX_RUN_MS - 2 * MINUTE);
+    await vanishAndTick(run, runnerId, worker);
+
+    h.advance(2 * MINUTE);
+    await worker.tick();
+    expect(ended(run).agentResult).toBe("timed-out");
+  });
+
+  it("G8. 유예 중 완료 보고가 오면 바로 그 결과로 끝낸다", async () => {
+    const { run, runnerId, worker } = await startOne();
+    await vanishAndTick(run, runnerId, worker);
+
+    h.advance(MINUTE);
+    h.runner(runnerId).report(worktreeOf(run), { outcome: "succeeded", body: "끝났어요" });
+    await worker.tick();
+    expect(ended(run).agentResult).toBe("reported-success");
+    expect(endingSignalSince(run)).toBeNull();
+  });
+
+  it("G8. 유예 중 워크트리가 사라지면 바로 워크트리 없음으로 끝낸다", async () => {
+    const { run, runnerId, worker } = await startOne();
+    await vanishAndTick(run, runnerId, worker);
+
+    h.advance(MINUTE);
+    h.runner(runnerId).deleteWorktree(worktreeOf(run));
+    await worker.tick();
+    expect(ended(run).agentResult).toBe("worktree-missing");
+  });
+
+  it("G9. 유예 중 러너에 5분 넘게 닿지 않아 Disconnected가 되면 유예 시각을 지운다", async () => {
+    const { run, runnerId, worker } = await startOne();
+    await vanishAndTick(run, runnerId, worker);
+
+    cutSsh(runnerId);
+    await worker.tick();
+    expect(endingSignalSince(run)).not.toBeNull();
+    h.advance(DISCONNECT_AFTER_MS);
+    await worker.tick();
+    expect(stateOf(run)).toBe("disconnected");
+    expect(endingSignalSince(run)).toBeNull();
+  });
+
+  it("Disconnected에서 다시 닿았는데 신호가 보이면 Running으로 돌리고 그때부터 5분을 센다", async () => {
+    const { run, runnerId, worker } = await startOne();
+    await disconnect(run, runnerId, worker);
+    h.runner(runnerId).vanish(worktreeOf(run));
+
+    cutSsh(runnerId, false);
+    await worker.tick();
+    expect(stateOf(run)).toBe("running");
+    expect(endingSignalSince(run)).toEqual(h.now);
+
+    h.advance(ENDING_SIGNAL_GRACE_MS);
+    await worker.tick();
+    expect(ended(run).agentResult).toBe("ended-without-report");
   });
 });
 

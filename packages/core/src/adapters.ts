@@ -321,6 +321,16 @@ export interface UnreportedStop {
   lastOutput: ReadonlyArray<string>;
 }
 
+export type AgentLiveness = "live" | "unverifiable" | "exited" | (string & {});
+
+export const ENDING_SIGNALS = [
+  "mail-lost",
+  "mail-exited",
+  "liveness-exited",
+  "shell-only",
+] as const;
+export type EndingSignal = (typeof ENDING_SIGNALS)[number];
+
 export type RunProgress =
   | {
       kind: "active";
@@ -328,9 +338,10 @@ export type RunProgress =
       permissionWaits: ReadonlyArray<PermissionWait>;
       activity?: AgentActivity;
       unreportedStop?: UnreportedStop | null;
+      liveness?: AgentLiveness;
     }
   | { kind: "reported"; report: CompletionReport }
-  | { kind: "ended-without-report"; detail: string }
+  | { kind: "ended-without-report"; detail: string; signal?: EndingSignal }
   | { kind: "worktree-gone" };
 
 export type WorktreeWork =

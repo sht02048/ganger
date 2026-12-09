@@ -191,6 +191,7 @@
     "unreachable": "ssh 실패 시작",
     "disconnected": "Disconnected",
     "reconnected": "다시 연결",
+    "checking-agent": "에이전트 연결 확인 중",
     "cancel-requested": "취소 요청",
     "ended": "종료",
     "later-pr": "이후 PR 상태",

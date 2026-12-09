@@ -49,7 +49,14 @@ export type RunTimelineEntry =
       at: Date;
       source: "run";
       runId: RunId;
-      event: "assigned" | "start-requested" | "started" | "unreachable" | "paused" | "ended";
+      event:
+        | "assigned"
+        | "start-requested"
+        | "started"
+        | "unreachable"
+        | "checking-agent"
+        | "paused"
+        | "ended";
       agentResult?: AgentResult;
       prState?: PrState;
     }
@@ -154,6 +161,7 @@ function selectRuns(db: Database, where: SQL): Array<TimelineRun & RunTimes> {
       startRequestedAt: runs.startRequestedAt,
       startedAt: runs.startedAt,
       unreachableSince: runs.unreachableSince,
+      endingSignalSince: runs.endingSignalSince,
       pausedSince: runs.pausedSince,
       endedAt: runs.endedAt,
     })
@@ -169,6 +177,7 @@ interface RunTimes {
   startRequestedAt: Date | null;
   startedAt: Date | null;
   unreachableSince: Date | null;
+  endingSignalSince: Date | null;
   pausedSince: Date | null;
   endedAt: Date | null;
 }
@@ -241,13 +250,14 @@ function runEntries(run: TimelineRun & RunTimes): RunTimelineEntry[] {
   ];
   const moment = (
     at: Date | null,
-    event: "start-requested" | "started" | "unreachable" | "paused",
+    event: "start-requested" | "started" | "unreachable" | "checking-agent" | "paused",
   ) => {
     if (at !== null) entries.push({ at, source: "run", runId: run.id, event });
   };
   moment(run.startRequestedAt, "start-requested");
   moment(run.startedAt, "started");
   moment(run.unreachableSince, "unreachable");
+  moment(run.endingSignalSince, "checking-agent");
   moment(run.pausedSince, "paused");
   if (run.endedAt !== null) {
     entries.push({

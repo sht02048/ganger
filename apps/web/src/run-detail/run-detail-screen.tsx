@@ -1936,6 +1936,7 @@ function LaneEvent({
     case "unreachable":
     case "disconnected":
     case "reconnected":
+    case "checking-agent":
     case "cancel-requested":
       return (
         <LaneAxisEvent

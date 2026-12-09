@@ -1,6 +1,7 @@
 import { withLogContext } from "@ganger/log";
 import {
   decideConnection,
+  decideEndingSignal,
   decideRunnerStop,
   decideTimeout,
   resolveRunProgress,
@@ -190,18 +191,28 @@ async function watchRun(
     }),
   );
   const pending = context.pendingEndings.get(run.id);
+  const signalHeld =
+    pending === undefined && holdEndingSignal(context, run, records, { progress, resolution });
   const ending =
-    pending === undefined
-      ? decideEnding(context, run, {
-          progress,
-          resolution,
-          cancelRequested,
-          maxRunMs: settings.maxRunMs,
-          pausedMs: settings.pausedMs,
-          pausedSince: settings.pausedSince,
-        })
-      : { agentResult: pending.agentResult, report: pending.report, agent: "none" as const };
+    pending !== undefined
+      ? { agentResult: pending.agentResult, report: pending.report, agent: "none" as const }
+      : signalHeld
+        ? decideEndingWhileSignalHeld(context, run, {
+            cancelRequested,
+            maxRunMs: settings.maxRunMs,
+            pausedMs: settings.pausedMs,
+            pausedSince: settings.pausedSince,
+          })
+        : decideEnding(context, run, {
+            progress,
+            resolution,
+            cancelRequested,
+            maxRunMs: settings.maxRunMs,
+            pausedMs: settings.pausedMs,
+            pausedSince: settings.pausedSince,
+          });
   if (ending === null) {
+    if (signalHeld) return;
     if (resolution.kind === "continue" && resolution.state !== run.state) {
       recordDeliveredWithState(context, run, resolution.state);
       return;
@@ -227,9 +238,78 @@ async function watchRun(
     runnerUnreached: false,
     report: ending.report,
     lastLog,
+    ...(ending.agentResult === "ended-without-report" && progress.kind === "ended-without-report"
+      ? { detail: progress.detail }
+      : {}),
   });
   if (recorded) context.pendingEndings.delete(run.id);
   recordDelivered(context, run);
+}
+
+function holdEndingSignal(
+  context: TickContext,
+  run: ActiveRun,
+  records: RunRecords,
+  input: { progress: RunProgress; resolution: WatchResolution },
+): boolean {
+  const { db, logger } = context;
+  const { progress, resolution } = input;
+  const since = records.endingSignalSince;
+  if (progress.kind !== "ended-without-report" || resolution.kind !== "end") {
+    if (since !== null) {
+      tryWrite(context, run.id, () => updateRunRecords(db, run.id, { endingSignalSince: null }));
+      logger.info("run.ending_signal_cleared", {
+        ...runLogContext(run),
+        ms: context.now().getTime() - since.getTime(),
+        kind: progress.kind,
+      });
+    }
+    return false;
+  }
+  if (since !== null) {
+    return decideEndingSignal({ signalSince: since, now: context.now() }) === "wait";
+  }
+  const now = context.now();
+  const started = tryWrite(context, run.id, () =>
+    inTransaction(db, () => {
+      if (run.state === "disconnected") {
+        const result = changeRunState(db, run.id, { to: "running" }, now);
+        if (!result.ok) {
+          reportFailure(logger, run.id, result);
+          return false;
+        }
+      }
+      updateRunRecords(db, run.id, { endingSignalSince: now });
+      return true;
+    }),
+  );
+  if (started === true) {
+    logger.info("run.ending_signal_seen", {
+      ...runLogContext(run),
+      signal: progress.signal ?? "unknown",
+      detail: progress.detail,
+    });
+  }
+  return true;
+}
+
+function decideEndingWhileSignalHeld(
+  context: TickContext,
+  run: ActiveRun,
+  input: { cancelRequested: boolean; maxRunMs: number; pausedMs: number; pausedSince: Date | null },
+): Ending | null {
+  if (input.cancelRequested) return { agentResult: "canceled", agent: "stop", report: null };
+  const timeout = decideTimeout({
+    state: run.state === "disconnected" ? "running" : run.state,
+    startedAt: run.startedAt,
+    now: context.now(),
+    maxRunMs: input.maxRunMs,
+    pausedMs: input.pausedMs,
+    pausedSince: input.pausedSince,
+    cancelRequested: false,
+  });
+  if (timeout === null) return null;
+  return { agentResult: timeout.agentResult, agent: "stop", report: null };
 }
 
 async function followRunnerStop(
@@ -465,6 +545,7 @@ function endRun(
     runnerUnreached: boolean;
     report: CompletionReport | null;
     lastLog: ReadonlyArray<string> | null;
+    detail?: string;
   },
 ): boolean {
   const { db, logger } = context;
@@ -482,6 +563,7 @@ function endRun(
           : { prState: "unknown" as const, prReadError: prRead.error }),
         runnerUnreached: input.runnerUnreached,
         ...(input.report === null ? {} : { reportBody: input.report.body }),
+        ...(input.detail === undefined ? {} : { detail: input.detail }),
       },
       endedAt,
     );

@@ -320,6 +320,7 @@ export const runs = sqliteTable(
     trackerCommentId: text("tracker_comment_id").$type<CommentId>(),
     trackerCommentedAt: timeMs("tracker_commented_at"),
     unreachableSince: timeMs("unreachable_since"),
+    endingSignalSince: timeMs("ending_signal_since"),
     pausedSince: timeMs("paused_since"),
     pausedMs: integer("paused_ms").notNull().default(0),
     pauseSource: text("pause_source", { enum: PAUSE_SOURCES }),
@@ -378,6 +379,10 @@ export const runs = sqliteTable(
     ),
     check("runs_pr_state_iff_ended", sql`(${t.state} = 'ended') = (${t.prState} IS NOT NULL)`),
     check("runs_later_pr_state_ended", sql`${t.laterPrState} IS NULL OR ${t.state} = 'ended'`),
+    check(
+      "runs_ending_signal_while_active",
+      sql`${t.endingSignalSince} IS NULL OR ${t.state} IN ('running', 'waiting-for-input')`,
+    ),
     uniqueIndex("runs_one_active_per_ticket")
       .on(t.trackerConnectionId, t.ticketKey)
       .where(sql`${t.state} <> 'ended'`),

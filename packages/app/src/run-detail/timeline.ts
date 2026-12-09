@@ -120,6 +120,9 @@ export function timelineEntriesOf(sources: TimelineSources): TimelineEntry[] {
   if (records.unreachableSince !== null) {
     plain({ kind: "unreachable", at: records.unreachableSince.toISOString() });
   }
+  if (records.endingSignalSince !== null) {
+    plain({ kind: "checking-agent", at: records.endingSignalSince.toISOString() });
+  }
   const pr = records.pullRequest;
   const openedAt = pr?.openedAt ?? null;
   const mergedAt = pr?.mergedAt ?? null;
