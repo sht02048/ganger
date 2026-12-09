@@ -60,7 +60,14 @@ export type RunTimelineEntry =
       agentResult?: AgentResult;
       prState?: PrState;
     }
-  | { at: Date; source: "state"; runId: RunId; from: RunState | null; to: RunState }
+  | {
+      at: Date;
+      source: "state";
+      runId: RunId;
+      from: RunState | null;
+      to: RunState;
+      detail?: string;
+    }
   | {
       at: Date;
       source: "tracker";
@@ -203,6 +210,7 @@ function timelineOf(
         runId: change.runId,
         from: change.fromState,
         to: change.toState,
+        ...(change.detail === null ? {} : { detail: change.detail }),
       });
     }
   }

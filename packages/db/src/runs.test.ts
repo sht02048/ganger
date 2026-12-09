@@ -62,10 +62,12 @@ import {
   listRunsWithRecords,
   recordStartFailure,
   recordStartRequested,
+  reviveRun,
   runningSince,
   setQueuedRunRunner,
   updateRunRecords,
 } from "./runs.js";
+import { runs } from "./schema.js";
 import { SecretBox } from "./secret-box.js";
 import {
   recordProviderUsage,
@@ -305,7 +307,9 @@ describe("assignRun", () => {
       now,
     });
     if (!result.ok) throw new Error(result.reason);
-    expect(listRunStateChanges(db, result.run.id)).toEqual([{ from: null, to: "queued", at: now }]);
+    expect(listRunStateChanges(db, result.run.id)).toEqual([
+      { from: null, to: "queued", at: now, detail: null },
+    ]);
   });
 });
 
@@ -602,11 +606,11 @@ describe("changeRunState", () => {
     );
 
     expect(listRunStateChanges(db, id).slice(1)).toEqual([
-      { from: "queued", to: "running", at: at(1) },
-      { from: "running", to: "waiting-for-input", at: at(2) },
-      { from: "waiting-for-input", to: "disconnected", at: at(3) },
-      { from: "disconnected", to: "running", at: at(4) },
-      { from: "running", to: "ended", at: at(5) },
+      { from: "queued", to: "running", at: at(1), detail: null },
+      { from: "running", to: "waiting-for-input", at: at(2), detail: null },
+      { from: "waiting-for-input", to: "disconnected", at: at(3), detail: null },
+      { from: "disconnected", to: "running", at: at(4), detail: null },
+      { from: "running", to: "ended", at: at(5), detail: "reported-failure" },
     ]);
     expect(getRunWithRecords(db, id)?.run).toMatchObject({ startedAt: at(1), endedAt: at(5) });
   });
@@ -1312,5 +1316,152 @@ describe("inTransaction", () => {
         .all()
         .map((r) => r["ticket_key"]),
     ).toEqual(["ENG-1"]);
+  });
+});
+
+describe("reviveRun (GAN-59)", () => {
+  const at = (minute: number, second = 0) => new Date(Date.UTC(2026, 11, 9, 13, minute, second));
+
+  function closedWithoutReport(db: Database): RunId {
+    addRunner(db, { id: "r", capacity: 1, online: true, projects: [repoA] });
+    const assigned = assign(db, "ENG-1", { now: at(-10) });
+    if (!assigned.ok) throw new Error(assigned.reason);
+    const id = assigned.run.id;
+    change(db, id, { to: "running", started });
+    const closed = changeRunState(
+      db,
+      id,
+      {
+        to: "ended",
+        agentResult: "ended-without-report",
+        prState: "unknown",
+        prReadError: "other",
+      },
+      at(0),
+    );
+    if (!closed.ok) throw new Error(JSON.stringify(closed.error));
+    return id;
+  }
+
+  it("R6. 끝날 때 붙은 열을 비우고 PR 기록과 마지막 로그는 남기며 ended → running을 신호와 함께 적는다", () => {
+    const db = seededDatabase();
+    const id = closedWithoutReport(db);
+    updateRunRecords(db, id, {
+      pullRequest: {
+        id: toPullRequestId("pr-1"),
+        displayId: "#1",
+        url: "https://code.example.com/acme/pull/1",
+        ci: "success",
+        checkedAt: at(0),
+      },
+      lastLog: ["[assistant] 일하는 중"],
+      laterPrState: { state: "merged", at: at(1) },
+      worktreeKept: "uncommitted-changes",
+      trackerStateSetAt: at(0),
+    });
+    db.update(runs)
+      .set({
+        reportBody: "남은 본문",
+        todoSettledAt: at(1),
+        agentCheck: "alive",
+      })
+      .run();
+
+    const result = reviveRun(db, id, { signal: "permission", now: at(10) });
+
+    expect(result).toMatchObject({ ok: true, run: { state: "running" } });
+    const found = getRunWithRecords(db, id);
+    expect(found?.run.state).toBe("running");
+    expect(found?.records).toMatchObject({
+      reportBody: null,
+      prReadError: null,
+      laterPrState: null,
+      worktreeKept: null,
+      worktreeRemoveRequestedAt: null,
+      todoSettledAt: null,
+      agentCheck: null,
+      agentStopRequestedAt: null,
+      lastLog: ["[assistant] 일하는 중"],
+      trackerStateSetAt: at(0),
+      pullRequest: { id: "pr-1", displayId: "#1" },
+    });
+    expect(
+      db
+        .select({ endedAt: runs.endedAt, agentResult: runs.agentResult, prState: runs.prState })
+        .from(runs)
+        .get(),
+    ).toEqual({ endedAt: null, agentResult: null, prState: null });
+    expect(listRunStateChanges(db, id).slice(-2)).toEqual([
+      { from: "running", to: "ended", at: at(0), detail: "ended-without-report" },
+      { from: "ended", to: "running", at: at(10), detail: "permission" },
+    ]);
+  });
+
+  it("R4. 닫힌 뒤 29분 59초에는 되살리고 30분이면 되살리지 않는다", () => {
+    const db = seededDatabase();
+    const id = closedWithoutReport(db);
+    expect(reviveRun(db, id, { signal: "live", now: at(30) })).toEqual({
+      ok: false,
+      reason: "window-over",
+    });
+    expect(reviveRun(db, id, { signal: "live", now: at(29, 59) })).toMatchObject({ ok: true });
+  });
+
+  it.each([
+    { agentResult: "reported-failure" as const },
+    { agentResult: "canceled" as const },
+    { agentResult: "timed-out" as const },
+  ])("R5. 에이전트 결과가 $agentResult인 런은 되살리지 않는다", ({ agentResult }) => {
+    const db = seededDatabase();
+    addRunner(db, { id: "r", capacity: 1, online: true, projects: [repoA] });
+    const id = assignOk(db, "ENG-1");
+    change(db, id, { to: "running", started });
+    changeRunState(db, id, { to: "ended", agentResult, prState: "none" }, at(0));
+
+    expect(reviveRun(db, id, { signal: "report", now: at(1) })).toEqual({
+      ok: false,
+      reason: "not-ended-without-report",
+    });
+    expect(getRun(db, id)?.state).toBe("ended");
+  });
+
+  it("R9. 워크트리를 지운 런은 되살리지 않는다", () => {
+    const db = seededDatabase();
+    const id = closedWithoutReport(db);
+    updateRunRecords(db, id, { worktreeRemovedAt: at(1) });
+
+    expect(reviveRun(db, id, { signal: "live", now: at(2) })).toEqual({
+      ok: false,
+      reason: "worktree-removed",
+    });
+  });
+
+  it.each([
+    { requested: "worktreeRemoveRequestedAt" as const },
+    { requested: "agentStopRequestedAt" as const },
+  ])("운영자 요청($requested)이 있는 런은 되살리지 않고 요청을 남긴다", ({ requested }) => {
+    const db = seededDatabase();
+    const id = closedWithoutReport(db);
+    db.update(runs)
+      .set({ [requested]: at(1) })
+      .run();
+
+    expect(reviveRun(db, id, { signal: "live", now: at(2) })).toEqual({
+      ok: false,
+      reason: "operator-requested",
+    });
+    expect(db.select({ at: runs[requested] }).from(runs).get()).toEqual({ at: at(1) });
+  });
+
+  it("같은 티켓을 뒤에 맡긴 런이 있으면 되살리지 않는다", () => {
+    const db = seededDatabase();
+    const id = closedWithoutReport(db);
+    const newer = assign(db, "ENG-1", { now: at(1) });
+    if (!newer.ok) throw new Error(newer.reason);
+
+    expect(reviveRun(db, id, { signal: "live", now: at(2) })).toEqual({
+      ok: false,
+      reason: "newer-run",
+    });
   });
 });

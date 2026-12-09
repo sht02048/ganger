@@ -163,6 +163,7 @@ export function createWorker(options: WorkerOptions): Worker {
     prPolledAt: new Map(),
     prReadRetries: new Map(),
     agentCheckedAt: new Map(),
+    revivalCheckedAt: new Map(),
     unrecordedComments: new Map(),
     ticketsGone: new Set(),
     confirmedMerges: new Set(),

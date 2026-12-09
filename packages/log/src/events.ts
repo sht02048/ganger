@@ -44,6 +44,8 @@ export const LOG_EVENTS = {
   "run.ending_signal_seen":
     "saw the run's agent look gone; keeping the run open while the signal lasts",
   "run.ending_signal_cleared": "the signal that the run's agent was gone went away",
+  "run.revived":
+    "an ended run's agent showed up again within the revive window; the run is running again",
   "run.state_change_failed": "could not change run state",
   "run.write_failed": "could not write run",
   "run.watch_failed": "could not watch run",

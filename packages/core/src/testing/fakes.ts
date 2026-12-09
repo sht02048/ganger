@@ -360,10 +360,10 @@ export class FakeRunner implements Runner {
     run.endingSignal = signal;
   }
 
-  reappear(worktree: WorktreeRef): void {
+  reappear(worktree: WorktreeRef, liveness: AgentLiveness | null = "live"): void {
     const run = this.runAt(worktree);
     run.endedWithoutReport = null;
-    run.liveness = "live";
+    run.liveness = liveness;
   }
 
   interruptOnRunner(worktree: WorktreeRef, at: Date = new Date()): void {

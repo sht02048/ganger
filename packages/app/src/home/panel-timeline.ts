@@ -154,6 +154,8 @@ function panelEventOf(entry: TimelineEntry, context: PanelContext): PanelTimelin
     case "disconnected":
     case "reconnected":
     case "checking-agent":
+    case "closed":
+    case "revived":
     case "cancel-requested":
     case "operator-message":
     case "later-pr":
