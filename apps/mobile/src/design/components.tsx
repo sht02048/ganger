@@ -1381,7 +1381,8 @@ function IosSheet({
   const keyboard = useKeyboardVisible();
   return (
     <SystemSheet
-      visible={visible && screenShown}
+      visible={visible}
+      screenShown={screenShown}
       fixed={fixed}
       fill={fill}
       dismissible={onClose !== undefined}

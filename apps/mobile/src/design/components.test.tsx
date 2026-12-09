@@ -687,7 +687,10 @@ describe("Sheet (iOS 시스템 시트, GAN-64)", () => {
         내용
       </Sheet>,
     );
-    act(() => systemSheet().closeBySystem());
+    act(() => systemSheet().startSystemClose());
+    expect(systemSheet().presented).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => systemSheet().finishDismiss());
     expect(onClose).toHaveBeenCalledOnce();
   });
 
@@ -697,7 +700,8 @@ describe("Sheet (iOS 시스템 시트, GAN-64)", () => {
         내용
       </Sheet>,
     );
-    act(() => systemSheet().closeBySystem());
+    act(() => systemSheet().startSystemClose());
+    act(() => systemSheet().finishDismiss());
     expect(systemSheet().presented).toBe(true);
   });
 
@@ -708,6 +712,23 @@ describe("Sheet (iOS 시스템 시트, GAN-64)", () => {
       </Sheet>,
     );
     expect(systemSheet().modifiers).toContain("interactiveDismissDisabled");
+  });
+
+  it("KeptScreen으로 숨겼다 돌아와도 고른 높이를 지닌다", () => {
+    const screen = (shown: boolean) => (
+      <KeptScreen shown={shown}>
+        <Sheet visible fixed composed title="런" closeLabel="닫기" onClose={() => {}}>
+          <SheetBody>내용</SheetBody>
+        </Sheet>
+      </KeptScreen>
+    );
+    const { rerender } = mountRerendering(screen(true));
+    act(() => systemSheet().selectDetent("large"));
+    rerender(screen(false));
+    act(() => systemSheet().finishDismiss());
+    rerender(screen(true));
+    expect(systemSheet().presented).toBe(true);
+    expect(systemSheet().selection).toBe("large");
   });
 
   it("KeptScreen으로 숨기면 닫힌 상태로 보내고, 돌아오면 다시 연다", () => {

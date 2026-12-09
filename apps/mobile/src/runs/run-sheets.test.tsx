@@ -1421,7 +1421,12 @@ describe("iOS 시스템 시트(GAN-64)", () => {
   it("시스템 쪽 닫힘이 onClose를 부른다", async () => {
     const { onClose } = await open({ kind: "run", run: failedRun, tab: "run" }, fakePort().port);
     await act(async () => {
-      systemSheet().closeBySystem();
+      systemSheet().startSystemClose();
+      await Promise.resolve();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => {
+      systemSheet().finishDismiss();
       await Promise.resolve();
     });
     expect(onClose).toHaveBeenCalledOnce();

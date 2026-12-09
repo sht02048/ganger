@@ -21,6 +21,7 @@ function systemSheetDetentOf(detent: PresentationDetent): SystemSheetDetent | nu
 
 export function SystemSheet({
   visible,
+  screenShown,
   fixed,
   fill,
   dismissible,
@@ -29,6 +30,7 @@ export function SystemSheet({
   children,
 }: {
   visible: boolean;
+  screenShown: boolean;
   fixed: boolean;
   fill: boolean;
   dismissible: boolean;
@@ -64,15 +66,16 @@ export function SystemSheet({
   return (
     <Host colorScheme="dark" style={[styles.host, { width }]} pointerEvents="none">
       <BottomSheet
-        isPresented={visible && !closedBySystem}
+        isPresented={visible && screenShown && !closedBySystem}
         fitToContents={!fixed}
         onIsPresentedChange={(presented) => {
-          if (presented) return;
-          setClosedBySystem(true);
-          onSystemClose();
+          if (!presented) setClosedBySystem(true);
         }}
         onDismiss={() => {
-          setClosedBySystem(false);
+          if (closedBySystem) {
+            setClosedBySystem(false);
+            onSystemClose();
+          }
           onDismiss?.();
         }}
       >

@@ -56,9 +56,7 @@ export function systemSheet() {
     detents: detents?.detents ?? null,
     selection: detents?.selection ?? null,
     selectDetent: (detent: string) => call(detents?.onSelectionChange, detent),
-    closeBySystem: () => {
-      call(nativePropOf(sheet, "onIsPresentedChange"), false);
-      call(nativePropOf(sheet, "onDismiss"));
-    },
+    startSystemClose: () => call(nativePropOf(sheet, "onIsPresentedChange"), false),
+    finishDismiss: () => call(nativePropOf(sheet, "onDismiss")),
   };
 }
