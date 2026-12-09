@@ -1023,6 +1023,14 @@ export function GlassGroup({ children, ...rest }: ViewProps) {
   return <View {...rest}>{children}</View>;
 }
 
+export function IconButtonGroup({ testID, children }: { testID?: string; children: ReactNode }) {
+  return (
+    <GlassGroup {...(testID === undefined ? {} : { testID })}>
+      <Glass style={styles.iconButtonGroup}>{children}</Glass>
+    </GlassGroup>
+  );
+}
+
 export function TopEdgeFade({ height }: { height: number }) {
   return (
     <LinearGradient
@@ -2337,6 +2345,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   choiceChipSelected: { backgroundColor: colors.bgSelected, borderColor: colors.bgSelected },
+  iconButtonGroup: { flexDirection: "row", borderRadius: radius.full },
   topEdgeFade: {
     position: "absolute",
     zIndex: 1,

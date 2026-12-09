@@ -9,9 +9,8 @@ import {
   Button,
   Chip,
   ChoiceChips,
-  Glass,
-  GlassGroup,
   IconButton,
+  IconButtonGroup,
   PickerButton,
   RadioRow,
   Sheet,
@@ -23,7 +22,7 @@ import {
 } from "../design/components";
 import type { IconName } from "../design/icons";
 import { Text } from "../design/text";
-import { radius, space, topChrome } from "../design/tokens";
+import { space, topChrome } from "../design/tokens";
 import { dashboardSummary } from "../format";
 import { t } from "../i18n";
 import { demoRunPort } from "../runs/run-port";
@@ -382,37 +381,35 @@ export function DashboardScreen({
         />
       </View>
       {demo ? <Chip label={t("common.demoBadge")} /> : null}
-      <GlassGroup testID="dashboard-actions">
-        <Glass style={styles.actions}>
-          {notifications?.supported === true ? (
-            <IconButton
-              icon="notifications"
-              accessibilityLabel={
-                notifications.todoCount === 0
-                  ? t("dashboard.notifications")
-                  : t("dashboard.notificationsWithTodo", { count: notifications.todoCount })
-              }
-              todoCount={notifications.todoCount}
-              onPress={onOpenNotifications}
-            />
-          ) : null}
+      <IconButtonGroup testID="dashboard-actions">
+        {notifications?.supported === true ? (
           <IconButton
-            icon="runners"
+            icon="notifications"
             accessibilityLabel={
-              issues === 0
-                ? t("dashboard.runners")
-                : t("dashboard.runnersWithIssues", { count: issues })
+              notifications.todoCount === 0
+                ? t("dashboard.notifications")
+                : t("dashboard.notificationsWithTodo", { count: notifications.todoCount })
             }
-            problemDot={issues > 0}
-            onPress={onOpenRunners}
+            todoCount={notifications.todoCount}
+            onPress={onOpenNotifications}
           />
-          <IconButton
-            icon="settings"
-            accessibilityLabel={t("dashboard.settings")}
-            onPress={onOpenSettings}
-          />
-        </Glass>
-      </GlassGroup>
+        ) : null}
+        <IconButton
+          icon="runners"
+          accessibilityLabel={
+            issues === 0
+              ? t("dashboard.runners")
+              : t("dashboard.runnersWithIssues", { count: issues })
+          }
+          problemDot={issues > 0}
+          onPress={onOpenRunners}
+        />
+        <IconButton
+          icon="settings"
+          accessibilityLabel={t("dashboard.settings")}
+          onPress={onOpenSettings}
+        />
+      </IconButtonGroup>
     </View>
   );
 
@@ -576,8 +573,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s4,
     paddingVertical: topChrome.inset,
   },
-  workspace: { flex: 1, alignItems: "flex-start" },
-  actions: { flexDirection: "row", borderRadius: radius.full },
+  workspace: { flex: 1, alignItems: "flex-start", pointerEvents: "box-none" },
   content: { padding: space.s4, gap: space.s3 },
   heading: { gap: space.s1 },
   workspaceList: { gap: space.s2 },

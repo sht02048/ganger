@@ -181,6 +181,9 @@ describe("떠 있는 글래스 머리(GAN-63)", () => {
     expect(header.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(Number(headerStyle.zIndex)).toBeGreaterThan(0);
     expect(headerStyle.pointerEvents).toBe("none");
+    const workspace = host.querySelector('[data-testid="picker-capsule"]')?.parentElement;
+    if (!(workspace instanceof HTMLElement)) throw new Error("workspace slot not found");
+    expect(getComputedStyle(workspace).pointerEvents).toBe("none");
     expect(getComputedStyle(content).paddingTop).toBe(`${topChrome.height}px`);
   });
 
