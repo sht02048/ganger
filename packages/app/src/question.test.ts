@@ -1,7 +1,10 @@
+import { ASK_GUIDE } from "@ganger/runner-orca/agent-brief";
 import { describe, expect, test } from "vitest";
 import {
   paragraphsOf,
   questionSummary,
+  humanCheckStatusKind,
+  linkName,
   readHumanCheck,
   readQuestion,
   sentAnswerOf,
@@ -407,12 +410,21 @@ describe("readHumanCheck", () => {
     expect(check).toEqual({
       headline: "PR #984 화면을 확인하고 머지할까요?",
       rest: ["판정 통과 · 필수 CI 통과"],
+      status: [],
       checks: [
         "SoT 머리줄",
         "검색 결과",
         "새 커밋·덮어쓰지 않음 안내·동기화 실패",
         "문서·탭 이동 로딩",
       ],
+      checkItems: [
+        { text: "SoT 머리줄", note: null },
+        { text: "검색 결과", note: null },
+        { text: "새 커밋·덮어쓰지 않음 안내·동기화 실패", note: null },
+        { text: "문서·탭 이동 로딩", note: null },
+      ],
+      effect: [],
+      undo: [],
       risk: ["되돌리기 쉬워요 · 위키 화면만 · PR revert"],
       refs: [
         {
@@ -444,7 +456,14 @@ describe("readHumanCheck", () => {
     expect(readHumanCheck(body)).toEqual({
       headline: "설정 화면을 확인해 주세요",
       rest: ["판정 통과예요.", "캡처는 PR 본문에 있어요."],
+      status: [],
       checks: ["저장 버튼 위치", "실패 토스트, 다시 시도"],
+      checkItems: [
+        { text: "저장 버튼 위치", note: null },
+        { text: "실패 토스트, 다시 시도", note: null },
+      ],
+      effect: [],
+      undo: [],
       risk: ["되돌리기 쉬워요"],
       refs: [
         {
@@ -458,6 +477,13 @@ describe("readHumanCheck", () => {
           name: { kind: "text", text: "docs/guide/settings.md" },
         },
       ],
+    });
+  });
+
+  test("names a link the same way for a device that only has its href", () => {
+    expect(linkName("https://github.com/acme/app/pull/12")).toEqual({
+      kind: "pull-request",
+      number: "12",
     });
   });
 
@@ -475,6 +501,111 @@ describe("readHumanCheck", () => {
       { kind: "link", text: "example.com/…/settings" },
     ]);
     expect(check?.refs).toEqual(asked.structure?.refs);
+  });
+
+  test("splits Check only at commas outside brackets", () => {
+    const check = readHumanCheck(
+      "확인해 주세요\n\nCheck: 설정 화면 캡처, 리뷰 지적 2건(꺼진 알림에도 요청, 만료 뒤 연결됨 표시)은 다음 티켓으로 넘김",
+    );
+    expect(check?.checks).toEqual([
+      "설정 화면 캡처",
+      "리뷰 지적 2건(꺼진 알림에도 요청, 만료 뒤 연결됨 표시)은 다음 티켓으로 넘김",
+    ]);
+    expect(check?.checkItems[1]).toEqual({
+      text: "리뷰 지적 2건(꺼진 알림에도 요청, 만료 뒤 연결됨 표시)은 다음 티켓으로 넘김",
+      note: null,
+    });
+  });
+
+  test("takes the bracket at the end of a check item as its note", () => {
+    const check = readHumanCheck(
+      [
+        "PR #12 설정 화면 확인",
+        "",
+        "Check:",
+        "- 설정 화면 캡처 (PR 본문)",
+        "- 리뷰 지적 2건은 다음 티켓으로 넘김 (꺼진 알림에도 요청, 만료 뒤 연결됨 표시)",
+        "- 빈 상태 문구",
+      ].join("\n"),
+    );
+    expect(check?.checks).toHaveLength(3);
+    expect(check?.checkItems).toEqual([
+      { text: "설정 화면 캡처", note: "PR 본문" },
+      {
+        text: "리뷰 지적 2건은 다음 티켓으로 넘김",
+        note: "꺼진 알림에도 요청, 만료 뒤 연결됨 표시",
+      },
+      { text: "빈 상태 문구", note: null },
+    ]);
+  });
+
+  test("reads Status items and tells the head commit apart", () => {
+    const check = readHumanCheck(
+      "PR #12 설정 화면 확인\n\nStatus: 판정 통과, 필수 CI 5개 통과, head 1a2b3c4",
+    );
+    expect(check?.status).toEqual(["판정 통과", "필수 CI 5개 통과", "head 1a2b3c4"]);
+    expect(check?.status.map(humanCheckStatusKind)).toEqual(["done", "done", "commit"]);
+    expect(humanCheckStatusKind("head 1a2b3c")).toBe("done");
+    expect(humanCheckStatusKind(`head ${"a".repeat(40)}`)).toBe("commit");
+    expect(humanCheckStatusKind(`head ${"a".repeat(41)}`)).toBe("done");
+  });
+
+  test("reads Effect and Undo apart from the old Risk", () => {
+    const check = readHumanCheck(
+      [
+        "PR #12 설정 화면 확인",
+        "설정 화면과 알림 연결 이전",
+        "",
+        "Status: 판정 통과, head 1a2b3c4",
+        "",
+        "Check:",
+        "- 설정 화면 캡처",
+        "",
+        "Effect: 앱이 시작할 때 옛 알림 연결 기록을 새 자리로 옮겨요",
+        "",
+        "Undo: revert 뒤 설정 › 알림에서 다시 연결",
+        "",
+        "Refs: https://github.com/acme/app/pull/12",
+      ].join("\n"),
+    );
+    expect(check).toMatchObject({
+      headline: "PR #12 설정 화면 확인",
+      rest: ["설정 화면과 알림 연결 이전"],
+      effect: ["앱이 시작할 때 옛 알림 연결 기록을 새 자리로 옮겨요"],
+      undo: ["revert 뒤 설정 › 알림에서 다시 연결"],
+      risk: [],
+    });
+  });
+
+  test("reads an old Risk-only body as risk with no Effect or Undo", () => {
+    const check = readHumanCheck(REVIEW_BEFORE_MERGE);
+    expect(check?.risk).toEqual(["되돌리기 쉬워요 · 위키 화면만 · PR revert"]);
+    expect(check?.effect).toEqual([]);
+    expect(check?.undo).toEqual([]);
+  });
+
+  test("splits the Human Check example in the agent brief into every section", () => {
+    const section = ASK_GUIDE.slice(ASK_GUIDE.indexOf("## 사람의 확인을 요청할 때"));
+    const example = /- 확인 본문 예:\n\n {2}```\n([\s\S]*?)\n {2}```/.exec(section)?.[1] ?? "";
+    const body = example
+      .split("\n")
+      .map((line) => line.replace(/^ {2}/, ""))
+      .join("\n");
+    const check = readHumanCheck(body);
+    expect(check?.headline).toBe("PR #12 설정 화면 확인");
+    expect(check?.rest).toEqual(["설정 화면과 알림 연결 이전"]);
+    expect(check?.status.map(humanCheckStatusKind)).toEqual(["done", "done", "done", "commit"]);
+    expect(check?.checkItems.map((item) => item.note)).toEqual([
+      "PR 본문",
+      "꺼진 알림에도 요청, 만료 뒤 연결됨 표시",
+    ]);
+    expect(check?.effect).toHaveLength(1);
+    expect(check?.undo).toHaveLength(1);
+    expect(check?.risk).toEqual([]);
+    expect(check?.refs.map((ref) => ref.name)).toEqual([
+      { kind: "pull-request", number: "12" },
+      { kind: "text", text: "docs/guide/settings.md" },
+    ]);
   });
 
   test("has no structure when no label is written", () => {

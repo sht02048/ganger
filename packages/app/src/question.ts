@@ -65,7 +65,7 @@ const RECOMMENDED_SUFFIX = /\s*\(추천\)$/;
 const LINK = /^https?:\/\//;
 
 const QUESTION_LABELS = ["Why", "Effects", "Refs"] as const;
-const HUMAN_CHECK_LABELS = ["Check", "Risk", "Refs"] as const;
+const HUMAN_CHECK_LABELS = ["Status", "Check", "Effect", "Undo", "Risk", "Refs"] as const;
 
 interface Sections<Label extends string> {
   before: string;
@@ -73,10 +73,21 @@ interface Sections<Label extends string> {
   trailing: string;
 }
 
+export interface HumanCheckItem {
+  text: string;
+  note: string | null;
+}
+
+export type HumanCheckStatusKind = "commit" | "done";
+
 export interface HumanCheckStructure {
   headline: string;
   rest: string[];
+  status: string[];
   checks: string[];
+  checkItems: HumanCheckItem[];
+  effect: string[];
+  undo: string[];
   risk: string[];
   refs: QuestionRef[];
 }
@@ -116,21 +127,72 @@ export function readHumanCheck(body: string): HumanCheckStructure | null {
   if (labelled === null) return null;
   const { before, sections, trailing } = labelled;
   const [headline = "", ...afterHeadline] = before.trim().split("\n");
+  const checks = listOf(sections.get("Check") ?? []);
   return {
     headline: headline.trim(),
     rest: [...paragraphsOf(afterHeadline.join("\n")), ...paragraphsOf(trailing)],
-    checks: checksOf(sections.get("Check") ?? []),
+    status: listOf(sections.get("Status") ?? []),
+    checks,
+    checkItems: checks.map(checkItemOf),
+    effect: itemsOf(sections.get("Effect") ?? []),
+    undo: itemsOf(sections.get("Undo") ?? []),
     risk: itemsOf(sections.get("Risk") ?? []),
     refs: refsOf(sections.get("Refs") ?? []),
   };
 }
 
-function checksOf(lines: ReadonlyArray<string>): string[] {
+const STATUS_COMMIT = /^head[ \t]+[0-9a-f]{7,40}$/i;
+const OPENING = new Set(["(", "（", "["]);
+const CLOSING = new Set([")", "）", "]"]);
+const SEPARATORS = new Set([",", "，"]);
+
+export function humanCheckStatusKind(item: string): HumanCheckStatusKind {
+  return STATUS_COMMIT.test(item.trim()) ? "commit" : "done";
+}
+
+function listOf(lines: ReadonlyArray<string>): string[] {
   if (lines.some((line) => BULLET.test(line))) return itemsOf(lines);
   return lines
-    .flatMap((line) => line.split(/[,，][ \t]*/))
+    .flatMap(splitOutsideBrackets)
     .map((item) => item.trim())
     .filter((item) => item !== "");
+}
+
+function splitOutsideBrackets(line: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  const chars = Array.from(line);
+  let offset = 0;
+  for (const char of chars) {
+    if (OPENING.has(char)) depth += 1;
+    else if (CLOSING.has(char) && depth > 0) depth -= 1;
+    else if (SEPARATORS.has(char) && depth === 0) {
+      parts.push(line.slice(start, offset));
+      start = offset + char.length;
+    }
+    offset += char.length;
+  }
+  parts.push(line.slice(start));
+  return parts;
+}
+
+function checkItemOf(item: string): HumanCheckItem {
+  const text = item.trim();
+  const close = text.at(-1);
+  if (close !== ")" && close !== "）") return { text, note: null };
+  let depth = 0;
+  for (let index = text.length - 1; index >= 0; index -= 1) {
+    const char = text.charAt(index);
+    if (CLOSING.has(char)) depth += 1;
+    else if (OPENING.has(char)) depth -= 1;
+    if (depth !== 0) continue;
+    const before = text.slice(0, index).trim();
+    const note = text.slice(index + 1, -1).trim();
+    if (before === "" || note === "") return { text, note: null };
+    return { text: before, note };
+  }
+  return { text, note: null };
 }
 
 function labelledSections<Label extends string>(
@@ -282,7 +344,7 @@ function parsedUrl(href: string): URL | null {
   }
 }
 
-function linkName(href: string): QuestionRefName {
+export function linkName(href: string): QuestionRefName {
   const url = parsedUrl(href);
   if (url === null) return { kind: "link", text: href };
   if (GITHUB_HOSTS.has(url.hostname)) {
