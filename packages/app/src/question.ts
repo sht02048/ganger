@@ -293,7 +293,7 @@ function effectOf(
   effects: ReadonlyArray<string>,
   names: ReadonlyArray<string>,
 ): { plus: string | null; minus: string | null } | null {
-  const longestFirst = names.toSorted((a, b) => b.length - a.length);
+  const longestFirst = [...names].sort((a, b) => b.length - a.length);
   for (const written of effects) {
     const effect = written.replace(/\s*\(추천\)(?=\s*[:：])/, "");
     const name = longestFirst.find((candidate) => labelColon(effect, candidate) !== null);
@@ -368,6 +368,16 @@ export function linkName(href: string): QuestionRefName {
   if (last === undefined) return { kind: "link", text: url.host };
   if (segments.length === 1) return { kind: "link", text: `${url.host}/${last}` };
   return { kind: "link", text: `${url.host}/…/${last}` };
+}
+
+export function shortRefName(ref: { text: string; href: string | null }): QuestionRefName {
+  if (ref.href !== null) return linkName(ref.href);
+  const tail = ref.text
+    .split("/")
+    .map((segment) => segment.trim())
+    .filter((segment) => segment !== "")
+    .at(-1);
+  return { kind: "text", text: tail ?? ref.text };
 }
 
 export function sentAnswerOf(
