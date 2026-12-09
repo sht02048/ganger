@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppScreens } from "./app-screens";
 import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "./dashboard/dashboard-screen";
 import { busySnapshot } from "./demo/data";
+import { topChrome } from "./design/tokens";
 
 vi.mock("react-native", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-native")>();
@@ -20,15 +21,21 @@ vi.mock("react-native", async (importOriginal) => {
     RefreshControl: ({
       refreshing,
       onRefresh,
+      progressViewOffset,
       children,
     }: {
       refreshing: boolean;
       onRefresh?: () => void;
+      progressViewOffset?: number;
       children?: ReactNode;
     }) =>
       createElement(
         "div",
-        { "data-testid": "pull-refresh", "aria-busy": refreshing },
+        {
+          "data-testid": "pull-refresh",
+          "aria-busy": refreshing,
+          "data-offset": progressViewOffset,
+        },
         createElement("button", { "aria-label": "pull", onClick: onRefresh }),
         children,
       ),
@@ -231,6 +238,13 @@ describe("당겨서 새로고침(GAN-7)", () => {
       await Promise.resolve();
     });
     expect(control()?.getAttribute("aria-busy")).toBe("false");
+  });
+
+  it("Dashboard 새로고침 표시는 떠 있는 머리 아래에 나온다(GAN-63)", () => {
+    const host = mountDashboard(vi.fn<() => Promise<void>>(() => Promise.resolve()));
+    expect(host.querySelector('[data-testid="pull-refresh"]')?.getAttribute("data-offset")).toBe(
+      String(topChrome.height),
+    );
   });
 
   it("다시 읽을 곳이 없는 데모 Dashboard는 당겨서 새로고침을 달지 않는다", () => {

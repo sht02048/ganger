@@ -48,12 +48,6 @@ export const glass = {
   edgeFade: [colors.bgCanvas, `${colors.bgCanvas}00`],
 } as const;
 
-export const topChrome = {
-  height: 60,
-  inset: 8,
-  fadeExtent: 16,
-} as const;
-
 export const floatingBar = {
   height: 60,
   radius: 30,
@@ -187,4 +181,10 @@ export const maxFontScale = {
 export const motion = {
   pressDelay: 100,
   sheetSwipeOut: 250,
+} as const;
+
+export const topChrome = {
+  height: size.touchTarget + space.s2 * 2,
+  inset: space.s2,
+  fadeExtent: space.s4,
 } as const;

@@ -264,7 +264,6 @@ export function DashboardScreen({
   demo?: boolean;
 }) {
   const [picking, setPicking] = useState(false);
-  const refreshControl = usePullRefresh(onRefresh);
   const [sheet, setSheet] = useState<OpenRunSheet | null>(null);
   const previewedOpenRun = useRef<{ id: string } | null>(null);
   const [noticeSheet, setNoticeSheet] = useState<OpenRunSheet | null>(null);
@@ -366,6 +365,7 @@ export function DashboardScreen({
   const bottomInset = useBottomInset();
   const floatingBarInset = useFloatingBarInset();
   const [headerHeight, setHeaderHeight] = useState<number>(topChrome.height);
+  const refreshControl = usePullRefresh(onRefresh, headerHeight);
 
   const header = (
     <View

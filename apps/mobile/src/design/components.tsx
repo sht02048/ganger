@@ -638,6 +638,7 @@ export function useBottomInset(): { paddingBottom: number } {
 
 export function usePullRefresh(
   onRefresh: (() => Promise<void>) | undefined,
+  topOffset = 0,
 ): ReactElement<RefreshControlProps> | undefined {
   const [refreshing, setRefreshing] = useState(false);
   if (onRefresh === undefined) return undefined;
@@ -651,6 +652,7 @@ export function usePullRefresh(
     <RefreshControl
       testID="pull-refresh"
       refreshing={refreshing}
+      progressViewOffset={topOffset}
       tintColor={colors.textTertiary}
       onRefresh={pull}
     />
