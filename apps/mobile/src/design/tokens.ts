@@ -40,6 +40,20 @@ export const colors = {
   idleSoft: "#262626",
 } as const;
 
+export const glass = {
+  solidFace: colors.bgCard,
+  solidBorder: colors.borderDefault,
+  solidLens: colors.bgSelected,
+  glassLens: "#ffffff1f",
+} as const;
+
+export const floatingBar = {
+  height: 60,
+  inset: 6,
+  float: 8,
+  sideMargin: 20,
+} as const;
+
 export const shadow = {
   color: "#000000",
   opacity: 0.5,

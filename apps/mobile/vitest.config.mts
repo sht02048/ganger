@@ -44,6 +44,7 @@ export default defineProject({
           /react-native-svg/,
           /lucide-react-native/,
           /react-native-safe-area-context/,
+          /expo-glass-effect/,
         ],
       },
     },
