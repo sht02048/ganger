@@ -393,8 +393,8 @@ function mergeNotesOf(structure: HumanCheckStructure): NoteItem[] {
   return [
     ...(effect.length === 0
       ? []
-      : [{ label: t("sheet.humanCheck.effect"), text: effect.join(" ") }]),
-    ...(undo.length === 0 ? [] : [{ label: t("sheet.humanCheck.undo"), text: undo.join(" ") }]),
+      : [{ label: t("sheet.humanCheck.effect"), text: effect.join(" · ") }]),
+    ...(undo.length === 0 ? [] : [{ label: t("sheet.humanCheck.undo"), text: undo.join(" · ") }]),
   ];
 }
 

@@ -789,7 +789,7 @@ describe("Human Check 바로 답하기(GAN-38)", () => {
           { text: "docs/guide/settings-guide.md", href: null },
         ],
         status: ["판정 통과", "필수 CI 5개 통과", "head 1a2b3c4"],
-        effect: ["옛 알림 연결 기록을 옮겨요"],
+        effect: ["옛 알림 연결 기록을 옮겨요", "옛 줄을 지워요"],
         undo: ["revert 뒤 다시 연결"],
         checkItems: [
           { text: "설정 화면 캡처", note: "PR 본문" },
@@ -828,12 +828,12 @@ describe("Human Check 바로 답하기(GAN-38)", () => {
         (row) => row.textContent,
       ),
     ).toEqual(["판정 통과", "필수 CI 5개 통과"]);
-    expect(status?.querySelector('[data-testid="status-commit"]')?.textContent).toBe(
-      "#head 1a2b3c4",
-    );
+    const commit = status?.querySelector('[data-testid="status-commit"]');
+    expect(commit?.textContent).toBe("#head 1a2b3c4");
+    expect(commit?.querySelector('[aria-hidden="true"]')?.textContent).toBe("#");
     const notes = testId("human-check-notes");
     expect(notes?.textContent).toBe(
-      "머지하면옛 알림 연결 기록을 옮겨요되돌리려면revert 뒤 다시 연결",
+      "머지하면옛 알림 연결 기록을 옮겨요 · 옛 줄을 지워요되돌리려면revert 뒤 다시 연결",
     );
     if (notes === null) throw new Error("no notes box");
     expect(usesProblemColor(notes)).toBe(false);

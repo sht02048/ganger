@@ -389,7 +389,7 @@ export function StatusList({ label, items }: { label: string; items: ReadonlyArr
           role="listitem"
           style={styles.statusRow}
         >
-          <View style={styles.statusMark}>
+          <View aria-hidden style={styles.statusMark}>
             {item.kind === "commit" ? (
               <Text variant="code" tone="tertiary">
                 #
