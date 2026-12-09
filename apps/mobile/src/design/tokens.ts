@@ -113,6 +113,7 @@ export const size = {
   brandMark: 22,
   linkCard: 58,
   checkMark: 20,
+  listNumber: 20,
   checkIcon: 14,
   listRow: 48,
   chevron: 12,
