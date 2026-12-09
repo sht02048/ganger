@@ -289,6 +289,9 @@ export {
   HumanCheckBrief,
   type HumanCheckBriefLabels,
   type HumanCheckBriefProps,
+  type HumanCheckCheckLine,
+  type HumanCheckStatusLine,
+  type HumanCheckStatusLook,
 } from "./components/human-check-brief";
 export { RadioGroup, RadioOption, type RadioOptionProps } from "./components/radio";
 export {
