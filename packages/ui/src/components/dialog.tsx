@@ -8,7 +8,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@ui-sdk/react/dialog";
-import type { MouseEvent, ReactNode } from "react";
+import { useCallback, type MouseEvent, type ReactNode } from "react";
 import { cx } from "../cx";
 import { windowRegion } from "../window-frame";
 import { BusyLabels, buttonStyles, compactButtonStyle, type ButtonVariant } from "./button";
@@ -32,6 +32,7 @@ export interface DialogProps {
   triggerCompact?: boolean;
   title: ReactNode;
   description?: ReactNode;
+  descriptionClamped?: boolean;
   children?: ReactNode;
   actions: ReactNode;
   open?: boolean;
@@ -39,6 +40,22 @@ export interface DialogProps {
   scrollBody?: boolean;
   status?: ReactNode;
   wide?: boolean;
+  anchorTop?: boolean;
+}
+
+const ANCHOR_TOP = "--ganger-dialog-top";
+const ANCHOR_EDGE = 16;
+
+function anchorAtOpenedTop(node: HTMLElement) {
+  const place = () => {
+    const centered = Math.max(ANCHOR_EDGE, (window.innerHeight - node.offsetHeight) / 2);
+    const current = Number.parseFloat(node.style.getPropertyValue(ANCHOR_TOP));
+    const top = Number.isNaN(current) ? centered : Math.min(current, centered);
+    node.style.setProperty(ANCHOR_TOP, `${Math.round(top)}px`);
+  };
+  place();
+  window.addEventListener("resize", place);
+  return () => window.removeEventListener("resize", place);
 }
 
 export function Dialog({
@@ -48,6 +65,7 @@ export function Dialog({
   triggerCompact = false,
   title,
   description,
+  descriptionClamped = false,
   children,
   actions,
   open,
@@ -56,7 +74,12 @@ export function Dialog({
   status,
   finalFocus,
   wide = false,
+  anchorTop = false,
 }: DialogProps) {
+  const anchor = useCallback((node: HTMLElement | null) => {
+    if (node === null) return undefined;
+    return anchorAtOpenedTop(node);
+  }, []);
   return (
     <SdkDialog
       {...(open === undefined ? {} : { open })}
@@ -94,12 +117,23 @@ export function Dialog({
       <DialogContent
         {...windowRegion("no-drag")}
         {...(finalFocus === undefined ? {} : { finalFocus })}
-        className={cx(styles.content, scrollBody && styles.contentFits, wide && styles.contentWide)}
+        {...(anchorTop ? { ref: anchor } : {})}
+        className={cx(
+          styles.content,
+          scrollBody && styles.contentFits,
+          wide && styles.contentWide,
+          anchorTop && styles.contentAnchored,
+          anchorTop && scrollBody && styles.contentAnchoredFits,
+        )}
       >
         <div {...stylex.props(styles.head)}>
           <DialogTitle className={cx(styles.title)}>{title}</DialogTitle>
           {description === undefined ? null : (
-            <DialogDescription className={cx(styles.description)}>{description}</DialogDescription>
+            <DialogDescription
+              className={cx(styles.description, descriptionClamped && styles.descriptionClamped)}
+            >
+              {description}
+            </DialogDescription>
           )}
         </div>
         {scrollBody ? (
@@ -188,6 +222,17 @@ const styles = stylex.create({
     transitionTimingFunction: motion.easeOut,
   },
   contentFits: { maxHeight: "calc(100dvh - 32px)" },
+  contentAnchored: {
+    top: `var(${ANCHOR_TOP}, 50%)`,
+    transform: {
+      default: "translateX(-50%)",
+      [STARTING]: "translateX(-50%) scale(0.96)",
+      [ENDING]: "translate(-50%, 4px) scale(0.98)",
+      [REDUCED]: "translateX(-50%)",
+    },
+    transformOrigin: "top center",
+  },
+  contentAnchoredFits: { maxHeight: `calc(100dvh - var(${ANCHOR_TOP}, 16px) - 16px)` },
   contentWide: { width: `min(${size.noticeWidth}, calc(100vw - 32px))` },
   body: {
     display: "flex",
@@ -220,6 +265,13 @@ const styles = stylex.create({
     fontSize: fontSize.body,
     lineHeight: lineHeight.relaxed,
     textWrap: "pretty",
+  },
+  descriptionClamped: {
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: 2,
+    overflow: "hidden",
+    overflowWrap: "anywhere",
   },
   actions: {
     display: "flex",

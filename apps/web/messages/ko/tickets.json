@@ -176,17 +176,21 @@
     }
   },
   "assign": {
-    "title": "{key} 티켓을 할당할까요?",
-    "description": "Mapping 기본값으로 채웠어요. 저장소, 러너, 에이전트를 바꿀 수 있어요.",
+    "title": "{key} 할당",
     "project": "저장소",
-    "projectHint": "티켓 라벨에 맞는 저장소, 다시 맡길 때는 지난 런의 저장소를 골라 두었어요. 맞는 라벨이 없거나 둘 이상이면 기본 저장소예요. 그 저장소에 맡길 러너가 없으면 다른 저장소를 골라 두었어요.",
     "runner": "러너",
-    "runnerAuto": "할당 때 자동으로 고르기",
-    "runnerHint": "자동으로 고르면 이 저장소가 있는 Online 러너 중 에이전트 한도에 닿지 않은 러너에서 남은 capacity가 가장 많은 러너를 골라요.",
-    "runnerOffline": "{name} · Offline",
-    "runnerBlocked": "{name} · GitHub 인증이 깨져 고를 수 없어요",
-    "runnerRepoBlocked": "{name} · 이 저장소에 push할 수 없어 고를 수 없어요",
-    "runnerLimited": "{name} · {provider} 한도에 닿았어요. {duration} 뒤 풀려요",
+    "runnerAuto": "자동",
+    "runnerAutoNote": "여유가 가장 많은 러너",
+    "runnerOffline": "Offline",
+    "runnerBlocked": "GitHub 인증이 깨졌어요",
+    "runnerRepoBlocked": "이 저장소에 push할 수 없어요",
+    "runnerLimited": "{provider} 한도 · {duration} 뒤 풀려요",
+    "runnerWarning": {
+      "limited": "{provider} 한도에 닿아 {duration} 뒤 시작해요",
+      "offline": "Offline이라 러너가 켜지면 시작해요",
+      "noneReady": "지금 시작할 수 있는 러너가 없어요",
+      "noneReadyUntil": "지금 시작할 수 있는 러너가 없어요 · {duration} 뒤 시작해요"
+    },
     "agent": "에이전트",
     "cancel": "취소",
     "submit": "할당하기",
@@ -203,8 +207,8 @@
     },
     "repoDefault": "기본",
     "repoLabel": "라벨 {label}",
-    "repoRunners": "{count, plural, =0 {아직 이 저장소가 있는 러너가 없어요} other {러너 #대에 있어요}}",
-    "repoBlocked": "push가 막혀 맡길 수 있는 러너가 없어요",
+    "repoNoRunners": "러너 없음",
+    "repoBlocked": "push가 막혀 맡길 러너가 없어요",
     "repoBlockedChosen": "이 저장소는 지금 맡길 수 있는 러너가 없어요. 할당하면 러너의 push가 풀릴 때까지 Queued로 기다려요."
   }
 }

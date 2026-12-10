@@ -39,7 +39,7 @@ import {
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import { chromium } from "playwright-core";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { Browser, BrowserContext, Locator, Page } from "playwright-core";
 import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFailed } from "vitest";
 import shellJson from "../../apps/web/messages/ko/shell.json" with { type: "json" };
@@ -639,7 +639,8 @@ describe("Tickets 상위 이슈 보기(브라우저, 0171)", () => {
 });
 
 describe("Tickets 수동 할당(브라우저, 0054)", () => {
-  it("저장소 라벨이 붙은 티켓은 그 저장소를 골라 둔 채 창이 열리고, 할당하면 그 저장소로 런이 생긴다(0115)", async () => {
+  it("저장소 라벨이 붙은 티켓은 그 저장소를 골라 둔 채 창이 열리고, 줄을 펼쳐 바꾼 뒤 할당하면 그 저장소로 런이 생긴다(0115, GAN-66)", async () => {
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/tickets?ws=${workspaceId}`);
     await hydrated(page);
     const key = `ACME-${labeledTicket}`;
@@ -648,14 +649,86 @@ describe("Tickets 수동 할당(브라우저, 0054)", () => {
       .getByRole("button", { name: `${key} Ticket number ${labeledTicket}` })
       .click();
     const panel = page.getByRole("region", { name: tickets.panel.label });
-    await panel.getByRole("button", { name: tickets.panel.assign }).click();
+    const open = async () => {
+      await panel.getByRole("button", { name: tickets.panel.assign }).click();
+      await settled(dialog);
+    };
     const dialog = page.getByRole("dialog", { name: fill(tickets.assign.title, { key }) });
+    const row = (label: string) => dialog.getByRole("button", { name: new RegExp(`^${label}`) });
+    const repoRow = row(tickets.assign.project);
+    const runnerRow = row(tickets.assign.runner);
+    const agentRow = row(tickets.assign.agent);
     const repos = dialog.getByRole("radiogroup", { name: tickets.assign.project });
-    expect(await repos.getByRole("radio").count()).toBe(2);
-    expect(await repos.getByRole("radio", { name: /^acme\/api/ }).isChecked()).toBe(true);
-    expect(await repos.getByRole("radio", { name: /^acme\/web/ }).isChecked()).toBe(false);
+    await open();
+
+    expect(await repoRow.textContent()).toContain("acme/api");
+    expect(await repoRow.textContent()).toContain(fill(tickets.assign.repoLabel, { label: "api" }));
+    for (const r of [repoRow, runnerRow, agentRow]) {
+      expect(await r.getAttribute("aria-expanded")).toBe("false");
+    }
+
+    const before = await topOf(dialog);
+    const tops = await dialog.evaluate(async (node) => {
+      const head = [...node.querySelectorAll("button[aria-expanded]")][0];
+      if (!(head instanceof HTMLElement)) return [];
+      head.click();
+      const seen: number[] = [];
+      for (let frame = 0; frame < 20; frame += 1) {
+        await new Promise(requestAnimationFrame);
+        seen.push(node.getBoundingClientRect().top);
+      }
+      return seen;
+    });
+    expect(tops.length).toBeGreaterThan(0);
+    expect(new Set(tops.map((top) => Math.round(top)))).toEqual(new Set([Math.round(before)]));
+    expect(await repoRow.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      await repos.getByRole("radio", { name: /^acme\/api/ }).getAttribute("aria-checked"),
+    ).toBe("true");
+    await settled(dialog);
+    expect(await topOf(dialog)).toBe(before);
+
+    await repos.getByRole("radio", { name: /^acme\/web/ }).click();
+    expect(await repoRow.getAttribute("aria-expanded")).toBe("false");
+    expect(await repoRow.textContent()).toContain("acme/web");
+
+    await runnerRow.click();
+    expect(await runnerRow.getAttribute("aria-expanded")).toBe("true");
+    await agentRow.click();
+    expect(await runnerRow.getAttribute("aria-expanded")).toBe("false");
+    expect(await agentRow.getAttribute("aria-expanded")).toBe("true");
+    await agentRow.click();
+    expect(await agentRow.getAttribute("aria-expanded")).toBe("false");
+
+    await runnerRow.click();
+    await agentRow.focus();
+    await page.keyboard.press("Escape");
+    expect(await runnerRow.getAttribute("aria-expanded")).toBe("false");
+    expect(await dialog.isVisible()).toBe(true);
+
+    await repoRow.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => focusedRadio(page)).toEqual({ name: "acme/web", checked: "true" });
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(() => focusedRadio(page)).toEqual({ name: "acme/api", checked: "false" });
+    await page.keyboard.press("Enter");
+    expect(await repoRow.getAttribute("aria-expanded")).toBe("false");
+    expect(await repoRow.evaluate((node) => node === document.activeElement)).toBe(true);
+    expect(await repoRow.textContent()).toContain("acme/api");
+
+    await page.keyboard.press("Enter");
+    expect(await repoRow.getAttribute("aria-expanded")).toBe("true");
+    await page.keyboard.press("Escape");
+    expect(await repoRow.getAttribute("aria-expanded")).toBe("false");
+    expect(await repoRow.evaluate((node) => node === document.activeElement)).toBe(true);
+    expect(await dialog.isVisible()).toBe(true);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
 
     await page.setViewportSize({ width: 320, height: 568 });
+    await open();
+    await repoRow.click();
+    await settled(dialog);
     const submit = dialog.getByRole("button", { name: tickets.assign.submit });
     const box = await submit.boundingBox();
     const title = await dialog.getByRole("heading").first().boundingBox();
@@ -1044,6 +1117,31 @@ function seed(db: Database): void {
     assignmentBlocked: false,
   });
 }
+async function settled(target: Locator): Promise<void> {
+  await expect
+    .poll(() =>
+      target.evaluate((node) =>
+        [node, ...node.querySelectorAll("*")].every((el) => el.getAnimations().length === 0),
+      ),
+    )
+    .toBe(true);
+}
+
+function topOf(target: Locator): Promise<number> {
+  return target.evaluate((node) => node.getBoundingClientRect().top);
+}
+
+function focusedRadio(target: Page): Promise<{ name: string; checked: string | null } | null> {
+  return target.evaluate(() => {
+    const node = document.activeElement;
+    if (node?.getAttribute("role") !== "radio") return null;
+    return {
+      name: node.firstElementChild?.textContent ?? "",
+      checked: node.getAttribute("aria-checked"),
+    };
+  });
+}
+
 async function hydrated(target: Page): Promise<void> {
   await target.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
   await target.waitForLoadState("networkidle");
