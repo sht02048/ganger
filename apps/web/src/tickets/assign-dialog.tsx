@@ -1,19 +1,15 @@
-import * as stylex from "@stylexjs/stylex";
 import {
   Button,
+  ChoiceList,
+  ChoiceRow,
   Chip,
   Dialog,
   DialogClose,
-  Field,
-  RadioGroup,
-  RadioOption,
-  Select,
   Text,
   showToast,
 } from "@ganger/ui";
-import type { SelectOption } from "@ganger/ui";
-import { space } from "@ganger/ui/tokens.stylex";
-import { useId, useState } from "react";
+import type { ChoiceOption, SelectOption } from "@ganger/ui";
+import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { providerOfAgent } from "@ganger/core";
 import { useTime } from "../format/time";
@@ -102,9 +98,11 @@ export function AssignDialog({
       triggerVariant={triggerInRow ? "secondary" : "primary"}
       triggerCompact={triggerInRow}
       title={t("title", { key: ticket.key })}
-      description={t("description")}
+      description={ticket.title}
+      descriptionClamped
       open={open}
       scrollBody
+      anchorTop
       status={
         failure === null ? undefined : (
           <Text variant="ui" as="div" tone="problem" role="alert">
@@ -157,6 +155,41 @@ export interface AssignFormProps {
   onAgentChange: (agent: string) => void;
 }
 
+export type RunnerNote =
+  | { kind: "blocked" }
+  | { kind: "repo-blocked" }
+  | { kind: "offline" }
+  | { kind: "limited"; limit: RunnerUsageLimit };
+
+export interface RunnerRow {
+  id: string;
+  name: string;
+  note: RunnerNote | null;
+  disabled: boolean;
+}
+
+export function runnerRowsFor(
+  runners: ReadonlyArray<RunnerChoice>,
+  runnerProject: string,
+  agent: string,
+): RunnerRow[] {
+  const provider = providerOfAgent(agent);
+  return runnersFor(runners, runnerProject).map((r): RunnerRow => {
+    const row = { id: r.id, name: r.name };
+    if (r.assignmentBlocked) return { ...row, note: { kind: "blocked" }, disabled: true };
+    if (r.blockedProjects.includes(runnerProject)) {
+      return { ...row, note: { kind: "repo-blocked" }, disabled: true };
+    }
+    if (!r.online) return { ...row, note: { kind: "offline" }, disabled: false };
+    const limit = r.usageLimits.find((l) => l.provider === provider);
+    return {
+      ...row,
+      note: limit === undefined ? null : { kind: "limited", limit },
+      disabled: false,
+    };
+  });
+}
+
 export interface RunnerOptionLabels {
   auto: string;
   offline: (name: string) => string;
@@ -171,19 +204,51 @@ export function runnerOptionsFor(
   agent: string,
   label: RunnerOptionLabels,
 ): SelectOption[] {
-  const provider = providerOfAgent(agent);
   return [
     { value: AUTO_RUNNER, label: label.auto },
-    ...runnersFor(runners, runnerProject).map((r): SelectOption => {
-      if (r.assignmentBlocked) return { value: r.id, label: label.blocked(r.name), disabled: true };
-      if (r.blockedProjects.includes(runnerProject)) {
-        return { value: r.id, label: label.repoBlocked(r.name), disabled: true };
+    ...runnerRowsFor(runners, runnerProject, agent).map((row): SelectOption => {
+      switch (row.note?.kind) {
+        case "blocked":
+          return { value: row.id, label: label.blocked(row.name), disabled: true };
+        case "repo-blocked":
+          return { value: row.id, label: label.repoBlocked(row.name), disabled: true };
+        case "offline":
+          return { value: row.id, label: label.offline(row.name) };
+        case "limited":
+          return { value: row.id, label: label.limited(row.name, row.note.limit) };
+        case undefined:
+          return { value: row.id, label: row.name };
       }
-      if (!r.online) return { value: r.id, label: label.offline(r.name) };
-      const limit = r.usageLimits.find((l) => l.provider === provider);
-      return { value: r.id, label: limit === undefined ? r.name : label.limited(r.name, limit) };
     }),
   ];
+}
+
+export type RunnerWarning =
+  | { kind: "limited"; limit: RunnerUsageLimit }
+  | { kind: "offline" }
+  | { kind: "none-ready"; resetsInMs: number | null };
+
+export function runnerWarningFor(
+  runners: ReadonlyArray<RunnerChoice>,
+  runnerProject: string,
+  runner: string,
+  agent: string,
+): RunnerWarning | null {
+  const rows = runnerRowsFor(runners, runnerProject, agent);
+  if (runner !== AUTO_RUNNER) {
+    const note = rows.find((row) => row.id === runner)?.note;
+    if (note?.kind === "offline") return { kind: "offline" };
+    if (note?.kind === "limited") return { kind: "limited", limit: note.limit };
+    return null;
+  }
+  if (repoReach(runners, runnerProject).pushBlockedEverywhere) return null;
+  const usable = rows.filter((row) => !row.disabled);
+  if (usable.some((row) => row.note === null)) return null;
+  const resets = usable.flatMap((row) =>
+    row.note?.kind === "limited" ? [row.note.limit.resetsInMs] : [],
+  );
+  const onlyLimited = usable.length > 0 && resets.length === usable.length;
+  return { kind: "none-ready", resetsInMs: onlyLimited ? Math.min(...resets) : null };
 }
 
 export function AssignForm({
@@ -200,103 +265,121 @@ export function AssignForm({
   const t = useTranslations("tickets.assign");
   const usageNames = useUsageNames();
   const { duration } = useTime();
-  const repoLabelId = useId();
-  const repoName = useId();
-  const repoHintId = useId();
-  const runnerOptions = runnerOptionsFor(runners, repo, agent, {
-    auto: t("runnerAuto"),
-    offline: (name) => t("runnerOffline", { name }),
-    blocked: (name) => t("runnerBlocked", { name }),
-    repoBlocked: (name) => t("runnerRepoBlocked", { name }),
-    limited: (name, limit) =>
-      t("runnerLimited", {
-        name,
-        provider: usageNames.provider(limit.provider),
-        duration: duration(limit.resetsInMs),
-      }),
-  });
   const agentName = useAgentName();
-  const agentOptions: SelectOption[] = agentsFor(agents, defaults.agent).map((a) => ({
+
+  const repoMarks = (choice: AssignDefaults["repos"][number]) => (
+    <>
+      {choice.isDefault ? <Chip strong>{t("repoDefault")}</Chip> : null}
+      {choice.label === null ? null : (
+        <Text variant="meta">{t("repoLabel", { label: choice.label })}</Text>
+      )}
+    </>
+  );
+  const chosenRepo = defaults.repos.find((choice) => choice.id === repo);
+  const repoOptions = defaults.repos.map((choice): ChoiceOption => {
+    const reach = repoReach(runners, choice.id);
+    let reason: string | null = null;
+    if (reach.pushBlockedEverywhere) reason = t("repoBlocked");
+    else if (reach.runners === 0) reason = t("repoNoRunners");
+    return {
+      value: choice.id,
+      label: choice.name,
+      aside: (
+        <>
+          {repoMarks(choice)}
+          {reason === null ? null : <Text variant="meta">{reason}</Text>}
+        </>
+      ),
+      disabled: reach.pushBlockedEverywhere,
+    };
+  });
+
+  const noteText = (note: RunnerNote | null): string | null => {
+    switch (note?.kind) {
+      case "blocked":
+        return t("runnerBlocked");
+      case "repo-blocked":
+        return t("runnerRepoBlocked");
+      case "offline":
+        return t("runnerOffline");
+      case "limited":
+        return t("runnerLimited", {
+          provider: usageNames.provider(note.limit.provider),
+          duration: duration(note.limit.resetsInMs),
+        });
+      case undefined:
+        return null;
+    }
+  };
+  const rows = runnerRowsFor(runners, repo, agent);
+  const runnerOptions: ChoiceOption[] = [
+    {
+      value: AUTO_RUNNER,
+      label: t("runnerAuto"),
+      aside: <Text variant="meta">{t("runnerAutoNote")}</Text>,
+    },
+    ...rows.map((row): ChoiceOption => {
+      const note = noteText(row.note);
+      return {
+        value: row.id,
+        label: row.name,
+        ...(note === null ? {} : { aside: <Text variant="meta">{note}</Text> }),
+        disabled: row.disabled,
+      };
+    }),
+  ];
+  const chosenRunner = rows.find((row) => row.id === runner);
+  const warningText = (warning: RunnerWarning | null): string | null => {
+    switch (warning?.kind) {
+      case "limited":
+        return t("runnerWarning.limited", {
+          provider: usageNames.provider(warning.limit.provider),
+          duration: duration(warning.limit.resetsInMs),
+        });
+      case "offline":
+        return t("runnerWarning.offline");
+      case "none-ready":
+        return warning.resetsInMs === null
+          ? t("runnerWarning.noneReady")
+          : t("runnerWarning.noneReadyUntil", { duration: duration(warning.resetsInMs) });
+      case undefined:
+        return null;
+    }
+  };
+
+  const agentOptions = agentsFor(agents, defaults.agent).map((a): ChoiceOption => ({
     value: a,
     label: agentName(a),
   }));
+
   return (
-    <div {...stylex.props(styles.form)}>
-      <div {...stylex.props(styles.repos)}>
-        <Text variant="label" id={repoLabelId}>
-          {t("project")}
-        </Text>
-        <RadioGroup labelledBy={repoLabelId} describedBy={repoHintId}>
-          {defaults.repos.map((choice) => {
-            const reach = repoReach(runners, choice.id);
-            return (
-              <RadioOption
-                key={choice.id}
-                name={repoName}
-                value={choice.id}
-                checked={repo === choice.id}
-                onCheck={() => onRepoChange(choice.id)}
-                disabled={reach.pushBlockedEverywhere}
-              >
-                <span {...stylex.props(styles.repo)}>
-                  <span {...stylex.props(styles.repoName)}>
-                    <Text
-                      variant="ui"
-                      tone={reach.pushBlockedEverywhere ? "disabled" : "strong"}
-                      mono
-                      wrap="anywhere"
-                    >
-                      {choice.name}
-                    </Text>
-                    {choice.isDefault ? <Chip strong>{t("repoDefault")}</Chip> : null}
-                    {choice.label === null ? null : (
-                      <Text variant="meta">{t("repoLabel", { label: choice.label })}</Text>
-                    )}
-                  </span>
-                  <Text variant="meta">
-                    {reach.pushBlockedEverywhere
-                      ? t("repoBlocked")
-                      : t("repoRunners", { count: reach.runners })}
-                  </Text>
-                </span>
-              </RadioOption>
-            );
-          })}
-        </RadioGroup>
-        <Text variant="meta" id={repoHintId}>
-          {t("projectHint")}
-        </Text>
-        {repoReach(runners, repo).pushBlockedEverywhere ? (
-          <Text variant="ui" as="p" tone="problem">
-            {t("repoBlockedChosen")}
-          </Text>
-        ) : null}
-      </div>
-      <Field label={t("runner")} description={t("runnerHint")}>
-        <Select
-          name="runner"
-          value={runner}
-          onValueChange={onRunnerChange}
-          options={runnerOptions}
-        />
-      </Field>
-      <Field label={t("agent")}>
-        <Select name="agent" value={agent} onValueChange={onAgentChange} options={agentOptions} />
-      </Field>
-    </div>
+    <ChoiceList>
+      <ChoiceRow
+        label={t("project")}
+        value={chosenRepo?.name ?? repo}
+        {...(chosenRepo === undefined ? {} : { aside: repoMarks(chosenRepo) })}
+        {...(repoReach(runners, repo).pushBlockedEverywhere
+          ? { warning: t("repoBlockedChosen"), warningTone: "problem" as const }
+          : {})}
+        options={repoOptions}
+        selected={repo}
+        onSelect={onRepoChange}
+      />
+      <ChoiceRow
+        label={t("runner")}
+        value={chosenRunner?.name ?? t("runnerAuto")}
+        warning={warningText(runnerWarningFor(runners, repo, runner, agent))}
+        options={runnerOptions}
+        selected={chosenRunner === undefined ? AUTO_RUNNER : runner}
+        onSelect={onRunnerChange}
+      />
+      <ChoiceRow
+        label={t("agent")}
+        value={agentName(agent)}
+        options={agentOptions}
+        selected={agent}
+        onSelect={onAgentChange}
+      />
+    </ChoiceList>
   );
 }
-
-const styles = stylex.create({
-  form: { display: "flex", flexDirection: "column", gap: space.s4 },
-  repos: { display: "flex", flexDirection: "column", gap: space.s1 },
-  repo: { display: "flex", flexDirection: "column", gap: space.px2, minWidth: 0 },
-  repoName: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: space.s2,
-    rowGap: space.px2,
-    minWidth: 0,
-  },
-});

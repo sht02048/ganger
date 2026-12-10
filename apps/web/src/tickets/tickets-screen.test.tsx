@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { renderWithMessages } from "../testing/render";
-import { AUTO_RUNNER, AssignForm, runnerOptionsFor } from "./assign-dialog";
+import { AUTO_RUNNER, AssignForm, runnerOptionsFor, runnerWarningFor } from "./assign-dialog";
 import { loadTicketsPage, ticketId } from "@ganger/app/tickets/load";
 import type { TicketListView } from "@ganger/app/tickets/groups";
 import { ticketsMessages } from "./messages";
 import type {
+  AssignDefaults,
   RunnerChoice,
   TicketFilter,
   TicketRun,
@@ -1010,43 +1011,117 @@ describe("수동 할당 폼", () => {
       `${n} ${limit.provider} ${limit.resetsInMs}`,
   };
 
-  it("저장소를 라디오로 고르고 저장소마다 러너 수를, push가 막힌 저장소는 꺼서 보인다(0115)", () => {
-    const html = renderWithMessages(
+  const form = (props: {
+    runners: RunnerChoice[];
+    repo?: string;
+    runner?: string;
+    agent?: string;
+    repos?: AssignDefaults["repos"];
+  }) =>
+    renderWithMessages(
       <AssignForm
         defaults={{
-          runnerProject: "q",
+          runnerProject: props.repo ?? "p",
           agent: "claude",
-          repos: [
+          repos: props.repos ?? [
             { id: "p", name: "acme/p", isDefault: true, label: null },
             { id: "q", name: "acme/q", isDefault: false, label: "api" },
-            { id: "r", name: "acme/r", isDefault: false, label: "infra" },
           ],
         }}
-        runners={[...runners, choice("runner-f", { projects: ["r"], blockedProjects: ["r"] })]}
+        runners={props.runners}
         agents={["codex", "claude"]}
-        repo="q"
-        runner={AUTO_RUNNER}
-        agent="claude"
+        repo={props.repo ?? "p"}
+        runner={props.runner ?? AUTO_RUNNER}
+        agent={props.agent ?? "claude"}
         onRepoChange={noop}
         onRunnerChange={noop}
         onAgentChange={noop}
       />,
       ticketsMessages,
     );
-    const radios = [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].map((m) => m[0]);
-    expect(radios).toHaveLength(3);
-    expect(radios[1]).toContain('value="q"');
-    expect(radios[1]).toContain("checked");
-    expect(radios[2]).toContain("disabled");
+  const rowButtons = (html: string) =>
+    [...html.matchAll(/<button[^>]*aria-expanded="(true|false)"[^>]*>([\s\S]*?)<\/button>/g)].map(
+      (m) => ({ expanded: m[1], text: text(m[2] ?? "").trim() }),
+    );
+  const assign = ticketsMessages.tickets.assign;
+  const radioOf = (html: string, value: string) =>
+    [...html.matchAll(/<button[^>]*role="radio"[^>]*>[\s\S]*?<\/button>/g)]
+      .map((m) => m[0])
+      .find((radio) => text(radio).trim().startsWith(value)) ?? "";
+
+  it("저장소·러너·에이전트 세 줄을 접은 채 보이고 규칙 설명 문장은 보이지 않는다", () => {
+    const html = form({ runners });
+    const rows = rowButtons(html);
+    expect(rows.map((row) => row.expanded)).toEqual(["false", "false", "false"]);
+    expect(rows[0]?.text).toMatch(new RegExp(`^${assign.project} acme/p ${assign.repoDefault}$`));
+    expect(rows[1]?.text).toBe(`${assign.runner} ${assign.runnerAuto}`);
+    expect(assign.runnerAuto).toBe("자동");
+    expect(rows[2]?.text).toBe(`${assign.agent} Claude Code`);
     const all = text(html);
-    expect(all).toContain("기본");
-    expect(all).toContain("러너 4대에 있어요");
-    expect(all).toContain("러너 2대에 있어요");
-    expect(all).toContain("라벨 api");
-    expect(all).toContain("acme/q");
-    expect(all).toContain("push가 막혀 맡길 수 있는 러너가 없어요");
-    expect(all).toContain("할당 때 자동으로 고르기");
-    expect(all).toContain("Claude Code");
+    for (const gone of [
+      "Mapping 기본값으로 채웠어요",
+      "러너 4대에 있어요",
+      "티켓 라벨에 맞는 저장소",
+      "남은 capacity가 가장 많은",
+    ]) {
+      expect(all).not.toContain(gone);
+    }
+  });
+
+  it("줄은 펼침 영역을 aria-controls 로 가리키고 접힌 목록은 inert 다", () => {
+    const html = form({ runners });
+    const controls = [...html.matchAll(/aria-controls="([^"]+)"/g)].map((m) => m[1] ?? "");
+    expect(controls).toHaveLength(3);
+    for (const id of controls) {
+      const group = new RegExp(`<div[^>]*id="${id}"[^>]*>`).exec(html)?.[0] ?? "";
+      expect(group).toContain('role="radiogroup"');
+      expect(group).toContain("inert");
+    }
+  });
+
+  it("라벨로 골라진 저장소는 저장소 줄에 이름과 「라벨 api」를 함께 보인다", () => {
+    const html = form({ runners, repo: "q" });
+    expect(rowButtons(html)[0]?.text).toBe(`${assign.project} acme/q 라벨 api`);
+  });
+
+  it("push가 막혀 맡길 러너가 없는 저장소는 이유와 함께 막고, 러너가 없는 저장소는 「러너 없음」을 붙인다", () => {
+    const html = form({
+      runners: [...runners, choice("runner-f", { projects: ["r"], blockedProjects: ["r"] })],
+      repos: [
+        { id: "p", name: "acme/p", isDefault: true, label: null },
+        { id: "r", name: "acme/r", isDefault: false, label: "infra" },
+        { id: "s", name: "acme/s", isDefault: false, label: null },
+      ],
+    });
+    const blocked = radioOf(html, "acme/r");
+    expect(blocked).toContain("disabled");
+    expect(text(blocked)).toContain(assign.repoBlocked);
+    const empty = radioOf(html, "acme/s");
+    expect(empty).not.toContain("disabled");
+    expect(text(empty)).toContain(assign.repoNoRunners);
+    expect(radioOf(html, "acme/p")).toContain('aria-checked="true"');
+    expect(text(radioOf(html, "acme/p"))).not.toContain(assign.repoNoRunners);
+  });
+
+  it("고른 러너가 고른 에이전트 공급자 한도면 러너 줄에 공급자와 풀리는 시간을 보이고, 다른 공급자면 보이지 않는다", () => {
+    const limited = [
+      choice("runner-a", { usageLimits: [{ provider: "claude", resetsInMs: 68 * 60_000 }] }),
+    ];
+    const claude = rowButtons(form({ runners: limited, runner: "runner-a" }))[1]?.text;
+    expect(claude).toBe(`${assign.runner} runner-a Claude 한도에 닿아 1시간 8분 뒤 시작해요`);
+    const codex = rowButtons(form({ runners: limited, runner: "runner-a", agent: "codex" }))[1]
+      ?.text;
+    expect(codex).toBe(`${assign.runner} runner-a`);
+  });
+
+  it("자동인데 그 저장소의 러너가 모두 Offline이면 시작할 러너가 없다고 보이고, 하나라도 시작할 수 있으면 보이지 않는다", () => {
+    const offline = [choice("runner-a", { online: false }), choice("runner-b", { online: false })];
+    expect(rowButtons(form({ runners: offline }))[1]?.text).toBe(
+      `${assign.runner} ${assign.runnerAuto} ${assign.runnerWarning.noneReady}`,
+    );
+    expect(rowButtons(form({ runners: [...offline, choice("runner-c")] }))[1]?.text).toBe(
+      `${assign.runner} ${assign.runnerAuto}`,
+    );
   });
 
   it("러너 목록: 자동 고르기가 맨 앞, 그 프로젝트가 있는 러너만, 인증이 깨진 러너는 비활성+이유", () => {
@@ -1078,27 +1153,36 @@ describe("수동 할당 폼", () => {
     ]);
   });
 
-  it("한도 경고 문구에 공급자 이름과 풀리는 시간을 보인다", () => {
-    const html = renderWithMessages(
-      <AssignForm
-        defaults={{
-          runnerProject: "p",
-          agent: "claude",
-          repos: [{ id: "p", name: "acme/p", isDefault: true, label: null }],
-        }}
-        runners={[
-          choice("runner-a", { usageLimits: [{ provider: "claude", resetsInMs: 68 * 60_000 }] }),
-        ]}
-        agents={["claude"]}
-        repo="p"
-        runner="runner-a"
-        agent="claude"
-        onRepoChange={noop}
-        onRunnerChange={noop}
-        onAgentChange={noop}
-      />,
-      ticketsMessages,
-    );
-    expect(text(html)).toContain("runner-a · Claude 한도에 닿았어요. 1시간 8분 뒤 풀려요");
+  it("경고 한 줄: 고른 러너의 한도·Offline, 자동인데 시작할 러너가 없을 때만", () => {
+    const limit = (resetsInMs: number) => ({ usageLimits: [{ provider: "claude", resetsInMs }] });
+    const limited = [choice("runner-a", limit(120_000)), choice("runner-b", limit(60_000))];
+
+    expect(runnerWarningFor(limited, "p", "runner-a", "claude")).toEqual({
+      kind: "limited",
+      limit: { provider: "claude", resetsInMs: 120_000 },
+    });
+    expect(runnerWarningFor(limited, "p", "runner-a", "codex")).toBeNull();
+    expect(runnerWarningFor(runners, "p", "runner-b", "claude")).toEqual({ kind: "offline" });
+    expect(runnerWarningFor(runners, "p", "runner-a", "claude")).toBeNull();
+    expect(runnerWarningFor(runners, "p", AUTO_RUNNER, "claude")).toBeNull();
+    expect(runnerWarningFor(limited, "p", AUTO_RUNNER, "claude")).toEqual({
+      kind: "none-ready",
+      resetsInMs: 60_000,
+    });
+    expect(
+      runnerWarningFor(
+        [choice("runner-a", { online: false }), choice("runner-b", limit(60_000))],
+        "p",
+        AUTO_RUNNER,
+        "claude",
+      ),
+    ).toEqual({ kind: "none-ready", resetsInMs: null });
+  });
+
+  it("push가 막혀 맡길 러너가 없는 저장소는 러너 줄이 아니라 저장소 줄에서 알린다", () => {
+    const blocked = [choice("runner-a", { blockedProjects: ["p"] })];
+    expect(runnerWarningFor(blocked, "p", AUTO_RUNNER, "claude")).toBeNull();
+    const html = form({ runners: blocked });
+    expect(rowButtons(html)[0]?.text).toContain(assign.repoBlockedChosen);
   });
 });
