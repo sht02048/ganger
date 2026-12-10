@@ -113,13 +113,20 @@ export function ChoiceRow({
     close();
   };
 
+  useEffect(() => {
+    if (!open) return undefined;
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      setOpen(false);
+      rowRef.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener("keydown", onEscape, true);
+    return () => document.removeEventListener("keydown", onEscape, true);
+  }, [open, setOpen]);
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!open) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-      return;
-    }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     const radios = [
       ...(panelRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)') ??
@@ -339,7 +346,9 @@ const styles = stylex.create({
     minHeight: size.control,
     paddingBlock: space.px6,
     paddingInline: space.s2,
-    borderWidth: 0,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "transparent",
     borderRadius: radius.pill,
     backgroundColor: {
       default: "transparent",
@@ -353,9 +362,10 @@ const styles = stylex.create({
     transitionDuration: motion.durationFast,
     transitionTimingFunction: motion.easeOut,
   },
-  optionChecked: { backgroundColor: colors.bgControl },
+  optionChecked: { backgroundColor: colors.bgSelected, borderColor: colors.borderSelected },
   optionDisabled: {
     backgroundColor: "transparent",
+    borderColor: "transparent",
     color: colors.textDisabled,
     cursor: "not-allowed",
   },
@@ -364,6 +374,5 @@ const styles = stylex.create({
     display: "inline-flex",
     flexShrink: 0,
     marginInlineStart: "auto",
-    color: colors.accentText,
   },
 });

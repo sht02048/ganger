@@ -700,6 +700,12 @@ describe("Tickets 수동 할당(브라우저, 0054)", () => {
     await agentRow.click();
     expect(await agentRow.getAttribute("aria-expanded")).toBe("false");
 
+    await runnerRow.click();
+    await agentRow.focus();
+    await page.keyboard.press("Escape");
+    expect(await runnerRow.getAttribute("aria-expanded")).toBe("false");
+    expect(await dialog.isVisible()).toBe(true);
+
     await repoRow.focus();
     await page.keyboard.press("Enter");
     await expect.poll(() => focusedRadio(page)).toEqual({ name: "acme/web", checked: "true" });
