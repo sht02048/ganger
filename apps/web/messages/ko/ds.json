@@ -25,6 +25,7 @@
     "tooltip": "Tooltip",
     "issueList": "IssueList",
     "dialog": "Dialog",
+    "choiceList": "ChoiceList",
     "dependencyGraph": "DependencyGraph",
     "toast": "Toast",
     "surfaces": "면 역할",
@@ -336,6 +337,23 @@
     "cancel": "취소",
     "confirm": "지우기",
     "done": "Mapping을 지웠어요"
+  },
+  "choiceList": {
+    "note": "기본값을 한 줄씩 보이고, 바꿀 줄만 그 자리에서 펼쳐 골라요. 한 번에 한 줄만 펼쳐요.",
+    "repo": "저장소",
+    "runner": "러너",
+    "agent": "에이전트",
+    "default": "기본",
+    "label": "라벨 {label}",
+    "pushBlocked": "push가 막혀 맡길 러너가 없어요",
+    "auto": "자동",
+    "autoNote": "여유가 가장 많은 러너",
+    "offline": "Offline",
+    "limited": "Claude 한도 · 2시간 뒤 풀려요",
+    "authBroken": "GitHub 인증이 깨졌어요",
+    "limitedWarning": "Claude 한도에 닿아 2시간 뒤 시작해요",
+    "offlineWarning": "Offline이라 러너가 켜지면 시작해요",
+    "blockedWarning": "이 저장소는 지금 맡길 수 있는 러너가 없어요."
   },
   "toast": {
     "note": "끝난 행동을 짧게 알려요. 스스로 사라져요.",

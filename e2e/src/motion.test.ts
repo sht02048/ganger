@@ -294,6 +294,53 @@ describe("공용 움직임(브라우저, 0152)", () => {
     }
   });
 
+  it("요약 줄 펼침은 높이 220ms·접힘 160ms이고, 움직임 줄이기에서는 높이 없이 선택지만 150ms 이하로 흐려진다(GAN-66)", async (context) => {
+    const reduced = {
+      height: "0s",
+      optionsProperty: "opacity",
+      optionsDuration: "0.15s",
+      optionsTransform: "none",
+    };
+    for (const [mode, opening, closing] of [
+      [
+        "no-preference",
+        { height: "0.22s", optionsProperty: "opacity, transform", optionsDuration: "0.22s" },
+        { height: "0.16s", optionsDuration: "0.16s" },
+      ],
+      ["reduce", reduced, reduced],
+    ] as const) {
+      const page = await openDs(`${context.task.name}-${mode}`, mode);
+      const list = page.locator("#choiceList");
+      await list.scrollIntoViewIfNeeded();
+      const row = list.getByRole("button", { name: new RegExp(`^${ds.choiceList.runner}`) });
+      const motionOf = () =>
+        row.evaluate((node) => {
+          const panel = document.getElementById(node.getAttribute("aria-controls") ?? "");
+          const options = panel?.firstElementChild?.firstElementChild;
+          if (panel === null || !(options instanceof HTMLElement)) return null;
+          const p = getComputedStyle(panel);
+          const o = getComputedStyle(options);
+          return {
+            height: p.transitionDuration,
+            optionsProperty: o.transitionProperty,
+            optionsDuration: o.transitionDuration,
+            optionsTransform: o.transform,
+          };
+        });
+
+      await row.click();
+      expect(await row.getAttribute("aria-expanded")).toBe("true");
+      const opened = await motionOf();
+      await row.click();
+      expect(await row.getAttribute("aria-expanded")).toBe("false");
+      const closed = await motionOf();
+
+      expect(opened).toMatchObject(opening);
+      expect(closed).toMatchObject(closing);
+      await page.context().close();
+    }
+  });
+
   it("빠지던 행이 탭이 숨은 사이 돌아오면 보이고 빠짐 알림은 오지 않는다", async (context) => {
     const page = await openDs(context.task.name, "no-preference");
     await slowMotion(page);

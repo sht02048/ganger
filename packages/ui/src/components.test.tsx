@@ -22,6 +22,8 @@ import {
   InfoTip,
   SectionNav,
   SettingsGroup,
+  ChoiceList,
+  ChoiceRow,
   SettingsLayout,
   SettingsLinkRow,
   SettingsNav,
@@ -2307,5 +2309,51 @@ describe("지나온 일 부품(GAN-44)", () => {
   it("LinearMark 와 ArrowUpRightIcon 은 읽지 않는 그림이다", () => {
     expect(renderToString(<LinearMark />)).toContain('aria-hidden="true"');
     expect(renderToString(<ArrowUpRightIcon />)).toContain("lucide-arrow-up-right");
+  });
+});
+
+describe("ChoiceList(GAN-66)", () => {
+  const choices = (selected: string) =>
+    renderToString(
+      <ChoiceList>
+        <ChoiceRow
+          label="저장소"
+          value="acme/web"
+          aside="기본"
+          warning="지금 시작할 수 있는 러너가 없어요"
+          options={[
+            { value: "web", label: "acme/web" },
+            { value: "api", label: "acme/api", aside: "라벨 api" },
+            { value: "auth", label: "acme/auth", aside: "push가 막혔어요", disabled: true },
+          ]}
+          selected={selected}
+          onSelect={() => {}}
+        />
+      </ChoiceList>,
+    );
+
+  it("줄은 펼침 영역을 가리키는 button 이고, 펼침 영역은 줄 라벨로 이름 붙은 radiogroup 이다", () => {
+    const html = choices("web");
+    const row = /<button[^>]*aria-expanded="false"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(row).toContain('type="button"');
+    const panelId = /aria-controls="([^"]+)"/.exec(row)?.[1] ?? "";
+    const panel = new RegExp(`<div[^>]*id="${panelId}"[^>]*>`).exec(html)?.[0] ?? "";
+    expect(panel).toContain('role="radiogroup"');
+    expect(panel).toContain("inert");
+    const labelId = /aria-labelledby="([^"]+)"/.exec(panel)?.[1] ?? "";
+    expect(new RegExp(`id="${labelId}"[^>]*>저장소<`).test(html)).toBe(true);
+    expect(html).toContain("지금 시작할 수 있는 러너가 없어요");
+  });
+
+  it("골라진 항목만 aria-checked=true 이고 고를 수 없는 항목은 disabled 다", () => {
+    const radios = [...choices("api").matchAll(/<button[^>]*role="radio"[^>]*>/g)].map((m) => m[0]);
+    expect(radios).toHaveLength(3);
+    expect(radios.map((radio) => radio.includes('aria-checked="true"'))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect(radios.map((radio) => /\sdisabled=""/.test(radio))).toEqual([false, false, true]);
+    expect(radios.map((radio) => /tabindex="0"/.test(radio))).toEqual([false, true, false]);
   });
 });

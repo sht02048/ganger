@@ -295,6 +295,14 @@ export {
 } from "./components/human-check-brief";
 export { RadioGroup, RadioOption, type RadioOptionProps } from "./components/radio";
 export {
+  ChoiceList,
+  ChoiceRow,
+  type ChoiceListProps,
+  type ChoiceOption,
+  type ChoiceRowProps,
+  type ChoiceWarningTone,
+} from "./components/choice-list";
+export {
   QuestionForm,
   QuestionSent,
   type QuestionChoiceItem,

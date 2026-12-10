@@ -9,6 +9,9 @@ import {
   Spinner,
   Checkbox,
   CheckboxDisclosure,
+  ChoiceList,
+  ChoiceRow,
+  Chip,
   DefinitionItem,
   DefinitionList,
   DetailPanel,
@@ -72,7 +75,7 @@ import {
   type PillStatus,
   useIssueGroupMotion,
 } from "@ganger/ui";
-import { colors, fontWeight, radius, space } from "@ganger/ui/tokens.stylex";
+import { colors, fontWeight, radius, size, space } from "@ganger/ui/tokens.stylex";
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { useStatusName } from "../status";
@@ -145,6 +148,86 @@ const runFoldedColumns = {
 };
 
 type FilterKey = "all" | "todo" | "running" | "queued";
+
+function ChoiceListPreview() {
+  const t = useTranslations("ds.choiceList");
+  const [repo, setRepo] = useState("web");
+  const [runner, setRunner] = useState("auto");
+  const [agent, setAgent] = useState("claude");
+  const repos = [
+    { value: "web", label: "acme/web", aside: <Chip strong>{t("default")}</Chip> },
+    {
+      value: "api",
+      label: "acme/api",
+      aside: <Text variant="meta">{t("label", { label: "api" })}</Text>,
+    },
+    {
+      value: "auth",
+      label: "acme/auth",
+      aside: <Text variant="meta">{t("pushBlocked")}</Text>,
+      disabled: true,
+    },
+  ];
+  const runners = [
+    { value: "auto", label: t("auto"), aside: <Text variant="meta">{t("autoNote")}</Text> },
+    { value: "runner-a", label: "runner-a", aside: <Text variant="meta">{t("limited")}</Text> },
+    { value: "runner-b", label: "runner-b", aside: <Text variant="meta">{t("offline")}</Text> },
+    {
+      value: "runner-c",
+      label: "runner-c",
+      aside: <Text variant="meta">{t("authBroken")}</Text>,
+      disabled: true,
+    },
+  ];
+  const agents = [
+    { value: "claude", label: "Claude Code" },
+    { value: "codex", label: "Codex" },
+  ];
+  const runnerWarning: Record<string, string> = {
+    "runner-a": t("limitedWarning"),
+    "runner-b": t("offlineWarning"),
+  };
+  return (
+    <div {...stylex.props(styles.choiceListDemo)}>
+      <ChoiceList>
+        <ChoiceRow
+          label={t("repo")}
+          value={repos.find((r) => r.value === repo)?.label ?? repo}
+          {...(repo === "web" ? { aside: <Chip strong>{t("default")}</Chip> } : {})}
+          options={repos}
+          selected={repo}
+          onSelect={setRepo}
+        />
+        <ChoiceRow
+          label={t("runner")}
+          value={runners.find((r) => r.value === runner)?.label ?? runner}
+          warning={runnerWarning[runner]}
+          options={runners}
+          selected={runner}
+          onSelect={setRunner}
+        />
+        <ChoiceRow
+          label={t("agent")}
+          value={agents.find((a) => a.value === agent)?.label ?? agent}
+          options={agents}
+          selected={agent}
+          onSelect={setAgent}
+        />
+      </ChoiceList>
+      <ChoiceList>
+        <ChoiceRow
+          label={t("repo")}
+          value="acme/auth"
+          warning={t("blockedWarning")}
+          warningTone="problem"
+          options={repos}
+          selected="auth"
+          onSelect={() => {}}
+        />
+      </ChoiceList>
+    </div>
+  );
+}
 
 function Demo({ children }: { children: ReactNode }) {
   return <div {...stylex.props(styles.demo)}>{children}</div>;
@@ -665,6 +748,12 @@ export function ComponentSections() {
         </Section>
       </div>
 
+      <div id="choiceList">
+        <Section title={t("nav.choiceList")} note={t("choiceList.note")}>
+          <ChoiceListPreview />
+        </Section>
+      </div>
+
       <div id="dependencyGraph">
         <Section title={t("nav.dependencyGraph")} note={t("dependencyGraph.note")}>
           <Demo>
@@ -908,6 +997,13 @@ function RunPanel({ run, stateLabel }: { run: SampleRun; stateLabel: string }) {
 }
 
 const styles = stylex.create({
+  choiceListDemo: {
+    display: "flex",
+    flexDirection: "column",
+    gap: space.s4,
+    maxWidth: size.sheetWidth,
+    paddingBlock: space.s5,
+  },
   demo: {
     display: "flex",
     flexDirection: "column",
