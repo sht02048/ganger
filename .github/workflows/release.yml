@@ -207,11 +207,14 @@ jobs:
               "" | "#"*) continue ;;
             esac
             name="${line%%=*}"
-            if ! [[ "$name" =~ ^[A-Z_][A-Z0-9_]*$ ]]; then
-              echo "::error::Unexpected line in the EAS production environment."
-              exit 1
+            value="${line#*=}"
+            if ! [[ "$name" =~ ^GANGER_[A-Z0-9_]+$ ]] || [ "$name" = "GANGER_MOBILE_BUILD" ]; then
+              continue
             fi
-            printf '%s\n' "$line" >> "$GITHUB_ENV"
+            if [ -n "$value" ]; then
+              echo "::add-mask::$value"
+            fi
+            printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
           done < "$RUNNER_TEMP/eas-production.env"
           echo "GANGER_MOBILE_BUILD=release" >> "$GITHUB_ENV"
       - name: Compare the iOS fingerprint with the store builds
