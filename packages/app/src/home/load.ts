@@ -60,6 +60,7 @@ import {
   DONE_COLUMN_DAYS,
   commitSummaryOf,
   needsAttention,
+  operatorHandled,
   partitionHome,
   todoTicketOf,
 } from "./model.js";
@@ -416,16 +417,6 @@ function oldestPendingInput(db: Database, runId: RunId): { at: Date; input: Inpu
         a.at.getTime() - b.at.getTime(),
     )[0] ?? null
   );
-}
-
-function operatorHandled(input: InputWait): boolean {
-  switch (input.kind) {
-    case "question":
-    case "human-check":
-      return input.answered;
-    case "permission":
-      return input.denied;
-  }
 }
 
 export function dashboardUsage(

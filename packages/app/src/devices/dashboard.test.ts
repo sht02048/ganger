@@ -1,7 +1,8 @@
 import { dashboardResponseSchema } from "@ganger/api";
 import { toRunId, toTicketKey } from "@ganger/core";
 import { describe, expect, it } from "vitest";
-import type { HomePage, HomeRun } from "../home/model.js";
+import { partitionHome } from "../home/model.js";
+import type { HomePage, HomeRun, InputWait } from "../home/model.js";
 import type { QueuedReason } from "../runs/model.js";
 import { toV1Dashboard } from "./dashboard.js";
 
@@ -178,5 +179,41 @@ describe("v1 Dashboard 계약", () => {
       data,
     });
     expect(parsed.success).toBe(true);
+  });
+
+  it.each<[string, InputWait]>([
+    [
+      "답했지만 아직 전하지 않은 질문",
+      { kind: "question", questionId: "q", body: "어느 쪽?", choices: [], answered: true },
+    ],
+    [
+      "답했지만 아직 전하지 않은 Human Check",
+      { kind: "human-check", questionId: "hc", body: "확인해 주세요", answered: true },
+    ],
+    [
+      "거절했지만 아직 전하지 않은 Permission",
+      { kind: "permission", promptId: "p", detail: "Bash: rm", denied: true },
+    ],
+  ])("%s 만 남은 런은 todoTag 가 null 이고 할 일 칸에 없다(GAN-68)", (_name, input) => {
+    const handled: HomeRun = {
+      ...common("handled"),
+      state: "waiting-for-input",
+      input,
+      waitingMs: 5,
+    };
+    const dashboard = toV1Dashboard(
+      partitionHome({
+        workspace: { kind: "one", workspace },
+        runs: [{ ticket: "t", run: handled }],
+        runners: { list: [] },
+        doneToday: [],
+        endedRecently: [],
+      }),
+    );
+    expect(dashboard.columns.running.todo).toEqual([]);
+    expect(dashboard.columns.running.rest.map((run) => [run.id, run.todoTag])).toEqual([
+      ["handled", null],
+    ]);
+    expect(dashboard.summary.todo).toEqual({ check: 0, answer: 0, stopped: 0 });
   });
 });

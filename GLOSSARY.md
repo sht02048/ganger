@@ -259,7 +259,7 @@ _Avoid_: Aborted, Stopped, 취소(상태 이름으로. 취소 버튼과 "취소 
 ### To do
 
 **To do**:
-운영자가 손을 대야 끝나는 런의 목록. Dashboard에서는 따로 칸을 두지 않고 칸반 카드 위 꼬리표로 보인다(Question·Permission·Human Check·Disconnected는 Running 칸, Failed는 Done 칸 맨 위, 티켓 0100·0163). Human Check는 Running 칸 맨 위에 "확인해 주세요"로 따로 묶는다(티켓 0148). 종류는 Question, Permission, Human Check, Failed, Disconnected다. Succeeded는 PR이 열려 있거나 없어도 올리지 않는다(티켓 0145). 러너 문제(Runner Issue)는 넣지 않는다. 종류 이름은 화면에서도 영어 용어 그대로 쓰고, 왜 손대야 하는지는 설명 문장(한국어)으로 쓴다(ADR 0010). 꼬리표는 종류 이름(상태 이름 글자)을 그대로 쓰는 알약이다. 티켓마다 최신 런만 보인다. Canceled는 올리지 않는다. Failed는 운영자 결정 목록(Q14~Q21)에는 없었지만 지금처럼 To do에 올린다(스펙 7번, Q82.9). 다만 To do에서 치운 Failed 런은 올리지 않는다(아래 To do에서 치움). 문장 안에서 To do를 한국어로 말할 때는 처리할 일로 쓴다(아래 Tickets 필터).
+운영자가 손을 대야 끝나는 런의 목록. Dashboard에서는 따로 칸을 두지 않고 칸반 카드 위 꼬리표로 보인다(Question·Permission·Human Check·Disconnected는 Running 칸, Failed는 Done 칸 맨 위, 티켓 0100·0163). Human Check는 Running 칸 맨 위에 "확인해 주세요"로 따로 묶는다(티켓 0148). 종류는 Question, Permission, Human Check, Failed, Disconnected다. Succeeded는 PR이 열려 있거나 없어도 올리지 않는다(티켓 0145). 러너 문제(Runner Issue)는 넣지 않는다. 종류 이름은 화면에서도 영어 용어 그대로 쓰고, 왜 손대야 하는지는 설명 문장(한국어)으로 쓴다(ADR 0010). 꼬리표는 종류 이름(상태 이름 글자)을 그대로 쓰는 알약이다. 티켓마다 최신 런만 보인다. Canceled는 올리지 않는다. Failed는 운영자 결정 목록(Q14~Q21)에는 없었지만 지금처럼 To do에 올린다(스펙 7번, Q82.9). 다만 To do에서 치운 Failed 런은 올리지 않는다(아래 To do에서 치움). 문장 안에서 To do를 한국어로 말할 때는 처리할 일로 쓴다(아래 Tickets 필터). Waiting for Input 런은 운영자가 처리하지 않은 입력(답 없는 Question·Human Check, 거절 없는 Permission)이 하나라도 남았을 때만 To do다. 답했거나 거절한 입력은 worker가 에이전트에게 전하기 전이라도 To do가 아니고, 그런 입력만 남은 런은 꼬리표 없이 Running 칸에 둔다(Linear GAN-68). 무엇을 기다리는지 아직 읽지 못한 Waiting for Input은 To do로 둔다.
 _Avoid_: 손댈 일(티켓 0059 전의 이름이다), Attention, Inbox, 할 일
 
 **To do에서 치움**:
@@ -324,7 +324,7 @@ _Avoid_: support dump, 버그 리포트, 로그 내보내기
 
 ### Tickets 필터
 
-Tickets 화면의 필터 낱말이다(ADR 0010 0068 갱신). 운영자가 그 티켓으로 무엇을 할지에 답하고, 다섯 필터 다 티켓의 마지막 런으로 정한다. 필터는 서로 겹칠 수 있다. 마지막 런이 Failed인 티켓은 할당할 수 있음과 처리할 일에, Canceled인 티켓은 할당할 수 있음과 끝남에 함께 든다. 마지막 런이 Waiting for Input이나 Disconnected인 티켓은 처리할 일에만 든다.
+Tickets 화면의 필터 낱말이다(ADR 0010 0068 갱신). 운영자가 그 티켓으로 무엇을 할지에 답하고, 다섯 필터 다 티켓의 마지막 런으로 정한다. 필터는 서로 겹칠 수 있다. 마지막 런이 Failed인 티켓은 할당할 수 있음과 처리할 일에, Canceled인 티켓은 할당할 수 있음과 끝남에 함께 든다. 마지막 런이 Disconnected이거나 운영자가 처리하지 않은 입력이 남은 Waiting for Input인 티켓은 처리할 일에만 든다. 답·거절을 전하기만 남은 Waiting for Input은 진행 중에 든다(Linear GAN-68).
 
 **모두**:
 필터 없이 이 Workspace의 티켓을 모두 보인다.
@@ -343,7 +343,7 @@ _Avoid_: 할당 전(필터 이름으로. 표의 마지막 런 열에서 런이 �
 _Avoid_: 손댈 일, 할 일
 
 **진행 중**:
-마지막 런이 Queued·Running·Paused라 처리할 일 없이 진행하거나 운영자가 멈춰 둔 티켓(Paused는 0118부터). Waiting for Input·Disconnected는 끝나지 않은 런이지만 사람이 손대야 해 처리할 일에 든다. 런 상태 Running과 다르다.
+마지막 런이 Queued·Running·Paused라 처리할 일 없이 진행하거나 운영자가 멈춰 둔 티켓(Paused는 0118부터). 답·거절을 전하기만 남은 Waiting for Input도 여기 든다(Linear GAN-68). Disconnected와 처리하지 않은 입력이 남은 Waiting for Input은 끝나지 않은 런이지만 사람이 손대야 해 처리할 일에 든다. 런 상태 Running과 다르다.
 _Avoid_: Running(필터 이름으로. 런 상태와 헷갈린다)
 
 **끝남**:

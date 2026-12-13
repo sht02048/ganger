@@ -273,6 +273,8 @@
 - **누르면 가는 곳.** 질문·Human Check·Permission 카드는 그 런 시트 「질문」 탭, Disconnected·Failed 카드는 「런」 탭, 러너 카드는 Runners, 지난 알림은 그 런이 지금 Dashboard에 있으면 그 런 시트를 연다. 알림 화면 카드에는 답하기 버튼을 두지 않는다. 답은 런 시트 「질문」 탭에서만 한다.
 - **예전 서버.** 알림 모아보기가 없는 서버(계약 8 이하)에는 종 아이콘을 두지 않고, 앱 아이콘 숫자는 전처럼 모든 Workspace Dashboard의 처리할 일 수로 맞춘다.
 
+**갱신(2026-12-13, Linear GAN-68).** 운영자가 처리한 입력은 에이전트에게 전하기 전이라도 To do가 아니다. Waiting for Input 런은 처리하지 않은 입력(답 없는 Question·Human Check, 거절 없는 Permission)이 하나라도 남았을 때만 To do이고 꼬리표를 단다. 답·거절을 전하기만 남은 런은 꼬리표 없이 Running 칸에 두고, Dashboard·레일·모바일 배지, 알림 수, Tickets 처리할 일에서 함께 빠진다. worker가 러너에 답을 전하기까지 몇 초 걸려 그동안 Question 꼬리표와 숫자가 남았다. 무엇을 기다리는지 아직 읽지 못한 Waiting for Input은 지금처럼 꼬리표 Waiting for Input으로 To do에 둔다. 판정은 `packages/app`의 한 기준(`awaitsOperator`)을 홈·기기 v1 Dashboard·알림 모아보기·Tickets가 함께 쓴다.
+
 ## 이유
 
 - **일관성.** 같은 상태가 화면마다 다른 이름·모양·색이면 운영자는 같은 것인지 매번 확인해야 한다. 상태 알약, 시간 표기, 제목 규칙을 하나로 두면 화면을 옮겨도 읽는 법이 같다.

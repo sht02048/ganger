@@ -36,6 +36,7 @@ import { z } from "zod";
 import { todoClearedOf } from "../todo-cleared.js";
 import { isWebUrl } from "../format/url.js";
 import { pendingInput } from "../home/load.js";
+import { awaitsOperator } from "../home/model.js";
 import type { BlockerReason } from "../runs/model.js";
 import { loadQueueReasons } from "../runs/queue-reasons.js";
 import type { QueuedReasonCode } from "../runs/queue-reasons.js";
@@ -391,15 +392,17 @@ function toTicketRun(
   now: Date,
 ): TicketRun {
   const runnerName = run.runnerId === null ? null : (runnerNames.get(run.runnerId) ?? null);
-  if (run.state !== "ended")
+  if (run.state !== "ended") {
+    const input = run.state === "waiting-for-input" ? pendingInput(db, run.id) : null;
     return {
       id: run.id,
       runnerName,
       state: run.state,
       elapsedMs: msSince(run.state === "queued" ? run.assignedAt : run.startedAt, now),
-      waitingOn:
-        run.state === "waiting-for-input" ? (pendingInput(db, run.id)?.kind ?? null) : null,
+      waitingOn: input?.kind ?? null,
+      awaitsOperator: run.state === "waiting-for-input" && awaitsOperator(input),
     };
+  }
   return {
     id: run.id,
     runnerName,

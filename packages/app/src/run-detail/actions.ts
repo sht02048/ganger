@@ -31,6 +31,7 @@ import {
   submitAnswer,
   submitHumanCheckAnswer,
 } from "../home/actions.js";
+import { syncNotificationsAfterWrite } from "../notifications/sync.js";
 import { requestControl } from "../run-control.js";
 
 export type RunActionResult = { ok: true } | { ok: false; reason: string };
@@ -301,8 +302,8 @@ export function denyPermissionOnce(
     "deny",
     [denial.promptId, denial.reason],
     now,
-    () =>
-      denyPermissionWait(
+    () => {
+      const result = denyPermissionWait(
         db,
         {
           runId: toRunId(denial.runId),
@@ -310,7 +311,10 @@ export function denyPermissionOnce(
           reason: denial.reason,
         },
         now,
-      ),
+      );
+      if (result.ok) syncNotificationsAfterWrite(db, now);
+      return result;
+    },
   );
 }
 

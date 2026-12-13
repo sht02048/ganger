@@ -89,10 +89,13 @@ function toHistoryItem(
 }
 
 export function toV1NotificationOverview(input: NotificationOverviewInput): V1NotificationOverview {
-  const runs = input.page.attention.map(({ run }) => run);
+  const todo = input.page.attention
+    .map(({ run }) => run)
+    .toSorted(newestFirst)
+    .flatMap((run) => toTodo(run, input.reportOf));
   return notificationOverviewSchema.parse({
-    todoCount: runs.length,
-    todo: runs.toSorted(newestFirst).flatMap((run) => toTodo(run, input.reportOf)),
+    todoCount: todo.length,
+    todo,
     runners: input.openEvents
       .filter((event) => event.target.kind === "runner")
       .toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
