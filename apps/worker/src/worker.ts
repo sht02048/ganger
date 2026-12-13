@@ -194,6 +194,7 @@ export function createWorker(options: WorkerOptions): Worker {
   const timedTick = async (): Promise<void> => {
     const startedAt = performance.now();
     try {
+      await pushes.run();
       try {
         await tick(context);
       } finally {
