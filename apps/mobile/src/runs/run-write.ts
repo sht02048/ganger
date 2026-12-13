@@ -129,7 +129,7 @@ export interface RunWriter {
   messageTone: TextTone;
   locked: boolean;
   unconfirmed: boolean;
-  send: (write: RunWrite, lockHeld?: boolean) => Promise<RunWriteOutcome | null>;
+  send: (write: RunWrite) => Promise<RunWriteOutcome | null>;
 }
 
 export function useRunWrite(
@@ -147,8 +147,8 @@ export function useRunWrite(
   const setUnconfirmed = sharedUnconfirmed?.set ?? setOwnUnconfirmed;
   const [messageTone, setMessageTone] = useState<TextTone>("problem");
   const busy = useContext(SendingLock);
-  const send = async (write: RunWrite, lockHeld = false): Promise<RunWriteOutcome | null> => {
-    if (!lockHeld && !busy.hold()) return null;
+  const send = async (write: RunWrite): Promise<RunWriteOutcome | null> => {
+    if (!busy.hold()) return null;
     setPhase("sending");
     setMessage(null);
     const outcome = await port.write(run, write, () => {

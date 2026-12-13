@@ -375,6 +375,34 @@ describe("답을 보내면 처리할 일을 먼저 내린다(GAN-69)", () => {
   const runningTodo = () =>
     tab("Running")?.querySelector('[data-testid="todo-badge"]')?.textContent ?? null;
 
+  const answeredOnServer = (): MobileSnapshot => {
+    const answered = <T extends AppDashboard["columns"]["running"]["todo"][number]>(run: T): T =>
+      run.id === question.id && run.state === "waiting-for-input" && run.input?.kind === "question"
+        ? { ...run, input: { ...run.input, answered: true } }
+        : run;
+    return {
+      ...busy,
+      dashboardFor: (workspaceId) => {
+        const dashboard = busy.dashboardFor(workspaceId);
+        if (dashboard === null) return null;
+        const { running } = dashboard.columns;
+        return {
+          ...dashboard,
+          columns: {
+            ...dashboard.columns,
+            running: { ...running, todo: running.todo.map(answered) },
+          },
+        };
+      },
+      notifications: busy.notifications.supported
+        ? {
+            ...busy.notifications,
+            todo: busy.notifications.todo.map((item) => ({ ...item, run: answered(item.run) })),
+          }
+        : busy.notifications,
+    };
+  };
+
   async function answerFirstChoice() {
     await press(card()?.querySelector('[role="button"][aria-label="답하기"]'));
     await press(document.body.querySelector('[data-testid="answer-row"]'));
@@ -417,7 +445,7 @@ describe("답을 보내면 처리할 일을 먼저 내린다(GAN-69)", () => {
     expect(bellBadge()).toBe(String(bellCount));
   });
 
-  it("서버가 새 값을 주면 서버 값으로 덮는다", async () => {
+  it("서버가 답을 기록했지만 아직 처리할 일로 두면 내린 숫자를 지키고, 답하지 않았다고 하면 서버 값으로 덮는다", async () => {
     const { port } = portWith({ kind: "sent" });
     const host = document.createElement("div");
     document.body.append(host);
@@ -442,6 +470,10 @@ describe("답을 보내면 처리할 일을 먼저 내린다(GAN-69)", () => {
     await render(busy);
     await answerFirstChoice();
     expect(bellBadge()).toBe(String(bellCount - 1));
+    await render(answeredOnServer());
+    expect(bellBadge()).toBe(String(bellCount - 1));
+    expect(cardHead()?.querySelector('[data-testid^="pill-"]')).toBeNull();
+    expect(runningTodo()).toBe(others === 0 ? null : String(others));
     await render({ ...busy });
     expect(bellBadge()).toBe(String(bellCount));
     expect(cardHead()?.querySelector('[data-testid="pill-question"]')).not.toBeNull();

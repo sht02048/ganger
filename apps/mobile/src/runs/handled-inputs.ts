@@ -1,5 +1,5 @@
 import type { AppDashboard, AppNotificationOverview } from "@ganger/api";
-import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { DashboardRun } from "../dashboard/model";
 import type { MobileSnapshot } from "../screen-model";
@@ -11,10 +11,35 @@ export interface HandledInput {
   kind: HandledKind;
 }
 
+export interface HandledMark extends HandledInput {
+  fresh: boolean;
+}
+
 export const InputHandled = createContext<(handled: HandledInput) => void>(() => undefined);
 
-function matches(run: DashboardRun, handled: ReadonlyArray<HandledInput>): HandledInput | null {
-  return handled.find((input) => input.runId === run.id && input.kind === run.todoTag) ?? null;
+function handledOnServer(run: DashboardRun, kind: HandledKind): boolean {
+  if (run.state !== "waiting-for-input" || run.input === null) return false;
+  const { input } = run;
+  switch (input.kind) {
+    case "question":
+    case "human-check":
+      return input.kind === kind && input.answered;
+    case "permission":
+      return kind === "permission" && input.denied;
+    case "unknown":
+      return false;
+  }
+}
+
+function matches(run: DashboardRun, handled: ReadonlyArray<HandledMark>): HandledMark | null {
+  return (
+    handled.find(
+      (mark) =>
+        mark.runId === run.id &&
+        mark.kind === run.todoTag &&
+        (mark.fresh || handledOnServer(run, mark.kind)),
+    ) ?? null
+  );
 }
 
 function handledRun(run: DashboardRun): DashboardRun {
@@ -32,7 +57,7 @@ function handledRun(run: DashboardRun): DashboardRun {
 
 function splitColumn(
   column: AppDashboard["columns"]["running"],
-  handled: ReadonlyArray<HandledInput>,
+  handled: ReadonlyArray<HandledMark>,
 ): AppDashboard["columns"]["running"] {
   const moved = column.todo.filter((run) => matches(run, handled) !== null);
   if (moved.length === 0) return column;
@@ -44,7 +69,7 @@ function splitColumn(
 
 export function dashboardWithHandled(
   dashboard: AppDashboard,
-  handled: ReadonlyArray<HandledInput>,
+  handled: ReadonlyArray<HandledMark>,
 ): AppDashboard {
   if (handled.length === 0) return dashboard;
   const { columns, summary } = dashboard;
@@ -75,7 +100,7 @@ export function dashboardWithHandled(
 
 export function notificationsWithHandled(
   overview: AppNotificationOverview,
-  handled: ReadonlyArray<HandledInput>,
+  handled: ReadonlyArray<HandledMark>,
 ): AppNotificationOverview {
   if (!overview.supported || handled.length === 0) return overview;
   const todo = overview.todo.filter((item) => matches(item.run, handled) === null);
@@ -108,8 +133,8 @@ interface Mark {
 }
 
 export interface HandledInputs {
-  dashboards: ReadonlyArray<HandledInput>;
-  notifications: ReadonlyArray<HandledInput>;
+  dashboards: ReadonlyArray<HandledMark>;
+  notifications: ReadonlyArray<HandledMark>;
   mark: (input: HandledInput) => void;
 }
 
@@ -122,25 +147,25 @@ export function useHandledInputs({
 }): HandledInputs {
   const [marks, setMarks] = useState<ReadonlyArray<Mark>>([]);
   const read = useRef({ dashboards, notifications });
-  useEffect(() => {
+  useLayoutEffect(() => {
     read.current = { dashboards, notifications };
   });
   const mark = useCallback((input: HandledInput) => {
     const current = read.current;
     setMarks((previous) => [
       ...previous.filter(
-        (kept) =>
-          kept.dashboards === current.dashboards || kept.notifications === current.notifications,
+        (kept) => kept.input.runId !== input.runId || kept.input.kind !== input.kind,
       ),
       { input, ...current },
     ]);
   }, []);
   return useMemo(
     () => ({
-      dashboards: marks.filter((kept) => kept.dashboards === dashboards).map((kept) => kept.input),
-      notifications: marks
-        .filter((kept) => kept.notifications === notifications)
-        .map((kept) => kept.input),
+      dashboards: marks.map((kept) => ({ ...kept.input, fresh: kept.dashboards === dashboards })),
+      notifications: marks.map((kept) => ({
+        ...kept.input,
+        fresh: kept.notifications === notifications,
+      })),
       mark,
     }),
     [marks, dashboards, notifications, mark],
