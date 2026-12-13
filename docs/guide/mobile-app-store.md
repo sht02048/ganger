@@ -2,7 +2,7 @@
 
 This guide builds the iOS app for the App Store with EAS Build, uploads it to App Store Connect with EAS Submit, and shares it through TestFlight or releases it on the App Store. Steps 1 to 5 are the same for both. Step 6 covers TestFlight. [Release on the App Store](#release-on-the-app-store) covers the first App Store submission, and you can go there straight from step 5 without external TestFlight testing. [Ship a change with EAS Update](#ship-a-change-with-eas-update) covers changes that need no new build.
 
-Ganger does not build or upload the app when you release. A store build is a separate step you run when you choose to.
+A stable release (a `vX.Y.Z` tag) ships the iOS app too, once you set up the `mobile-release` environment: the Release workflow publishes an EAS Update when a store build with the same native code exists, and otherwise makes a new store build and uploads it to App Store Connect. Submitting for App Review stays manual. See [Ship with a release](#ship-with-a-release). You can still run every step below by hand.
 
 ## Before you start
 
@@ -77,7 +77,7 @@ The `submit.production` profile in `eas.json` is empty on purpose: the App Store
 
 - Without `ascAppId`, EAS Submit signs in to your Apple account, looks for the App Store Connect app with your bundle ID, and creates it if it does not exist ([EAS CLI: `IosSubmitCommand`](https://github.com/expo/eas-cli/blob/main/packages/eas-cli/src/submit/ios/IosSubmitCommand.ts), [expo.fyi/asc-app-id](https://expo.fyi/asc-app-id)).
 - To upload, EAS uses an App Store Connect API key. The first time, it offers to create one in your team and keeps it in your EAS credentials for the app, like the push key. Later uploads use that key ([Expo: submit to the Apple App Store](https://docs.expo.dev/submit/ios/)). To see or replace it, run `eas credentials --platform ios`.
-- `eas submit --non-interactive` stops without `ascAppId`. Do not add it to `eas.json` in a shared repository; run the upload yourself instead.
+- `eas submit --non-interactive` stops without `ascAppId`. Do not add it to `eas.json` in a shared repository; run the upload yourself instead. The Release workflow adds it to its own copy of `eas.json` from the `ASC_APP_ID` secret while it runs ([Ship with a release](#ship-with-a-release)).
 
 When the upload finishes, App Store Connect processes the build. It appears under **TestFlight** after a few minutes, and Apple emails you when it is ready.
 
@@ -99,6 +99,47 @@ Before you add a build to an external group, fill in **TestFlight > Test Informa
 Testers install the **TestFlight** app, accept the invitation, and install Ganger from there. Then they connect it to their own server as in [step 8 of iPhone builds](mobile.md#8-connect-to-your-server-over-https).
 
 A TestFlight build and a development or preview build share the bundle ID, so installing one replaces the other on an iPhone, as described in [iPhone builds](mobile.md#development-build-or-preview-build).
+
+## Ship with a release
+
+When a stable tag such as `v1.2.0` starts **Release** ([Releasing](../releasing.md)), its `mobile` job ships the iOS app from the tagged commit:
+
+1. It computes the iOS fingerprint of the tagged commit with the EAS `production` environment and `GANGER_MOBILE_BUILD=release`, the same values the `production` build profile uses, so it is the same hash EAS records for a production build.
+2. It looks for a `production` build of the app with that fingerprint that is a finished store build.
+3. If there is one, it publishes an EAS Update to the `production` channel with the tag as the message, as in [Publish](#publish). Users of that store build get the change without App Review. Keep such releases to what [may go out as an update](#what-may-go-out-as-an-update).
+4. If there is none, the native code changed since the last store build. It makes a new store build (`eas build --profile production --auto-submit`), and EAS uploads it to App Store Connect when the build finishes. Then submit it for review yourself, as in [Release on the App Store](#release-on-the-app-store).
+
+The job summary of the run shows the path it took, the fingerprint, the builds it compared, and a link to the update group or the build. Release candidates (`v1.2.0-rc.1`) do not ship the app. The job does not hold up the desktop release: if it fails, the GitHub Release is still created, and you can publish the update or build by hand.
+
+### Set up the `mobile-release` environment
+
+Without it, the `mobile` job writes the notice 「모바일 배포 건너뜀: 비밀값 없음」 with the missing names and ends without failing, so forks and self-hosted copies release the desktop app as before.
+
+1. Do steps 1 to 5 above once by hand, so the EAS `production` environment has the four build values, EAS has the distribution certificate, the provisioning profiles, and the App Store Connect API key, and the app exists in App Store Connect.
+2. Check that EAS keeps an App Store Connect API key for the app. Run this, choose the `production` build profile, and open the App Store Connect API key menu; a key must be set for EAS Submit. If none is, let EAS create one there:
+
+   ```sh
+   cd apps/mobile
+   set -a; source .env; set +a
+   eas credentials --platform ios
+   ```
+
+3. Find the app's Apple ID in App Store Connect under **App Information > General Information > Apple ID** (a number such as `1234567890`). This is `ascAppId`.
+4. Create an Expo access token for the account that owns the project: on [expo.dev](https://expo.dev), open **Account settings > Access tokens**, and create a robot user token with the **Developer** role, or a personal access token.
+5. Create the `mobile-release` environment, allow only `v*` tags to use it, and store the values. Replace `OWNER/REPO` with your repository:
+
+   ```sh
+   gh api --method PUT repos/OWNER/REPO/environments/mobile-release \
+     -F 'deployment_branch_policy[protected_branches]=false' \
+     -F 'deployment_branch_policy[custom_branch_policies]=true'
+   gh api --method POST repos/OWNER/REPO/environments/mobile-release/deployment-branch-policies \
+     -f name='v*' -f type=tag
+   gh secret set EXPO_TOKEN --env mobile-release --repo OWNER/REPO
+   gh secret set ASC_APP_ID --env mobile-release --repo OWNER/REPO --body <apple-id>
+   gh variable set GANGER_EXPO_PROJECT_ID --env mobile-release --repo OWNER/REPO --body "$GANGER_EXPO_PROJECT_ID"
+   ```
+
+`GANGER_EXPO_PROJECT_ID` is a variable, not a secret: EAS CLI needs the project ID to read the other build values from the EAS `production` environment.
 
 ## Release on the App Store
 

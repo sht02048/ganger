@@ -169,6 +169,86 @@ jobs:
           security delete-keychain "$KEYCHAIN" || true
           rm -f "${API_KEY_PATH:?}"
 
+  mobile:
+    needs: [plan, check]
+    if: needs.plan.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    environment: mobile-release
+    timeout-minutes: 120
+    env:
+      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+      HAS_EXPO_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
+      HAS_ASC_APP_ID: ${{ secrets.ASC_APP_ID != '' }}
+      HAS_GANGER_EXPO_PROJECT_ID: ${{ vars.GANGER_EXPO_PROJECT_ID != '' }}
+      EAS_CLI_VERSION: 28.3.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: refs/tags/${{ needs.plan.outputs.tag }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - name: Check the tag and the mobile release secrets
+        id: gate
+        run: node scripts/mobile-release.ts gate
+      - name: Install EAS CLI and load the EAS production environment
+        if: steps.gate.outputs.action == 'continue'
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          GANGER_EXPO_PROJECT_ID: ${{ vars.GANGER_EXPO_PROJECT_ID }}
+        run: |
+          npm install --global "eas-cli@${EAS_CLI_VERSION:?}"
+          GANGER_MOBILE_BUILD=development eas env:pull production --path "$RUNNER_TEMP/eas-production.env" --non-interactive
+          while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+              "" | "#"*) continue ;;
+            esac
+            name="${line%%=*}"
+            value="${line#*=}"
+            if ! [[ "$name" =~ ^GANGER_[A-Z0-9_]+$ ]] || [ "$name" = "GANGER_MOBILE_BUILD" ]; then
+              continue
+            fi
+            if [ -n "$value" ]; then
+              echo "::add-mask::$value"
+            fi
+            printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
+          done < "$RUNNER_TEMP/eas-production.env"
+          echo "GANGER_MOBILE_BUILD=release" >> "$GITHUB_ENV"
+      - name: Compare the iOS fingerprint with the store builds
+        id: plan
+        if: steps.gate.outputs.action == 'continue'
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          pnpm exec expo-updates fingerprint:generate --platform ios > "$RUNNER_TEMP/fingerprint.json"
+          hash="$(jq -er '.hash' "$RUNNER_TEMP/fingerprint.json")"
+          eas build:list --platform ios --fingerprint-hash "$hash" --limit 50 --json --non-interactive > "$RUNNER_TEMP/builds.json"
+          node ../../scripts/mobile-release.ts plan "$RUNNER_TEMP/fingerprint.json" "$RUNNER_TEMP/builds.json"
+      - name: Publish an EAS Update to the production channel
+        if: steps.plan.outputs.action == 'update'
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROJECT_URL: ${{ steps.plan.outputs.project-url }}
+        run: |
+          eas update --channel production --environment production --platform ios --message "${RELEASE_TAG:?}" --non-interactive --json > "$RUNNER_TEMP/update.json"
+          node ../../scripts/mobile-release.ts result update "$RUNNER_TEMP/update.json"
+      - name: Build a store build and upload it to App Store Connect
+        if: steps.plan.outputs.action == 'build'
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          ASC_APP_ID: ${{ secrets.ASC_APP_ID }}
+        run: |
+          jq --arg id "${ASC_APP_ID:?}" '.submit.production.ios.ascAppId = $id' eas.json > "$RUNNER_TEMP/eas.json"
+          cp "$RUNNER_TEMP/eas.json" eas.json
+          eas build --platform ios --profile production --auto-submit --non-interactive --json > "$RUNNER_TEMP/build.json"
+          node ../../scripts/mobile-release.ts result build "$RUNNER_TEMP/build.json"
+
   publish:
     needs: [plan, check, macos]
     runs-on: ubuntu-latest
