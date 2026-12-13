@@ -2,7 +2,7 @@ import { toPermissionRequestId, toQuestionId, toRunId } from "@ganger/core";
 import { answerRunQuestion, denyPermissionWait } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import { z } from "zod";
-import { syncNotifications } from "../notifications/sync.js";
+import { syncNotificationsAfterWrite } from "../notifications/sync.js";
 import { isHumanCheckNoteTooLong } from "../question.js";
 
 export const answerInput = z.object({
@@ -29,7 +29,7 @@ export function submitAnswer(db: Database, input: z.infer<typeof answerInput>, n
     now,
   );
   if (!result.ok) throw new AnswerRejectedError(result.reason);
-  syncNotifications(db, now);
+  syncNotificationsAfterWrite(db, now);
 }
 
 export const HUMAN_CHECK_DECISIONS = ["confirmed", "changes-requested"] as const;
@@ -72,7 +72,7 @@ export function submitHumanCheckAnswer(
     now,
   );
   if (!result.ok) throw new AnswerRejectedError(result.reason);
-  syncNotifications(db, now);
+  syncNotificationsAfterWrite(db, now);
 }
 
 export const denyInput = z.object({
@@ -99,5 +99,5 @@ export function submitDenial(db: Database, input: z.infer<typeof denyInput>, now
     now,
   );
   if (!result.ok) throw new DenyRejectedError(result.reason);
-  syncNotifications(db, now);
+  syncNotificationsAfterWrite(db, now);
 }

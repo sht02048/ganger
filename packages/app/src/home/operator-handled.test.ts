@@ -32,7 +32,8 @@ import {
   toWorkspaceId,
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
-import { describe, expect, it } from "vitest";
+import { listRunQuestions } from "@ganger/db";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { toV1Dashboard } from "../devices/dashboard.js";
 import { toV1NotificationOverview } from "../devices/notification-overview.js";
 import { handleV1RunAction } from "../devices/run-actions.js";
@@ -42,6 +43,23 @@ import { loadShell } from "../shell/load.js";
 import { submitAnswer, submitDenial, submitHumanCheckAnswer } from "./actions.js";
 import { loadHomePage } from "./load.js";
 import { todoTagOf } from "./model.js";
+
+const causesFail = vi.hoisted(() => ({ on: false }));
+
+vi.mock("../notifications/causes.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../notifications/causes.js")>();
+  return {
+    ...actual,
+    loadNotificationCauses: (...args: Parameters<typeof actual.loadNotificationCauses>) => {
+      if (causesFail.on) throw new Error("causes broke");
+      return actual.loadNotificationCauses(...args);
+    },
+  };
+});
+
+afterEach(() => {
+  causesFail.on = false;
+});
 
 const origin = new Date("2026-12-10T00:00:00.000Z");
 const at = (minute: number) => new Date(origin.getTime() + minute * 60_000);
@@ -324,5 +342,22 @@ describe("답·거절 저장 직후 알림 사건 정리(GAN-68)", () => {
       ),
     ).toEqual({ ok: true });
     expect(openCauses(db)).toEqual([]);
+  });
+
+  it("알림 사건을 맞추지 못해도 답 저장은 되돌리지 않고 요청도 성공한다", () => {
+    const { db, runId } = opened((db, runId) => {
+      ask(db, runId, "q-1");
+      ask(db, runId, "q-2");
+    });
+    causesFail.on = true;
+
+    submitAnswerOnce(
+      db,
+      { runId, questionId: "q-1", answer: "네", requestId: "request-00000011" },
+      now,
+    );
+    submitAnswer(db, { runId, questionId: "q-2", answer: "네" }, now);
+
+    expect(listRunQuestions(db, runId).map((q) => q.answer?.text ?? null)).toEqual(["네", "네"]);
   });
 });

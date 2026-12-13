@@ -31,7 +31,7 @@ import {
   submitAnswer,
   submitHumanCheckAnswer,
 } from "../home/actions.js";
-import { syncNotifications } from "../notifications/sync.js";
+import { syncNotificationsAfterWrite } from "../notifications/sync.js";
 import { requestControl } from "../run-control.js";
 
 export type RunActionResult = { ok: true } | { ok: false; reason: string };
@@ -312,7 +312,7 @@ export function denyPermissionOnce(
         },
         now,
       );
-      if (result.ok) syncNotifications(db, now);
+      if (result.ok) syncNotificationsAfterWrite(db, now);
       return result;
     },
   );
