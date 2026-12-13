@@ -202,6 +202,18 @@ jobs:
         run: |
           npm install --global "eas-cli@${EAS_CLI_VERSION:?}"
           GANGER_MOBILE_BUILD=development eas env:pull production --path "$RUNNER_TEMP/eas-production.env" --non-interactive
+          while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+              "" | "#"*) continue ;;
+            esac
+            name="${line%%=*}"
+            if ! [[ "$name" =~ ^[A-Z_][A-Z0-9_]*$ ]]; then
+              echo "::error::Unexpected line in the EAS production environment."
+              exit 1
+            fi
+            printf '%s\n' "$line" >> "$GITHUB_ENV"
+          done < "$RUNNER_TEMP/eas-production.env"
+          echo "GANGER_MOBILE_BUILD=release" >> "$GITHUB_ENV"
       - name: Compare the iOS fingerprint with the store builds
         id: plan
         if: steps.gate.outputs.action == 'continue'
@@ -209,8 +221,6 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          set -a; . "$RUNNER_TEMP/eas-production.env"; set +a
-          export GANGER_MOBILE_BUILD=release
           pnpm exec expo-updates fingerprint:generate --platform ios > "$RUNNER_TEMP/fingerprint.json"
           hash="$(jq -er '.hash' "$RUNNER_TEMP/fingerprint.json")"
           eas build:list --platform ios --fingerprint-hash "$hash" --limit 50 --json --non-interactive > "$RUNNER_TEMP/builds.json"
@@ -222,8 +232,6 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           PROJECT_URL: ${{ steps.plan.outputs.project-url }}
         run: |
-          set -a; . "$RUNNER_TEMP/eas-production.env"; set +a
-          export GANGER_MOBILE_BUILD=release
           eas update --channel production --environment production --platform ios --message "${RELEASE_TAG:?}" --non-interactive --json > "$RUNNER_TEMP/update.json"
           node ../../scripts/mobile-release.ts result update "$RUNNER_TEMP/update.json"
       - name: Build a store build and upload it to App Store Connect
@@ -233,8 +241,6 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           ASC_APP_ID: ${{ secrets.ASC_APP_ID }}
         run: |
-          set -a; . "$RUNNER_TEMP/eas-production.env"; set +a
-          export GANGER_MOBILE_BUILD=release
           jq --arg id "${ASC_APP_ID:?}" '.submit.production.ios.ascAppId = $id' eas.json > "$RUNNER_TEMP/eas.json"
           cp "$RUNNER_TEMP/eas.json" eas.json
           eas build --platform ios --profile production --auto-submit --non-interactive --json > "$RUNNER_TEMP/build.json"
