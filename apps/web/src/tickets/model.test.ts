@@ -30,7 +30,14 @@ function ticket(key: string, title: string, runs: TicketRun[]): TicketView {
 }
 
 function active(state: "queued" | "running" | "waiting-for-input" | "disconnected"): TicketRun {
-  return { id: `run-${state}`, runnerName: null, state, elapsedMs: 0, waitingOn: null };
+  return {
+    id: `run-${state}`,
+    runnerName: null,
+    state,
+    elapsedMs: 0,
+    waitingOn: null,
+    awaitsOperator: state === "waiting-for-input",
+  };
 }
 
 function ended(summary: SummaryOutcome, prState: PrState = "open"): TicketRun {
@@ -58,6 +65,20 @@ describe("Tickets 필터(GLOSSARY Tickets 필터, 0068)", () => {
     ["Failed", [ended("failed")], ["all", "assignable", "todo"]],
     ["Canceled", [ended("canceled")], ["all", "assignable", "done"]],
     ["Waiting for Input", [active("waiting-for-input")], ["all", "todo"]],
+    [
+      "답·거절을 전하기만 남은 Waiting for Input",
+      [
+        {
+          id: "run-handled",
+          runnerName: null,
+          state: "waiting-for-input",
+          elapsedMs: 0,
+          waitingOn: "question",
+          awaitsOperator: false,
+        },
+      ],
+      ["all", "in-progress"],
+    ],
     ["Disconnected", [active("disconnected")], ["all", "todo"]],
     ["PR 이 열린 Succeeded", [ended("succeeded", "open")], ["all", "done"]],
     ["PR 이 없는 Succeeded", [ended("succeeded", "none")], ["all", "done"]],

@@ -20,6 +20,7 @@ export type TicketRun =
       state: "queued" | "running" | "waiting-for-input" | "paused" | "disconnected";
       elapsedMs: number;
       waitingOn: TicketRunWait | null;
+      awaitsOperator: boolean;
     }
   | {
       id: string;
@@ -224,6 +225,7 @@ export function lastRun(ticket: TicketView): TicketRun | undefined {
 export function isTodo(run: TicketRun): boolean {
   switch (run.state) {
     case "waiting-for-input":
+      return run.awaitsOperator;
     case "disconnected":
       return true;
     case "ended":
@@ -264,7 +266,7 @@ export function matchesRunFilter(ticket: TicketView, filter: TicketFilter): bool
     case "todo":
       return run !== undefined && isTodo(run);
     case "in-progress":
-      return run?.state === "queued" || run?.state === "running" || run?.state === "paused";
+      return run !== undefined && run.state !== "ended" && !isTodo(run);
     case "done":
       return run !== undefined && isDone(run);
   }

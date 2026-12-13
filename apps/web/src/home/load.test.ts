@@ -45,7 +45,7 @@ import { resolveWorkspace, todoCountOf } from "@ganger/app/shell/model";
 import { loadHomePage, loadRunPrCommits } from "@ganger/app/home/load";
 import type { ServerGitHub } from "@ganger/app/pr-read-diagnosis";
 import { loadRunnersPage } from "@ganger/app/runners/load";
-import type { AttentionItem, HomeRun } from "@ganger/app/home/model";
+import type { AttentionItem, HomePage, HomeRun } from "@ganger/app/home/model";
 import { dashboardBoard, runnerIssues } from "@ganger/app/home/model";
 import { ticketId } from "@ganger/app/tickets/load";
 
@@ -107,6 +107,10 @@ function addLabsFailedRun(db: Database): void {
 function runOf(items: ReadonlyArray<AttentionItem>, key: string): HomeRun | undefined {
   for (const item of items) if (item.kind === "run" && item.run.ticketKey === key) return item.run;
   return undefined;
+}
+
+function runningOf(page: HomePage, key: string): HomeRun | undefined {
+  return page.running.find((run) => run.ticketKey === key);
 }
 
 describe("loadHomePage", () => {
@@ -252,7 +256,9 @@ describe("loadHomePage", () => {
     });
 
     answerRunQuestion(db, { runId, questionId: toQuestionId("q-1"), answer: "A" }, minutes(101));
-    expect(runOf(loadHomePage(db, "ws-commerce", now, "UTC").attention, "ACME-11")).toMatchObject({
+    const answered = loadHomePage(db, "ws-commerce", now, "UTC");
+    expect(runOf(answered.attention, "ACME-11")).toBeUndefined();
+    expect(runningOf(answered, "ACME-11")).toMatchObject({
       input: { kind: "question", answered: true },
       lastAnswer: { questionId: "q-1", text: "A", sentAt: null },
     });
@@ -281,7 +287,9 @@ describe("loadHomePage", () => {
     });
 
     denyPermissionWait(db, { runId, permissionId, reason: "" }, minutes(101));
-    expect(runOf(loadHomePage(db, "ws-commerce", now, "UTC").attention, "ACME-11")).toMatchObject({
+    const denied = loadHomePage(db, "ws-commerce", now, "UTC");
+    expect(runOf(denied.attention, "ACME-11")).toBeUndefined();
+    expect(runningOf(denied, "ACME-11")).toMatchObject({
       input: { kind: "permission", denied: true },
     });
 

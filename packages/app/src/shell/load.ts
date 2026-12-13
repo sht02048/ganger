@@ -1,6 +1,7 @@
 import { summarizeRunOutcome } from "@ganger/core";
 import { listRunners, listRunsWithRecords, listWorkspaces } from "@ganger/db";
 import type { Database, RunRecords, StoredRun } from "@ganger/db";
+import { pendingInput } from "../home/load.js";
 import { ticketTodos, todoTicketOf } from "../home/model.js";
 import { todoClearedOf } from "../todo-cleared.js";
 import type { TodoCandidate } from "../home/model.js";
@@ -13,6 +14,7 @@ export function loadShell(db: Database): ShellData {
     workspaces,
     runnerIssues: listRunners(db).filter((runner) => runnerIssueCause(runner) !== null).length,
     todo: countTodos(
+      db,
       listRunsWithRecords(db),
       workspaces.map((w) => w.id),
     ),
@@ -20,12 +22,13 @@ export function loadShell(db: Database): ShellData {
 }
 
 function countTodos(
+  db: Database,
   runs: ReadonlyArray<{ run: StoredRun; records: RunRecords }>,
   workspaceIds: ReadonlyArray<string>,
 ): TodoCounts {
   const candidates = runs.map(({ run, records }) => ({
     ticket: todoTicketOf(run.ticket),
-    run: todoCandidateOf(run, records),
+    run: todoCandidateOf(db, run, records),
   }));
   const byWorkspace = new Map<string, typeof candidates>(workspaceIds.map((id) => [id, []]));
   runs.forEach(({ run }, index) => {
@@ -40,13 +43,21 @@ function countTodos(
   };
 }
 
-function todoCandidateOf(run: StoredRun, records: RunRecords): TodoCandidate {
-  return run.state === "ended"
-    ? {
+function todoCandidateOf(db: Database, run: StoredRun, records: RunRecords): TodoCandidate {
+  switch (run.state) {
+    case "ended":
+      return {
         id: run.id,
         state: run.state,
         summary: summarizeRunOutcome(run).outcome,
         todoCleared: todoClearedOf(run, records),
-      }
-    : { id: run.id, state: run.state };
+      };
+    case "waiting-for-input":
+      return { id: run.id, state: run.state, input: pendingInput(db, run.id) };
+    case "queued":
+    case "running":
+    case "paused":
+    case "disconnected":
+      return { id: run.id, state: run.state };
+  }
 }

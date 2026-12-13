@@ -65,6 +65,7 @@ const queued: TicketRun = {
   state: "queued",
   elapsedMs: 0,
   waitingOn: null,
+  awaitsOperator: false,
 };
 
 function assignment(key: string, overrides: Partial<BulkAssignment> = {}): BulkAssignment {
