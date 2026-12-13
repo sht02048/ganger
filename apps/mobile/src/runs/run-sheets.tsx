@@ -1100,10 +1100,6 @@ function RunSheet({
     setHandled((current) => new Set(current).add(next.id));
     reload();
   });
-  const closeSheet = () => {
-    if (sender.flush()) onClose();
-    else closeUnlessSending();
-  };
   const tabs = sheetTabs(detail?.state ?? run.state);
   const shownTab = tabs.includes(tab) ? tab : "run";
   const waiting = questionDetail !== null && openInputOf(questionDetail, handled) !== null;
@@ -1151,7 +1147,6 @@ function RunSheet({
       value={shownTab}
       onChange={(next) => {
         Keyboard.dismiss();
-        sender.commitNow();
         setTab(next);
       }}
     />
@@ -1217,7 +1212,7 @@ function RunSheet({
       {...(keyboard ? {} : { eyebrow: <RunEyebrow run={run} /> })}
       {...(header === undefined ? {} : { header })}
       closeLabel={t("common.close")}
-      onClose={closeSheet}
+      onClose={closeUnlessSending}
     >
       {body}
     </Sheet>

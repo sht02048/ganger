@@ -1806,68 +1806,6 @@ export function AnswerRow({
   );
 }
 
-const SECOND_MS = 1_000;
-
-export function UndoBar({
-  label,
-  actionLabel,
-  durationMs,
-  secondsLabel,
-  onUndo,
-}: {
-  label: string;
-  actionLabel: string;
-  durationMs: number;
-  secondsLabel: (seconds: number) => string;
-  onUndo: () => void;
-}) {
-  const reduced = useReduceMotion();
-  const [progress] = useState(() => new Animated.Value(1));
-  const [secondsLeft, setSecondsLeft] = useState(() => Math.ceil(durationMs / SECOND_MS));
-  useEffect(() => {
-    if (reduced) return;
-    const run = Animated.timing(progress, {
-      toValue: 0,
-      duration: durationMs,
-      easing: (value) => value,
-      useNativeDriver: false,
-    });
-    run.start();
-    return () => run.stop();
-  }, [progress, durationMs, reduced]);
-  useEffect(() => {
-    if (secondsLeft <= 1) return;
-    const tick = setTimeout(() => setSecondsLeft((left) => left - 1), SECOND_MS);
-    return () => clearTimeout(tick);
-  }, [secondsLeft]);
-  return (
-    <View testID="undo-bar" accessibilityLiveRegion="polite" style={styles.undoBar}>
-      <View style={styles.grow}>
-        <Text variant="body" tone="primary" numberOfLines={1}>
-          {label}
-        </Text>
-      </View>
-      {reduced ? (
-        <Text variant="meta" tabular>
-          {secondsLabel(secondsLeft)}
-        </Text>
-      ) : null}
-      <Button compact label={actionLabel} onPress={onUndo} />
-      {reduced ? null : (
-        <Animated.View
-          testID="undo-line"
-          style={[
-            styles.undoLine,
-            {
-              width: progress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }),
-            },
-          ]}
-        />
-      )}
-    </View>
-  );
-}
-
 const inputKindTone: Record<InputKindIconName, { color: string; surface: string }> = {
   question: { color: colors.answer, surface: colors.answerSoft },
   permission: { color: colors.answer, surface: colors.answerSoft },
@@ -2039,24 +1977,6 @@ const styles = StyleSheet.create({
   answerRowPressed: { backgroundColor: colors.bgSelected },
   answerRowText: { flexGrow: 1, flexShrink: 1, flexBasis: 0, gap: space.px2 },
   answerRowName: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.px6 },
-  undoBar: {
-    minHeight: size.undoBar,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.s3,
-    paddingLeft: space.s4,
-    paddingRight: space.px6,
-    borderRadius: radius.card,
-    backgroundColor: colors.bgSelected,
-    overflow: "hidden",
-  },
-  undoLine: {
-    position: "absolute",
-    left: 0,
-    bottom: 0,
-    height: size.undoLine,
-    backgroundColor: colors.meterFill,
-  },
   kindIcon: {
     width: size.kindIcon,
     height: size.kindIcon,

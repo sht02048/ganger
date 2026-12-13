@@ -138,8 +138,6 @@ export const size = {
   answerRow: 60,
   kindIcon: 24,
   kindGlyph: 14,
-  undoBar: 52,
-  undoLine: 2,
   composerMax: 104,
 } as const;
 
