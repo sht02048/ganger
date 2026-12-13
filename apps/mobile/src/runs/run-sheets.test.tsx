@@ -371,64 +371,37 @@ describe("질문 탭 바로 답하기(GAN-38)", () => {
     }
   });
 
-  it("선택지를 누르면 보낼게요·되돌리기가 뜨고, 5초 전에 되돌리면 보내지 않는다", async () => {
-    const { port, write } = fakePort({ kind: "sent" }, pending);
-    await open({ kind: "run", run: questionRun, tab: "question" }, port);
-    await press(recommendedLabel);
-    expect(undoBar()?.textContent).toContain("보낼게요 — 티켓대로 머지");
-    expect(byLabel("되돌리기")).not.toBeNull();
-    expect(answerRows().every((row) => row.getAttribute("aria-disabled") === "true")).toBe(true);
-    await advance(4_000);
-    await press("되돌리기");
-    expect(undoBar()).toBeNull();
-    await advance(5_000);
-    expect(write).not.toHaveBeenCalled();
-    expect(answerRows().some((row) => row.getAttribute("aria-disabled") === "true")).toBe(false);
-  });
-
-  it("5초가 지나면 답을 한 번 보내고 보낸 답 카드를 맨 위에 둔다", async () => {
+  it("선택지를 누르면 기다리지 않고 바로 한 번 보내고 보낸 답 카드를 맨 위에 둔다", async () => {
     const { port, write } = fakePort({ kind: "sent" }, pending);
     await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press(switchLabel);
-    await advance(4_999);
-    expect(write).not.toHaveBeenCalled();
-    await advance(1);
     expect(write).toHaveBeenCalledExactlyOnceWith(
       questionRun,
       { action: "answer", questionId: "q-1", answer: "스위치 더하기" },
       expect.any(Function),
     );
-    expect(sentStatus()).toBe("보낸 답스위치 더하기러너에 전하는 중");
     expect(undoBar()).toBeNull();
+    expect(byLabel("되돌리기")).toBeNull();
+    expect(sentStatus()).toBe("보낸 답스위치 더하기러너에 전하는 중");
   });
 
-  it("되돌리기 중에 시트를 닫으면 바로 한 번 보낸다", async () => {
+  it("보내는 동안에는 선택지를 끄고 다시 보내지 않는다", async () => {
+    let finish: (outcome: RunWriteOutcome) => void = () => undefined;
     const { port, write } = fakePort({ kind: "sent" }, pending);
-    const { onClose } = await open({ kind: "run", run: questionRun, tab: "question" }, port);
-    await press(recommendedLabel);
-    await press("닫기");
-    expect(onClose).toHaveBeenCalledOnce();
-    expect(write).toHaveBeenCalledOnce();
-    expect(write.mock.calls[0]?.[1]).toEqual({
-      action: "answer",
-      questionId: "q-1",
-      answer: "티켓대로 머지 (추천)",
-    });
-    await advance(10_000);
-    expect(write).toHaveBeenCalledOnce();
-  });
-
-  it("되돌리기 중에 다른 탭으로 가면 바로 한 번 보낸다", async () => {
-    const { port, write } = fakePort({ kind: "sent" }, pending);
+    write.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
     await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press(recommendedLabel);
-    await press("런");
+    expect(answerRows().every((row) => row.getAttribute("aria-disabled") === "true")).toBe(true);
+    await press(switchLabel);
     expect(write).toHaveBeenCalledOnce();
-    await advance(10_000);
+    await act(async () => {
+      finish({ kind: "sent" });
+      await Promise.resolve();
+    });
     expect(write).toHaveBeenCalledOnce();
   });
 
-  it("다르게 답하기를 누르면 그 줄이 사라지고 아래에 입력칸과 취소·보내기가 나오며, 쓴 글을 되돌리기 없이 보낸다", async () => {
+  it("다르게 답하기를 누르면 그 줄이 사라지고 아래에 입력칸과 취소·보내기가 나오며, 쓴 글을 바로 보낸다", async () => {
     const { port, write } = fakePort({ kind: "sent" }, pending);
     await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press("다르게 답하기");
@@ -443,7 +416,6 @@ describe("질문 탭 바로 답하기(GAN-38)", () => {
     await type("직접 쓴 답", "  둘 다 아니에요 ");
     expect(isDisabled("보내기")).toBe(false);
     await press("보내기");
-    expect(undoBar()).toBeNull();
     expect(write).toHaveBeenCalledOnce();
     expect(write.mock.calls[0]?.[1]).toEqual({
       action: "answer",
@@ -494,13 +466,11 @@ describe("질문 탭 바로 답하기(GAN-38)", () => {
     const { port, write } = fakePort({ kind: "refused", reason: "already-answered" }, pending);
     const { onClose } = await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press(recommendedLabel);
-    await advance(5_000);
     const message = "다른 곳에서 이미 답한 질문이에요. 다시 보내지 않아도 돼요.";
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(message);
     expect(announce).toHaveBeenCalledWith(message);
     expect(answerRows().every((row) => row.getAttribute("aria-disabled") === "true")).toBe(true);
     await press(switchLabel);
-    await advance(5_000);
     expect(write).toHaveBeenCalledOnce();
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -510,12 +480,24 @@ describe("질문 탭 바로 답하기(GAN-38)", () => {
     const { port, write } = fakePort({ kind: "failed", cause: "unreachable" }, pending);
     await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press(recommendedLabel);
-    await advance(5_000);
     expect(announce).toHaveBeenCalledWith("서버에 닿지 않아 보내지 못했어요. 다시 보내 주세요.");
     expect(isDisabled(recommendedLabel)).toBe(false);
     await press(recommendedLabel);
-    await advance(5_000);
     expect(write).toHaveBeenCalledTimes(2);
+  });
+
+  it("직접 쓴 답을 보내지 못하면 입력칸에 그 답을 남기고 오류를 보인다", async () => {
+    const { port, write } = fakePort({ kind: "failed", cause: "unreachable" }, pending);
+    await open({ kind: "run", run: questionRun, tab: "question" }, port);
+    await press("다르게 답하기");
+    await type("직접 쓴 답", "둘 다 아니에요");
+    await press("보내기");
+    expect(write).toHaveBeenCalledOnce();
+    const field = byLabel("직접 쓴 답");
+    expect(field instanceof HTMLTextAreaElement ? field.value : null).toBe("둘 다 아니에요");
+    expect(footer()?.textContent).toContain("서버에 닿지 않아 보내지 못했어요. 다시 보내 주세요.");
+    expect(sentStatus()).toBeNull();
+    expect(isDisabled("보내기")).toBe(false);
   });
 
   it("보내는 동안에는 시트를 닫지 않는다", async () => {
@@ -541,7 +523,6 @@ describe("질문 탭 바로 답하기(GAN-38)", () => {
     await open({ kind: "run", run: questionRun, tab: "question" }, port, true);
     expect(isDisabled(recommendedLabel)).toBe(true);
     await press(recommendedLabel);
-    await advance(5_000);
     expect(write).not.toHaveBeenCalled();
   });
 
@@ -555,7 +536,6 @@ describe("질문 탭 바로 답하기(GAN-38)", () => {
     ]);
     expect(document.body.textContent).toContain("어느 쪽으로 할까요?");
     await press("오른쪽");
-    await advance(5_000);
     expect(write.mock.calls[0]?.[1]).toEqual({
       action: "answer",
       questionId: "q-1",
@@ -604,7 +584,6 @@ describe("보낸 답 전달 상태(GAN-38)", () => {
       .mockResolvedValue({ kind: "ok", value: delivered });
     await open({ kind: "run", run: questionRun, tab: "question" }, { ...fakePort().port, detail });
     await press(recommendedLabel);
-    await advance(5_000);
     expect(sentStatus()).toBe("보낸 답티켓대로 머지러너에 전하는 중");
     await advance(2_000);
     expect(sentStatus()).toBe("보낸 답티켓대로 머지전달됐어요");
@@ -620,7 +599,6 @@ describe("보낸 답 전달 상태(GAN-38)", () => {
       .mockResolvedValue({ kind: "ok", value: answered });
     await open({ kind: "run", run: questionRun, tab: "question" }, { ...fakePort().port, detail });
     await press(recommendedLabel);
-    await advance(5_000);
     await advance(29_000);
     expect(sentStatus()).toBe("보낸 답티켓대로 머지러너에 전하는 중");
     await advance(1_000);
@@ -644,7 +622,6 @@ describe("보낸 답 전달 상태(GAN-38)", () => {
       .mockResolvedValue({ kind: "ok", value: next });
     await open({ kind: "run", run: questionRun, tab: "question" }, { ...fakePort().port, detail });
     await press(recommendedLabel);
-    await advance(5_000);
     expect(sentStatus()).toBeNull();
     expect(answerRows()).toHaveLength(3);
   });
@@ -706,13 +683,11 @@ describe("Human Check 바로 답하기(GAN-38)", () => {
     expect(document.body.textContent).not.toContain("나중에");
   });
 
-  it("확인했어요는 되돌리기를 거쳐 5초 뒤에 메모 없이 confirmed를 보낸다", async () => {
+  it("확인했어요는 누르면 바로 메모 없이 confirmed를 보낸다", async () => {
     const { port, write } = fakePort();
     const { onClose } = await open({ kind: "run", run: checkRun, tab: "question" }, port);
     await press("확인했어요");
-    expect(write).not.toHaveBeenCalled();
-    expect(undoBar()?.textContent).toContain("보낼게요 — 확인했어요");
-    await advance(5_000);
+    expect(undoBar()).toBeNull();
     expect(write).toHaveBeenCalledOnce();
     expect(write.mock.calls[0]?.[1]).toEqual({
       action: "human-check",
@@ -724,17 +699,7 @@ describe("Human Check 바로 답하기(GAN-38)", () => {
     expect(sentStatus()).toContain("보낸 답확인했어요");
   });
 
-  it("확인했어요를 되돌리면 보내지 않고 버튼 둘로 돌아간다", async () => {
-    const { port, write } = fakePort();
-    await open({ kind: "run", run: checkRun, tab: "question" }, port);
-    await press("확인했어요");
-    await press("되돌리기");
-    await advance(5_000);
-    expect(write).not.toHaveBeenCalled();
-    expect(footerLabels()).toEqual(["고쳐 주세요", "확인했어요"]);
-  });
-
-  it("고쳐 주세요는 함께 보낼 말 칸과 취소·보내기를 열고, 메모와 함께 되돌리기 없이 보낸다", async () => {
+  it("고쳐 주세요는 함께 보낼 말 칸과 취소·보내기를 열고, 메모와 함께 바로 보낸다", async () => {
     const { port, write } = fakePort();
     await open({ kind: "run", run: checkRun, tab: "question" }, port);
     await press("고쳐 주세요");
@@ -960,6 +925,8 @@ describe("Permission 거절(GAN-38)", () => {
     expect(byLabel("취소")).not.toBeNull();
     await type("거절 이유(선택)", "  지금은 안 돼요 ");
     await press("거절 보내기");
+    expect(undoBar()).toBeNull();
+    expect(write).toHaveBeenCalledOnce();
     expect(write.mock.calls[0]?.[1]).toEqual({
       action: "deny",
       promptId: "p-1",
@@ -1131,7 +1098,6 @@ describe("지난 질문(GAN-38)", () => {
         value: [justAnswered, ...demoInputHistory()],
       });
       await press("왼쪽");
-      await advance(5_000);
       await settle();
       expect(world.inputHistory).toHaveBeenCalledTimes(2);
       expect(sentStatus()).toBe("보낸 답왼쪽전달됐어요");
@@ -1206,8 +1172,6 @@ describe("런 시트 세그먼트", () => {
       expect(document.body.querySelector('[data-testid="segment-dot-check"]')).not.toBeNull();
       await press("질문, Human Check를 기다려요");
       await press("확인했어요");
-      expect(document.body.querySelector('[data-testid="segment-dot-check"]')).not.toBeNull();
-      await advance(5_000);
       expect(document.body.querySelector('[data-testid="segment-dot-check"]')).toBeNull();
       expect(tabs()).toEqual(["런", "질문", "PR"]);
     } finally {
@@ -2006,7 +1970,6 @@ describe("응답을 잃은 쓰기", () => {
     const world = confirmingPort();
     await open({ kind: "run", run: checkRun, tab: "question" }, world.port);
     await press("확인했어요");
-    await advance(5_000);
     vi.useRealTimers();
     await world.confirm();
     expect(byLabel("보냈는지 확인 중이에요")).not.toBeNull();

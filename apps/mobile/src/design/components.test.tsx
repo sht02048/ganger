@@ -57,7 +57,6 @@ import {
   TabBar,
   TextField,
   TodoBadge,
-  UndoBar,
   buttonColorsOf,
   pillColorsOf,
 } from "./components";
@@ -1081,45 +1080,6 @@ describe("질문 탭 부품(GAN-38)", () => {
     expect(row.textContent).toBe("기록만 남기기추천중복이 없어요 · 로그가 커져요");
     press(row);
     expect(onPress).toHaveBeenCalledOnce();
-  });
-
-  it("되돌리기 막대는 보낼 답과 되돌리기를 두고, 움직임 줄이기에서는 선 대신 남은 초를 보인다", async () => {
-    const onUndo = vi.fn<() => void>();
-    const host = mount(
-      <UndoBar
-        label="보낼게요 — 왼쪽"
-        actionLabel="되돌리기"
-        durationMs={5_000}
-        secondsLabel={(seconds) => `${seconds}초`}
-        onUndo={onUndo}
-      />,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
-    const bar = host.querySelector('[data-testid="undo-bar"]');
-    expect(bar?.textContent).toBe("보낼게요 — 왼쪽5초되돌리기");
-    expect(host.querySelector('[data-testid="undo-line"]')).toBeNull();
-    press(host.querySelector('[aria-label="되돌리기"]'));
-    expect(onUndo).toHaveBeenCalledOnce();
-  });
-
-  it("움직임을 줄이지 않으면 남은 초 대신 줄어드는 선을 보인다", async () => {
-    vi.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
-    const host = mount(
-      <UndoBar
-        label="보낼게요 — 왼쪽"
-        actionLabel="되돌리기"
-        durationMs={5_000}
-        secondsLabel={(seconds) => `${seconds}초`}
-        onUndo={() => {}}
-      />,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(host.querySelector('[data-testid="undo-line"]')).not.toBeNull();
-    expect(host.textContent).not.toContain("5초");
   });
 
   it("지난 질문 줄은 접혀 있으면 마지막 답을, 펼치면 접기를 보인다", () => {

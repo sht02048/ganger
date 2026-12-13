@@ -7,8 +7,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { busySnapshot, emptySnapshot } from "../demo/data";
 import { floatingBar, space, topChrome } from "../design/tokens";
-import { demoRunPort } from "../runs/run-port";
-import type { RunPort } from "../runs/run-port";
+import { InputHandled, snapshotWithHandled, useHandledInputs } from "../runs/handled-inputs";
+import { demoRunDetail, demoRunPort } from "../runs/run-port";
+import type { RunPort, RunWriteOutcome } from "../runs/run-port";
 import type { MobileSnapshot } from "../screen-model";
 import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "./dashboard-screen";
 import type { DashboardView } from "./dashboard-screen";
@@ -50,17 +51,20 @@ function Harness({
   column,
   port,
   bottomInset,
+  todoOnly,
 }: {
   snapshot: MobileSnapshot;
   column: ColumnKey;
   port: RunPort;
   bottomInset: number;
+  todoOnly: boolean;
 }) {
   const [view, setView] = useState<DashboardView>({
     ...INITIAL_DASHBOARD_VIEW,
     column,
-    todoOnly: true,
+    todoOnly,
   });
+  const handled = useHandledInputs({ dashboards: snapshot, notifications: snapshot });
   return (
     <SafeAreaProvider
       initialMetrics={{
@@ -69,14 +73,16 @@ function Harness({
       }}
     >
       <SafeAreaInsetsContext.Provider value={{ top: 0, left: 0, right: 0, bottom: bottomInset }}>
-        <DashboardScreen
-          snapshot={snapshot}
-          view={view}
-          onViewChange={setView}
-          onOpenRunners={() => undefined}
-          onOpenSettings={() => undefined}
-          port={port}
-        />
+        <InputHandled.Provider value={handled.mark}>
+          <DashboardScreen
+            snapshot={snapshotWithHandled(snapshot, handled)}
+            view={view}
+            onViewChange={setView}
+            onOpenRunners={() => undefined}
+            onOpenSettings={() => undefined}
+            port={port}
+          />
+        </InputHandled.Provider>
       </SafeAreaInsetsContext.Provider>
     </SafeAreaProvider>
   );
@@ -87,11 +93,13 @@ async function mount({
   column = "running",
   port = demoRunPort,
   bottomInset = 0,
+  todoOnly = true,
 }: {
   snapshot?: MobileSnapshot;
   column?: ColumnKey;
   port?: RunPort;
   bottomInset?: number;
+  todoOnly?: boolean;
 } = {}) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -102,7 +110,13 @@ async function mount({
   });
   await act(async () => {
     root.render(
-      <Harness snapshot={snapshot} column={column} port={port} bottomInset={bottomInset} />,
+      <Harness
+        snapshot={snapshot}
+        column={column}
+        port={port}
+        bottomInset={bottomInset}
+        todoOnly={todoOnly}
+      />,
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -329,5 +343,139 @@ describe("Dashboard 종 아이콘(GAN-52)", () => {
     await mount({ snapshot: { ...busy, notifications: { supported: false } } });
     expect(bell()).toBeUndefined();
     expect(byLabel("Runners, 문제 러너 2대")).not.toBeNull();
+  });
+});
+
+describe("답을 보내면 처리할 일을 먼저 내린다(GAN-69)", () => {
+  const question = busy
+    .dashboardFor("all")
+    ?.columns.running.todo.find((run) => run.todoTag === "question");
+  if (question === undefined) throw new Error("question run not found");
+  const others = (busy.dashboardFor("all")?.columns.running.todo.length ?? 0) - 1;
+  const bellCount = busy.notifications.supported ? busy.notifications.todoCount : 0;
+
+  const portWith = (outcome: RunWriteOutcome) => {
+    const write = vi.fn<RunPort["write"]>(() => Promise.resolve(outcome));
+    const port: RunPort = {
+      ...demoRunPort,
+      detail: (run) => Promise.resolve({ kind: "ok", value: demoRunDetail(run) }),
+      write,
+    };
+    return { port, write };
+  };
+  const cardHead = () =>
+    [...document.body.querySelectorAll('[data-testid="card-head"]')].find((head) =>
+      head.textContent.includes(question.ticketKey),
+    );
+  const card = () => cardHead()?.parentElement?.parentElement;
+  const bellBadge = () =>
+    document.body
+      .querySelector('[data-testid="dashboard-actions"] [role="button"]')
+      ?.querySelector('[data-testid="todo-badge"]')?.textContent;
+  const runningTodo = () =>
+    tab("Running")?.querySelector('[data-testid="todo-badge"]')?.textContent ?? null;
+
+  const answeredOnServer = (): MobileSnapshot => {
+    const answered = <T extends AppDashboard["columns"]["running"]["todo"][number]>(run: T): T =>
+      run.id === question.id && run.state === "waiting-for-input" && run.input?.kind === "question"
+        ? { ...run, input: { ...run.input, answered: true } }
+        : run;
+    return {
+      ...busy,
+      dashboardFor: (workspaceId) => {
+        const dashboard = busy.dashboardFor(workspaceId);
+        if (dashboard === null) return null;
+        const { running } = dashboard.columns;
+        return {
+          ...dashboard,
+          columns: {
+            ...dashboard.columns,
+            running: { ...running, todo: running.todo.map(answered) },
+          },
+        };
+      },
+      notifications: busy.notifications.supported
+        ? {
+            ...busy.notifications,
+            todo: busy.notifications.todo.map((item) => ({ ...item, run: answered(item.run) })),
+          }
+        : busy.notifications,
+    };
+  };
+
+  async function answerFirstChoice() {
+    await press(card()?.querySelector('[role="button"][aria-label="답하기"]'));
+    await press(document.body.querySelector('[data-testid="answer-row"]'));
+  }
+
+  it("보내기가 성공하면 서버 갱신 전에 그 카드의 Question 배지를 떼고 처리할 일 숫자와 종 숫자를 1 내린다", async () => {
+    const { port, write } = portWith({ kind: "sent" });
+    await mount({ port, todoOnly: false });
+    expect(cardHead()?.querySelector('[data-testid="pill-question"]')).not.toBeNull();
+    expect(runningTodo()).toBe(String(others + 1));
+    expect(bellBadge()).toBe(String(bellCount));
+    await answerFirstChoice();
+    expect(write).toHaveBeenCalledOnce();
+    expect(cardHead()?.querySelector('[data-testid^="pill-"]')).toBeNull();
+    expect(card()?.textContent).toContain("답을 보냈어요");
+    expect(card()?.querySelector('[aria-label="답하기"]')).toBeNull();
+    expect(runningTodo()).toBe(others === 0 ? null : String(others));
+    expect(bellBadge()).toBe(String(bellCount - 1));
+  });
+
+  it("처리할 일만 볼 때는 보낸 카드가 처리할 일 묶음에서 빠진다", async () => {
+    const { port } = portWith({ kind: "sent" });
+    await mount({ port });
+    expect(cardHead()).not.toBeUndefined();
+    await answerFirstChoice();
+    await press(byLabel("닫기"));
+    expect(cardHead()).toBeUndefined();
+  });
+
+  it("보내기가 실패하면 카드 배지와 숫자를 그대로 두고 오류를 보인다", async () => {
+    const { port, write } = portWith({ kind: "failed", cause: "unreachable" });
+    await mount({ port, todoOnly: false });
+    await answerFirstChoice();
+    expect(write).toHaveBeenCalledOnce();
+    expect(document.body.textContent).toContain(
+      "서버에 닿지 않아 보내지 못했어요. 다시 보내 주세요.",
+    );
+    expect(cardHead()?.querySelector('[data-testid="pill-question"]')).not.toBeNull();
+    expect(runningTodo()).toBe(String(others + 1));
+    expect(bellBadge()).toBe(String(bellCount));
+  });
+
+  it("서버가 답을 기록했지만 아직 처리할 일로 두면 내린 숫자를 지키고, 답하지 않았다고 하면 서버 값으로 덮는다", async () => {
+    const { port } = portWith({ kind: "sent" });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    cleanups.push(() => {
+      act(() => root.unmount());
+      host.remove();
+    });
+    const render = (snapshot: MobileSnapshot) =>
+      act(async () => {
+        root.render(
+          <Harness
+            snapshot={snapshot}
+            column="running"
+            port={port}
+            bottomInset={0}
+            todoOnly={false}
+          />,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    await render(busy);
+    await answerFirstChoice();
+    expect(bellBadge()).toBe(String(bellCount - 1));
+    await render(answeredOnServer());
+    expect(bellBadge()).toBe(String(bellCount - 1));
+    expect(cardHead()?.querySelector('[data-testid^="pill-"]')).toBeNull();
+    expect(runningTodo()).toBe(others === 0 ? null : String(others));
+    await render({ ...busy });
+    expect(bellBadge()).toBe(String(bellCount));
+    expect(cardHead()?.querySelector('[data-testid="pill-question"]')).not.toBeNull();
   });
 });

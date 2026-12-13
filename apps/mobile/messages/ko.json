@@ -448,13 +448,8 @@
         "withNote": "{answer} — {note}"
       },
       "otherPlaceholder": "에이전트에게 보낼 답",
-      "rowHint": "누르면 5초 뒤에 보내요",
-      "cancel": "취소",
-      "undo": {
-        "label": "보낼게요 — {answer}",
-        "action": "되돌리기",
-        "seconds": "{seconds}초"
-      }
+      "rowHint": "누르면 바로 보내요",
+      "cancel": "취소"
     },
     "humanCheck": {
       "noteLabel": "에이전트에게 함께 보낼 말(선택)",

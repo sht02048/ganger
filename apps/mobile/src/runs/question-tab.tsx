@@ -18,7 +18,6 @@ import {
   StatusList,
   TagList,
   TextField,
-  UndoBar,
 } from "../design/components";
 import type { ButtonVariant, NoteItem } from "../design/components";
 import { useKeyboardVisible } from "../design/keyboard";
@@ -27,7 +26,6 @@ import type { TextVariant } from "../design/text";
 import { size, space } from "../design/tokens";
 import { t } from "../i18n";
 import { bodyParts } from "./body-parts";
-import { UNDO_MS } from "./input-send";
 import type { InputSender, Outgoing } from "./input-send";
 import { useOpenLink } from "./link-opening";
 import { SheetMessage } from "./sheet-message";
@@ -121,7 +119,7 @@ function Composer({
     if (cancellable) field.current?.focus();
   }, [cancellable]);
   const written = text.trim();
-  const off = disabled || sender.sending || sender.locked || sender.pending !== null;
+  const off = disabled || sender.sending || sender.locked;
   return (
     <SheetFooter>
       <SheetMessage message={sender.message} tone={sender.messageTone} />
@@ -157,22 +155,6 @@ function Composer({
           />
         </View>
       </View>
-    </SheetFooter>
-  );
-}
-
-function PendingFooter({ sender }: { sender: InputSender }) {
-  const { pending } = sender;
-  if (pending === null) return null;
-  return (
-    <SheetFooter>
-      <UndoBar
-        label={t("actions.answer.undo.label", { answer: pending.sent.answer })}
-        actionLabel={t("actions.answer.undo.action")}
-        durationMs={UNDO_MS}
-        secondsLabel={(seconds) => t("actions.answer.undo.seconds", { seconds })}
-        onUndo={sender.undo}
-      />
     </SheetFooter>
   );
 }
@@ -265,35 +247,32 @@ export function QuestionForm({ input, sender, disabled, top }: FormProps<Questio
   const free = view.choices.length === 0;
   const composing = writing || free;
   const folded = keyboard && composing;
-  const off = disabled || sender.sending || sender.locked || sender.pending !== null;
+  const off = disabled || sender.sending || sender.locked;
   const answerWith = (choice: ChoiceView): Outgoing => ({
     write: { action: "answer", questionId: input.questionId, answer: choice.answer },
     sent: { kind: "question", id: input.questionId, answer: choice.label, note: null },
   });
-  const footer =
-    sender.pending !== null ? (
-      <PendingFooter sender={sender} />
-    ) : composing ? (
-      <Composer
-        label={t("actions.answer.otherLabel")}
-        placeholder={t("actions.answer.otherPlaceholder")}
-        sendLabel={t("actions.answer.send")}
-        sendVariant="primary"
-        required
-        cancellable={!free}
-        sender={sender}
-        disabled={disabled}
-        onCancel={() => setWriting(false)}
-        onSend={(text) =>
-          sender.sendNow({
-            write: { action: "answer", questionId: input.questionId, answer: text },
-            sent: { kind: "question", id: input.questionId, answer: text, note: null },
-          })
-        }
-      />
-    ) : (
-      <MessageFooter sender={sender} />
-    );
+  const footer = composing ? (
+    <Composer
+      label={t("actions.answer.otherLabel")}
+      placeholder={t("actions.answer.otherPlaceholder")}
+      sendLabel={t("actions.answer.send")}
+      sendVariant="primary"
+      required
+      cancellable={!free}
+      sender={sender}
+      disabled={disabled}
+      onCancel={() => setWriting(false)}
+      onSend={(text) =>
+        sender.send({
+          write: { action: "answer", questionId: input.questionId, answer: text },
+          sent: { kind: "question", id: input.questionId, answer: text, note: null },
+        })
+      }
+    />
+  ) : (
+    <MessageFooter sender={sender} />
+  );
   return (
     <>
       <SheetBody fill={folded}>
@@ -323,7 +302,7 @@ export function QuestionForm({ input, sender, disabled, top }: FormProps<Questio
                 accessibilityLabel={choiceLabelOf(choice)}
                 accessibilityHint={t("actions.answer.rowHint")}
                 disabled={off}
-                onPress={() => sender.hold(answerWith(choice))}
+                onPress={() => sender.send(answerWith(choice))}
               />
             ))}
             {writing ? null : (
@@ -482,9 +461,9 @@ export function HumanCheckForm({ input, sender, disabled, top }: FormProps<Human
   const keyboard = useKeyboardVisible();
   const [writing, setWriting] = useState(false);
   const folded = keyboard && writing;
-  const off = disabled || sender.sending || sender.locked || sender.pending !== null;
+  const off = disabled || sender.sending || sender.locked;
   const confirm = () =>
-    sender.hold({
+    sender.send({
       write: {
         action: "human-check",
         questionId: input.questionId,
@@ -498,61 +477,58 @@ export function HumanCheckForm({ input, sender, disabled, top }: FormProps<Human
         note: null,
       },
     });
-  const footer =
-    sender.pending !== null ? (
-      <PendingFooter sender={sender} />
-    ) : writing ? (
-      <Composer
-        label={t("actions.humanCheck.noteLabel")}
-        placeholder={t("actions.humanCheck.noteLabel")}
-        sendLabel={t("actions.humanCheck.sendNote")}
-        sendVariant="primary"
-        required={false}
-        cancellable
-        sender={sender}
-        disabled={disabled}
-        onCancel={() => setWriting(false)}
-        onSend={(note) =>
-          sender.sendNow({
-            write: {
-              action: "human-check",
-              questionId: input.questionId,
-              decision: "changes-requested",
-              note,
-            },
-            sent: {
-              kind: "human-check",
-              id: input.questionId,
-              answer: t("actions.humanCheck.requestChanges"),
-              note: note === "" ? null : note,
-            },
-          })
-        }
-      />
-    ) : (
-      <SheetFooter>
-        <SheetMessage message={sender.message} tone={sender.messageTone} />
-        <View style={styles.buttonRow}>
-          <View style={styles.grow}>
-            <Button
-              large
-              label={t("actions.humanCheck.requestChanges")}
-              disabled={off}
-              onPress={() => setWriting(true)}
-            />
-          </View>
-          <View style={styles.grow}>
-            <Button
-              large
-              variant="confirm"
-              label={sender.busyLabel ?? t("actions.humanCheck.confirm")}
-              disabled={off}
-              onPress={confirm}
-            />
-          </View>
+  const footer = writing ? (
+    <Composer
+      label={t("actions.humanCheck.noteLabel")}
+      placeholder={t("actions.humanCheck.noteLabel")}
+      sendLabel={t("actions.humanCheck.sendNote")}
+      sendVariant="primary"
+      required={false}
+      cancellable
+      sender={sender}
+      disabled={disabled}
+      onCancel={() => setWriting(false)}
+      onSend={(note) =>
+        sender.send({
+          write: {
+            action: "human-check",
+            questionId: input.questionId,
+            decision: "changes-requested",
+            note,
+          },
+          sent: {
+            kind: "human-check",
+            id: input.questionId,
+            answer: t("actions.humanCheck.requestChanges"),
+            note: note === "" ? null : note,
+          },
+        })
+      }
+    />
+  ) : (
+    <SheetFooter>
+      <SheetMessage message={sender.message} tone={sender.messageTone} />
+      <View style={styles.buttonRow}>
+        <View style={styles.grow}>
+          <Button
+            large
+            label={t("actions.humanCheck.requestChanges")}
+            disabled={off}
+            onPress={() => setWriting(true)}
+          />
         </View>
-      </SheetFooter>
-    );
+        <View style={styles.grow}>
+          <Button
+            large
+            variant="confirm"
+            label={sender.busyLabel ?? t("actions.humanCheck.confirm")}
+            disabled={off}
+            onPress={confirm}
+          />
+        </View>
+      </View>
+    </SheetFooter>
+  );
   return (
     <>
       <SheetBody fill={folded}>
@@ -584,7 +560,7 @@ export function PermissionForm({ input, sender, disabled, top }: FormProps<Permi
       disabled={disabled}
       onCancel={() => setWriting(false)}
       onSend={(reason) =>
-        sender.sendNow({
+        sender.send({
           write: { action: "deny", promptId: input.promptId, reason },
           sent: {
             kind: "permission",
