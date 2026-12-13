@@ -277,6 +277,7 @@
     "demo": "데모",
     "emptyPreview": "빈 화면 미리 보기",
     "version": "앱 버전",
+    "versionWithInstalled": "{running} (설치 빌드 {installed})",
     "privacyPolicy": "개인정보 처리방침",
     "privacyPolicyFailed": "처리방침을 열지 못했어요. 잠시 뒤 다시 해 주세요.",
     "connectionLive": "연결했어요",
