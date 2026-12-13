@@ -6,6 +6,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BadgeSync } from "../notifications/push-port";
+import { embeddedVersionOf } from "./app-version";
+import type { AppVersionSource } from "./app-version";
 import { privacyPolicyUrlOf } from "./privacy-policy";
 import { INITIAL_NOTIFICATION_PREFERENCES, SettingsScreen } from "./settings-screen";
 import type { SettingsConnection, SettingsNotifications } from "./settings-screen";
@@ -45,6 +47,7 @@ function mount(props: {
   privacyPolicyUrl: string | null;
   connection?: Partial<SettingsConnection>;
   notifications?: SettingsNotifications;
+  appVersion?: AppVersionSource;
 }): HTMLElement {
   const host = document.createElement("div");
   document.body.append(host);
@@ -63,6 +66,7 @@ function mount(props: {
             : { demo })}
           {...(props.notifications === undefined ? {} : { notifications: props.notifications })}
           privacyPolicyUrl={props.privacyPolicyUrl}
+          {...(props.appVersion === undefined ? {} : { appVersion: props.appVersion })}
           onBack={() => undefined}
         />
       </SafeAreaProvider>,
@@ -266,4 +270,65 @@ describe("아이콘 숫자 진단 줄(GAN-49)", () => {
   it("아직 맞춘 적이 없으면 줄을 두지 않는다", () => {
     expect(line(mountWith(null))).toBeNull();
   });
+});
+
+describe("앱 버전에 OTA 업데이트와 설치 빌드 구분(GAN-72)", () => {
+  const versionRow = (host: HTMLElement) =>
+    Array.from(host.querySelectorAll("div")).find(
+      (row) => row.firstElementChild?.textContent === "앱 버전" && row.children.length === 2,
+    )?.lastElementChild?.textContent;
+
+  it("내장 번들로 실행하면 버전 하나만 보인다", () => {
+    const host = mount({
+      mode: "demo",
+      privacyPolicyUrl: null,
+      appVersion: { running: "0.9.0", installed: "0.9.0", embeddedLaunch: true },
+    });
+    expect(versionRow(host)).toBe("0.9.0");
+    expect(host.textContent).not.toContain("설치 빌드");
+  });
+
+  it("OTA 업데이트로 실행하면 실행 중 버전과 설치 빌드 버전을 함께 보인다", () => {
+    const host = mount({
+      mode: "live",
+      privacyPolicyUrl: null,
+      appVersion: { running: "0.10.1", installed: "0.9.0", embeddedLaunch: false },
+    });
+    expect(versionRow(host)).toBe("0.10.1 (설치 빌드 0.9.0)");
+  });
+
+  it("OTA 업데이트라도 실행 중 버전과 설치 빌드 버전이 같으면 하나만 보인다", () => {
+    const host = mount({
+      mode: "live",
+      privacyPolicyUrl: null,
+      appVersion: { running: "0.9.0", installed: "0.9.0", embeddedLaunch: false },
+    });
+    expect(versionRow(host)).toBe("0.9.0");
+  });
+
+  it("설치 빌드 버전을 읽지 못하면 실행 중 버전만 보인다", () => {
+    const host = mount({
+      mode: "live",
+      privacyPolicyUrl: null,
+      appVersion: { running: "0.10.1", installed: null, embeddedLaunch: false },
+    });
+    expect(versionRow(host)).toBe("0.10.1");
+  });
+});
+
+describe("내장 app.config 에서 설치 빌드 버전 읽기(GAN-72)", () => {
+  it("iOS 가 넘기는 객체에서 version 을 읽는다", () => {
+    expect(embeddedVersionOf({ name: "Ganger", version: "0.9.0" })).toBe("0.9.0");
+  });
+
+  it("Android 가 넘기는 JSON 글자에서 version 을 읽는다", () => {
+    expect(embeddedVersionOf(JSON.stringify({ version: "0.9.0" }))).toBe("0.9.0");
+  });
+
+  it.each([undefined, null, {}, { version: 9 }, "{not json"])(
+    "%j 이면 버전이 없다고 본다",
+    (manifest) => {
+      expect(embeddedVersionOf(manifest)).toBeNull();
+    },
+  );
 });

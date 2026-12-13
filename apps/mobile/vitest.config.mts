@@ -13,6 +13,10 @@ export default defineProject({
     alias: [
       { find: /^react-native$/, replacement: "react-native-web" },
       {
+        find: /^expo$/,
+        replacement: fileURLToPath(new URL("./src/testing/expo.ts", import.meta.url)),
+      },
+      {
         find: /^expo-crypto$/,
         replacement: fileURLToPath(new URL("./src/testing/expo-crypto.ts", import.meta.url)),
       },
