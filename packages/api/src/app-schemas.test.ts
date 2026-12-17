@@ -24,6 +24,7 @@ const base = {
   workspace: { id: "ws", name: "Payments" },
   runner: null,
   agent: "claude",
+  repo: "acme-web",
   waitMs: 0,
   executionMs: null,
   pullRequest: null,
@@ -91,6 +92,13 @@ describe("앱의 응답 검사", () => {
     const run = { ...base, state: "queued", queuedReason: { kind: "starting" } };
     expect(appDashboardRunSchema.parse(run)).toEqual(dashboardRunSchema.parse(run));
     expect(appRunDetailSchema.parse(detail)).toEqual(runDetailSchema.parse(detail));
+  });
+
+  it("레포가 있는 런과 레포가 없는 예전 서버의 런을 모두 읽는다(GAN-73)", () => {
+    const run = { ...base, state: "running" };
+    expect(appDashboardRunSchema.parse(run)).toMatchObject({ repo: "acme-web" });
+    const { repo: _repo, ...olderServer } = run;
+    expect(appDashboardRunSchema.parse(olderServer)).not.toHaveProperty("repo");
   });
 
   it("모르는 필드를 버린다", () => {

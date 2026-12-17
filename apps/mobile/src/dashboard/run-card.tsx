@@ -249,7 +249,7 @@ function metaOf(run: DashboardRun, showWorkspace: boolean): string {
     (run.queuedReason.kind === "blockers-waiting" || run.queuedReason.kind === "blockers-stuck");
   return [
     waitsOnBlockers ? null : (run.runner?.name ?? t("card.noRunner")),
-    waitsOnBlockers ? null : agentName(run.agent),
+    run.repo ?? (waitsOnBlockers ? null : agentName(run.agent)),
     showWorkspace ? run.workspace.name : null,
     run.pullRequest === null ? null : t("card.pullRequest", { pr: run.pullRequest.displayId }),
   ]

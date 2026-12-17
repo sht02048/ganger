@@ -64,6 +64,7 @@ const panelRun: HomeRun = {
   workspace,
   runner: { name: "runner-a", online: true },
   agent: "claude",
+  repo: "acme-web",
   waitMs: 0,
   executionMs: 60_000,
   pullRequest: null,

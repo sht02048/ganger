@@ -89,6 +89,7 @@ interface HomeRunBase {
   workspace: WorkspaceSummary;
   runner: { name: string; online: boolean } | null;
   agent: string;
+  repo: string;
   waitMs: number;
   executionMs: number | null;
   pullRequest: HomePullRequest | null;

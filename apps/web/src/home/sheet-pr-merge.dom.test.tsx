@@ -82,6 +82,7 @@ function run(pullRequest: HomePullRequest): HomeRun {
     workspace: { id: "ws-commerce", name: "Commerce" },
     runner: { name: "runner-1", online: true },
     agent: "claude",
+    repo: "acme-web",
     waitMs: 0,
     executionMs: 60_000,
     pullRequest,

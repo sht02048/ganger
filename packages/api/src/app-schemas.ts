@@ -125,6 +125,7 @@ const appRunControlSchema = z
   .nullable();
 
 const appRunBaseSchema = runBaseSchema.extend({
+  repo: z.string().optional(),
   pullRequest: z
     .object({
       displayId: z.string(),

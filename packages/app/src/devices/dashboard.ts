@@ -37,6 +37,7 @@ export function toV1DashboardRun(run: HomeRun): V1DashboardRun {
     workspace: run.workspace,
     runner: run.runner,
     agent: run.agent,
+    repo: run.repo,
     waitMs: run.waitMs,
     executionMs: run.executionMs,
     pullRequest:
