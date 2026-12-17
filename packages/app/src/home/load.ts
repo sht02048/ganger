@@ -2,6 +2,7 @@ import {
   currentWindows,
   highestUsage,
   reachedUsageLimits,
+  repoNameOfRunnerProject,
   runDurations,
   summarizeRunOutcome,
   toRunId,
@@ -265,6 +266,14 @@ function homeRunViewer(
     return name;
   };
 
+  const repoName = (run: StoredRun, runner: StoredRunner | undefined): string => {
+    const owners = runner === undefined ? [...runners.values()] : [runner];
+    const project = owners
+      .flatMap((r) => r.projects)
+      .find((candidate) => candidate.id === run.runnerProject);
+    return repoNameOfRunnerProject(run.runnerProject, project?.displayName ?? null);
+  };
+
   return (run: StoredRun, records: RunRecords): HomeRun => {
     const runner = run.runnerId === null ? undefined : runners.get(run.runnerId);
     const durations = runDurations({
@@ -286,6 +295,7 @@ function homeRunViewer(
       },
       runner: runner === undefined ? null : { name: runner.name, online: runner.online },
       agent: run.agent,
+      repo: repoName(run, runner),
       waitMs: durations.waitMs ?? 0,
       executionMs: withoutPauses(durations.executionMs, records, now),
       pullRequest:

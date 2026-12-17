@@ -254,7 +254,8 @@ describe("Dashboard 칸반(티켓 0100)", () => {
       "Disconnected",
       "Permission",
     ]);
-    expect(text(row(running, "ACME-10"))).toContain("runner-a · Claude Code");
+    expect(text(row(running, "ACME-10"))).toContain("runner-a · web");
+    expect(text(row(running, "ACME-10"))).not.toContain("Claude Code");
   });
 
   it("Question 카드는 질문 문구 없이 기다린 경과와 answer 색 답하기를 보이고 선택지는 패널 전까지 그리지 않는다(0198)", () => {
@@ -805,7 +806,9 @@ describe("모든 Workspace 보기(0066)", () => {
     for (const name of ["Queued", "Running", "Done", "Runners"])
       expect(section(html, name)).not.toBe("");
     expect(text(row(section(html, "Done"), "ACME-6"))).toContain("Acme Commerce");
-    expect(text(row(section(html, "Running"), "ACME-10"))).toContain("Acme Commerce");
+    expect(text(row(section(html, "Running"), "ACME-10"))).toContain(
+      "runner-a · web · Acme Commerce",
+    );
     expect(text(row(section(html, "Done"), "ACME-1"))).toContain("Acme Commerce");
   });
 });

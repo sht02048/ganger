@@ -18,6 +18,7 @@ const base = {
   workspace: { id: "ws-1", name: "Payments" },
   runner: { name: "acme-runner", online: true },
   agent: "claude",
+  repo: "acme-web",
   waitMs: 0,
   executionMs: null,
   pullRequest: null,

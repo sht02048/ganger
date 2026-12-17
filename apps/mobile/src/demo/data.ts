@@ -34,6 +34,7 @@ const base = (key: string, title: string, workspace: WorkspaceOption = payments)
   workspace,
   runner: mini,
   agent: "claude",
+  repo: workspace === payments ? "acme-payments" : "acme-web",
   waitMs: 4 * MINUTE,
   executionMs: 25 * MINUTE,
   pullRequest: null,

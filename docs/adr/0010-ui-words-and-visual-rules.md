@@ -275,6 +275,8 @@
 
 **갱신(2026-12-13, Linear GAN-68).** 운영자가 처리한 입력은 에이전트에게 전하기 전이라도 To do가 아니다. Waiting for Input 런은 처리하지 않은 입력(답 없는 Question·Human Check, 거절 없는 Permission)이 하나라도 남았을 때만 To do이고 꼬리표를 단다. 답·거절을 전하기만 남은 런은 꼬리표 없이 Running 칸에 두고, Dashboard·레일·모바일 배지, 알림 수, Tickets 처리할 일에서 함께 빠진다. worker가 러너에 답을 전하기까지 몇 초 걸려 그동안 Question 꼬리표와 숫자가 남았다. 무엇을 기다리는지 아직 읽지 못한 Waiting for Input은 지금처럼 꼬리표 Waiting for Input으로 To do에 둔다. 판정은 `packages/app`의 한 기준(`awaitsOperator`)을 홈·기기 v1 Dashboard·알림 모아보기·Tickets가 함께 쓴다.
 
+**갱신(2026-12-17, Linear GAN-73).** Dashboard 런 카드 아랫줄의 에이전트 이름 자리에 그 런의 레포 이름을 쓴다. GAN-37 갱신 「런 카드 머리」의 「아랫줄은 러너·에이전트·Workspace(전체 보기일 때)·PR 번호」는 「러너·레포·Workspace(전체 보기일 때)·PR 번호」로 바뀐다. 웹 카드도 같고, 연결이 끊긴 카드 아랫줄의 에이전트 이름도 레포 이름이 된다. 레포 이름은 org를 뺀 이름만 쓴다(`acme/acme-web` → `acme-web`). runner project id가 GitHub 모양이면 그 이름을, 아니면 runner project 표시 이름을, 그것도 없으면 id를 쓴다. 선행 티켓을 기다리는 Queued 카드는 러너를 숨긴 채 레포를 보인다. 레포를 아직 보내지 않는 예전 서버에 붙은 모바일 앱은 지금처럼 에이전트 이름을 보인다. 쓰는 에이전트가 사실상 하나라 「Claude Code」는 카드를 구분해 주지 못했고, 한 Workspace가 여러 레포에 런을 보내는데 카드만 봐서는 어느 레포에서 도는 런인지 알 수 없었다. 런 시트·Runs·Run 상세·Settings의 에이전트 표기는 그대로다.
+
 ## 이유
 
 - **일관성.** 같은 상태가 화면마다 다른 이름·모양·색이면 운영자는 같은 것인지 매번 확인해야 한다. 상태 알약, 시간 표기, 제목 규칙을 하나로 두면 화면을 옮겨도 읽는 법이 같다.

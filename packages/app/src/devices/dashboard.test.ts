@@ -16,6 +16,7 @@ const base = {
   workspace,
   runner: { name: "runner-a", online: true },
   agent: "claude",
+  repo: "acme-web",
   waitMs: 1000,
   executionMs: 2000,
   pullRequest: null,

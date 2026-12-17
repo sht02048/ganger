@@ -309,7 +309,7 @@ function useCardParts(
       return {};
     }
     case "disconnected":
-      return { detail: text.unreachable(run), meta: withFlags(text.agentName(run.agent)) };
+      return { detail: text.unreachable(run), meta: withFlags(run.repo) };
     case "ended": {
       const time = ago(run.endedAt, run.endedAgoMs);
       const pr = run.pullRequest;

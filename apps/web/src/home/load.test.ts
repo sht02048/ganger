@@ -541,6 +541,20 @@ describe("loadHomePage", () => {
     });
   });
 
+  it("런마다 러너 저장소 id 에서 계정을 뺀 레포 이름을 담는다(GAN-73)", () => {
+    const { db } = seedDatabase();
+    const result = assignRun(db, {
+      ticket: { connection, key: toTicketKey("ACME-73") },
+      trackerProject: toTrackerProjectId("tp-web"),
+      runnerProject: toRunnerProjectId("github:acme/acme-web"),
+      agent: toAgentId("claude"),
+      now: minutes(100),
+    });
+    if (!result.ok) throw new Error(result.reason);
+    const page = loadHomePage(db, "ws-commerce", now, "UTC");
+    expect(page.queued.find((run) => run.ticketKey === "ACME-73")?.repo).toBe("acme-web");
+  });
+
   it("런마다 Tickets 가 고르는 티켓 ID 를 담는다(티켓 0100)", () => {
     const { db } = seedDatabase();
     const page = loadHomePage(db, "ws-commerce", now, "UTC");

@@ -23,6 +23,7 @@ const base = {
   workspace: { id: "ws-1", name: "Acme" },
   runner: { name: "mac-mini", online: true },
   agent: "claude",
+  repo: "acme-web",
   waitMs: 0,
   executionMs: null,
   pullRequest: null,
