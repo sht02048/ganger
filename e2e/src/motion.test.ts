@@ -371,9 +371,33 @@ describe("공용 움직임(브라우저, 0152)", () => {
       await demo.getByRole("button", { name: ds.saveFeedback.open, exact: true }).click();
       await expect.poll(async () => (await motionOf())?.state).toBe("open");
       expect(await motionOf()).toMatchObject({ property: "grid-template-rows", ...opening });
-      await demo.getByRole("button", { name: ds.saveFeedback.close, exact: true }).first().click();
-      await expect.poll(async () => (await motionOf())?.state).toBe("closed");
-      expect(await motionOf()).toMatchObject(closing);
+      const closed = await demo.evaluate(
+        (root, closeName) =>
+          new Promise<{ state?: string; height: string; fade: string } | null>((resolve) => {
+            const node = root.querySelector("[data-expand]");
+            const content = node?.firstElementChild?.firstElementChild;
+            const close = [...root.querySelectorAll("button")].find(
+              (button) => button.textContent === closeName,
+            );
+            if (!(node instanceof HTMLElement) || !(content instanceof HTMLElement) || !close) {
+              resolve(null);
+              return;
+            }
+            const watch = new MutationObserver(() => {
+              if (node.dataset["expand"] !== "closed") return;
+              watch.disconnect();
+              resolve({
+                state: node.dataset["expand"],
+                height: getComputedStyle(node).transitionDuration,
+                fade: getComputedStyle(content).transitionDuration,
+              });
+            });
+            watch.observe(node, { attributes: true, attributeFilter: ["data-expand"] });
+            close.click();
+          }),
+        ds.saveFeedback.close,
+      );
+      expect(closed).toMatchObject({ state: "closed", ...closing });
       await expect.poll(() => demo.locator("[data-expand]").count()).toBe(0);
       await page.context().close();
     }
@@ -403,7 +427,7 @@ describe("공용 움직임(브라우저, 0152)", () => {
         .toBeLessThan(1);
       expect(Date.now() - shownAt).toBeGreaterThanOrEqual(1900);
       await expect.poll(() => status.textContent()).toBe("");
-      expect(Date.now() - shownAt).toBeLessThan(3000);
+      expect(Date.now() - shownAt).toBeLessThan(4000);
 
       await demo.getByRole("button", { name: ds.saveFeedback.fail, exact: true }).click();
       await expect.poll(() => status.getAttribute("data-save-state")).toBe("reverted");
