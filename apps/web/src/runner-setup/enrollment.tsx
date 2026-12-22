@@ -318,7 +318,8 @@ export function Registered({
         <DefinitionItem label={t("capacity")}>{runner.capacity}</DefinitionItem>
       </DefinitionList>
       {runner.github === "done" ? null : <Text variant="meta">{t(`github.${runner.github}`)}</Text>}
-      <Actions>
+      <Actions placement="end">
+        <Button onClick={onBack}>{t("back")}</Button>
         {onOpenRunner === undefined ? null : (
           <Button
             ref={openRunnerRef}
@@ -328,7 +329,6 @@ export function Registered({
             {t("openRunner", { name: runner.name })}
           </Button>
         )}
-        <Button onClick={onBack}>{t("back")}</Button>
       </Actions>
     </div>
   );

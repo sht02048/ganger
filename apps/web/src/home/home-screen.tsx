@@ -315,6 +315,7 @@ export function HomeScreen({
     >
       <div {...stylex.props(styles.page)}>
         <ReadyNotice
+          hasRuns={boardRuns(board).length > 0}
           ticketsHref={href(
             "/tickets",
             page.workspace.kind === "one" ? { ws: page.workspace.workspace.id } : {},
