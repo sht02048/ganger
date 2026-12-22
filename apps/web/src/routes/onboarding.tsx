@@ -6,7 +6,7 @@ import { createTranslator } from "use-intl";
 import { z } from "zod";
 import { ScreenMessages, defaultLocale } from "../i18n";
 import { onboardingMessages } from "../onboarding/messages";
-import { rememberSetupFinished } from "../home/ready-notice";
+import { autoAssignLabelNames, rememberSetupFinished } from "../home/ready-notice";
 import { PRELOAD_FRESH_MS } from "../query/query-client";
 import {
   HOME_PATH,
@@ -130,7 +130,7 @@ function OnboardingRoute() {
             }
           : {})}
         onFinish={() => {
-          rememberSetupFinished();
+          rememberSetupFinished(autoAssignLabelNames(page.workspace));
           document.cookie = setupFinishedCookie();
           showToast(t("finished"));
           void navigate({ to: HOME_PATH });

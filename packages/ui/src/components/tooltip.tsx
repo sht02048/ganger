@@ -5,6 +5,7 @@ import {
   TooltipShortcut,
   TooltipTrigger,
 } from "@ui-sdk/react/tooltip";
+import { cloneElement } from "react";
 import type { ReactElement, ReactNode, Ref } from "react";
 import { buttonStyles, type ButtonVariant } from "./button";
 import { cx } from "../cx";
@@ -38,6 +39,7 @@ export interface TooltipProps {
   shortcut?: string;
   render?: ReactElement<Record<string, unknown>>;
   disabled?: boolean;
+  silent?: boolean;
 }
 
 export function Tooltip({
@@ -49,7 +51,9 @@ export function Tooltip({
   shortcut,
   render,
   disabled,
+  silent,
 }: TooltipProps) {
+  const unlinked = silent === true ? { "aria-describedby": "" } : {};
   return (
     <SdkTooltip
       type={labelsTrigger === true ? "label" : "description"}
@@ -59,9 +63,16 @@ export function Tooltip({
       {action !== undefined ? (
         <ActionTrigger action={action}>{children}</ActionTrigger>
       ) : render !== undefined ? (
-        <TooltipTrigger render={render}>{children}</TooltipTrigger>
+        <TooltipTrigger render={silent === true ? cloneElement(render, unlinked) : render}>
+          {children}
+        </TooltipTrigger>
       ) : (
-        <TooltipTrigger className={cx(styles.trigger)}>{children}</TooltipTrigger>
+        <TooltipTrigger
+          className={cx(styles.trigger)}
+          {...(silent === true ? { render: <button type="button" {...unlinked} /> } : {})}
+        >
+          {children}
+        </TooltipTrigger>
       )}
       <TooltipContent side={side} sideOffset={6} className={cx(styles.content)}>
         {content}

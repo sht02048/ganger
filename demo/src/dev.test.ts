@@ -173,7 +173,7 @@ describe("pnpm dev:web", () => {
     }
   });
 
-  it("온보딩 모드: 가짜 값으로 5단계를 마치면 홈이 열린다", async () => {
+  it("온보딩 모드: 가짜 값으로 5단계를 마치면 홈이 열리고, GitHub 카드는 머리 설명을 되풀이하지 않으며 계정 구분선이 카드 폭 전체다(GAN-148 U7)", async () => {
     const dev = await startDev(["--onboarding", "--static"]);
     const page = await browser.newPage({ baseURL: dev.url, locale: "ko-KR" });
     page.setDefaultTimeout(30_000);
@@ -199,6 +199,32 @@ describe("pnpm dev:web", () => {
       await main.getByText(onboarding.tracker.checked).waitFor();
       await openStep(onboarding.steps.github.title);
       await main.getByText(settings.githubAuth.foundTitle, { exact: true }).waitFor();
+      expect(await main.getByText(onboarding.steps.github.description).count()).toBe(1);
+      expect(await main.getByText(settings.githubAuth.connectedBody).count()).toBe(0);
+      await main.getByText(settings.githubAuth.accountsBody, { exact: true }).waitFor();
+      const accounts = main.getByRole("group", { name: settings.githubAuth.accountsLabel });
+      const divider = await accounts
+        .locator("li + li")
+        .first()
+        .evaluate((item) => {
+          const list = item.parentElement;
+          let card = list?.parentElement ?? null;
+          while (card !== null && getComputedStyle(card).backgroundColor === "rgba(0, 0, 0, 0)") {
+            card = card.parentElement;
+          }
+          const cardBox = card?.getBoundingClientRect();
+          const padding =
+            card === null ? 0 : Number.parseFloat(getComputedStyle(card).paddingRight);
+          return {
+            line: item.getBoundingClientRect().width,
+            border: getComputedStyle(item).borderTopWidth,
+            list: list?.getBoundingClientRect().width ?? 0,
+            cardInner: cardBox === undefined ? 0 : cardBox.width - 2 * padding,
+          };
+        });
+      expect(divider.border).toBe("1px");
+      expect(Math.abs(divider.line - divider.list)).toBeLessThanOrEqual(1);
+      expect(Math.abs(divider.list - divider.cardInner)).toBeLessThanOrEqual(1);
       await page.getByRole("button", { name: settings.githubAuth.connect }).click();
       await main.getByText(settings.githubAuth.connectedTitle, { exact: true }).waitFor();
       await enabled(next);
