@@ -46,9 +46,13 @@ export interface DialogProps {
 }
 
 const ANCHOR_TOP = "--ganger-dialog-top";
+const STEADY_HEIGHT = "--ganger-dialog-height";
 const ANCHOR_EDGE = 16;
 
-function anchorAtOpenedTop(node: HTMLElement) {
+function anchorAtOpenedTop(node: HTMLElement, steady: boolean) {
+  if (steady && node.style.getPropertyValue(STEADY_HEIGHT) === "") {
+    node.style.setProperty(STEADY_HEIGHT, `${node.offsetHeight}px`);
+  }
   const place = () => {
     const centered = Math.max(ANCHOR_EDGE, (window.innerHeight - node.offsetHeight) / 2);
     const current = Number.parseFloat(node.style.getPropertyValue(ANCHOR_TOP));
@@ -79,10 +83,14 @@ export function Dialog({
   anchorTop = false,
   steadyActions = false,
 }: DialogProps) {
-  const anchor = useCallback((node: HTMLElement | null) => {
-    if (node === null) return undefined;
-    return anchorAtOpenedTop(node);
-  }, []);
+  const steady = steadyActions && scrollBody;
+  const anchor = useCallback(
+    (node: HTMLElement | null) => {
+      if (node === null) return undefined;
+      return anchorAtOpenedTop(node, steady);
+    },
+    [steady],
+  );
   const rowControl = useRowControlTabIndex();
   return (
     <SdkDialog
@@ -130,7 +138,7 @@ export function Dialog({
             wide && styles.contentWide,
             anchorTop && styles.contentAnchored,
             anchorTop && scrollBody && styles.contentAnchoredFits,
-            steadyActions && scrollBody && styles.contentSteady,
+            steady && styles.contentSteady,
           )}
         >
           <div {...stylex.props(styles.head)}>
@@ -242,7 +250,7 @@ const styles = stylex.create({
   },
   contentAnchoredFits: { maxHeight: `calc(100dvh - var(${ANCHOR_TOP}, 16px) - 16px)` },
   contentSteady: {
-    height: `min(${size.dialogSteadyHeight}, calc(100dvh - var(${ANCHOR_TOP}, 16px) - 16px))`,
+    height: `var(${STEADY_HEIGHT})`,
   },
   contentWide: { width: `min(${size.noticeWidth}, calc(100vw - 32px))` },
   body: {

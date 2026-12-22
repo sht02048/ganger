@@ -53,7 +53,7 @@
   "row": {
     "pullRequest": "PR {pr}",
     "assign": "할당하기",
-    "newRun": "다시 맡기기",
+    "newRun": "처음부터 다시 맡기기",
     "answer": "답하기",
     "openRun": "런 보기",
     "check": "확인하기"
@@ -104,7 +104,7 @@
       "canceled": "운영자가 취소한 런이에요. 다시 맡길 수 있어요."
     },
     "assign": "할당하기",
-    "reassign": "다시 맡기기",
+    "reassign": "처음부터 다시 맡기기",
     "openRun": "런 보기",
     "labels": "라벨",
     "autoAssign": "자동 할당",
@@ -196,20 +196,20 @@
     "runner": "러너",
     "runnerAuto": "자동",
     "runnerAutoNote": "여유가 가장 많은 러너",
+    "runnerAutoPick": "지금은 {runner}",
     "runnerOffline": "Offline이라 고를 수 없어요",
     "runnerBlocked": "GitHub 인증이 깨졌어요",
     "runnerRepoBlocked": "이 저장소에 push할 수 없어요",
     "runnerLimited": "{provider} 한도 · {duration} 뒤 풀려요",
     "runnerWarning": {
       "limited": "{provider} 한도에 닿아 {duration} 뒤 시작해요",
-      "offline": "Offline이라 러너가 켜지면 시작해요",
-      "noneReady": "지금 시작할 수 있는 러너가 없어요",
-      "noneReadyUntil": "지금 시작할 수 있는 러너가 없어요 · {duration} 뒤 시작해요"
+      "offline": "Offline이라 러너가 켜지면 시작해요"
     },
     "agent": "에이전트",
     "cancel": "취소",
     "submit": "할당하기",
     "submitting": "할당하는 중…",
+    "startWaits": "지금은 자리가 없어 차례를 기다려요",
     "done": "{key} 티켓을 할당했어요",
     "error": {
       "active-run": "그사이 이 티켓에 진행 중인 런이 생겼어요. 목록을 다시 열어 확인해 주세요.",

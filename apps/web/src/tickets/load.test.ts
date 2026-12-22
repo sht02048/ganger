@@ -7,7 +7,7 @@ import {
   toTrackerProjectId,
   toTrackerStateId,
 } from "@ganger/core";
-import { assignRun } from "@ganger/db";
+import { assignRun, listRuns } from "@ganger/db";
 import type { FakeTracker } from "@ganger/core/testing";
 import { describe, expect, it } from "vitest";
 import {
@@ -179,6 +179,19 @@ describe("Tickets 읽기", () => {
       ["runner-d", true, false],
     ]);
     expect(page.agents).toEqual(["claude", "codex"]);
+  });
+
+  it("러너마다 지금 비어 있는 자리 수를 싣는다: capacity 에서 끝나지 않은 런을 뺀다(GAN-144 Q8)", async () => {
+    const { context, db } = setupTickets();
+    const page = await loadTicketsPage(context, labs, now);
+    const active = listRuns(db).filter((run) => run.state !== "ended");
+    expect(page.runners.map((r) => [r.id, r.free])).toEqual(
+      ["runner-a", "runner-b", "runner-c", "runner-d"].map((id) => [
+        id,
+        Math.max(0, 2 - active.filter((run) => run.runnerId === id).length),
+      ]),
+    );
+    expect(page.runners.some((r) => r.free < 2)).toBe(true);
   });
 
   it('"전체"에서는 트래커를 읽지 않는다', async () => {
