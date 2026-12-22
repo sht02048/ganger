@@ -7,6 +7,7 @@ import {
   DefinitionList,
   Dialog,
   DialogClose,
+  Disclosure,
   Field,
   InfoTip,
   Input,
@@ -20,13 +21,11 @@ import {
   SettingsSteps,
   Text,
   VisuallyHidden,
-  linkStyles,
   focusStyles,
-  showToast,
   type SettingsStepState,
 } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
-import { createContext, use, useEffect, useId, useRef, useState, type RefObject } from "react";
+import { createContext, use, useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import type {
   FunnelPortChoice,
@@ -41,13 +40,15 @@ import {
   LINEAR_WEBHOOK_SETTINGS_URL,
   TAILSCALE_FUNNEL_GUIDE_URL,
 } from "../onboarding/model";
-import { browserClipboard, copyText } from "./clipboard";
 import { CredentialFormFrame, ExternalLink, SecretField } from "./credential-forms";
-import { useInlineEdit } from "./row-state";
+import { CopyButton } from "./copy-button";
+import { useInlineEdit, useRowSaved } from "./row-state";
+import { SaveStatusText } from "./save-status-text";
 import {
   ChangeButton,
   FocusFirst,
   WEBHOOK_ADDRESS_ROW_ID,
+  actionLinkProps,
   type RenderSettingsLink,
 } from "./settings-page";
 import { SubmitError, useReportUnsaved, useSubmit, type SettingsActions } from "./settings-screen";
@@ -217,7 +218,7 @@ function AddressLink({ renderLink, set }: { renderLink: RenderSettingsLink; set:
   return renderLink(
     { kind: "page", page: "connections", rowId: WEBHOOK_ADDRESS_ROW_ID },
     {
-      ...stylex.props(linkStyles("action"), styles.link),
+      ...actionLinkProps,
       "aria-label": set ? t("changeOnConnections") : t("setOnConnections"),
       children: (
         <>
@@ -269,23 +270,8 @@ function VerifiedAddress({ address }: { address: string | null }) {
   );
 }
 
-function CopyValue({
-  label,
-  value,
-  copied,
-  ref,
-}: {
-  label: string;
-  value: string;
-  copied: string;
-  ref?: RefObject<HTMLButtonElement | null>;
-}) {
+function CopyValue({ label, value, copied }: { label: string; value: string; copied: string }) {
   const t = useTranslations("settings.webhook");
-  const copy = () => {
-    void copyText(value, browserClipboard()).then((done) =>
-      showToast(done ? copied : t("copyFailed")),
-    );
-  };
   return (
     <div {...stylex.props(styles.copy)}>
       <Text variant="meta">{label}</Text>
@@ -293,13 +279,14 @@ function CopyValue({
         {value}
       </CodeBlock>
       <span>
-        <Button
-          {...(ref === undefined ? {} : { ref })}
+        <CopyButton
+          value={value}
+          copied={copied}
+          failed={t("copyFailed")}
           aria-label={t("copyLabel", { label })}
-          onClick={copy}
         >
           {t("copy")}
-        </Button>
+        </CopyButton>
       </span>
     </div>
   );
@@ -352,7 +339,7 @@ function FunnelCommand({ command, sharedPort = false }: { command: string; share
   const t = useTranslations("settings.webhook.address");
   const tw = useTranslations("settings.webhook");
   return (
-    <>
+    <Disclosure flat summary={t("showCommand")}>
       <Text variant="meta" as="p">
         {sharedPort ? t("funnelRunShared") : t("funnelRun")}
       </Text>
@@ -360,7 +347,7 @@ function FunnelCommand({ command, sharedPort = false }: { command: string; share
       <Text variant="meta" as="p">
         {t("funnelThen")}
       </Text>
-    </>
+    </Disclosure>
   );
 }
 
@@ -485,11 +472,7 @@ export function AddressEditor({
       <CredentialFormFrame
         onClose={onClose}
         onSubmit={() => {
-          submit.run(
-            () => actions.checkWebhookAddress({ address: value.trim() }),
-            t("saved"),
-            onSaved,
-          );
+          submit.run(() => actions.checkWebhookAddress({ address: value.trim() }), null, onSaved);
         }}
         footer={
           <>
@@ -541,7 +524,7 @@ function SecretForm({
 }: {
   connection: TrackerConnectionView;
   actions: SettingsActions;
-  success: string;
+  success: string | null;
   primaryLabel: string;
   onClose?: () => void;
   onDone: () => void;
@@ -630,9 +613,9 @@ function WebhookOn({
   renderLink: RenderSettingsLink;
 }) {
   const t = useTranslations("settings.webhook");
-  const requestFocus = use(FocusRequestContext);
   const time = useTime();
   const secretEdit = useInlineEdit("webhook-secret");
+  const secretSaved = useRowSaved();
   const url = webhookUrl(webhookAddress, connection.webhookPath);
   const last =
     state.kind === "receiving"
@@ -683,15 +666,23 @@ function WebhookOn({
           detailMono={url !== null}
           control={
             url === null ? undefined : (
-              <CopyButton label={t("url")} value={url} copied={t("copiedUrl")} />
+              <CopyButton
+                value={url}
+                copied={t("copiedUrl")}
+                failed={t("copyFailed")}
+                aria-label={t("copyLabel", { label: t("url") })}
+              >
+                {t("copy")}
+              </CopyButton>
             )
           }
         />
         <SettingsRow
           label={t("secretRow")}
           detail={secretEdit.open ? undefined : t("secretSet")}
+          status={<SaveStatusText status={secretSaved.status} />}
           control={
-            secretEdit.open ? undefined : (
+            secretEdit.open || state.kind === "rejected" ? undefined : (
               <ChangeButton edit={secretEdit} label={t("secretRow")} action={t("secret.reenter")} />
             )
           }
@@ -701,10 +692,13 @@ function WebhookOn({
                 <SecretForm
                   connection={connection}
                   actions={actions}
-                  success={t("secretSaved")}
+                  success={null}
                   primaryLabel={t("secret.save")}
                   onClose={secretEdit.close}
-                  onDone={() => requestFocus(WAITING_ID)}
+                  onDone={() => {
+                    secretSaved.show();
+                    secretEdit.close();
+                  }}
                 />
               </FocusFirst>
             ) : null
@@ -716,22 +710,6 @@ function WebhookOn({
   );
 }
 
-function CopyButton({ label, value, copied }: { label: string; value: string; copied: string }) {
-  const t = useTranslations("settings.webhook");
-  return (
-    <Button
-      aria-label={t("copyLabel", { label })}
-      onClick={() => {
-        void copyText(value, browserClipboard()).then((done) =>
-          showToast(done ? copied : t("copyFailed")),
-        );
-      }}
-    >
-      {t("copy")}
-    </Button>
-  );
-}
-
 function TurnOffRow({
   connection,
   actions,
@@ -740,12 +718,13 @@ function TurnOffRow({
   actions: SettingsActions;
 }) {
   const t = useTranslations("settings.webhook.off");
+  const ts = useTranslations("settings");
   const requestFocus = use(FocusRequestContext);
   const submit = useSubmit();
   return (
     <SettingsRow
       label={t("label")}
-      detail={t("detail")}
+      info={<InfoTip label={ts("infoLabel", { label: t("label") })} content={t("detail")} />}
       message={<SubmitError state={submit.state} />}
       control={
         <Dialog
@@ -790,5 +769,4 @@ const styles = stylex.create({
   on: { display: "flex", flexDirection: "column", gap: space.s3 },
   editor: { display: "flex", flexDirection: "column", gap: space.s4, minWidth: 0 },
   fields: { display: "flex", flexDirection: "column", gap: space.s4 },
-  link: { display: "inline-flex", alignItems: "center", gap: space.px2 },
 });

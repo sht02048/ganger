@@ -6,7 +6,7 @@ import type { SettingsPage, TrackerConnectionView } from "@ganger/app/settings/m
 import type { UnsavedGuard } from "./navigation-guard";
 import { EditableRow } from "./editable-row";
 import { SettingsFrame, withSettingsEditors } from "./settings-frame";
-import type { RenderSettingsLink } from "./settings-page";
+import { actionLinkProps, type RenderSettingsLink } from "./settings-page";
 import type { SettingsActions } from "./settings-screen";
 import { WebhookSection } from "./webhook-section";
 
@@ -43,7 +43,13 @@ function ConnectionDetailPage({
     return (
       <SettingsFrame title={t("connection.breadcrumb")} nav={nav}>
         <SettingsGroup>
-          <SettingsRow label={t("connection.notFound")} control={toConnections} />
+          <SettingsRow
+            label={t("connection.notFound")}
+            control={renderLink(
+              { kind: "page", page: "connections" },
+              { ...actionLinkProps, children: t("pages.connections") },
+            )}
+          />
         </SettingsGroup>
       </SettingsFrame>
     );

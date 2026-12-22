@@ -563,23 +563,26 @@ describe("연결 페이지(0214)", () => {
     expect(html).toContain(`href="/settings/connections/${off}?ws=${workspace}"`);
     expect(html).toMatch(/<a[^>]*aria-label="Labs webhook 설정"/);
     expect(html).toMatch(/<a[^>]*aria-label="Acme webhook 켜기"/);
-    expect(html).not.toMatch(/<a[^>]*data-variant=/);
+    expect(html).toMatch(/<a[^>]*data-variant="ghost"[^>]*aria-label="Labs webhook 설정"/);
+    expect(html).toMatch(/<a[^>]*data-variant="ghost"[^>]*aria-label="Acme webhook 켜기"/);
   });
 
-  it("API 키 줄은 키 끝 4자리와 넣은 날짜만 보이고 키 값은 보이지 않는다(0240)", async () => {
+  it("API 키 줄은 넣었는지만 보이고 키 끝자리·넣은 날짜·키 값은 보이지 않는다(F7)", async () => {
     const f = fixture();
     await addConnection(f);
     const html = renderConnections(await loadSettingsPage(f.context, workspace, now));
     const text = textOf(html);
     expect(text).toContain(`${settings.connection.apiKey} `);
-    expect(text).toContain("••••acme · 11월 20일에 넣었어요");
+    expect(text).toContain(` ${settings.connections.keySaved} `);
+    expect(text).not.toContain("••••");
+    expect(text).not.toContain("11월 20일");
     expect(html).toMatch(/<button[^>]*aria-label="API 키 바꾸기"[^>]*>바꾸기<\/button>/);
     expect(text).toContain(settings.connections.check);
     expect(html).not.toContain("lin_api_acme");
     expect(html).not.toContain('type="password"');
   });
 
-  it("webhook 받을 주소는 맨 위 한 줄에만 있고, 확인한 주소를 보인다", async () => {
+  it("webhook 받을 주소는 연결 페이지 맨 위 한 줄에만 있고, 확인한 주소를 보인다(F8)", async () => {
     const f = fixture();
     await addConnection(f);
     await addConnection(f, "whsec_labs", "Labs");
@@ -589,7 +592,8 @@ describe("연결 페이지(0214)", () => {
     expect(html.match(new RegExp(ADDRESS, "g"))).toHaveLength(1);
     expect(textOf(html)).toContain(settings.connections.webhookAddress);
     expect(html).toContain(`aria-label="${settings.connections.webhookAddress} 도움말"`);
-    expect(html.indexOf(WEBHOOK_ADDRESS_ROW_ID)).toBeGreaterThan(html.indexOf('id="github"'));
+    expect(html.indexOf(WEBHOOK_ADDRESS_ROW_ID)).toBeLessThan(html.indexOf('id="linear"'));
+    expect(html.indexOf(WEBHOOK_ADDRESS_ROW_ID)).toBeLessThan(html.indexOf('id="github"'));
   });
 
   it("문제 점은 서명 실패에서만 생기고 러너 상태는 보지 않는다", async () => {

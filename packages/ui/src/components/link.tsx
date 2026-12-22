@@ -37,7 +37,7 @@ export function TextLink({
       {...(external === true ? { target: "_blank", rel: "noreferrer" } : {})}
       {...(onClick === undefined ? {} : { onClick })}
       {...(standalone ? { "data-standalone": "" } : {})}
-      {...stylex.props(linkStyles(tone), standalone && styles.standalone)}
+      {...stylex.props(standalone && styles.standalone, linkStyles(tone))}
     >
       {children}
     </a>

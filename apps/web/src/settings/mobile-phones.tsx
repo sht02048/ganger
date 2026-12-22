@@ -4,21 +4,12 @@ import type {
   DevicesView,
   StartDeviceConnectionResult,
 } from "@ganger/app/devices/connection";
-import {
-  Button,
-  Dialog,
-  DialogClose,
-  QrCode,
-  SettingsRow,
-  Text,
-  VisuallyHidden,
-  showToast,
-} from "@ganger/ui";
+import { Button, Dialog, DialogClose, QrCode, SettingsRow, Text, VisuallyHidden } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslations } from "use-intl";
 import { useTime } from "../format/time";
-import { browserClipboard, copyText } from "./clipboard";
+import { CopyButton } from "./copy-button";
 
 export interface DeviceActions {
   start: (replacing?: string) => Promise<StartDeviceConnectionResult>;
@@ -134,21 +125,11 @@ export function PhoneQr({ view, actions }: { view: DevicesView; actions: DeviceA
         {state.kind === "needs-https" ? null : (
           <span {...stylex.props(styles.actions)}>
             {state.kind === "shown" ? (
-              <Button
-                onClick={() =>
-                  void copyText(state.qr, browserClipboard()).then((copied) =>
-                    showToast(copied ? t("copied") : t("copyFailed")),
-                  )
-                }
-              >
+              <CopyButton value={state.qr} copied={t("copied")} failed={t("copyFailed")}>
                 {t("copy")}
-              </Button>
+              </CopyButton>
             ) : null}
-            <Button
-              disabled={starting}
-              busy={{ active: starting, label: t("starting") }}
-              onClick={() => void start()}
-            >
+            <Button busy={{ active: starting, label: t("starting") }} onClick={() => void start()}>
               {t("renew")}
             </Button>
           </span>
@@ -271,7 +252,7 @@ function PhoneItem({
             <>
               <DialogClose>{t("cancel")}</DialogClose>
               <DialogClose variant="danger" onClick={onRemove}>
-                {t("remove")}
+                {t("removeConfirm")}
               </DialogClose>
             </>
           }

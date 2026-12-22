@@ -20,6 +20,7 @@ import {
   use,
   useEffect,
   useId,
+  useRef,
   useState,
   type FocusEvent,
   type ReactNode,
@@ -29,7 +30,7 @@ import { useTime } from "../format/time";
 import { isPushCheck, prerequisiteHint, summarizePushChecks } from "@ganger/app/prerequisites";
 import { usePrerequisiteName } from "../labels";
 import { PushProblems } from "../push-check";
-import { browserClipboard, copyText } from "./clipboard";
+import { CopyButton } from "./copy-button";
 import { DEFAULT_ORCA_PATH } from "@ganger/runner-orca/config";
 import { shellQuote } from "../onboarding/model";
 import { useStatusName } from "../status";
@@ -111,16 +112,33 @@ export interface ProjectDetailActions extends SettingsActions {
   saveMergedState: (input: ProjectRef & { stateId: string | null }) => Promise<ActionResult>;
 }
 
-export const ReportUnsavedContext = createContext<(formId: string, unsaved: boolean) => void>(
-  () => {},
-);
+export interface UnsavedHandlers {
+  save?: () => Promise<boolean>;
+  discard?: () => void;
+}
 
-export function useReportUnsaved(unsaved: boolean): void {
+export type ReportUnsaved = (formId: string, unsaved: boolean, handlers?: UnsavedHandlers) => void;
+
+export const ReportUnsavedContext = createContext<ReportUnsaved>(() => {});
+
+export function useReportUnsaved(
+  unsaved: boolean,
+  save?: () => Promise<boolean>,
+  discard?: () => void,
+): void {
   const report = use(ReportUnsavedContext);
   const formId = useId();
+  const latest = useRef({ save, discard });
   useEffect(() => {
-    report(formId, unsaved);
-  }, [report, formId, unsaved]);
+    latest.current = { save, discard };
+  });
+  const canSave = save !== undefined;
+  useEffect(() => {
+    report(formId, unsaved, {
+      ...(canSave ? { save: () => latest.current.save?.() ?? Promise.resolve(false) } : {}),
+      discard: () => latest.current.discard?.(),
+    });
+  }, [report, formId, unsaved, canSave]);
   useEffect(() => () => report(formId, false), [report, formId]);
 }
 
@@ -172,14 +190,18 @@ export function useSuccessToast(): (message: string) => void {
 export function useSubmit() {
   const [state, setState] = useState<SubmitState>({ kind: "idle" });
   const toast = useSuccessToast();
-  const run = (action: () => Promise<ActionResult>, success: string, onSuccess?: () => void) => {
+  const run = (
+    action: () => Promise<ActionResult>,
+    success: string | null,
+    onSuccess?: () => void,
+  ) => {
     if (state.kind === "sending") return;
     setState({ kind: "sending" });
     action().then(
       (result) => {
         if (result.ok) {
           setState({ kind: "idle" });
-          toast(success);
+          if (success !== null) toast(success);
           onSuccess?.();
         } else {
           setState({ kind: "failed", reason: result.reason });
@@ -465,11 +487,7 @@ export function RunnerForm({
       )}
       <SubmitError state={submit.state} />
       <div {...stylex.props(styles.formActions, onClose !== undefined && styles.formActionsEnd)}>
-        {onClose === undefined ? null : (
-          <Button variant="ghost" onClick={onClose}>
-            {t("close")}
-          </Button>
-        )}
+        {onClose === undefined ? null : <Button onClick={onClose}>{t("close")}</Button>}
         <Button
           variant={primary ? "primary" : "secondary"}
           type="submit"
@@ -486,11 +504,6 @@ function SshCheckCommand({ sshTarget }: { sshTarget: string }) {
   const t = useTranslations("settings.runners.direct");
   const empty = sshTarget === "";
   const command = sshCheckCommand(empty ? t("targetPlaceholder") : sshTarget);
-  const copy = () => {
-    void copyText(command, browserClipboard()).then((copied) =>
-      showToast(copied ? t("copied") : t("copyFailed")),
-    );
-  };
   return (
     <PanelBlock title={t("tryFirst")}>
       <div {...stylex.props(styles.snippet)}>
@@ -498,9 +511,14 @@ function SshCheckCommand({ sshTarget }: { sshTarget: string }) {
           {command}
         </CodeBlock>
         <Actions>
-          <Button variant="ghost" disabled={empty} onClick={copy}>
+          <CopyButton
+            value={command}
+            copied={t("copied")}
+            failed={t("copyFailed")}
+            disabled={empty}
+          >
             {t("copy")}
-          </Button>
+          </CopyButton>
         </Actions>
       </div>
     </PanelBlock>

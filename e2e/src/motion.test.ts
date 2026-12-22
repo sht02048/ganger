@@ -341,6 +341,103 @@ describe("공용 움직임(브라우저, 0152)", () => {
     }
   });
 
+  it("펼친 편집 영역(Expand)은 높이를 열기 220ms·닫기 160ms로 펼치고 접고, 움직임 줄이기에서는 높이 없이 150ms 이하로 흐려지기만 한다(GAN-126 F3)", async (context) => {
+    for (const [mode, opening, closing] of [
+      [
+        "no-preference",
+        { height: "0.22s", fade: "0.22s", easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+        { height: "0.16s", fade: "0.16s" },
+      ],
+      ["reduce", { height: "0s", fade: "0.15s" }, { height: "0s", fade: "0.15s" }],
+    ] as const) {
+      const page = await openDs(`${context.task.name}-${mode}`, mode);
+      const demo = page.locator("#saveFeedback");
+      await demo.scrollIntoViewIfNeeded();
+      const frame = demo.locator("[data-expand]").first();
+      const motionOf = () =>
+        frame.evaluate((node) => {
+          const content = node.firstElementChild?.firstElementChild;
+          if (!(node instanceof HTMLElement) || !(content instanceof HTMLElement)) return null;
+          const f = getComputedStyle(node);
+          return {
+            state: node.dataset["expand"],
+            property: f.transitionProperty,
+            height: f.transitionDuration,
+            fade: getComputedStyle(content).transitionDuration,
+            easing: f.transitionTimingFunction,
+          };
+        });
+
+      await demo.getByRole("button", { name: ds.saveFeedback.open, exact: true }).click();
+      await expect.poll(async () => (await motionOf())?.state).toBe("open");
+      expect(await motionOf()).toMatchObject({ property: "grid-template-rows", ...opening });
+      const closed = await demo.evaluate(
+        (root, closeName) =>
+          new Promise<{ state?: string; height: string; fade: string } | null>((resolve) => {
+            const node = root.querySelector("[data-expand]");
+            const content = node?.firstElementChild?.firstElementChild;
+            const close = [...root.querySelectorAll("button")].find(
+              (button) => button.textContent === closeName,
+            );
+            if (!(node instanceof HTMLElement) || !(content instanceof HTMLElement) || !close) {
+              resolve(null);
+              return;
+            }
+            const watch = new MutationObserver(() => {
+              if (node.dataset["expand"] !== "closed") return;
+              watch.disconnect();
+              resolve({
+                state: node.dataset["expand"],
+                height: getComputedStyle(node).transitionDuration,
+                fade: getComputedStyle(content).transitionDuration,
+              });
+            });
+            watch.observe(node, { attributes: true, attributeFilter: ["data-expand"] });
+            close.click();
+          }),
+        ds.saveFeedback.close,
+      );
+      expect(closed).toMatchObject({ state: "closed", ...closing });
+      await expect.poll(() => demo.locator("[data-expand]").count()).toBe(0);
+      await page.context().close();
+    }
+  });
+
+  it("저장했어요는 2초 동안 보인 뒤 150ms 흐려지며 사라지고, 움직임 줄이기에서도 흐려지기만 한다(GAN-126 F1)", async (context) => {
+    for (const mode of ["no-preference", "reduce"] as const) {
+      const page = await openDs(`${context.task.name}-${mode}`, mode);
+      const demo = page.locator("#saveFeedback");
+      await demo.scrollIntoViewIfNeeded();
+      const status = demo.locator("[data-save-state]").first();
+      await demo.getByRole("button", { name: ds.saveFeedback.save, exact: true }).click();
+      await expect.poll(() => status.textContent()).toBe(ds.saveFeedback.saving);
+      await expect.poll(() => status.getAttribute("data-save-state")).toBe("saved");
+      const shownAt = Date.now();
+      expect(await status.textContent()).toBe(ds.saveFeedback.saved);
+      expect(
+        await status.evaluate((node) => {
+          const style = getComputedStyle(node);
+          return [style.transitionProperty, style.transitionDuration, style.opacity];
+        }),
+      ).toEqual(["opacity", "0.15s", "1"]);
+      await page.waitForTimeout(1500);
+      expect(await status.evaluate((node) => getComputedStyle(node).opacity)).toBe("1");
+      await expect
+        .poll(() => status.evaluate((node) => Number(getComputedStyle(node).opacity)))
+        .toBeLessThan(1);
+      expect(Date.now() - shownAt).toBeGreaterThanOrEqual(1900);
+      await expect.poll(() => status.textContent()).toBe("");
+      expect(Date.now() - shownAt).toBeLessThan(4000);
+
+      await demo.getByRole("button", { name: ds.saveFeedback.fail, exact: true }).click();
+      await expect.poll(() => status.getAttribute("data-save-state")).toBe("reverted");
+      expect(await status.textContent()).toBe(ds.saveFeedback.reverted);
+      await page.waitForTimeout(2400);
+      expect(await status.textContent()).toBe(ds.saveFeedback.reverted);
+      await page.context().close();
+    }
+  });
+
   it("빠지던 행이 탭이 숨은 사이 돌아오면 보이고 빠짐 알림은 오지 않는다", async (context) => {
     const page = await openDs(context.task.name, "no-preference");
     await slowMotion(page);

@@ -6,6 +6,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
+import { EXPAND_EXIT_MS } from "@ganger/ui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import settings from "../../messages/ko/settings.json" with { type: "json" };
 import { appMessages, defaultLocale } from "../i18n";
@@ -59,6 +60,8 @@ function harness(over: Partial<MobileActions> = {}) {
   return { deviceActions, actions, start, cancel, pending };
 }
 
+Object.assign(Element.prototype, { getAnimations: () => [] });
+
 let container: HTMLDivElement;
 let root: Root;
 const cleanups: Array<() => void> = [];
@@ -103,6 +106,25 @@ async function settle(resolve?: () => void) {
   });
 }
 
+function openSwitch(): HTMLElement {
+  const label = [...container.querySelectorAll("label")].find(
+    (candidate) => candidate.textContent === settings.mobile.open,
+  );
+  const id = label?.getAttribute("for");
+  const found = id === null || id === undefined ? null : document.getElementById(id);
+  if (found === null) throw new Error("휴대폰에서 이 Mac 열기 스위치가 없다");
+  return found;
+}
+
+function rowStatus(): string {
+  let node: HTMLElement | null = openSwitch();
+  while (node !== null && node.querySelector("[data-save-state]") === null) {
+    node = node.parentElement;
+  }
+  return node?.querySelector("[data-save-state]")?.textContent ?? "";
+}
+
+const alertText = () => container.querySelector('[role="alert"]')?.textContent;
 const shownQr = () => container.querySelector('svg[role="img"]');
 const statusText = () => container.querySelector('[role="status"][tabindex="-1"]')?.textContent;
 
@@ -192,6 +214,9 @@ describe("모바일 페이지의 QR(0230)", () => {
     draw(ON, { devices: [], address: ADDRESS }, h);
     await settle(() => h.pending[0]?.(issued("first")));
     draw(OFF, { devices: [], address: null }, h);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, EXPAND_EXIT_MS + 20));
+    });
     expect(h.cancel).toHaveBeenCalledWith("first");
 
     draw(ON, { devices: [], address: ADDRESS }, h);
@@ -212,36 +237,57 @@ describe("모바일 페이지의 QR(0230)", () => {
   });
 });
 
-describe("모바일 페이지의 켜기·끄기(0230)", () => {
-  it("켜면 결과 문장으로 포커스를 옮긴다", async () => {
-    const h = harness();
+describe("모바일 페이지의 휴대폰에서 이 Mac 열기 스위치(0230, F11)", () => {
+  it("켜면 줄에 저장하는 중, 끝나면 저장했어요를 보인다", async () => {
+    let finish: (result: MobileAccessResult) => void = () => {};
+    const h = harness({
+      turnOn: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
     draw(OFF, { devices: [], address: null }, h);
-    act(() => button(settings.mobile.turnOn).click());
-    await settle();
-    expect(statusText()).toBe(settings.mobile.turnedOn);
-    expect(document.activeElement?.getAttribute("role")).toBe("status");
+    act(() => openSwitch().click());
+    expect(openSwitch().getAttribute("aria-checked")).toBe("true");
+    expect(rowStatus()).toBe(settings.status.saving);
+    await settle(() => finish({ ok: true }));
+    expect(rowStatus()).toBe(settings.status.saved);
   });
 
-  it("켜지 못하면 이유를 보이고, HTTPS 승인이 필요하면 Tailscale 링크를 건다", async () => {
+  it("켜지 못하면 스위치를 되돌리고 줄에 되돌렸어요와 이유를 보이며, HTTPS 승인이 필요하면 Tailscale 링크를 건다", async () => {
     const approvalUrl = "https://login.tailscale.com/f/serve?node=abc";
     const result: MobileAccessResult = { ok: false, reason: "serve-failed", approvalUrl };
     const h = harness({ turnOn: () => Promise.resolve(result) });
     draw(OFF, { devices: [], address: null }, h);
-    act(() => button(settings.mobile.turnOn).click());
+    act(() => openSwitch().click());
     await settle();
-    expect(statusText()).toContain(settings.mobile.needsHttps);
+    expect(openSwitch().getAttribute("aria-checked")).toBe("false");
+    expect(rowStatus()).toBe(settings.status.reverted);
+    expect(alertText()).toContain(settings.mobile.needsHttps);
     expect(container.querySelector(`a[href="${approvalUrl}"]`)?.textContent).toBe(
       settings.mobile.approve,
     );
   });
 
-  it("그 주소로 연 화면에서 끄면 막혀서 끄지 않았다고 알린다", async () => {
+  it("그 주소로 연 화면에서 끄면 막혀서 끄지 않았다고 줄에 알린다", async () => {
     const h = harness({ turnOff: () => Promise.resolve({ ok: false, reason: "locks-out" }) });
     draw(ON, { devices: [], address: ADDRESS }, h);
-    act(() => button(settings.mobile.turnOff).click());
+    act(() => openSwitch().click());
     await settle();
-    expect(statusText()).toBe(settings.mobile.refusal["locks-out"]);
-    expect(document.activeElement?.getAttribute("role")).toBe("status");
+    expect(openSwitch().getAttribute("aria-checked")).toBe("true");
+    expect(alertText()).toBe(settings.mobile.refusal["locks-out"]);
+  });
+
+  it("휴대폰 연결 끊기 확인은 그대로 두기 하나와 동사+대상 위험 버튼이다(F10)", async () => {
+    const h = harness();
+    draw(OFF, { devices: [phone("p1", "Acme iPhone")], address: null }, h);
+    act(() => button("Acme iPhone 연결 끊기").click());
+    await settle();
+    const dialog = document.querySelector('[role="dialog"]');
+    const names = [...(dialog?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
+    expect(names).toEqual([settings.mobile.phone.cancel, settings.mobile.phone.removeConfirm]);
+    expect(settings.mobile.phone.cancel).toBe("그대로 두기");
+    expect(settings.mobile.phone.removeConfirm).toBe("휴대폰 연결 끊기");
   });
 
   it("다시 확인해도 Tailscale 이 없으면 그렇다고 알린다", async () => {

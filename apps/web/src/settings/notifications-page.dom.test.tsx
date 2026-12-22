@@ -116,6 +116,14 @@ function switchNamed(name: string): HTMLElement {
   return control;
 }
 
+function saveStatusOf(name: string): string {
+  let node: HTMLElement | null = switchNamed(name);
+  while (node !== null && node.querySelector("[data-save-state]") === null) {
+    node = node.parentElement;
+  }
+  return node?.querySelector("[data-save-state]")?.textContent ?? "";
+}
+
 async function press(element: HTMLElement) {
   await act(async () => {
     element.click();
@@ -164,6 +172,11 @@ describe("알림 페이지(0214)", () => {
     expect(calls).toContainEqual({
       set: { enabled: true, groups: { ...allOn.groups, failedDisconnected: false } },
     });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(saveStatusOf(t.groups.failedDisconnected.label)).toBe(settings.status.saved);
+    expect(saveStatusOf(t.groups.question.label)).toBe("");
     await press(switchNamed(t.enabled.label));
     expect(calls).toContainEqual({
       set: { enabled: false, groups: { ...allOn.groups, failedDisconnected: false } },
@@ -184,6 +197,8 @@ describe("알림 페이지(0214)", () => {
     });
     expect(calls).toHaveLength(1);
     expect(switchNamed(t.groups.question.label).getAttribute("aria-checked")).toBe("true");
+    expect(saveStatusOf(t.groups.question.label)).toBe(settings.status.reverted);
+    expect(text()).toContain(settings.revertedRetry);
   });
 
   it("허용했으면 허용 문구와 도움말, 시험 알림·시스템 설정 버튼을 보인다(A)", async () => {

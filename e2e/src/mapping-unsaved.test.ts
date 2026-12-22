@@ -60,6 +60,7 @@ const freeProjects = [
   { id: toTrackerProjectId("tp-agent-first"), name: "AgentFirst" },
   { id: toTrackerProjectId("tp-repo-first"), name: "RepoFirst" },
   { id: toTrackerProjectId("tp-half"), name: "Half" },
+  { id: toTrackerProjectId("tp-repo-only"), name: "RepoOnly" },
 ];
 
 let dir: string;
@@ -137,7 +138,7 @@ describe("연결 편집기는 다 고르지 않은 초안을 남기고 옮길 �
     await page.waitForURL(
       (url) => url.pathname === "/runners" && url.searchParams.get("ws") === created,
     );
-    expect(await page.getByText(settings.unsavedBlocked).count()).toBe(0);
+    expect(await page.getByRole("dialog", { name: settings.leave.title }).count()).toBe(0);
 
     runnerHas(["acme/web"]);
     await page.goBack();
@@ -148,7 +149,7 @@ describe("연결 편집기는 다 고르지 않은 초안을 남기고 옮길 �
       .toBe(domainJson.agent.claude);
     await page.getByText(settings.project.noRunnerRepos).waitFor({ state: "detached" });
     await addFirstRepo(page, "Operator");
-    await page.getByRole("status").getByText(mapping.status.saved).first().waitFor();
+    await page.getByRole("status").getByText(settings.status.saved).first().waitFor();
     await expect.poll(() => savedMapping("Operator")).toEqual(claudeOnWeb);
     await leaveToGeneral(page, created);
   }, 120_000);
@@ -161,7 +162,7 @@ describe("연결 편집기는 다 고르지 않은 초안을 남기고 옮길 �
     await pickAgent(page);
     await page.getByText(mapping.needRepo).waitFor();
     await addFirstRepo(page, "AgentFirst");
-    await page.getByRole("status").getByText(mapping.status.saved).first().waitFor();
+    await page.getByRole("status").getByText(settings.status.saved).first().waitFor();
     await expect.poll(() => savedMapping("AgentFirst")).toEqual(claudeOnWeb);
     await leaveToGeneral(page, created);
   }, 120_000);
@@ -174,9 +175,33 @@ describe("연결 편집기는 다 고르지 않은 초안을 남기고 옮길 �
     await addFirstRepo(page, "RepoFirst");
     await page.getByText(mapping.needAgent).waitFor();
     await pickAgent(page);
-    await page.getByRole("status").getByText(mapping.status.saved).first().waitFor();
+    await page.getByRole("status").getByText(settings.status.saved).first().waitFor();
     await expect.poll(() => savedMapping("RepoFirst")).toEqual(claudeOnWeb);
     await leaveToGeneral(page, created);
+  }, 120_000);
+
+  it("저장소만 고르고 에이전트를 안 고르면 표에 저장 전으로 보이고, 떠날 때 확인을 묻는다(F15)", async (context) => {
+    runnerHas(["acme/web"]);
+    const page = await newPage(context);
+    const created = await createWorkspace(page, "Repo Only", "RepoOnly");
+    await openProject(page, "RepoOnly");
+    await addFirstRepo(page, "RepoOnly");
+    const table = page.getByRole("table", { name: mapping.routesTitle });
+    await table.getByText(mapping.unsavedRow, { exact: true }).waitFor();
+    const nav = page.getByRole("navigation", { name: settings.nav.label });
+    await nav.getByRole("link", { name: settings.pages.general }).click();
+    const dialog = page.getByRole("dialog", { name: settings.leave.title });
+    await dialog.waitFor();
+    expect(await page.getByRole("alert").getByText(mapping.needAgent).count()).toBe(0);
+    await dialog.getByRole("button", { name: settings.leave.keep, exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    expect(new URL(page.url()).pathname.startsWith("/settings/projects/")).toBe(true);
+    await nav.getByRole("link", { name: settings.pages.general }).click();
+    await dialog.getByRole("button", { name: settings.leave.discard, exact: true }).click();
+    await page.waitForURL(
+      (url) => url.pathname === "/settings/general" && url.searchParams.get("ws") === created,
+    );
+    expect(savedMapping("RepoOnly")).toBeNull();
   }, 120_000);
 
   it("고를 저장소가 있어도 에이전트만 고르고 옮기면 막지 않고, 돌아오면 고른 에이전트가 남아 있다", async (context) => {
@@ -239,7 +264,7 @@ async function leaveToGeneral(page: Page, ws: string): Promise<void> {
   await page.waitForURL(
     (url) => url.pathname === "/settings/general" && url.searchParams.get("ws") === ws,
   );
-  expect(await page.getByRole("alert").getByText(settings.unsavedBlocked).count()).toBe(0);
+  expect(await page.getByRole("dialog", { name: settings.leave.title }).count()).toBe(0);
 }
 
 const claudeOnWeb = { agent: "claude", repos: [webRepo] };

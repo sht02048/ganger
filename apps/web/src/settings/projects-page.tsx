@@ -5,10 +5,12 @@ import {
   SettingsGroup,
   SettingsLinkRow,
   SettingsRow,
+  Expand,
+  PlusIcon,
+  SettingsEditorActions,
   SettingsSection,
-  linkStyles,
 } from "@ganger/ui";
-import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
+import { breakpoints, size } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import type {
@@ -28,6 +30,7 @@ import {
   FocusFirst,
   NoWorkspace,
   PROJECTS_HEADING_ID,
+  actionLinkProps,
   autoLabelName,
   projectRowId,
   type RenderSettingsLink,
@@ -76,6 +79,11 @@ function ProjectsPage({
   const t = useTranslations("settings");
   const workspace = page.workspace;
   const add = useInlineEdit("projects-add");
+  const [addSession, setAddSession] = useState(0);
+  const openAdd = () => {
+    setAddSession((session) => session + 1);
+    add.show();
+  };
   const [focusKey, setFocusKey] = useState<string | null>(null);
   useEffect(() => {
     if (focusKey === null) return;
@@ -86,76 +94,73 @@ function ProjectsPage({
   }, [focusKey, workspace]);
   const hasConnections = workspace !== null && workspace.trackerProjects.length > 0;
   return (
-    <SettingsFrame
-      title={t("pages.projects")}
-      titleId={PROJECTS_HEADING_ID}
-      nav={nav}
-
-      {...(hasConnections && !add.open
-        ? {
-            actions: (
-              <Button ref={add.triggerRef} aria-expanded={false} onClick={add.show}>
-                {t("projects.open")}
-              </Button>
-            ),
-          }
-        : {})}
-    >
+    <SettingsFrame title={t("pages.projects")} titleId={PROJECTS_HEADING_ID} nav={nav}>
       {workspace === null ? (
         <NoWorkspace view={workspaceView} onCreate={onCreateWorkspace} />
       ) : (
         <>
-          {add.open ? (
-            <SettingsGroup>
-              <SettingsRow
-                label={t("projects.candidates")}
-                info={
-                  <InfoTip
-                    label={t("infoLabel", { label: t("projects.candidates") })}
-                    content={t("projects.info")}
-                  />
+          <SettingsSection
+            id="projects-add"
+            title={t("projects.listTitle")}
+            {...(hasConnections && !add.open
+              ? {
+                  actions: (
+                    <Button ref={add.triggerRef} aria-expanded={false} onClick={openAdd}>
+                      <PlusIcon />
+                      {t("projects.open")}
+                    </Button>
+                  ),
                 }
-                expanded={
-                  <FocusFirst onEscape={add.close}>
-                    <FreshProjectCandidates
-                      workspace={workspace}
-                      actions={actions}
-                      {...(readProjects === undefined ? {} : { readProjects })}
-                      onAdded={(connectionId, projectId) => {
-                        add.close();
-                        if (onAdded === undefined)
-                          setFocusKey(projectRowId(connectionId, projectId));
-                        else onAdded(connectionId, projectId);
-                      }}
+              : {})}
+          >
+            <Expand open={add.open}>
+              <SettingsGroup>
+                <SettingsRow
+                  label={t("projects.candidates")}
+                  info={
+                    <InfoTip
+                      label={t("infoLabel", { label: t("projects.candidates") })}
+                      content={t("projects.info")}
                     />
-                    <span {...stylex.props(styles.candidateClose)}>
-                      <Button variant="ghost" onClick={add.close}>
-                        {t("close")}
-                      </Button>
-                    </span>
-                  </FocusFirst>
-                }
-              />
-            </SettingsGroup>
-          ) : null}
-          {workspace.bound.length === 0 && !add.open ? (
-            <SettingsGroup>
-              <SettingsRow
-                label={hasConnections ? t("projects.none") : t("projects.needConnection")}
-                control={
-                  hasConnections
-                    ? undefined
-                    : renderLink(
-                        { kind: "page", page: "connections" },
-                        {
-                          ...stylex.props(linkStyles("action")),
-                          children: t("projects.toConnections"),
-                        },
-                      )
-                }
-              />
-            </SettingsGroup>
-          ) : null}
+                  }
+                  expanded={
+                    <FocusFirst onEscape={add.close}>
+                      <FreshProjectCandidates
+                        session={addSession}
+                        workspace={workspace}
+                        actions={actions}
+                        {...(readProjects === undefined ? {} : { readProjects })}
+                        onAdded={(connectionId, projectId) => {
+                          add.close();
+                          if (onAdded === undefined)
+                            setFocusKey(projectRowId(connectionId, projectId));
+                          else onAdded(connectionId, projectId);
+                        }}
+                      />
+                      <SettingsEditorActions>
+                        <Button onClick={add.close}>{t("close")}</Button>
+                      </SettingsEditorActions>
+                    </FocusFirst>
+                  }
+                />
+              </SettingsGroup>
+            </Expand>
+            {workspace.bound.length === 0 && !add.open ? (
+              <SettingsGroup>
+                <SettingsRow
+                  label={hasConnections ? t("projects.none") : t("projects.needConnection")}
+                  control={
+                    hasConnections
+                      ? undefined
+                      : renderLink(
+                          { kind: "page", page: "connections" },
+                          { ...actionLinkProps, children: t("projects.toConnections") },
+                        )
+                  }
+                />
+              </SettingsGroup>
+            ) : null}
+          </SettingsSection>
           {projectGroups(workspace).map((group) => (
             <ConnectionGroup
               key={group.connection.id}
@@ -247,6 +252,7 @@ function AutoAssignLabelRow({
             actions={actions}
             selectLabel={t("projects.autoLabelSelect", { connection: label.connection.name })}
             showReload={false}
+            confirmChange
           />
         </span>
       }
@@ -304,7 +310,6 @@ const styles = stylex.create({
     width: { default: size.settingsControlWidth, [breakpoints.settingsRowStacked]: "100%" },
     minWidth: 0,
   },
-  candidateClose: { display: "flex", justifyContent: "flex-end", paddingTop: space.s2 },
 });
 
 export const ProjectsScreen = withSettingsEditors(ProjectsPage);
