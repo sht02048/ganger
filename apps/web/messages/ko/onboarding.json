@@ -35,7 +35,7 @@
     "mapping": {
       "name": "Mapping",
       "title": "티켓을 누가 처리할지 정해요",
-      "description": "트래커 프로젝트마다 한 줄씩 채워요. 한 줄을 다 채우고 그 트래커 연결의 Auto-assign Label을 고르면 설정을 마칠 수 있어요."
+      "description": "트래커 프로젝트마다 저장소·에이전트·옮길 상태를 고르고, 연결마다 바로 할당 라벨을 골라요."
     }
   },
   "tracker": {
@@ -48,9 +48,9 @@
   },
   "webhook": {
     "question": "webhook은 안 만들어도 되나요?",
-    "answer": "네, 지금은 API 키만 있으면 돼요. Auto-assign Label을 붙인 티켓은 webhook 없이도 할당해요. webhook은 할당을 앞당기고, 한 가지 경우를 더 맡아요.",
+    "answer": "네, 지금은 API 키만 있으면 돼요. 바로 할당 라벨을 붙인 티켓은 webhook 없이도 할당해요. webhook은 할당을 앞당기고, 한 가지 경우를 더 맡아요.",
     "withoutTitle": "webhook 없이",
-    "withoutBody": "worker가 1분쯤마다 Linear를 읽어, Auto-assign Label이 붙었고 아직 런이 없던 티켓을 할당해요. 라벨을 붙이고 런이 생기기까지 최대 1분쯤 걸려요.",
+    "withoutBody": "worker가 1분쯤마다 Linear를 읽어, 바로 할당 라벨이 붙었고 아직 런이 없던 티켓을 할당해요. 라벨을 붙이고 런이 생기기까지 최대 1분쯤 걸려요.",
     "withTitle": "webhook을 켜면",
     "withBody": "라벨을 붙이는 순간 Linear가 바로 알려 줘서 10초쯤 안에 할당해요. 끝난 런이 있던 티켓도 라벨을 뺐다가 다시 붙이면 다시 할당해요.",
     "retry": "webhook이 없으면 끝난 런이 있던 티켓은 라벨로 다시 할당하지 않아요. 그런 티켓은 Tickets에서 직접 할당해요.",
@@ -117,19 +117,14 @@
     "summary": "트래커 프로젝트 {count}개 · {names}"
   },
   "mapping": {
-    "inProgress": "시작하면 옮길 상태",
     "rowDone": "다 채웠어요",
     "rowEmpty": "아직 비어 있어요",
-    "labelTitle": "Auto-assign Label",
-    "labelHint": "이 라벨이 붙은 티켓은 운영자 없이 할당해요. 라벨이 없는 티켓은 Tickets에서 직접 할당해요.",
-    "labelSelect": "{connection}의 Auto-assign Label",
-    "ready": "라벨만 붙이면 티켓을 할당하고, 런이 시작하면 티켓을 고른 상태로 옮겨요.",
-    "missingTitle": "설정을 마치려면 이것을 정해요.",
-    "missing": {
-      "mapping": "한 트래커 프로젝트에서 기본 저장소와 에이전트를 골라요.",
-      "progress": "각 트래커 프로젝트에서 시작하면 옮길 상태를 골라요. 고르지 않으면 런이 시작해도 티켓 상태가 바뀌지 않아요.",
-      "label": "그 트래커 연결의 Auto-assign Label을 골라요. 고르지 않으면 라벨을 붙여도 할당되지 않아요."
+    "checklist": "설정을 마치려면",
+    "parts": {
+      "mapping": "한 트래커 프로젝트의 기본 저장소와 에이전트"
     },
     "cardLabel": "{project} Mapping"
-  }
+  },
+  "addRunner": "다른 러너 더하기",
+  "finished": "설정을 마쳤어요"
 }

@@ -2,18 +2,21 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { toCodeHostKind, toRunnerProjectId } from "@ganger/core";
+import { toCodeHostKind, toLabelId, toRunnerProjectId, toTrackerStateId } from "@ganger/core";
 import type { RunnerHealth } from "@ganger/core";
 import {
   SecretBox,
   completeRunnerCheckRequest,
   getMapping,
+  getWorkspaceTrackerProject,
   listPendingRunnerCheckRequests,
   listTrackerConnections,
   migrate,
   openDatabase,
   recordRunnerCheck,
+  saveAutoAssignLabel,
   saveCodeHostConnection,
+  saveWorkspaceTrackerProject,
   toCodeHostConnectionId,
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
@@ -24,6 +27,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFailed } f
 import onboarding from "../../apps/web/messages/ko/onboarding.json" with { type: "json" };
 import shell from "../../apps/web/messages/ko/shell.json" with { type: "json" };
 import settings from "../../apps/web/messages/ko/settings.json" with { type: "json" };
+import home from "../../apps/web/messages/ko/home.json" with { type: "json" };
 import runnerSetup from "../../apps/web/messages/ko/runnerSetup.json" with { type: "json" };
 import { trackerProject } from "./browser/fixtures.js";
 import { startWebServer } from "./web-server.js";
@@ -124,13 +128,46 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
     await page.keyboard.press("Enter");
     await page.waitForURL(/step=2/);
     await expect.poll(focused).toBe(steps.github.title);
+    expect(await focusOutline()).not.toBe("none");
 
     await nav
       .getByRole("button", { name: `1 Tracker ${onboarding.stepDone}`, exact: true })
       .waitFor();
   });
 
-  it("첫 러너를 등록하면 포커스가 body 가 아니라 러너 확인 제목에 간다", async () => {
+  it("마우스로 다음을 누르면 새 단계 제목에 포커스가 가도 링을 그리지 않고, 단계마다 제목 자리가 같다(GAN-127)", async () => {
+    await open(1);
+    const title = page.getByText(steps.tracker.title, { exact: true });
+    const trackerTop = await title.evaluate((el) => el.getBoundingClientRect().top);
+    await page.getByRole("button", { name: onboarding.next, exact: true }).click();
+    await page.waitForURL(/step=2/);
+    await expect.poll(focused).toBe(steps.github.title);
+    expect(await focusOutline()).toBe("none");
+    const githubTop = await page
+      .getByText(steps.github.title, { exact: true })
+      .evaluate((el) => el.getBoundingClientRect().top);
+    expect(githubTop).toBe(trackerTop);
+  });
+
+  it("900px 창에서는 단계 목록이 한 줄 진행 표시라 본문을 아래로 밀지 않는다(GAN-127)", async () => {
+    await page.setViewportSize({ width: 900, height: 900 });
+    await open(2);
+    const nav = page.getByRole("navigation", { name: onboarding.stepsLabel });
+    const navBox = await nav.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return { top: box.top, height: box.height };
+    });
+    expect(navBox.height).toBeLessThan(60);
+    const titleTop = await page
+      .getByText(steps.github.title, { exact: true })
+      .evaluate((el) => el.getBoundingClientRect().top);
+    expect(titleTop - navBox.top).toBeLessThan(160);
+    await nav
+      .getByRole("button", { name: `1 Tracker ${onboarding.stepDone}`, exact: true })
+      .waitFor();
+  });
+
+  it("첫 러너를 등록하면 등록 폼을 접고 결과 카드만 남기며, 포커스가 러너 확인 제목에 간다", async () => {
     await open(3);
     await page.getByRole("link", { name: runnerSetup.choose.directLink }).click();
     await page.getByLabel(settings.runners.name).fill("runner-a");
@@ -139,9 +176,18 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
     await page.getByRole("button", { name: settings.runners.direct.submit }).click();
 
     await expect.poll(focused).toBe("runner-a 러너");
+    await page.getByLabel(settings.runners.sshTarget).waitFor({ state: "detached" });
+    expect(await page.getByText(settings.runners.required).count()).toBe(0);
+    expect(
+      await page
+        .getByRole("region", { name: shell.toastRegion })
+        .getByText(settings.runners.added)
+        .count(),
+    ).toBe(0);
+    await page.getByRole("button", { name: onboarding.addRunner }).waitFor();
   });
 
-  it("첫 Workspace 를 만들면 토스트로 알리고 포커스가 새 Workspace 제목에 간다", async () => {
+  it("첫 Workspace 를 만들면 토스트 없이 요약으로 알리고 포커스가 새 Workspace 제목에 간다", async () => {
     finishRunnerCheck();
     await open(4);
     await page.getByLabel(onboarding.workspace.name).fill("Acme Commerce");
@@ -151,10 +197,22 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
     await create.click();
 
     await expect.poll(focused).toBe("Acme Commerce Workspace");
-    await page
-      .getByRole("region", { name: shell.toastRegion })
-      .getByText(onboarding.workspace.created)
-      .waitFor();
+    await page.waitForLoadState("networkidle");
+    expect(
+      await page
+        .getByRole("region", { name: shell.toastRegion })
+        .getByText(onboarding.workspace.created)
+        .count(),
+    ).toBe(0);
+  });
+
+  it("900px 높이에서 Mapping 의 설정 마치기가 첫 화면에 보인다(GAN-127)", async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(5);
+    await page.getByRole("region", { name: "Web Mapping" }).waitFor();
+    const finish = page.getByRole("button", { name: onboarding.finish });
+    const bottom = await finish.evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(bottom).toBeLessThanOrEqual(900);
   });
 
   it("좁은 화면에서도 Mapping 이 가로로 넘치지 않고, 기본 저장소와 에이전트를 고르면 바로 저장한다", async () => {
@@ -178,6 +236,35 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
     await card.getByRole("status").getByText(settings.mapping.status.saved).waitFor();
   });
 
+  it("설정 마치기를 누르면 설정을 마쳤다고 알리고, 첫 Dashboard 에만 한 번 준비됐다는 안내를 보인다(GAN-127)", async () => {
+    const bound = getWorkspaceTrackerProject(db, connectionId(), trackerProject);
+    if (bound === null) throw new Error("no bound tracker project");
+    saveWorkspaceTrackerProject(db, { ...bound, inProgressStateId: toTrackerStateId("st-doing") });
+    saveAutoAssignLabel(db, {
+      workspaceId: bound.workspaceId,
+      connection: connectionId(),
+      labelId: toLabelId("lb-auto"),
+    });
+    await open(5);
+    await page.getByRole("button", { name: onboarding.finish }).click();
+    await page.waitForURL((url) => url.pathname === "/");
+
+    await page
+      .getByRole("region", { name: shell.toastRegion })
+      .getByText(onboarding.finished)
+      .waitFor();
+    const ready = page.getByRole("region", { name: home.ready.title });
+    await ready.getByText(home.ready.label).waitFor();
+    expect(
+      await ready.getByRole("link", { name: home.ready.ticketsLink }).getAttribute("href"),
+    ).toMatch(/^\/tickets/u);
+
+    await page.reload();
+    await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
+    await page.waitForLoadState("networkidle");
+    expect(await page.getByRole("region", { name: home.ready.title }).count()).toBe(0);
+  });
+
   it("수정 폼을 저장해 닫으면 포커스가 body 가 아니라 요약에 남는다", async () => {
     await open(1);
     await page.getByRole("button", { name: onboarding.edit, exact: true }).click();
@@ -195,7 +282,8 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
 
     await open(3);
     await page.getByRole("button", { name: onboarding.edit, exact: true }).click();
-    await page.getByLabel(settings.runners.capacity).fill("2");
+    expect(await page.getByLabel(settings.runners.sshTarget).count()).toBe(1);
+    await page.getByLabel(settings.runners.direct.capacity).fill("2");
     await page.getByRole("button", { name: settings.runners.save }).click();
     await expect.poll(focused).toBe("runner-a 러너");
   });
@@ -205,6 +293,13 @@ async function open(step: number): Promise<void> {
   await page.goto(`/onboarding?step=${step}`);
   await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
   await page.waitForLoadState("networkidle");
+}
+
+async function focusOutline(): Promise<string> {
+  return page
+    .locator(":focus")
+    .first()
+    .evaluate((el) => getComputedStyle(el).outlineStyle);
 }
 
 async function focused(): Promise<string | null> {
