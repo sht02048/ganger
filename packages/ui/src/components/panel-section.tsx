@@ -161,7 +161,7 @@ export function PanelListRow({
             <button
               type="button"
               onClick={onClick}
-              {...stylex.props(styles.rowMain, styles.rowMainButton, focusStyles.ringInset)}
+              {...stylex.props(styles.rowMain, styles.rowMainButton)}
             >
               {content}
             </button>
@@ -299,7 +299,15 @@ const styles = stylex.create({
   },
   rowMainButton: {
     cursor: "pointer",
-    "::after": { content: '""', position: "absolute", inset: 0 },
+    outline: "none",
+    "::after": {
+      content: '""',
+      position: "absolute",
+      inset: 0,
+      borderRadius: radius.control,
+      outline: { default: "none", ":focus-visible": `2px solid ${colors.accentText}` },
+      outlineOffset: -2,
+    },
   },
   after: { flexShrink: 0, whiteSpace: "nowrap" },
   marker: {

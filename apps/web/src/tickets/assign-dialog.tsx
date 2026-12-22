@@ -110,6 +110,7 @@ export function AssignDialog({
       open={open}
       scrollBody
       anchorTop
+      steadyActions
       status={
         failure === null ? undefined : (
           <Text variant="ui" as="div" tone="problem" role="alert">

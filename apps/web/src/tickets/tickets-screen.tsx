@@ -89,6 +89,7 @@ import {
 import type { TicketGroup, TicketListView } from "@ganger/app/tickets/groups";
 import {
   filterCounts,
+  isClosedInTracker,
   isSelectableRow,
   issueStateKind,
   listBlocks,
@@ -116,6 +117,7 @@ export interface TicketsScreenProps {
   onAssignMany: (input: BulkAssignInput) => Promise<BulkAssignResult>;
   onAssigned: (ticketId: string) => void;
   onShowInProgress?: (ticketId: string) => void;
+  onClearSelection?: () => void;
   query?: string;
   onQueryChange?: (query: string) => void;
   onReadBlockers: (ticket: TicketView) => Promise<TicketBlockersResult>;
@@ -258,7 +260,8 @@ function TicketsList({
   onAssign,
   onAssignMany,
   onAssigned,
-  onShowInProgress,
+  onShowInProgress: showInProgressOf,
+  onClearSelection,
   query: initialQuery = "",
   onQueryChange,
   onReadBlockers,
@@ -303,10 +306,17 @@ function TicketsList({
   const [expansion, setExpansion] = useState<ReadonlyMap<string, boolean>>(new Map());
   const narrowing = `${filter}\u0000${query}`;
   const [expansionNarrowing, setExpansionNarrowing] = useState(narrowing);
+  const [clearedId, setClearedId] = useState<string | null>(null);
+  const [assignedId, setAssignedId] = useState<string | null>(null);
   if (expansionNarrowing !== narrowing) {
     setExpansionNarrowing(narrowing);
     setExpansion(new Map());
     setPanelPickedId(null);
+    setClearedId(null);
+    setAssignedId(null);
+  }
+  if (clearedId !== null && selectedId !== undefined && selectedId !== clearedId) {
+    setClearedId(null);
   }
   const groupMotion = useIssueGroupMotion(`${view}\u0000${narrowing}`);
   const presentedExpansion = useMemo(
@@ -365,7 +375,11 @@ function TicketsList({
   const selectionExists =
     selectedId !== undefined &&
     (page.tickets.some((ticket) => ticket.id === selectedId) || issueGroups.has(selectedId));
-  const effectiveId = selectionExists ? selectedId : selectableRows[0]?.id;
+  const effectiveId = selectionExists
+    ? selectedId
+    : clearedId === null
+      ? selectableRows[0]?.id
+      : undefined;
   const panelId =
     effectiveId !== undefined && (listedIds.has(effectiveId) || effectiveId === panelPickedId)
       ? effectiveId
@@ -388,9 +402,15 @@ function TicketsList({
   const tabbableId = renderedRows.some((row) => row.id === effectiveId)
     ? effectiveId
     : renderedRows.find(isSelectableRow)?.id;
-  const [assignedId, setAssignedId] = useState<string | null>(null);
   const [relationPickedId, setRelationPickedId] = useState<string | null>(null);
   const pendingRowFocus = useRef<string | null>(null);
+  const onShowInProgress =
+    showInProgressOf === undefined
+      ? undefined
+      : (id: string) => {
+          pendingRowFocus.current = id;
+          showInProgressOf(id);
+        };
 
   useLayoutEffect(() => {
     const id = pendingRowFocus.current;
@@ -420,6 +440,7 @@ function TicketsList({
     onSelect(next.id);
   };
   const selectFromList = (id: string) => {
+    pendingRowFocus.current = null;
     setPanelPickedId(null);
     onSelect(id);
   };
@@ -544,26 +565,28 @@ function TicketsList({
                   }))}
                 />
                 <div data-tickets-toolbar-end="" {...stylex.props(styles.toolbarEnd)}>
-                  <div {...stylex.props(styles.search)}>
-                    <Input
-                      type="search"
-                      toolbar
-                      aria-label={t("search.label")}
-                      value={query}
-                      onValueChange={setQuery}
-                      placeholder={t("search.placeholder")}
-                      autoComplete="off"
+                  <div {...stylex.props(styles.toolbarTools)}>
+                    <div {...stylex.props(styles.search)}>
+                      <Input
+                        type="search"
+                        toolbar
+                        aria-label={t("search.label")}
+                        value={query}
+                        onValueChange={setQuery}
+                        placeholder={t("search.placeholder")}
+                        autoComplete="off"
+                      />
+                    </div>
+                    <IconToggleGroup<TicketListView>
+                      label={t("view.label")}
+                      value={view}
+                      onValueChange={(next) => onViewChange?.(next)}
+                      items={[
+                        { value: "grouped", label: t("view.grouped"), icon: <GroupedViewIcon /> },
+                        { value: "flat", label: t("view.flat"), icon: <FlatViewIcon /> },
+                      ]}
                     />
                   </div>
-                  <IconToggleGroup<TicketListView>
-                    label={t("view.label")}
-                    value={view}
-                    onValueChange={(next) => onViewChange?.(next)}
-                    items={[
-                      { value: "grouped", label: t("view.grouped"), icon: <GroupedViewIcon /> },
-                      { value: "flat", label: t("view.flat"), icon: <FlatViewIcon /> },
-                    ]}
-                  />
                 </div>
               </div>
             </div>
@@ -623,7 +646,16 @@ function TicketsList({
               />
             </section>
           ) : selectedTicket === undefined ? (
-            <PanelEmpty takeFocus={assignedId !== null} onTookFocus={() => setAssignedId(null)} />
+            <PanelEmpty
+              takeFocus={assignedId !== null}
+              onTookFocus={() => {
+                if (assignedId !== null && assignedId === selectedId) {
+                  setClearedId(assignedId);
+                  onClearSelection?.();
+                }
+                setAssignedId(null);
+              }}
+            />
           ) : (
             <section aria-label={t("panel.label")}>
               <TicketPanel
@@ -686,11 +718,13 @@ function PanelEmpty({ takeFocus, onTookFocus }: { takeFocus: boolean; onTookFocu
     onTookFocus();
   }, [takeFocus, onTookFocus]);
   return (
-    <div data-panel-empty="" {...stylex.props(styles.panelEmpty)}>
-      <Text ref={ref} tabIndex={-1} variant="body" tone="muted" as="p">
-        {t("empty")}
-      </Text>
-    </div>
+    <DetailPanel>
+      <div data-panel-empty="">
+        <Text ref={ref} tabIndex={-1} variant="body" tone="muted" as="p">
+          {t("empty")}
+        </Text>
+      </div>
+    </DetailPanel>
   );
 }
 
@@ -961,7 +995,8 @@ function TicketRunCell({ ticket }: { ticket: TicketView }) {
   const t = useTranslations("tickets");
   const statusName = useStatusName();
   const run = lastRun(ticket);
-  if (run === undefined) return <Text variant="meta">{t("unassigned")}</Text>;
+  if (run === undefined)
+    return isClosedInTracker(ticket) ? null : <Text variant="meta">{t("unassigned")}</Text>;
   const status = runDisplayStatus(run);
   const name = statusName(status);
   const pullRequest = endedPullRequest(run);
@@ -1482,7 +1517,7 @@ function TicketRuns({
     <PanelSection title={t("runs")} titleRole="subheading" count={ticket.runs.length}>
       <PanelList>
         {ticket.runs.slice(0, VISIBLE_RUN_ROWS).map((run) => {
-          const status = runStatus(run);
+          const status = runDisplayStatus(run);
           return (
             <PanelListRow
               key={run.id}
@@ -1563,6 +1598,7 @@ function LastRunStatus({ run }: { run: TicketRun | undefined }) {
 
 type NextStep =
   | "parent-issue"
+  | "closed"
   | "unassigned"
   | "no-mapping"
   | "queued"
@@ -1577,6 +1613,7 @@ type NextStep =
 function nextStepOf(ticket: TicketView): NextStep {
   const run = lastRun(ticket);
   if (ticket.isParentIssue && ticket.assignability.kind !== "active-run") return "parent-issue";
+  if (run === undefined && isClosedInTracker(ticket)) return "closed";
   if (ticket.assignability.kind === "no-mapping") return "no-mapping";
   if (run === undefined) return "unassigned";
   if (run.state !== "ended") return run.state;
@@ -1703,7 +1740,7 @@ function TicketPanel({
         <div {...stylex.props(styles.lastRun)}>
           <div {...stylex.props(styles.lastRunState)}>
             {run === undefined ? (
-              <Text variant="ui">{t("noRun")}</Text>
+              <Text variant="ui">{isClosedInTracker(ticket) ? t("noRunClosed") : t("noRun")}</Text>
             ) : (
               <>
                 <LastRunStatus run={run} />
@@ -1807,26 +1844,28 @@ const styles = stylex.create({
   lines: { display: "flex", flexDirection: "column", gap: space.s1 },
   toolbar: {
     display: "flex",
-    flexWrap: "wrap-reverse",
+    flexWrap: "wrap",
     alignItems: "center",
-    justifyContent: "space-between",
     gap: space.s3,
   },
   toolbarEnd: {
     display: "flex",
-    flexShrink: 0,
+    flexGrow: 1,
+    flexBasis: 0,
     alignItems: "center",
-    gap: space.s2,
+    justifyContent: "flex-end",
+    minWidth: `calc(${size.searchFloorWidth} + ${space.s2} + 2 * ${size.control})`,
+    maxWidth: `calc(${size.searchMinWidth} + ${space.s2} + 3 * ${size.control})`,
     marginInlineStart: "auto",
   },
-  search: { width: size.searchMinWidth },
+  toolbarTools: { display: "flex", alignItems: "center", gap: space.s2, minWidth: 0 },
+  search: { flexShrink: 1, width: size.searchMinWidth, minWidth: size.searchFloorWidth },
   emptySearch: {
     display: "inline-flex",
     flexDirection: "column",
     alignItems: "flex-start",
     gap: space.s3,
   },
-  panelEmpty: { paddingBlock: space.s6, paddingInline: space.s1 },
   tableFrame: { display: "grid", gridTemplateRows: "minmax(0, 1fr)", minHeight: 0 },
   scroll: {
     flexGrow: 1,

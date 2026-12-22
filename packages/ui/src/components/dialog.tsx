@@ -42,6 +42,7 @@ export interface DialogProps {
   status?: ReactNode;
   wide?: boolean;
   anchorTop?: boolean;
+  steadyActions?: boolean;
 }
 
 const ANCHOR_TOP = "--ganger-dialog-top";
@@ -76,6 +77,7 @@ export function Dialog({
   finalFocus,
   wide = false,
   anchorTop = false,
+  steadyActions = false,
 }: DialogProps) {
   const anchor = useCallback((node: HTMLElement | null) => {
     if (node === null) return undefined;
@@ -128,6 +130,7 @@ export function Dialog({
             wide && styles.contentWide,
             anchorTop && styles.contentAnchored,
             anchorTop && scrollBody && styles.contentAnchoredFits,
+            steadyActions && scrollBody && styles.contentSteady,
           )}
         >
           <div {...stylex.props(styles.head)}>
@@ -238,6 +241,9 @@ const styles = stylex.create({
     transformOrigin: "top center",
   },
   contentAnchoredFits: { maxHeight: `calc(100dvh - var(${ANCHOR_TOP}, 16px) - 16px)` },
+  contentSteady: {
+    height: `min(${size.dialogSteadyHeight}, calc(100dvh - var(${ANCHOR_TOP}, 16px) - 16px))`,
+  },
   contentWide: { width: `min(${size.noticeWidth}, calc(100vw - 32px))` },
   body: {
     display: "flex",
