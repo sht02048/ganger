@@ -170,8 +170,8 @@ const styles = stylex.create({
   },
   empty: {
     position: { default: "static", ":empty": "absolute" },
-    paddingInline: space.s2,
-    paddingBlock: space.s2,
+    paddingInline: { default: space.s2, ":empty": 0 },
+    paddingBlock: { default: space.s2, ":empty": 0 },
     color: colors.textSecondary,
   },
   footer: {

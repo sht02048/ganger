@@ -1433,6 +1433,14 @@ describe("Settings 세 번째 리뷰 다듬기(브라우저, GAN-147)", () => {
     const list = page.getByRole("listbox");
     const minHeight = await list.evaluate((node) => getComputedStyle(node).minHeight);
     expect(["0px", "auto"]).toContain(minHeight);
+    const search = page.getByRole("combobox", { name: settings.mapping.pickSearchLabel });
+    const searchBox = await boxOf(search);
+    expect(
+      await page.evaluate(
+        ({ x, y }) => document.elementFromPoint(x, y)?.getAttribute("aria-label") ?? null,
+        { x: searchBox.x + 2, y: searchBox.y + 2 },
+      ),
+    ).toBe(settings.mapping.pickSearchLabel);
     await page
       .getByRole("combobox", { name: settings.mapping.pickSearchLabel })
       .fill("없는-저장소");
