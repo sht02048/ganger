@@ -241,7 +241,7 @@ async function addApiRepo(page: Page): Promise<void> {
     .getByRole("button", { name: fill(settings.mapping.addLabel, { project: "Web" }) })
     .click();
   await page.getByRole("option", { name: /^acme\/api/u }).click();
-  await page.getByRole("status").getByText(settings.mapping.status.saved).first().waitFor();
+  await page.getByRole("status").getByText(settings.status.saved).first().waitFor();
 }
 
 describe("Settings 의 Query(브라우저, 0128)", () => {

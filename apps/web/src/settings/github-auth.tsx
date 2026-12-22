@@ -7,7 +7,7 @@ import {
   DividedItem,
   DividedList,
   Text,
-  showToast,
+  SettingsEditorActions,
 } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { useId, type ReactNode } from "react";
@@ -19,7 +19,7 @@ import type {
   RunnerPrReadDiagnosis,
 } from "@ganger/app/settings/model";
 import { usePrReadDiagnosisText } from "../pr-read-diagnosis";
-import { browserClipboard, copyText } from "./clipboard";
+import { CopyButton } from "./copy-button";
 import { ExternalLink, GitHubTokenForm, useCredentialReason } from "./credential-forms";
 import { SubmitError, useSubmit, type SettingsActions } from "./settings-screen";
 
@@ -88,20 +88,16 @@ export function GitHubAuthPanel({
       <PrReadDiagnoses diagnoses={view.prReadDiagnoses ?? []} />
       <CliState cli={view.cli} />
       <div {...stylex.props(styles.stackTight)}>
-        <span {...stylex.props(styles.buttons)}>
+        <SettingsEditorActions>
+          {onClose === undefined ? null : <Button onClick={onClose}>{t("close")}</Button>}
           <Button
             variant={connectNow ? "primary" : "secondary"}
-            disabled={check.sending}
+            busy={{ active: check.sending, label: t("checking") }}
             onClick={() => check.run(() => actions.checkGitHub(), t("checkOk"))}
           >
-            {check.sending ? t("checking") : connectNow ? t("connect") : t("check")}
+            {connectNow ? t("connect") : t("check")}
           </Button>
-          {onClose === undefined ? null : (
-            <Button variant="ghost" onClick={onClose}>
-              {t("close")}
-            </Button>
-          )}
-        </span>
+        </SettingsEditorActions>
         <SubmitError state={check.state} describe={describe} />
       </div>
       {tokenForm ? (
@@ -239,18 +235,15 @@ function AccountList({ accounts }: { accounts: ReadonlyArray<GhAccountView> }) {
 
 function LoginCommand() {
   const t = useTranslations("settings.githubAuth");
-  const copy = () => {
-    void copyText(GH_LOGIN_COMMAND, browserClipboard()).then((copied) =>
-      showToast(copied ? t("copied") : t("copyFailed")),
-    );
-  };
   return (
     <div {...stylex.props(styles.command)}>
       <CodeBlock tone="command" label={t("commandLabel")}>
         {GH_LOGIN_COMMAND}
       </CodeBlock>
       <span>
-        <Button onClick={copy}>{t("copy")}</Button>
+        <CopyButton value={GH_LOGIN_COMMAND} copied={t("copied")} failed={t("copyFailed")}>
+          {t("copy")}
+        </CopyButton>
       </span>
     </div>
   );
@@ -261,5 +254,4 @@ const styles = stylex.create({
   stackTight: { display: "flex", flexDirection: "column", gap: space.s2, minWidth: 0 },
   account: { display: "inline-flex", alignItems: "center", gap: space.s2, minWidth: 0 },
   command: { display: "flex", flexDirection: "column", gap: space.s2, minWidth: 0 },
-  buttons: { display: "flex", flexWrap: "wrap", gap: space.s2 },
 });

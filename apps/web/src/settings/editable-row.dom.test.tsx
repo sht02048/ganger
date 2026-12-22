@@ -7,11 +7,14 @@ import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import settings from "../../messages/ko/settings.json" with { type: "json" };
 import { appMessages, defaultLocale } from "../i18n";
-import { EditableRow, SAVED_STATUS_MS, type EditableRowProps } from "./editable-row";
+import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "@ganger/ui";
+import { EditableRow, type EditableRowProps } from "./editable-row";
 import { settingsMessages } from "./messages";
 import { parseMinutes } from "./workspace-pages";
 import { EditorProvider } from "./row-state";
 import type { ActionResult } from "./settings-screen";
+
+Object.assign(Element.prototype, { getAnimations: () => [], scrollIntoView: () => {} });
 
 let container: HTMLDivElement;
 let root: Root;
@@ -109,13 +112,36 @@ function submitButton(scope: HTMLElement): HTMLButtonElement {
 
 function alertText(scope: HTMLElement): string | null {
   const shown = [...scope.querySelectorAll('[role="alert"]')].filter(
-    (alert) => (alert.textContent ?? "") !== "",
+    (alert) => (alert.textContent ?? "") !== "" && alert.closest('[aria-hidden="true"]') === null,
   );
   return shown[0]?.textContent ?? null;
 }
 
 function status(scope: HTMLElement): string {
   return scope.querySelector('[role="status"]')?.textContent ?? "";
+}
+
+async function leaveDialog(): Promise<HTMLElement> {
+  await act(async () => {
+    await Promise.resolve();
+  });
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
+  if (dialog === null) throw new Error("확인 대화상자가 없다");
+  return dialog;
+}
+
+async function chooseLeave(name: string) {
+  const dialog = await leaveDialog();
+  const choice = [...dialog.querySelectorAll("button")].find(
+    (b) => b.textContent?.startsWith(name) === true,
+  );
+  if (choice === undefined) throw new Error(`${name} 버튼이 없다`);
+  await act(async () => {
+    choice.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
 }
 
 function deferred() {
@@ -184,10 +210,15 @@ describe("공통 바꾸기 줄(0240)", () => {
     const closed = row("name-row");
     expect(closed.querySelector("input")).toBeNull();
     expect(document.activeElement).toBe(button(closed, "이름 바꾸기"));
-    expect(status(closed)).toBe(settings.saved);
+    expect(status(closed)).toBe(settings.status.saved);
 
     act(() => {
-      vi.advanceTimersByTime(SAVED_STATUS_MS);
+      vi.advanceTimersByTime(SAVED_VISIBLE_MS);
+    });
+    const fading = row("name-row").querySelector('[data-save-state="saved"]');
+    expect(fading?.textContent).toBe(settings.status.saved);
+    act(() => {
+      vi.advanceTimersByTime(SAVED_FADE_MS);
     });
     expect(status(row("name-row"))).toBe("");
   });
@@ -278,7 +309,7 @@ describe("공통 바꾸기 줄(0240)", () => {
     expect(input(row("max-run-row")).value).toBe("90");
   });
 
-  it("한 줄을 바꾸는 동안 다른 줄을 열면 저장하지 않은 변경을 알리고, 한 번 더 누르면 옮긴다", () => {
+  it("한 줄을 바꾸는 동안 다른 줄을 열면 확인 대화상자를 띄우고, 계속 고치기는 그대로 두고 버리고 옮기기는 옮긴다(F13)", async () => {
     draw([
       nameRow(() => Promise.resolve({ ok: true })),
       maxRunRow(() => Promise.resolve({ ok: true })),
@@ -286,9 +317,34 @@ describe("공통 바꾸기 줄(0240)", () => {
     act(() => button(row("name-row"), "이름 바꾸기").click());
     type(input(row("name-row")), "Acme 메인");
     act(() => button(row("max-run-row"), "최대 실행 시간 바꾸기").click());
-    expect(row("name-row").textContent).toContain(settings.unsavedBlocked);
+    const dialog = await leaveDialog();
+    expect(dialog.textContent).toContain(settings.leave.title);
+    const names = [...dialog.querySelectorAll("button")].map((b) => b.textContent ?? "");
+    expect(names).toHaveLength(3);
+    expect(names[0]).toBe(settings.leave.keep);
+    expect(names[1]).toBe(settings.leave.discard);
+    expect(names[2]?.startsWith(settings.leave.save)).toBe(true);
+    expect(row("name-row").querySelector('[role="alert"]')).toBeNull();
+    await chooseLeave(settings.leave.keep);
+    expect(input(row("name-row")).value).toBe("Acme 메인");
     expect(row("max-run-row").querySelector("input")).toBeNull();
+
     act(() => button(row("max-run-row"), "최대 실행 시간 바꾸기").click());
+    await leaveDialog();
+    await chooseLeave(settings.leave.discard);
+    expect(row("name-row").querySelector("input")).toBeNull();
+    expect(row("max-run-row").querySelector("input")).not.toBeNull();
+  });
+
+  it("확인 대화상자에서 저장을 고르면 고친 값을 저장하고 다른 줄을 연다(F13)", async () => {
+    const save = vi.fn<EditableRowProps["save"]>(() => Promise.resolve({ ok: true }));
+    draw([nameRow(save), maxRunRow(() => Promise.resolve({ ok: true }))]);
+    act(() => button(row("name-row"), "이름 바꾸기").click());
+    type(input(row("name-row")), "Acme 메인");
+    act(() => button(row("max-run-row"), "최대 실행 시간 바꾸기").click());
+    await leaveDialog();
+    await chooseLeave(settings.leave.save);
+    expect(save).toHaveBeenCalledWith("Acme 메인");
     expect(row("name-row").querySelector("input")).toBeNull();
     expect(row("max-run-row").querySelector("input")).not.toBeNull();
   });

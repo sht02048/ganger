@@ -61,14 +61,14 @@ describe("Settings › 모바일(0230)", () => {
     expect(textOf(html)).not.toContain("컴퓨터");
   });
 
-  it("켜기 전에는 이 Mac 이름과 Tailscale 연결됨, 노란 켜기 하나를 보인다", () => {
+  it("켜기 전에는 이 Mac 이름과 Tailscale 연결됨, 꺼진 스위치 하나를 보인다(F11)", () => {
     const html = render({ kind: "off", host: HOST, portInUse: null });
     const text = textOf(html);
     expect(text).toContain(settings.mobile.open);
     expect(text).toContain(`Tailscale 연결됨 · ${HOST}`);
     expect(html).toContain('data-detail-tone="pass"');
-    expect(html).toMatch(/data-variant="primary"[^>]*>(?:<[^>]+>)*켜기/);
-    expect(primaryButtons(html)).toBe(1);
+    expect(html).toMatch(/role="switch"[^>]*aria-checked="false"/);
+    expect(primaryButtons(html)).toBe(0);
     expect(html).toContain(`aria-label="${settings.mobile.open} 도움말"`);
     expect(html).toContain(settings.mobile.offInfo);
     expect(html).not.toContain('type="url"');
@@ -80,9 +80,7 @@ describe("Settings › 모바일(0230)", () => {
       host: HOST,
       portInUse: { uses: ["/ → http://127.0.0.1:8080"], isPublic: false },
     });
-    expect(html).toMatch(
-      /<button[^>]*disabled=""[^>]*data-variant="primary"|data-variant="primary"[^>]*disabled=""/,
-    );
+    expect(html).toMatch(/role="switch"[^>]*(aria-disabled="true"|disabled="")/);
     expect(textOf(html)).toContain("쓰는 곳: / → http://127.0.0.1:8080");
   });
 
@@ -93,7 +91,7 @@ describe("Settings › 모바일(0230)", () => {
     );
     const text = textOf(html);
     expect(text).toContain(`https://${HOST}${settings.mobile.onDetail}`);
-    expect(html).toContain(">끄기<");
+    expect(html).toMatch(/role="switch"[^>]*aria-checked="true"/);
     expect(html).toContain(settings.mobile.onInfo);
     expect(html).toContain(`role="group" aria-label="${settings.mobile.qr.label}"`);
     expect(html).not.toContain('role="dialog"');
@@ -145,7 +143,7 @@ describe("Settings › 모바일(0230)", () => {
     );
     expect(textOf(html)).toContain("https://ganger.example.com · 켜짐");
     expect(html).toContain(settings.mobile.savedInfo);
-    expect(html).toContain(">끄기<");
+    expect(html).toMatch(/role="switch"[^>]*aria-checked="true"/);
   });
 
   it("Tailscale 이 없으면 안내, 두 단계, 공식 다운로드 링크와 다시 확인을 보인다", () => {
@@ -164,7 +162,7 @@ describe("Settings › 모바일(0230)", () => {
       /href="https:\/\/tailscale\.com\/download" target="_blank" rel="noreferrer"/,
     );
     expect(text).toContain(settings.mobile.needs.recheck);
-    expect(text).not.toContain(settings.mobile.turnOn);
+    expect(html).not.toContain('role="switch"');
     expect(primaryButtons(html)).toBe(1);
   });
 

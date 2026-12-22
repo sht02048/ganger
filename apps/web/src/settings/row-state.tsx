@@ -1,4 +1,4 @@
-import { Text } from "@ganger/ui";
+import { Button, Dialog, Text, type SaveState } from "@ganger/ui";
 import {
   createContext,
   use,
@@ -16,20 +16,23 @@ import {
   registerUnsavedEditsHolder,
 } from "./blocked-editor";
 import type { UnsavedGuard } from "./navigation-guard";
-import { ReportUnsavedContext, useReason, type ActionResult } from "./settings-screen";
-
-export type AutoSaveStatus = "idle" | "saving" | "saved" | "reverted";
+import {
+  ReportUnsavedContext,
+  useReason,
+  type ActionResult,
+  type UnsavedHandlers,
+} from "./settings-screen";
 
 export interface AutoSave<T> {
   value: T;
-  status: AutoSaveStatus;
+  status: SaveState;
   error: string | null;
   change: (value: T) => void;
 }
 
 export function useAutoSave<T>(saved: T, save: (value: T) => Promise<ActionResult>): AutoSave<T> {
   const [pending, setPending] = useState<{ value: T } | null>(null);
-  const [status, setStatus] = useState<AutoSaveStatus>("idle");
+  const [status, setStatus] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
   const change = useCallback(
@@ -56,33 +59,48 @@ export function useAutoSave<T>(saved: T, save: (value: T) => Promise<ActionResul
   return { value: pending === null ? saved : pending.value, status, error, change };
 }
 
-export function AutoSaveStatusText({ status }: { status: AutoSaveStatus }) {
-  const t = useTranslations("settings.status");
-  return status === "idle" ? null : t(status);
+export function useRevertedText(): (error: string) => string {
+  const t = useTranslations("settings");
+  const reason = useReason();
+  return (error) => {
+    const known = reason(error);
+    return known === t("failed") ? t("revertedRetry") : t("revertedReason", { reason: known });
+  };
 }
 
 export function RevertedMessage({ error }: { error: string | null }) {
-  const t = useTranslations("settings");
-  const reason = useReason();
+  const reverted = useRevertedText();
   if (error === null) return null;
-  const known = reason(error);
   return (
     <Text variant="meta" as="p" tone="problem" role="alert">
-      {known === t("failed") ? t("revertedRetry") : t("revertedReason", { reason: known })}
+      {reverted(error)}
     </Text>
   );
 }
 
+export function useRowSaved(): { status: SaveState; show: () => void } {
+  const [count, setCount] = useState(0);
+  const [status, setStatus] = useState<SaveState>("idle");
+  useEffect(() => {
+    if (count > 0) setStatus("saved");
+  }, [count]);
+  return {
+    status,
+    show: () => {
+      setStatus("idle");
+      setCount((n) => n + 1);
+    },
+  };
+}
+
 interface EditorSlot {
   openId: string | null;
-  blocked: boolean;
   open: (id: string) => void;
   closeAll: () => void;
 }
 
 const EditorContext = createContext<EditorSlot>({
   openId: null,
-  blocked: false,
   open: () => {},
   closeAll: () => {},
 });
@@ -134,6 +152,108 @@ export function useUnsavedHold(blockedSelector: string) {
   return { blocked, report, guard };
 }
 
+export type LeaveChoice = "save" | "discard" | "keep";
+
+function useLeaveConfirm(blockedSelector: string) {
+  const dirty = useRef(new Map<string, UnsavedHandlers>());
+  const [asking, setAsking] = useState<((choice: LeaveChoice) => void) | null>(null);
+  const [saving, setSaving] = useState(false);
+  const lastChoice = useRef<LeaveChoice | null>(null);
+  const report = useCallback((formId: string, unsaved: boolean, handlers?: UnsavedHandlers) => {
+    if (unsaved) dirty.current.set(formId, handlers ?? {});
+    else dirty.current.delete(formId);
+  }, []);
+  const saveAll = useCallback(async (): Promise<boolean> => {
+    const saves = [...dirty.current.values()].map((handlers) => handlers.save ?? null);
+    if (saves.some((save) => save === null)) {
+      document.querySelector(blockedSelector)?.querySelector("form")?.requestSubmit();
+      return false;
+    }
+    setSaving(true);
+    try {
+      const results = await Promise.all(
+        saves.map((save) => (save === null ? Promise.resolve(false) : save())),
+      );
+      return results.every(Boolean);
+    } catch {
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }, [blockedSelector]);
+  const decide = useCallback(async (): Promise<boolean> => {
+    if (dirty.current.size === 0) return true;
+    const choice = await new Promise<LeaveChoice>((resolve) => setAsking(() => resolve));
+    switch (choice) {
+      case "discard":
+        for (const handlers of dirty.current.values()) handlers.discard?.();
+        return true;
+      case "keep":
+        showBlockedEditor(blockedSelector);
+        return false;
+      case "save": {
+        const saved = await saveAll();
+        if (!saved) showBlockedEditor(blockedSelector);
+        return saved;
+      }
+    }
+  }, [blockedSelector, saveAll]);
+  const choose = useCallback(
+    (choice: LeaveChoice) => {
+      lastChoice.current = choice;
+      asking?.(choice);
+      setAsking(null);
+    },
+    [asking],
+  );
+  const hasUnsaved = useCallback(() => dirty.current.size > 0, []);
+  const finalFocus = useCallback(
+    () => (lastChoice.current === "discard" ? null : blockedEditorField(blockedSelector)),
+    [blockedSelector],
+  );
+  return { report, decide, choose, asking: asking !== null, saving, hasUnsaved, finalFocus };
+}
+
+export function LeaveConfirmDialog({
+  open,
+  saving,
+  onChoose,
+  finalFocus,
+}: {
+  open: boolean;
+  saving: boolean;
+  onChoose: (choice: LeaveChoice) => void;
+  finalFocus?: () => HTMLElement | null;
+}) {
+  const t = useTranslations("settings.leave");
+  return (
+    <Dialog
+      open={open}
+      {...(finalFocus === undefined ? {} : { finalFocus })}
+      onOpenChange={(next) => {
+        if (!next) onChoose("keep");
+      }}
+      title={t("title")}
+      description={t("body")}
+      actions={
+        <>
+          <Button onClick={() => onChoose("keep")}>{t("keep")}</Button>
+          <Button variant="danger" onClick={() => onChoose("discard")}>
+            {t("discard")}
+          </Button>
+          <Button
+            variant="primary"
+            busy={{ active: saving, label: t("saving") }}
+            onClick={() => onChoose("save")}
+          >
+            {t("save")}
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
 export function EditorProvider({
   children,
   renderGuard,
@@ -144,42 +264,56 @@ export function EditorProvider({
   blockedSelector?: string;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
-  const { blocked, report, guard } = useUnsavedHold(blockedSelector);
+  const leave = useLeaveConfirm(blockedSelector);
+  const { decide, hasUnsaved } = leave;
   const open = useCallback(
     (id: string) => {
-      if (openId !== null && openId !== id && guard.hold()) return;
-      setOpenId(id);
+      if (openId === null || openId === id || !hasUnsaved()) {
+        setOpenId(id);
+        return;
+      }
+      void decide().then((proceed) => {
+        if (proceed) setOpenId(id);
+      });
     },
-    [openId, guard],
+    [openId, decide, hasUnsaved],
   );
   const closeAll = useCallback(() => {
     setOpenId(null);
   }, []);
-  const value = useMemo(
-    () => ({ openId, blocked, open, closeAll }),
-    [openId, blocked, open, closeAll],
+  const guard = useMemo(
+    (): UnsavedGuard => ({
+      hold: () => (hasUnsaved() ? decide().then((proceed) => !proceed) : false),
+    }),
+    [decide, hasUnsaved],
   );
+  useEffect(
+    () =>
+      registerUnsavedEditsHolder({
+        warnIfUnsaved: (proceed) => {
+          if (!hasUnsaved()) return false;
+          void decide().then((go) => {
+            if (go) proceed();
+          });
+          return true;
+        },
+      }),
+    [decide, hasUnsaved],
+  );
+  const value = useMemo(() => ({ openId, open, closeAll }), [openId, open, closeAll]);
   return (
-    <ReportUnsavedContext value={report}>
+    <ReportUnsavedContext value={leave.report}>
       <EditorContext value={value}>
         {renderGuard?.(guard)}
         {children}
+        <LeaveConfirmDialog
+          open={leave.asking}
+          saving={leave.saving}
+          onChoose={leave.choose}
+          finalFocus={leave.finalFocus}
+        />
       </EditorContext>
     </ReportUnsavedContext>
-  );
-}
-
-export function useEditorBlocked(): boolean {
-  return use(EditorContext).blocked;
-}
-
-export function EditorBlockedNotice() {
-  const t = useTranslations("settings");
-  const { blocked } = use(EditorContext);
-  return (
-    <Text variant="meta" as="p" tone="problem" role="alert">
-      {blocked ? t("unsavedBlocked") : null}
-    </Text>
   );
 }
 

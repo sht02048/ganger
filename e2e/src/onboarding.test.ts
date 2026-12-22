@@ -175,7 +175,7 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
       .poll(() => getMapping(db, connectionId(), trackerProject)?.defaultRepo ?? null)
       .toBe("github:acme/web");
     await card.getByText(settings.mapping.needAgent).waitFor({ state: "detached" });
-    await card.getByRole("status").getByText(settings.mapping.status.saved).waitFor();
+    await card.getByRole("status").getByText(settings.status.saved).waitFor();
   });
 
   it("수정 폼을 저장해 닫으면 포커스가 body 가 아니라 요약에 남는다", async () => {

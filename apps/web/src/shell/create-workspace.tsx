@@ -77,14 +77,16 @@ export function CreateWorkspaceProvider({ children }: { children: ReactNode }) {
     }
     showToast(t("created", { name: result.name }));
     created.current = true;
-    const keepEditing = warnAboutUnsavedEdits();
+    const goToCreated = () => {
+      void navigate({ to: "/settings/projects", search: { ws: result.id } }).then(() => {
+        if (isAtCreatedWorkspace(window.location.href, result.id)) {
+          document.getElementById(PROJECTS_HEADING_ID)?.focus();
+        }
+      });
+    };
+    const asking = warnAboutUnsavedEdits(goToCreated);
     setOpen(false);
-    if (keepEditing) return result;
-    void navigate({ to: "/settings/projects", search: { ws: result.id } }).then(() => {
-      if (isAtCreatedWorkspace(window.location.href, result.id)) {
-        document.getElementById(PROJECTS_HEADING_ID)?.focus();
-      }
-    });
+    if (!asking) goToCreated();
     return result;
   };
 

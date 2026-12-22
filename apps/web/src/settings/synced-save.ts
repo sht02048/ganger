@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type SetStateAction } from "react";
 import { createSerialSaver } from "./serial-save";
+import type { SaveState } from "@ganger/ui";
 import type { ActionResult, SubmitState } from "./settings-screen";
 
-export type SaveStatus = "idle" | "saving" | "saved" | "reverted";
+export type SaveStatus = SaveState;
 
 export function saveStatusOf(state: SubmitState, savedOnce: boolean): SaveStatus {
   switch (state.kind) {

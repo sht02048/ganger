@@ -169,7 +169,7 @@ describe("pnpm dev:web", () => {
       const settled = async (popup: "listbox" | "dialog") => {
         await page.getByRole(popup).waitFor({ state: "detached" });
         await expect
-          .poll(() => main.getByText(settings.mapping.status.saving, { exact: true }).count(), {
+          .poll(() => main.getByText(settings.status.saving, { exact: true }).count(), {
             timeout: 30_000,
           })
           .toBe(0);
