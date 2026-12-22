@@ -34,7 +34,7 @@ import { runStatusAwaiting, useStatusName } from "../status";
 import { workspacePickerHeader } from "../shell/workspace-picker";
 import type { WorkspacePick } from "../shell/workspace-picker";
 import { PeriodPicker, periodPickerValue } from "../stats/period-picker";
-import { DEFAULT_ENDED_DAYS, endedResultOf, runWord } from "@ganger/app/runs/board";
+import { endedResultOf, runWord } from "@ganger/app/runs/board";
 import type {
   BoardRun,
   RunBoardDays,
@@ -44,13 +44,13 @@ import type {
   RunsSummary,
 } from "@ganger/app/runs/board";
 import type { ConditionKey } from "@ganger/app/runs/conditions";
+import { DEFAULT_STATS_PERIOD_DAYS } from "@ganger/app/stats/model";
 import type { StatsPeriodDays } from "@ganger/app/stats/model";
 import type { RunCondition } from "@ganger/app/runs/model";
 
 export type ClearableCondition = ConditionKey;
 
 const ALL_RUNNERS = "all";
-const DEFAULT_PERIOD_DAYS = periodPickerValue(DEFAULT_ENDED_DAYS) ?? 7;
 
 const flexibleTitleColumn = "minmax(0, 1fr)";
 const columns = [
@@ -293,7 +293,7 @@ function ListTools({
           />
         </span>
         <PeriodPicker
-          days={periodPickerValue(page.days) ?? DEFAULT_PERIOD_DAYS}
+          days={periodPickerValue(page.days) ?? DEFAULT_STATS_PERIOD_DAYS}
           onChange={(days) => onPeriodChange?.(days)}
         />
       </span>
