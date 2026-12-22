@@ -1288,6 +1288,7 @@ const styles = stylex.create({
       [breakpoints.stepsStacked]: "minmax(0, 1fr)",
     },
     justifyContent: "center",
+    alignContent: "start",
     columnGap: space.s10,
     rowGap: space.s6,
     minHeight: "100dvh",

@@ -161,7 +161,7 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
     const titleTop = await page
       .getByText(steps.github.title, { exact: true })
       .evaluate((el) => el.getBoundingClientRect().top);
-    expect(titleTop - navBox.top).toBeLessThan(160);
+    expect(titleTop - navBox.top).toBeLessThan(120);
     await nav
       .getByRole("button", { name: `1 Tracker ${onboarding.stepDone}`, exact: true })
       .waitFor();
