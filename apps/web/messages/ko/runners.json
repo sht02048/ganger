@@ -46,7 +46,7 @@
   "panel": {
     "label": "고른 러너",
     "empty": "러너를 고르면 여기에 자세히 보여요.",
-    "checkedLabel": "다시 확인을 마지막으로 시도한 때",
+    "checkedLabel": "마지막으로 연결을 확인한 때",
     "neverChecked": "아직 확인하지 않았어요",
     "lastReachedLabel": "오케스트레이터가 이 러너에 마지막으로 닿은 때",
     "lastReached": "{duration} 전에 마지막으로 닿았어요",
