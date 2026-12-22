@@ -1340,18 +1340,26 @@ describe("런 패널 취소·멈추기 자리, 시간 한 번, 허용 문구, �
         if (!(inner instanceof HTMLElement)) return false;
         if (next.getBoundingClientRect().y <= mine.getBoundingClientRect().y) return false;
         const log: number[] = [];
-        const durations = new Set<number>();
+        const slides: number[] = [];
+        const animate = inner.animate.bind(inner);
+        inner.animate = (keyframes, options) => {
+          const transform =
+            keyframes !== null && !Array.isArray(keyframes) ? keyframes["transform"] : undefined;
+          const from = Array.isArray(transform) ? String(transform[0]) : "";
+          const duration = typeof options === "object" ? options.duration : options;
+          const dy = /translate\([^,]+,\s*(-?[\d.]+)px\)/.exec(from)?.[1];
+          if (dy !== undefined && typeof duration === "number") {
+            slides.push(Math.round(Number(dy)), duration);
+            document.body.setAttribute("data-test-slides", JSON.stringify(slides));
+          }
+          return animate(keyframes, options);
+        };
         const record = () => {
           const offset = Math.round(
             inner.getBoundingClientRect().y - mine.getBoundingClientRect().y,
           );
           if (log.at(-1) !== offset) log.push(offset);
-          for (const animation of inner.getAnimations()) {
-            const timing = animation.effect?.getTiming();
-            if (typeof timing?.duration === "number") durations.add(timing.duration);
-          }
           document.body.setAttribute("data-test-neighbour", JSON.stringify(log));
-          document.body.setAttribute("data-test-durations", JSON.stringify([...durations]));
           requestAnimationFrame(record);
         };
         record();
@@ -1388,29 +1396,20 @@ describe("런 패널 취소·멈추기 자리, 시간 한 번, 허용 문구, �
       .toBeGreaterThan(1);
     await target.waitForTimeout(1_000);
     const neighbour = numbersOf(await target.locator("body").getAttribute("data-test-neighbour"));
-    const durations = numbersOf(await target.locator("body").getAttribute("data-test-durations"));
-    return { neighbour, durations };
+    const slides = numbersOf(await target.locator("body").getAttribute("data-test-slides"));
+    return { neighbour, slides };
   }
 
   it("Paused 런을 재개해 카드 높이가 바뀌면 아래 이웃 카드가 120~300ms 동안 한 번 미끄러진다(R9)", async () => {
-    const { neighbour, durations } = await resumeAndRecordNeighbour(page, "ACME-98", "ACME-99");
+    const { neighbour, slides } = await resumeAndRecordNeighbour(page, "ACME-98", "ACME-99");
     const first = neighbour[0] ?? 0;
     const last = neighbour.at(-1) ?? 0;
     expect(last).toBeLessThan(first);
-    const between = neighbour.slice(1, -1);
-    expect(between.length).toBeGreaterThanOrEqual(3);
-    for (const offset of between) {
-      expect(offset).toBeLessThan(first);
-      expect(offset).toBeGreaterThan(last);
-    }
-    for (let i = 1; i < neighbour.length; i += 1) {
-      expect(neighbour[i] ?? 0).toBeLessThan(neighbour[i - 1] ?? 0);
-    }
-    expect(durations.length).toBeGreaterThan(0);
-    for (const duration of durations) {
-      expect(duration).toBeGreaterThanOrEqual(120);
-      expect(duration).toBeLessThanOrEqual(300);
-    }
+    expect(slides).toHaveLength(2);
+    const [dy = 0, duration = 0] = slides;
+    expect(Math.abs(dy - (first - last))).toBeLessThanOrEqual(1);
+    expect(duration).toBeGreaterThanOrEqual(120);
+    expect(duration).toBeLessThanOrEqual(300);
   });
 
   it("Reduce Motion에서는 재개 뒤 아래 이웃 카드가 미끄러지지 않고 바로 바뀐다(R9)", async () => {
@@ -1422,9 +1421,10 @@ describe("런 패널 취소·멈추기 자리, 시간 한 번, 허용 문구, �
     const target = await reduced.newPage();
     target.setDefaultTimeout(30_000);
     try {
-      const { neighbour, durations } = await resumeAndRecordNeighbour(target, "ACME-88", "ACME-89");
+      const { neighbour, slides } = await resumeAndRecordNeighbour(target, "ACME-88", "ACME-89");
       expect(neighbour).toHaveLength(2);
-      expect(durations).toEqual([]);
+      expect(neighbour[1] ?? 0).toBeLessThan(neighbour[0] ?? 0);
+      expect(slides).toEqual([]);
     } finally {
       await reduced.close();
     }
