@@ -17,7 +17,7 @@ import {
   VisuallyHidden,
 } from "@ganger/ui";
 import type { PickerGroup, SelectOption } from "@ganger/ui";
-import { space } from "@ganger/ui/tokens.stylex";
+import { size, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslations } from "use-intl";
 import type { BoundProject, RunnerProjectChoice } from "@ganger/app/settings/model";
@@ -29,6 +29,7 @@ import type { SaveStatus } from "./synced-save";
 const NO_LABEL = "\u0000none";
 const SIMILAR_GROUP = "\u0000similar";
 const NO_OWNER_GROUP = "\u0000other";
+const ROUTE_COLUMN_WIDTHS = ["40%", null, null];
 
 export function RepoAdd({
   bound,
@@ -133,7 +134,7 @@ export function RepoRoutes({ count, children }: { count: number; children: React
   const t = useTranslations("settings.mapping");
   if (count === 0) return null;
   return (
-    <DataTable label={t("routesTitle")}>
+    <DataTable label={t("routesTitle")} columnWidths={ROUTE_COLUMN_WIDTHS}>
       <DataTableHead>
         <DataTableHeader>{t("routeFrom")}</DataTableHeader>
         <DataTableHeader>{t("routeTo")}</DataTableHeader>
@@ -334,5 +335,5 @@ const styles = stylex.create({
   labelSelect: { display: "flex", flexDirection: "column", gap: space.s1, minWidth: 0 },
   to: { display: "flex", flexDirection: "column", gap: space.px2, minWidth: 0 },
   repoName: { display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: space.s2 },
-  menu: { display: "inline-flex", justifyContent: "flex-end" },
+  menu: { display: "inline-flex", justifyContent: "flex-end", minWidth: size.control },
 });

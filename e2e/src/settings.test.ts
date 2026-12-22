@@ -1211,7 +1211,7 @@ describe("Settings 다시 써 본 뒤 다듬기(브라우저, GAN-141)", () => {
     }
   });
 
-  it("떠나기 확인에서 저장하고 옮기면 옮긴 화면에 '<줄 이름>을 저장했어요' 토스트가 한 번 뜬다(N2)", async () => {
+  it("떠나기 확인은 고친 줄 이름으로 묻고, 저장하고 옮기면 옮긴 화면에 '<줄 이름>을 저장했어요' 토스트가 한 번 뜬다(N2, GAN-147 T4)", async () => {
     await openSettings(page, "/settings/general");
     const main = page.getByRole("main");
     await main
@@ -1220,6 +1220,10 @@ describe("Settings 다시 써 본 뒤 다듬기(브라우저, GAN-141)", () => {
     await main.getByRole("textbox", { name: settings.workspace.maxRun }).fill("45");
     const nav = page.getByRole("navigation", { name: settings.nav.label });
     await nav.getByRole("link", { name: settings.pages.mcp }).click();
+    await page
+      .getByRole("dialog", { name: settings.leave.title })
+      .getByText("최대 실행 시간을 저장하고 옮길까요?", { exact: true })
+      .waitFor();
     await leave(settings.leave.save);
     await page.waitForURL(/\/settings\/mcp/);
     const toasts = page.getByRole("region", { name: "알림" }).getByText(/저장했어요$/u);
@@ -1298,18 +1302,21 @@ describe("Settings 다시 써 본 뒤 다듬기(브라우저, GAN-141)", () => {
       .toEqual(["fake:acme/web", "fake:acme/api"]);
   }, 60_000);
 
-  it("바로 할당 라벨 확인 대화상자는 새 라벨 이름을 문장과 위험 버튼에 넣는다(N9)", async () => {
+  it("바로 할당 라벨 확인 대화상자는 옛 라벨과 새 라벨 이름을 문장에, 새 라벨을 위험 버튼에 넣는다(N9, GAN-147 T7)", async () => {
     resetMapping();
-    saveAutoAssignLabel(db, { workspaceId, connection, labelId: toLabelId("factory") });
+    saveAutoAssignLabel(db, { workspaceId, connection, labelId: toLabelId("label-api") });
     await openSettings(page, "/settings/projects");
     const select = fill(settings.projects.autoLabelSelect, { connection: "Acme" });
     await pick(page, select, "infra");
     const confirm = page.getByRole("dialog", { name: settings.label.confirmTitle });
-    await confirm.getByText("infra 라벨이 붙은 티켓이 바로 할당돼요.", { exact: true }).waitFor();
+    await confirm
+      .getByText("이제 api 대신 infra 라벨이 붙은 티켓이 바로 할당돼요.", { exact: true })
+      .waitFor();
     await confirm.getByRole("button", { name: "infra로 바꾸기", exact: true }).waitFor();
     await confirm.getByRole("button", { name: settings.label.confirmKeep }).click();
     await confirm.waitFor({ state: "detached" });
-    expect(getAutoAssignLabel(db, workspaceId, connection)).toBe("factory");
+    expect(getAutoAssignLabel(db, workspaceId, connection)).toBe("label-api");
+    saveAutoAssignLabel(db, { workspaceId, connection, labelId: toLabelId("factory") });
   });
 
   it("레일 Settings 는 빈 /settings 를 거치지 않고 바로 일반 화면으로 간다(N11)", async () => {
@@ -1324,5 +1331,113 @@ describe("Settings 다시 써 본 뒤 다듬기(브라우저, GAN-141)", () => {
       (url) => url.pathname === "/settings/general" && url.searchParams.get("ws") === workspaceId,
     );
     await page.getByRole("heading", { level: 1, name: settings.pages.general }).waitFor();
+  });
+});
+
+describe("Settings 세 번째 리뷰 다듬기(브라우저, GAN-147)", () => {
+  const boxOf = async (target: Locator) => {
+    const box = await target.boundingBox();
+    if (box === null) throw new Error("보이지 않는다");
+    return box;
+  };
+
+  const cardPadding = (inner: Locator) =>
+    inner.evaluate((node) => {
+      let card = node.parentElement;
+      while (card !== null && getComputedStyle(card).backgroundColor === "rgba(0, 0, 0, 0)") {
+        card = card.parentElement;
+      }
+      if (card === null) throw new Error("카드가 없다");
+      const outer = card.getBoundingClientRect();
+      const content = node.getBoundingClientRect();
+      return { top: content.top - outer.top, bottom: outer.bottom - content.bottom };
+    });
+
+  it("바로 할당 라벨을 바꿔 확인하면 '저장했어요'가 그 줄 상태 칸에 떠도 아래 줄이 움직이지 않는다(T1)", async () => {
+    resetMapping();
+    saveAutoAssignLabel(db, { workspaceId, connection, labelId: toLabelId("label-api") });
+    try {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await openSettings(page, "/settings/projects");
+      const main = page.getByRole("main");
+      const below = main.getByRole("link", { name: /^Web/u });
+      const before = (await boxOf(below)).y;
+      const select = fill(settings.projects.autoLabelSelect, { connection: "Acme" });
+      const selectBox = await boxOf(page.getByRole("combobox", { name: select }));
+      await pick(page, select, "infra");
+      const confirm = page.getByRole("dialog", { name: settings.label.confirmTitle });
+      await confirm.getByRole("button", { name: "infra로 바꾸기", exact: true }).click();
+      const saved = main.getByRole("status").getByText(settings.status.saved, { exact: true });
+      await saved.waitFor();
+      expect((await boxOf(below)).y).toBe(before);
+      const savedBox = await boxOf(saved);
+      expect(savedBox.x + savedBox.width).toBeLessThanOrEqual(selectBox.x + 1);
+      expect(
+        Math.abs(savedBox.y + savedBox.height / 2 - (selectBox.y + selectBox.height / 2)),
+      ).toBeLessThanOrEqual(2);
+      await expect.poll(() => getAutoAssignLabel(db, workspaceId, connection)).toBe("label-infra");
+    } finally {
+      saveAutoAssignLabel(db, { workspaceId, connection, labelId: toLabelId("factory") });
+    }
+  });
+
+  it("저장소 표 카드의 위·아래 안쪽 여백이 같다(T2)", async () => {
+    resetMapping();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openSettings(page, projectPath);
+    const table = page.getByRole("table", { name: settings.mapping.routesTitle });
+    await table.waitFor();
+    const padding = await cardPadding(table);
+    expect(padding.top).toBeGreaterThan(0);
+    expect(Math.abs(padding.top - padding.bottom)).toBeLessThanOrEqual(1);
+  });
+
+  it("메뉴가 있는 저장소 줄을 빼도 '이 저장소로' 열이 옆으로 가지 않는다(T6)", async () => {
+    replaceMapping(db, {
+      connection,
+      trackerProject,
+      agent: toAgentId("claude"),
+      repos: [
+        { project: toRunnerProjectId("fake:acme/web"), isDefault: true, labelId: null },
+        { project: toRunnerProjectId("fake:acme/api"), isDefault: false, labelId: null },
+      ],
+    });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openSettings(page, projectPath);
+    const table = page.getByRole("table", { name: settings.mapping.routesTitle });
+    const toColumn = table.getByRole("columnheader", { name: settings.mapping.routeTo });
+    const before = (await boxOf(toColumn)).x;
+    await page
+      .getByRole("button", { name: fill(settings.mapping.rowMenu, { repo: "acme/api" }) })
+      .click();
+    await page.getByRole("menuitem", { name: settings.mapping.remove }).click();
+    await expect.poll(() => savedRepos().map((r) => r.project)).toEqual(["fake:acme/web"]);
+    await table.getByRole("row").nth(2).waitFor({ state: "detached" });
+    expect(Math.abs((await boxOf(toColumn)).x - before)).toBeLessThanOrEqual(1);
+  });
+
+  it("저장소 더하기 메뉴는 내용 높이라 마지막 줄과 바닥 줄 사이가 16px 이하이고, 찾는 것이 없을 때만 빈 안내가 자리를 차지한다(T8)", async () => {
+    resetMapping();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openSettings(page, projectPath);
+    await page
+      .getByRole("button", { name: fill(settings.mapping.addLabel, { project: "Web" }) })
+      .click();
+    const options = page.getByRole("option");
+    await options.first().waitFor();
+    const last = await boxOf(options.last());
+    const footer = await boxOf(
+      page.getByText(settings.mapping.pickMissing, { exact: true }).locator(".."),
+    );
+    expect(footer.y - (last.y + last.height)).toBeLessThanOrEqual(16);
+    const list = page.getByRole("listbox");
+    const minHeight = await list.evaluate((node) => getComputedStyle(node).minHeight);
+    expect(["0px", "auto"]).toContain(minHeight);
+    await page
+      .getByRole("combobox", { name: settings.mapping.pickSearchLabel })
+      .fill("없는-저장소");
+    const empty = page.getByText(settings.mapping.pickEmpty, { exact: true });
+    await empty.waitFor();
+    expect(await empty.evaluate((node) => getComputedStyle(node).position)).toBe("static");
   });
 });
