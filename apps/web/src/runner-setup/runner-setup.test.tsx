@@ -94,13 +94,13 @@ describe("러너 고르기 화면(0095)", () => {
     expect(body.replace(/<li[^>]*>.*?<\/li>/g, "")).toBe("");
   });
 
-  it("고르기 화면에는 접는 칸 없이 계속 버튼 옆 링크로 직접 입력 화면을 연다", () => {
+  it("고르기 화면에는 접는 칸 없이 계속 버튼 옆 링크로 직접 입력 화면을 열고, 계속 버튼은 줄 끝에 둔다(GAN-142)", () => {
     const html = render();
     expect(html).not.toContain("<details");
     expect(html).not.toContain('aria-label="manual-form"');
     const shown = text(html);
-    expect(shown.indexOf("이 방법으로 계속")).toBeLessThan(
-      shown.indexOf("ssh 설정을 이미 해 뒀나요?"),
+    expect(shown.indexOf("ssh 설정을 이미 해 뒀나요?")).toBeLessThan(
+      shown.indexOf("이 방법으로 계속"),
     );
     expect(html).toMatch(/<a href="\/onboarding\?step=3&amp;direct=true"[^>]*>주소 직접 입력하기/);
   });

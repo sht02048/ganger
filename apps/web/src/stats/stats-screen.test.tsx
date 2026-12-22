@@ -227,16 +227,16 @@ describe("Stats 화면(0072)", () => {
     expect(text(render(seeded()))).not.toContain("이름을 누르면");
   });
 
-  it("왜 실패했나요 아래 'Failed 런 보기'는 Stats 기간의 Failed 런을 여는 링크다", () => {
-    const failedRunsHref = (days: StatsPeriodDays) => `/runs?f=failed&days=${days}`;
+  it("왜 실패했나요 아래 'Failed 런 보기'는 Stats 기간의 문제 런을 여는 링크다", () => {
+    const failedRunsHref = (days: StatsPeriodDays) => `/runs?view=problem&days=${days}`;
     const html = render(seeded(7), { failedRunsHref });
     const failures = between(html, "왜 실패했나요</h2>", "나눠 보기");
-    expect(failures).toMatch(/<a href="\/runs\?f=failed&amp;days=7"[^>]*>Failed 런 보기<\/a>/);
+    expect(failures).toMatch(/<a href="\/runs\?view=problem&amp;days=7"[^>]*>Failed 런 보기<\/a>/);
     expect(render(seeded())).not.toContain("Failed 런 보기");
   });
 
   it("기간에 Failed 런이 없으면 'Failed 런 보기'를 두지 않는다", () => {
-    const failedRunsHref = () => "/runs?f=failed";
+    const failedRunsHref = () => "/runs?view=problem";
     const html = render(
       loadStatsPage(seedStatsDatabase(), undefined, new Date("2027-01-01T00:00:00Z"), "UTC", 14),
       { failedRunsHref },

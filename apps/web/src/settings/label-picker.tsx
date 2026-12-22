@@ -73,6 +73,7 @@ export function AutoAssignLabelPicker({
   selectLabel,
   showReload = true,
   confirmChange = false,
+  fill = false,
 }: {
   ws: string;
   label: ConnectionLabel;
@@ -81,6 +82,7 @@ export function AutoAssignLabelPicker({
   selectLabel: string;
   showReload?: boolean;
   confirmChange?: boolean;
+  fill?: boolean;
 }) {
   const t = useTranslations("settings.label");
   const labelReason = useLabelReason();
@@ -195,7 +197,7 @@ export function AutoAssignLabelPicker({
         }
       />
       <div {...stylex.props(styles.controls)}>
-        <span {...stylex.props(styles.select)}>
+        <span {...stylex.props(styles.select, fill && styles.selectFill)}>
           <Select
             aria-label={selectLabel}
             {...(gone ? { "aria-describedby": goneId } : {})}
@@ -250,4 +252,5 @@ const styles = stylex.create({
     rowGap: space.s2,
   },
   select: { flexGrow: 1, flexBasis: size.labelSelectWidth, maxWidth: size.formWidth, minWidth: 0 },
+  selectFill: { flexBasis: "100%", maxWidth: "none" },
 });

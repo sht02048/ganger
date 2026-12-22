@@ -33,3 +33,9 @@ export const DEMO_WORKSPACE_BRIEF = {
     "Run the project checks and write their results in the pull request body.",
   ].join("\n"),
 };
+
+export const DEMO_VANISHED_LOG: ReadonlyArray<string> = [
+  "$ pnpm test",
+  "✗ 2 of 42 tests failed in src/export.test.ts",
+  "Error: the agent process exited (code 137) before sending a completion report",
+];

@@ -385,7 +385,10 @@ export function pendingInput(db: Database, runId: RunId): InputWait | null {
   return oldestPendingInput(db, runId)?.input ?? null;
 }
 
-function oldestPendingInput(db: Database, runId: RunId): { at: Date; input: InputWait } | null {
+export function oldestPendingInput(
+  db: Database,
+  runId: RunId,
+): { at: Date; input: InputWait } | null {
   const inputs: Array<{ at: Date; input: InputWait }> = [];
   for (const q of listRunQuestions(db, runId)) {
     if (q.answer !== null && q.answer.sentAt !== null) continue;

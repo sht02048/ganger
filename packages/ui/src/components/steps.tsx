@@ -32,6 +32,15 @@ export function StepNav({ label, title, children }: StepNavProps) {
   );
 }
 
+export function StepActions({ start, children }: { start?: ReactNode; children: ReactNode }) {
+  return (
+    <div data-step-actions="" {...stylex.props(styles.stepActions)}>
+      {start}
+      <div {...stylex.props(styles.stepActionsEnd)}>{children}</div>
+    </div>
+  );
+}
+
 export interface StepNavItemProps {
   number: number;
   name: ReactNode;
@@ -189,6 +198,23 @@ export function ChecklistItem({
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } });
 
 const styles = stylex.create({
+  stepActions: {
+    position: "sticky",
+    bottom: 0,
+    zIndex: 1,
+    display: "flex",
+    alignItems: "center",
+    gap: space.s3,
+    paddingBlock: space.s4,
+    backgroundColor: colors.bgCanvas,
+  },
+  stepActionsEnd: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: space.s3,
+    marginInlineStart: "auto",
+  },
   nav: { display: "flex", flexDirection: "column", gap: space.s6 },
   navTitle: { display: { default: null, [breakpoints.stepsStacked]: "none" } },
   nameNarrowHidden: {

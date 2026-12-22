@@ -67,7 +67,9 @@ import {
   ONBOARDING_PATH,
   ONBOARDING_STEPS,
   missingMappingParts,
+  leavesOnboarding,
   onboardingRedirect,
+  setupFinishedCookie,
   resolveStep,
   serviceInstallCommand,
   stepPassed,
@@ -372,6 +374,16 @@ describe("온보딩으로 보내기", () => {
   });
 });
 
+describe("설정을 마친 뒤 온보딩 떠나기(GAN-142 P7)", () => {
+  it("서버 설정이 끝났어도 설정 마치기를 누른 표시가 없으면 온보딩에 남는다", () => {
+    expect(leavesOnboarding(false, undefined)).toBe(false);
+    expect(leavesOnboarding(true, undefined)).toBe(false);
+    expect(leavesOnboarding(false, "1")).toBe(false);
+    expect(leavesOnboarding(true, "1")).toBe(true);
+    expect(setupFinishedCookie()).toMatch(/^ganger-setup-finished=1; Path=\/;/u);
+  });
+});
+
 describe("확인이 실패한 단계", () => {
   it("트래커 연결 확인이 실패하면 저장하지 않고 다음으로 갈 수 없다", async () => {
     const f = fixture();
@@ -538,7 +550,7 @@ describe("확인이 실패한 단계", () => {
     expect(isDisabled(nextButton(html, "다음"))).toBe(false);
     const shown = text(html);
     expect(shown).toContain("runner-a 러너가 준비됐어요");
-    expect(shown).toContain("factory@runner-a.example.com · capacity 2");
+    expect(shown).toContain("factory@runner-a.example.com · 자리 2");
     expect(shown).toContain("러너에 닿았어요 · orca 1.4.258");
     expect(html).not.toContain('name="sshTarget"');
     const labels = buttonsOf(html).map((b) => `${b.variant}:${b.label}`);
@@ -947,6 +959,11 @@ describe("다섯 단계를 마치기", () => {
     expect(after.install.githubToken).toBe(false);
     expect(stepPassed(after, "github")).toBe(true);
     const connected = render(after, "github", [], github);
+    const connectedText = text(connected);
+    expect(connectedText).toContain(settingsMessages.settings.githubAuth.connectedTitle);
+    expect(connectedText).toContain("계정을 Ganger가 알아서 써요");
+    expect(connectedText).not.toMatch(/계정을 골라요|계정을 고르/u);
+    expect(connected).not.toMatch(/<select|role="combobox"/u);
     expect(buttonsOf(connected).find((b) => b.label === "다시 확인")?.variant).toBe("secondary");
     expect(isDisabled(nextButton(connected, "다음"))).toBe(false);
   });

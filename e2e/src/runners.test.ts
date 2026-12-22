@@ -242,6 +242,42 @@ describe("Runners 다듬기(브라우저, GAN-125)", () => {
     expect(layout).toEqual({ textOverflow: "clip", clipped: false });
   });
 
+  it("900px에서 행의 문제 문장이 자리·사용량 열과 겹치지 않는다(GAN-140 M3)", async (context) => {
+    const page = await openPage(context.task.name, { width: 900, height: 800 });
+    await page.goto(`/runners?ws=${workspaceId}&sel=${selectedRunner}`);
+    await hydrated(page);
+
+    const row = page.getByRole("option").filter({ has: page.locator(`#runner-${selectedRunner}`) });
+    const boxes = await row.locator('[data-columns="responsive"]').evaluate((grid) => {
+      const sentence = grid.querySelector("[data-runner-sentence] > *");
+      if (sentence === null) throw new Error("runner sentence not found");
+      const range = document.createRange();
+      range.selectNodeContents(sentence);
+      const text = [...range.getClientRects()].map((rect) => ({
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+      }));
+      const cells = [...grid.children].slice(1, 3).map((cell) => {
+        const rect = cell.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+      });
+      return { text, cells };
+    });
+    expect(boxes.text.length).toBeGreaterThan(0);
+    const overlaps = boxes.text.flatMap((line) =>
+      boxes.cells.filter(
+        (cell) =>
+          line.left < cell.right - 1 &&
+          cell.left < line.right - 1 &&
+          line.top < cell.bottom - 1 &&
+          cell.top < line.bottom - 1,
+      ),
+    );
+    expect({ overlaps, boxes }).toMatchObject({ overlaps: [] });
+  });
+
   it("러너 추가 패널은 열면 제목에 포커스하고, 이 방법으로 계속이 주 버튼, 주소 직접 입력은 보조 링크, 범례는 누를 수 없는 글이다(E8)", async (context) => {
     const page = await openPage(context.task.name, { width: 1280, height: 900 });
     await page.goto(`/runners?ws=${workspaceId}`);

@@ -12,6 +12,7 @@ import {
   summarizeEnded,
 } from "./board.js";
 import type { BoardRun, WaitingFor } from "./board.js";
+import { DEFAULT_STATS_PERIOD_DAYS } from "../stats/model.js";
 
 type OpenRun = Exclude<BoardRun, { state: "ended" }>;
 
@@ -27,6 +28,7 @@ const base = {
   attention: false,
   runnerId: "a",
   waitingFor: null,
+  waitingMs: null,
   handledInput: null,
 };
 
@@ -166,8 +168,9 @@ describe("상태 한 마디", () => {
     expect(runWord({ ...active("c", "running"), cancelling: true })).toBe("cancelling");
   });
 
-  it("끝난 런의 기본 기간은 7일이다(운영자 결정 2026-11-22)", () => {
-    expect(DEFAULT_ENDED_DAYS).toBe(7);
+  it("끝난 런의 기본 기간은 Stats와 같은 14일이다(GAN-140)", () => {
+    expect(DEFAULT_ENDED_DAYS).toBe(DEFAULT_STATS_PERIOD_DAYS);
+    expect(DEFAULT_ENDED_DAYS).toBe(14);
   });
 });
 

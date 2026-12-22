@@ -184,7 +184,7 @@
     "title": "이 런을 취소할까요?",
     "body": "에이전트를 멈추고 런을 끝내요. 끝낸 런은 되돌릴 수 없어요.",
     "confirm": "런 취소하기",
-    "dismiss": "닫기",
+    "dismiss": "그대로 두기",
     "requested": "취소를 요청했어요."
   },
   "blockerWait": {

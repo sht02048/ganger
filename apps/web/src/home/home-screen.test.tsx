@@ -1481,6 +1481,28 @@ describe("Dashboard 멈추기·재개(0118)", () => {
       homeJson.card.pauseFailed.replace("{reason}", domain.runControlFailure["agent-not-running"]),
     );
   });
+
+  it("재개를 요청한 동안 Paused 카드는 같은 자리의 재개하기 버튼을 바쁜 상태로 두고 아래 줄에 글을 더하지 않는다(GAN-137 H4)", () => {
+    const { db, id } = pausedPage();
+    const before = row(
+      section(render(loadHomePage(db, "ws-commerce", now, "UTC")), homeJson.column.running),
+      "ACME-10",
+    );
+    requestRunControl(db, id, "resume", minutes(110));
+    const pending = row(
+      section(render(loadHomePage(db, "ws-commerce", now, "UTC")), homeJson.column.running),
+      "ACME-10",
+    );
+    expect(actionsOf(before)).toEqual([{ variant: "secondary", label: homeJson.card.resume }]);
+    expect(actionsOf(pending)).toEqual([{ variant: "secondary", label: homeJson.card.resuming }]);
+    expect(pending).toMatch(/<button[^>]*aria-busy="true"/);
+    expect(before).not.toMatch(/<button[^>]*aria-busy="true"/);
+    const shown = (html: string) =>
+      text(html.replace(/<span[^>]*aria-hidden="true"[^>]*>[^<]*<\/span>/g, ""));
+    expect(shown(pending)).toBe(
+      shown(before).replace(homeJson.card.resume, homeJson.card.resuming),
+    );
+  });
 });
 
 describe("끊긴 동안의 카드(GAN-6)", () => {

@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest"
 import type { TestContext } from "vitest";
 import shell from "../../apps/web/messages/ko/shell.json" with { type: "json" };
 import tickets from "../../apps/web/messages/ko/tickets.json" with { type: "json" };
+import { PENDING_SHOW_AFTER_MS } from "../../apps/web/src/shell/navigation-pending.js";
 import { TRACKER_DELAY_MS } from "./browser/slow-tracker-adapters.js";
 import { navigationWorkspace, startNavigationWorld, watchedTicket } from "./navigation-world.js";
 import type { NavigationWorld } from "./navigation-world.js";
@@ -21,6 +22,8 @@ import {
   watchPendingBar,
   waitForScreen,
 } from "./navigation-timing.js";
+
+const PENDING_DIM_CHECK_MS = PENDING_SHOW_AFTER_MS + 100;
 
 const resultsDir = fileURLToPath(new URL("../test-results", import.meta.url));
 
@@ -150,6 +153,26 @@ describe("원격에서 화면 옮기기(브라우저, 0122)", () => {
       page.getByRole("navigation", { name: shell.nav.label }).locator("[data-rail-current]");
     expect(await current().getAttribute("href")).toMatch(/^\/runs(\?|$)/);
     expect(await page.getByRole("heading", { level: 1 }).first().textContent()).toBe("Runs");
+    const rail = page.getByRole("navigation", { name: shell.nav.label });
+    expect(await rail.locator('[aria-current="page"]').count()).toBe(1);
+    expect(await rail.locator('[aria-current="page"]').getAttribute("href")).toMatch(
+      /^\/runs(\?|$)/,
+    );
+    await page.waitForTimeout(PENDING_DIM_CHECK_MS);
+    const body = await page.locator("main").evaluate((main) => {
+      const box = main.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      const blocked =
+        hit === null ||
+        !main.contains(hit) ||
+        getComputedStyle(hit).pointerEvents === "none" ||
+        hit.closest("[inert]") !== null;
+      let opacity = 1;
+      for (let node: Element | null = hit; node !== null; node = node.parentElement)
+        opacity *= Number(getComputedStyle(node).opacity);
+      return { blocked, dimmed: opacity < 1 };
+    });
+    expect(!body.blocked || body.dimmed).toBe(true);
     const sample = await navigation;
 
     expect(sample.ms).toBeGreaterThanOrEqual(TRACKER_DELAY_MS);

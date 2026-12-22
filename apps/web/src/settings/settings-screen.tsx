@@ -504,7 +504,12 @@ export function RunnerForm({
         </>
       )}
       <SubmitError state={submit.state} />
-      <div {...stylex.props(styles.formActions, onClose !== undefined && styles.formActionsEnd)}>
+      <div
+        {...stylex.props(
+          styles.formActions,
+          (onClose !== undefined || direct) && styles.formActionsEnd,
+        )}
+      >
         {onClose === undefined ? null : <Button onClick={onClose}>{t("close")}</Button>}
         <Button
           variant={primary ? "primary" : "secondary"}

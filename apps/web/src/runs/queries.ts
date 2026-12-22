@@ -31,7 +31,6 @@ export interface RunsListParams extends RunBoardConditions {
   ws: string | undefined;
   ended: number;
   view?: RunListView;
-  failedOnly?: boolean;
 }
 
 export function runsListQuery(params: RunsListParams, timeZone: string) {

@@ -8,11 +8,21 @@ import { ScreenMessages, defaultLocale } from "../i18n";
 import { onboardingMessages } from "../onboarding/messages";
 import { rememberSetupFinished } from "../home/ready-notice";
 import { PRELOAD_FRESH_MS } from "../query/query-client";
-import { HOME_PATH, ONBOARDING_PATH, resolveStep, stepToPin } from "../onboarding/model";
+import {
+  HOME_PATH,
+  ONBOARDING_PATH,
+  resolveStep,
+  setupFinishedCookie,
+  stepToPin,
+} from "../onboarding/model";
 import { OnboardingScreen } from "../onboarding/onboarding-screen";
 import type { OnboardingActions } from "../onboarding/onboarding-screen";
 import type { DirectEntry } from "../runner-setup/runner-setup";
-import { getOnboardingPage, setUpWorkspace } from "../server/onboarding-functions";
+import {
+  getOnboardingFinished,
+  getOnboardingPage,
+  setUpWorkspace,
+} from "../server/onboarding-functions";
 import { runnerSetupMessages } from "../runner-setup/messages";
 import { useRunnerSetupActions } from "../runner-setup/use-runner-setup-actions";
 import {
@@ -37,6 +47,11 @@ export const Route = createFileRoute("/onboarding")({
     from: z.literal("settings").optional().catch(undefined),
     ws: z.string().optional().catch(undefined),
   }),
+  beforeLoad: async ({ cause, search }) => {
+    if (cause === "enter" && search.from !== "settings" && (await getOnboardingFinished())) {
+      throw redirect({ to: HOME_PATH, replace: true });
+    }
+  },
   loaderDeps: ({ search }) => ({ step: search.step, from: search.from, ws: search.ws }),
   preloadStaleTime: PRELOAD_FRESH_MS,
   loader: async ({ deps }) => {
@@ -116,6 +131,7 @@ function OnboardingRoute() {
           : {})}
         onFinish={() => {
           rememberSetupFinished();
+          document.cookie = setupFinishedCookie();
           showToast(t("finished"));
           void navigate({ to: HOME_PATH });
         }}
