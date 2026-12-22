@@ -200,23 +200,27 @@ export function AgentMessageForm({
             placeholder={t("placeholder")}
           />
         </Field>
-        <Actions>
-          <Button
-            type="submit"
-            variant="secondary"
-            busy={{ active: submit === "sending", label: t("sending") }}
+        <div {...stylex.props(styles.footer)}>
+          <Text
+            variant="meta"
+            as="p"
+            role="status"
+            {...(problem ? { tone: "problem" as const } : {})}
           >
-            {t("send")}
-          </Button>
-        </Actions>
-        <Text
-          variant="meta"
-          as="p"
-          role="status"
-          {...(problem ? { tone: "problem" as const } : {})}
-        >
-          {result}
-        </Text>
+            {result}
+          </Text>
+          <div {...stylex.props(styles.footerEnd)}>
+            <Actions placement="end">
+              <Button
+                type="submit"
+                variant="secondary"
+                busy={{ active: submit === "sending", label: t("sending") }}
+              >
+                {t("send")}
+              </Button>
+            </Actions>
+          </div>
+        </div>
       </form>
     </Card>
   );
@@ -229,4 +233,13 @@ const styles = stylex.create({
     gap: space.s3,
     minWidth: 0,
   },
+  footer: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: space.s3,
+    minWidth: 0,
+  },
+  footerEnd: { marginInlineStart: "auto" },
 });

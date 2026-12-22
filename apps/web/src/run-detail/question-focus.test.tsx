@@ -28,6 +28,7 @@ const resolved = () => Promise.resolve();
 const waiting: RunDetail = {
   id: "run-1",
   now: "2026-11-23T00:10:00.000Z",
+  ticketId: '["linear","ACME-11"]',
   ticketKey: "ACME-11",
   ticketTitle: "제목",
   trackerProject: "Web",

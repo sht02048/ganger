@@ -30,6 +30,7 @@ import { loadV1TicketLink, parseV1RunAction, toV1RunDetail } from "./run-actions
 const detail: RunDetail = {
   id: "run-1",
   now: "2026-11-23T00:00:00.000Z",
+  ticketId: '["linear","ACME-1"]',
   ticketKey: "ACME-1",
   ticketTitle: "제목",
   trackerProject: "Web",

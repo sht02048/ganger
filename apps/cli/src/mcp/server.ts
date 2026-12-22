@@ -302,7 +302,8 @@ export function createMcpServer(context: McpContext): GangerMcp {
     ({ runId }) => {
       const page = loadRunDetail(context.db, runId, context.now());
       if (page.kind === "not-found") return failure(`No run has the id "${runId}".`);
-      return result(context, { run: { ...page.run, log: logView(page.run.log) } });
+      const { ticketId: _ticketId, ...run } = page.run;
+      return result(context, { run: { ...run, log: logView(run.log) } });
     },
   );
 
