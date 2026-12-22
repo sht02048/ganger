@@ -685,6 +685,7 @@ function withEndedPr(page: HomePage, pullRequest: HomeRun["pullRequest"]): HomeP
 const sheet = homeJson.sheet;
 
 const waitingName = `${sheet.tabs.question} · ${sheet.questionDot.answer}`;
+const permissionName = `${sheet.tabs.question} · ${sheet.questionDot.permission}`;
 
 describe("Dashboard 패널 아이콘 탭(티켓 0199, GAN-17)", () => {
   it("「런」·「질문」·「PR」을 아이콘만으로 그리고 이름은 aria-label 로 읽는다", async () => {
@@ -759,9 +760,11 @@ describe("Dashboard 패널 아이콘 탭(티켓 0199, GAN-17)", () => {
     draw(page);
     await openSummary(targetRun(page).id);
     expect(selectedTab()).toBe(sheet.tabs.run);
-    const question = tabNamed(waitingName);
+    const question = tabNamed(permissionName);
     expect(question.querySelector("[data-tab-dot]")?.getAttribute("data-tab-dot")).toBe("answer");
-    expect(panelOf(tabNamed(sheet.tabs.run)).textContent).toContain(sheet.timeline.waitingAnswer);
+    const runText = panelOf(tabNamed(sheet.tabs.run)).textContent;
+    expect(runText).toContain(sheet.timeline.waitingPermission);
+    expect(runText).not.toContain(sheet.timeline.waitingAnswer);
     await press(question);
     expect(panelOf(question).textContent).toContain(homeJson.permission.sendWithoutReason);
     expect(panelOf(tabNamed(sheet.tabs.run)).textContent).not.toContain(
@@ -1963,7 +1966,7 @@ describe("Dashboard 런 패널 행동(GAN-122)", () => {
     const tail = lastEvent();
     expect(tail?.getAttribute("data-event")).toBe("disconnected");
     expect(tail?.textContent).toContain(timeline.disconnectedNow);
-    expect(tail?.textContent).toContain("27분");
+    expect(tail?.textContent).not.toContain("27분");
     const runners = [...actionRow().querySelectorAll("a")].find(
       (link) => link.textContent === sheet.viewRunners,
     );
@@ -1995,7 +1998,7 @@ describe("Dashboard 런 패널 행동(GAN-122)", () => {
     expect(events[2]?.textContent).toContain(timeline.unpaused);
     const tail = lastEvent();
     expect(tail?.textContent).toContain(timeline.pausedNow);
-    expect(tail?.textContent).toContain("8분");
+    expect(tail?.textContent).not.toContain("8분");
     expect(tail?.textContent).toContain(domain.pauseSource.runner);
   });
 
@@ -2032,18 +2035,21 @@ describe("Dashboard 런 패널 행동(GAN-122)", () => {
     });
   }
 
-  it("재개가 끝나 멈추기 버튼이 생기면 포커스가 멈추기로 간다(B7)", async () => {
+  it("재개하는 동안 포커스는 재개하는 중 버튼에 남고, 재개가 끝나 멈추기가 되면 그 버튼에 그대로 있다(B7, GAN-145 R4)", async () => {
     const page = drawWith(pausedRun, { onControl: () => Promise.resolve("requested") });
     await openSummary(pausedRun.id);
-    await press(dialogButton(homeJson.card.resume));
+    const resume = dialogButton(homeJson.card.resume);
+    resume.focus();
+    await press(resume);
     const pending: HomeRun = {
       ...pausedRun,
       control: { control: "resume", status: "pending" },
     };
     draw({ ...page, running: [pending] }, { onControl: () => Promise.resolve("requested") });
     await settle();
-    const status = actionRow().querySelector('[role="status"]');
-    expect(document.activeElement).toBe(status);
+    expect(document.activeElement).toBe(resume);
+    expect(resume.getAttribute("aria-busy")).toBe("true");
+    expect(actionRow().querySelector('[role="status"]')?.textContent).toBe(homeJson.card.resuming);
     draw(
       { ...page, running: [{ ...baseRun("run-paused", "ACME-61"), state: "running" }] },
       { onControl: () => Promise.resolve("requested") },
@@ -2140,7 +2146,7 @@ describe("Dashboard 런 패널 행동(GAN-122)", () => {
     expect(timelineText.split(timeline.paused).length - 1).toBe(1);
     const tail = lastEvent();
     expect(tail?.textContent).toContain(timeline.pausedNow);
-    expect(tail?.textContent).toContain("8분");
+    expect(tail?.textContent).not.toContain("8분");
   });
 
   function headStatus(): Element | null | undefined {

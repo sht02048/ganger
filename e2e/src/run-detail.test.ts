@@ -94,6 +94,9 @@ let resentRun: RunId;
 let pausedRun: RunId;
 let failedRun: RunId;
 let denyNameRun: RunId;
+let alignPermissionRun: RunId;
+let alignQuestionRun: RunId;
+let disconnectedCancelRun: RunId;
 
 const fakeAdapters: Plugin = {
   name: "e2e-fake-adapters",
@@ -190,14 +193,22 @@ describe("Run 상세 보내기 뒤 포커스와 안내(브라우저, 0051)", () 
     await expect.poll(focusedStatusText).toBe(run.permission.denied);
   });
 
-  it("런 취소를 키보드로 확인하면 포커스가 상태 줄의 role=status 로 간다", async () => {
+  it("런 취소를 키보드로 확인하면 취소 중을 상태 줄에 알리고 포커스는 링 없이 페이지 제목에 가서 Canceled 뒤에도 남는다(GAN-145 R1)", async () => {
     await open(cancelRun);
     await page.getByRole("button", { name: run.cancel.trigger }).press("Enter");
     const dialog = page.getByRole("dialog", { name: run.cancel.title });
     await dialog.getByRole("button", { name: run.cancel.confirm }).press("Enter");
 
     await page.getByRole("status").getByText(run.cancelPending, { exact: true }).waitFor();
-    await expect.poll(focusedStatusText).toBe(run.cancelPending);
+    const title = page.getByRole("heading", { level: 1 });
+    await expect.poll(() => title.evaluate((node) => node === document.activeElement)).toBe(true);
+    expect(await focusedTitleLook()).toEqual({ visible: false, outline: "none", empty: false });
+
+    ok(changeRunState(db, cancelRun, { to: "ended", agentResult: "canceled", prState: "none" }));
+    await page.getByRole("status").getByText(run.cancelPending).waitFor({ state: "detached" });
+    await page.waitForTimeout(500);
+    expect(await title.evaluate((node) => node === document.activeElement)).toBe(true);
+    expect(await focusedTitleLook()).toEqual({ visible: false, outline: "none", empty: false });
   });
 
   it("워크트리 지우기를 키보드로 확인하면 버튼 대신 지우는 중이 상태 줄의 role=status 에 보이고 포커스가 그리로 간다 (0145 R7-3)", async () => {
@@ -507,6 +518,78 @@ describe("Run 상세 띠와 보내기 카드 자리(브라우저, GAN-138)", () 
   });
 });
 
+describe("Run 상세 답 카드 끝·거절 자리·끊긴 런 취소(브라우저, GAN-145)", () => {
+  it.each([1280, 1920])(
+    "Permission·Question 카드 오른쪽 끝이 아래 에이전트에게 보내기 카드와 같다(R2, 폭 %i)",
+    async (width) => {
+      await page.setViewportSize({ width, height: 900 });
+      for (const [runId, title] of [
+        [alignPermissionRun, run.permission.title],
+        [alignQuestionRun, run.question.title],
+      ] as const) {
+        await open(runId);
+        const waiting = await box(page.getByRole("region", { name: title, exact: true }));
+        const message = await box(
+          page.getByRole("region", { name: run.agentMessage.title, exact: true }),
+        );
+        expect(Math.abs(waiting.right - message.right)).toBeLessThanOrEqual(1);
+        expect(Math.abs(waiting.left - message.left)).toBeLessThanOrEqual(1);
+      }
+    },
+  );
+
+  it("Permission 거절 버튼은 카드 바닥줄 오른쪽 끝에 있다(R3)", async () => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open(alignPermissionRun);
+    const card = page.getByRole("region", { name: run.permission.title, exact: true });
+    const deny = await box(
+      card.getByRole("button", { name: run.permission.denyWithoutReason, exact: true }),
+    );
+    const field = await box(card.getByRole("textbox", { name: run.permission.reasonLabel }));
+    expect(Math.abs(deny.right - field.right)).toBeLessThanOrEqual(1);
+    expect(deny.left).toBeGreaterThan(field.left + 1);
+    expect(deny.top).toBeGreaterThan(field.bottom);
+    const lowest = await card.evaluate((node) =>
+      Math.max(
+        ...[...node.querySelectorAll("form *")].map(
+          (child) => child.getBoundingClientRect().bottom,
+        ),
+      ),
+    );
+    expect(Math.abs(deny.bottom - lowest)).toBeLessThanOrEqual(1);
+    expect(await card.getByRole("button").count()).toBe(1);
+  });
+
+  it("Disconnected 런의 취소 확인과 취소 중 문구가 러너가 다시 연결되면 취소된다고 말한다(R5)", async () => {
+    await open(disconnectedCancelRun);
+    await page.getByRole("button", { name: run.cancel.trigger }).click();
+    const dialog = page.getByRole("dialog", { name: run.cancel.title });
+    await dialog.getByText(run.cancel.bodyDisconnected).waitFor();
+    expect(run.cancel.bodyDisconnected).toContain("러너가 다시 연결되면 취소돼요");
+    await dialog.getByRole("button", { name: run.cancel.confirm }).click();
+    await page
+      .getByRole("status")
+      .getByText(run.cancelPendingDisconnected, { exact: true })
+      .waitFor();
+    expect(run.cancelPendingDisconnected).toContain("러너가 다시 연결되면 취소돼요");
+  });
+});
+
+async function focusedTitleLook(): Promise<{ visible: boolean; outline: string; empty: boolean }> {
+  return page.evaluate(() => {
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      return { visible: false, outline: "body", empty: true };
+    }
+    const rect = active.getBoundingClientRect();
+    return {
+      visible: active.matches(":focus-visible"),
+      outline: getComputedStyle(active).outlineStyle,
+      empty: rect.width === 0 || rect.height === 0,
+    };
+  });
+}
+
 async function contentRight(locator: Locator): Promise<number> {
   return locator.evaluate(
     (node) =>
@@ -657,6 +740,26 @@ function seed(db: Database): void {
   recordPermissionWaits(db, denyNameRun, [
     { id: toPermissionRequestId("perm-49"), detail: "Bash: ls", requestedAt: new Date() },
   ]);
+
+  alignPermissionRun = startRun("ACME-61");
+  ok(changeRunState(db, alignPermissionRun, { to: "waiting-for-input" }));
+  recordPermissionWaits(db, alignPermissionRun, [
+    { id: toPermissionRequestId("perm-61"), detail: "Bash: ls", requestedAt: new Date() },
+  ]);
+
+  alignQuestionRun = startRun("ACME-62");
+  ok(changeRunState(db, alignQuestionRun, { to: "waiting-for-input" }));
+  recordRunQuestions(db, alignQuestionRun, [
+    {
+      id: toQuestionId("q-62"),
+      body: "Which database should the cache use?",
+      options: ["SQLite", "Memory"],
+      askedAt: new Date(),
+    },
+  ]);
+
+  disconnectedCancelRun = startRun("ACME-63");
+  ok(changeRunState(db, disconnectedCancelRun, { to: "disconnected" }));
 
   keptRun = startRun("ACME-17");
   ok(

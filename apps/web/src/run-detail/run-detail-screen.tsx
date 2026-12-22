@@ -197,8 +197,9 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
     if (tab === "exchange") focusFirst(continuationRef, headRef);
     else focusFirst(headRef);
   }, [continuedById, tab]);
+  const disconnected = run.status.state === "disconnected";
   const pending = [
-    run.cancelPending ? t("cancelPending") : null,
+    run.cancelPending ? t(disconnected ? "cancelPendingDisconnected" : "cancelPending") : null,
     keptWorktree?.removing === true ? t("removeWorktree.pending") : null,
     run.continueOffer?.agentStopRequested === true ? t("continue.stopPending") : null,
     run.control?.status === "pending"
@@ -282,14 +283,16 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
             </span>
           }
           title={run.ticketTitle ?? run.ticketKey}
+          titleId={RUN_TITLE_ID}
           subtitle={<RunSummaryLine run={run} />}
           actions={
             <span {...stylex.props(styles.headLinks)}>
               {cancelable ? (
                 <ConfirmDanger
                   messages="run.cancel"
+                  {...(disconnected ? { body: t("cancel.bodyDisconnected") } : {})}
                   onConfirm={props.onCancel}
-                  focusAfter={() => focusFirst(cancelStatusRef, headRef)}
+                  focusAfter={focusRunTitle}
                 />
               ) : null}
               <HeadLinks run={run} />
@@ -622,6 +625,12 @@ function SentBrief({ brief }: { brief: string | null }) {
       </CodeBlock>
     </div>
   );
+}
+
+const RUN_TITLE_ID = "run-detail-title";
+
+function focusRunTitle(): void {
+  document.getElementById(RUN_TITLE_ID)?.focus({ focusVisible: false });
 }
 
 function focusFirst(...targets: ReadonlyArray<RefObject<HTMLElement | null>>): void {
@@ -1299,7 +1308,7 @@ function PermissionWait({
             <Field label={t("permission.reasonLabel")} description={t("permission.reasonHelp")}>
               <Input name="reason" value={reason} onValueChange={setReason} autoComplete="off" />
             </Field>
-            <Actions>
+            <Actions placement="end">
               <Button
                 type="submit"
                 variant="danger"

@@ -4,10 +4,14 @@ import { useTranslations } from "use-intl";
 
 export function ConfirmDanger({
   messages,
+  body,
+  pending = false,
   onConfirm,
   focusAfter,
 }: {
   messages: "run.cancel" | "run.removeWorktree";
+  body?: string;
+  pending?: boolean;
   onConfirm: () => Promise<void>;
   focusAfter: () => void;
 }) {
@@ -19,16 +23,16 @@ export function ConfirmDanger({
       <Dialog
         trigger={t("trigger")}
         triggerVariant="danger"
-        triggerBusy={{ active: sending, label: t("sending") }}
+        triggerBusy={{ active: sending || pending, label: t("sending") }}
         title={t("title")}
-        description={t("body")}
+        description={body ?? t("body")}
         actions={
           <>
             <DialogClose>{t("dismiss")}</DialogClose>
             <DialogClose
               variant="danger"
               onClick={() => {
-                if (sending) return;
+                if (sending || pending) return;
                 setFailed(false);
                 setSending(true);
                 onConfirm()
