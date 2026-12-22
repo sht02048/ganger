@@ -565,6 +565,7 @@ class MotionEngine {
       return true;
     }
 
+    const quiet = reduced || changes.count > MOTION_BURST_LIMIT;
     const duration = motionTokenMs(this.moveToken());
     const easing = motionTokenEasing(motion.easeMove);
     for (const move of planned) {
@@ -577,6 +578,7 @@ class MotionEngine {
             easing: motionTokenEasing(motion.easeOut),
           },
         );
+        if (move.crossed && move.highlight && !quiet) this.playArrival(move.parts);
         continue;
       }
       const animation = move.parts.inner.animate(
