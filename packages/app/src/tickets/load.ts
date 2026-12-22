@@ -3,6 +3,7 @@ import {
   blockedProjectsOf,
   checkAssignment,
   isBlockerFinished,
+  remainingCapacity,
   summarizeRunOutcome,
   toTicketKey,
   usageLimitsAt,
@@ -20,6 +21,7 @@ import {
   getAutoAssignLabel,
   getMapping,
   getTrackerConnection,
+  listRunPlacements,
   listRunners,
   listRunsWithRecords,
   listWorkspaceTrackerProjects,
@@ -94,6 +96,7 @@ function workspaceOf(db: Database, ws: string | undefined): WorkspaceChoice {
 export function loadTicketRuns(db: Database, ws: string | undefined, now: Date): TicketRunsData {
   const workspace = workspaceOf(db, ws);
   const storedRunners = listRunners(db);
+  const placements = listRunPlacements(db);
   const runners = storedRunners.map((runner) => ({
     id: runner.id,
     name: runner.name,
@@ -105,6 +108,7 @@ export function loadTicketRuns(db: Database, ws: string | undefined, now: Date):
       provider: limit.provider,
       resetsInMs: limit.until.getTime() - now.getTime(),
     })),
+    free: remainingCapacity(runner, placements),
   }));
   const agents = mappingAgents(db);
   const base = { workspace, runners, agents };

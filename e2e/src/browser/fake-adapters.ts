@@ -5,7 +5,13 @@ import type { RunnerEnrollments } from "@ganger/app/runner-setup/enrollment";
 import type { GangerSsh } from "@ganger/app/runner-setup/ganger-ssh";
 import type { ThisMac } from "@ganger/app/runner-setup/model";
 import { fakeEnrollmentWorld } from "./fake-enrollment.js";
-import { fakeKind, trackerProject, trackerTickets } from "./fixtures.js";
+import {
+  EXTRA_TRACKER_TICKETS,
+  extraTrackerTickets,
+  fakeKind,
+  trackerProject,
+  trackerTickets,
+} from "./fixtures.js";
 import { fakeThisMac } from "./fake-this-mac.js";
 
 let registry: AdapterRegistry | undefined;
@@ -15,6 +21,9 @@ export function getAdapterRegistry(): AdapterRegistry {
   if (registry === undefined) {
     const tracker = new FakeTracker(fakeKind);
     for (const ticket of trackerTickets) tracker.addTicket(ticket);
+    for (const ticket of extraTrackerTickets(process.env[EXTRA_TRACKER_TICKETS])) {
+      tracker.addTicket(ticket);
+    }
     tracker.projects.push({
       id: trackerProject,
       name: "Web",

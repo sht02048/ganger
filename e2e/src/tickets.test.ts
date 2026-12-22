@@ -1354,6 +1354,12 @@ describe("Tickets 할당 대화상자·하위 줄(브라우저, GAN-139)", () =>
     await page.setViewportSize({ width: 1280, height: 900 });
     const dialog = await open();
     const before = await submitTop();
+    expect(await dialog.locator("[data-start-waits]").count()).toBe(0);
+    expect(
+      await dialog
+        .getByRole("button", { name: new RegExp(`^${tickets.assign.runner}`) })
+        .textContent(),
+    ).toContain(fill(tickets.assign.runnerAutoPick, { runner: "runner-a" }));
     for (const label of [tickets.assign.runner, tickets.assign.project, tickets.assign.agent]) {
       const head = dialog.getByRole("button", { name: new RegExp(`^${label}`) });
       await head.click();
@@ -1387,7 +1393,9 @@ describe("Tickets 할당 대화상자·하위 줄(브라우저, GAN-139)", () =>
       const runnerRow = limited.getByRole("button", {
         name: new RegExp(`^${tickets.assign.runner}`),
       });
-      expect(await runnerRow.textContent()).toMatch(/지금 시작할 수 있는 러너가 없어요/);
+      expect(await runnerRow.textContent()).toContain(tickets.assign.runnerAutoNote);
+      await limited.getByText(tickets.assign.startWaits, { exact: true }).waitFor();
+      expect(await limited.locator("[data-start-waits]").count()).toBe(1);
       await expect.poll(submitTop).toBe(before);
       await runnerRow.click();
       await limited.getByRole("radio", { name: /^runner-a/ }).click();
@@ -1402,6 +1410,63 @@ describe("Tickets 할당 대화상자·하위 줄(브라우저, GAN-139)", () =>
         reading: { kind: "read", providers: [] },
       });
     }
+  });
+
+  it("할당 대화상자는 내용 높이로 위쪽에 놓여 마지막 칸과 바닥줄 구분선 사이가 48px 이하이고, 러너 고르기를 펼쳐도 위 끝과 버튼이 그대로다(GAN-144 Q7)", async () => {
+    const key = "ACME-62";
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(ticketUrl(toTicketKey(key)));
+    await hydrated(page);
+    await page
+      .getByRole("region", { name: tickets.panel.label })
+      .getByRole("button", { name: tickets.panel.assign })
+      .click();
+    const dialog = page.getByRole("dialog", { name: fill(tickets.assign.title, { key }) });
+    await dialog.waitFor();
+    await settled(dialog);
+    const measure = () =>
+      dialog.evaluate((node) => {
+        const last = [...node.querySelectorAll("button[aria-expanded]")].at(-1)?.parentElement;
+        let body = last?.parentElement ?? null;
+        while (body !== null && getComputedStyle(body).overflowY !== "auto") {
+          body = body.parentElement;
+        }
+        const submit = [...node.querySelectorAll("button")].at(-1);
+        if (last === null || last === undefined || body === null || submit === undefined)
+          throw new Error("no rows");
+        const bodyBox = body.getBoundingClientRect();
+        const border = Number.parseFloat(getComputedStyle(body).borderBottomWidth);
+        return {
+          gap: bodyBox.bottom - border - last.getBoundingClientRect().bottom,
+          top: node.getBoundingClientRect().top,
+          submit: submit.getBoundingClientRect().top,
+        };
+      });
+    const steady = async () => {
+      let last = "";
+      let value = await measure();
+      await expect
+        .poll(async () => {
+          const previous = last;
+          await page.evaluate(() => new Promise(requestAnimationFrame));
+          value = await measure();
+          last = JSON.stringify(value);
+          return last === previous;
+        })
+        .toBe(true);
+      return value;
+    };
+    const closed = await steady();
+    expect(closed.gap).toBeGreaterThanOrEqual(0);
+    expect(closed.gap).toBeLessThanOrEqual(48);
+    await dialog.getByRole("button", { name: new RegExp(`^${tickets.assign.runner}`) }).click();
+    await settled(dialog);
+    const opened = await steady();
+    expect(opened.top).toBe(closed.top);
+    expect(opened.submit).toBe(closed.submit);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
   });
 
   it("하위 티켓 줄은 PR 링크가 있어도 hover·포커스 링·누르는 영역이 줄 전체 폭이고, PR 링크는 따로 누른다(K6)", async () => {

@@ -1769,7 +1769,7 @@ function TicketPanel({
                 runners={page.runners}
                 agents={page.agents}
                 triggerLabel={run === undefined ? t("assign") : t("reassign")}
-                triggerSecondary={isWorkDone(ticket, run)}
+                {...(isWorkDone(ticket, run) ? { triggerVariant: "secondary" as const } : {})}
                 onAssign={onAssign}
                 onAssigned={onAssigned}
                 {...(onShowInProgress === undefined ? {} : { onShowInProgress })}
