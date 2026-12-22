@@ -204,9 +204,12 @@ export function MappingEditor({
     const result = await sendMapping(actions, { ws, bound }, next);
     return result.ok;
   };
+  const agentFieldRef = useRef<HTMLSpanElement>(null);
   const missingField = () =>
-    editorRef.current?.querySelector<HTMLElement>(`[aria-describedby="${missingId}"]`) ??
-    editorRef.current?.querySelector<HTMLElement>(`[aria-label="${t("agent")}"]`) ??
+    editorRef.current?.querySelector<HTMLElement>(
+      `[aria-describedby="${CSS.escape(missingId)}"]`,
+    ) ??
+    agentFieldRef.current?.querySelector<HTMLElement>("button") ??
     null;
   useReportUnsaved(
     isUnsavedDraft(bound, draft) || holdsUnsavedRepos(bound, draft) || model.trim() !== draft.model,
@@ -279,7 +282,7 @@ export function MappingEditor({
         status={<SaveStatusText status={statusTarget === AGENT_TARGET ? save.status : "idle"} />}
         wideControl
         control={
-          <span {...stylex.props(styles.rowControl)}>
+          <span ref={agentFieldRef} {...stylex.props(styles.rowControl)}>
             <Select
               aria-label={t("agent")}
               {...(draft.agent === null && missing !== null
@@ -346,9 +349,9 @@ export function MappingEditor({
               </Text>
             ) : (
               <Expand open={modelReset}>
-                <Text variant="meta" as="p">
-                  {t("modelReset")}
-                </Text>
+                <span aria-hidden="true">
+                  <Text variant="meta">{t("modelReset")}</Text>
+                </span>
               </Expand>
             )
           }

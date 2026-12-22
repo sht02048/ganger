@@ -163,12 +163,9 @@ interface LeaveQuestion {
   blocked: UnsavedBlock | null;
 }
 
-function savedLabelOf(handlers: Iterable<UnsavedHandlers>): string | null {
-  for (const each of handlers) {
-    const label = each.label?.() ?? null;
-    if (label !== null) return label;
-  }
-  return null;
+function savedLabelOf(handlers: ReadonlyArray<UnsavedHandlers>): string | null {
+  const [only] = handlers;
+  return handlers.length === 1 ? (only?.label?.() ?? null) : null;
 }
 
 function blockOf(handlers: Iterable<UnsavedHandlers>): UnsavedBlock | null {
@@ -239,7 +236,7 @@ function useLeaveConfirm(blockedSelector: string) {
           showBlockedField(blocked);
           return false;
         }
-        const label = savedLabelOf(dirty.current.values());
+        const label = savedLabelOf([...dirty.current.values()]);
         const saved = await saveAll();
         setAsking(null);
         if (saved) {

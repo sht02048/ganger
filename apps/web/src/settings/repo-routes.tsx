@@ -168,7 +168,7 @@ function RouteRow({ row }: { row: RepoRouteRow & Partial<LabelContext> }) {
             </Text>
             {repo.isDefault ? <Chip strong>{t("default")}</Chip> : null}
             <SaveStatusText
-              live
+              live={!row.unsaved}
               reserveWidth
               status={row.status}
               note={row.unsaved ? t("unsavedRow") : null}

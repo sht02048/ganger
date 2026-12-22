@@ -143,12 +143,8 @@ function ProjectDetailPage({
                   content={`${tm("routesInfo")} ${t("repoInfo")}`}
                 />
               }
-              actions={
-                <>
-                  {status}
-                  {addRepo}
-                </>
-              }
+              status={status}
+              actions={addRepo}
             >
               {page.runnerProjects.length === 0 ? (
                 <SettingsGroup>

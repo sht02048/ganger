@@ -317,6 +317,7 @@ export interface SettingsSectionProps {
   info?: ReactNode;
   detail?: ReactNode;
   detailTone?: SettingsDetailTone;
+  status?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
 }
@@ -327,6 +328,7 @@ export function SettingsSection({
   info,
   detail,
   detailTone = "default",
+  status,
   actions,
   children,
 }: SettingsSectionProps) {
@@ -358,8 +360,11 @@ export function SettingsSection({
             {detail}
           </span>
         )}
-        {actions === undefined ? null : (
-          <div {...stylex.props(styles.sectionActions)}>{actions}</div>
+        {actions === undefined && status === undefined ? null : (
+          <div {...stylex.props(styles.sectionActions)}>
+            {status}
+            {actions}
+          </div>
         )}
       </div>
       {children}
