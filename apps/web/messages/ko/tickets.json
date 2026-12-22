@@ -84,11 +84,13 @@
     "priority": "우선순위",
     "lastRun": "마지막 런",
     "noRun": "아직 런이 없어요",
+    "noRunClosed": "런이 없어요",
     "noRunnerName": "러너 정하기 전",
     "pullRequest": "<link>PR {pr}</link> {state}",
     "prState": "PR {state}",
     "next": {
       "parent-issue": "상위 이슈는 이 화면에서 할당하지 않아요. 하위 티켓을 할당해 주세요.",
+      "closed": "트래커에서 끝난 티켓이에요. 할당하지 않아도 돼요.",
       "unassigned": "할당하면 Mapping이 정한 저장소와 에이전트로 처리해요.",
       "unassignedBlocked": "할당하면 {key}{rest, plural, =0 {} other { 외 #개}} 티켓이 끝날 때까지 Queued로 남아요.",
       "no-mapping": "이 트래커 프로젝트에 Mapping이 없어 할당할 수 없어요. Settings에서 Mapping을 만들면 할당할 수 있어요.",

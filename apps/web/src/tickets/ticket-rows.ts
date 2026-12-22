@@ -37,17 +37,16 @@ export function issueStateKind(category: string): IssueStateKind {
   }
 }
 
+export function isClosedInTracker(ticket: TicketView): boolean {
+  const { category } = ticket.trackerState;
+  return category === "completed" || category === "canceled";
+}
+
 export function rowActionOf(ticket: TicketView): TicketRowAction | null {
   const run = lastRun(ticket);
   if (run?.state === "waiting-for-input") return "answer";
   if (run?.state === "disconnected") return "open-run";
-  const { category } = ticket.trackerState;
-  if (
-    ticket.isParentIssue ||
-    ticket.assignability.kind !== "ready" ||
-    category === "completed" ||
-    category === "canceled"
-  )
+  if (ticket.isParentIssue || ticket.assignability.kind !== "ready" || isClosedInTracker(ticket))
     return null;
   if (run === undefined) return "assign";
   return run.state === "ended" && run.summary !== "succeeded" ? "new-run" : null;

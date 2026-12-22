@@ -212,6 +212,13 @@ function TicketsRoute() {
             resetScroll: false,
           });
         }}
+        onClearSelection={() => {
+          void navigate({
+            search: (prev) => ({ ...prev, sel: undefined }),
+            replace: true,
+            resetScroll: false,
+          });
+        }}
         query={q ?? ""}
         onQueryChange={(next) => {
           void navigate({

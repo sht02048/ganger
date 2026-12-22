@@ -24,6 +24,7 @@ import {
   listRuns,
   migrate,
   openDatabase,
+  recordProviderUsage,
   recordRunRelations,
   recordRunnerCheck,
   replaceMapping,
@@ -1060,7 +1061,13 @@ describe("Tickets 툴바·키보드·할당 뒤(브라우저, GAN-124)", () => {
     await search.fill("");
 
     await page.setViewportSize({ width: 1100, height: 800 });
-    expect((await box(search)).y).toBeLessThanOrEqual((await box(tabs)).y);
+    const tabsAtNarrow = await box(tabs);
+    const searchAtNarrow = await box(search);
+    expect(tabsAtNarrow.y).toBeLessThanOrEqual(searchAtNarrow.y);
+    expect(Math.round(searchAtNarrow.y + searchAtNarrow.h / 2)).toBe(
+      Math.round(tabsAtNarrow.y + tabsAtNarrow.h / 2),
+    );
+    expect(searchAtNarrow.x).toBeGreaterThan(tabsAtNarrow.x + tabsAtNarrow.w);
     await page.setViewportSize({ width: 900, height: 800 });
     expect(Math.round((await box(viewGroup)).y + 16)).toBe(
       Math.round((await box(search)).y + (await box(search)).h / 2),
@@ -1176,13 +1183,19 @@ describe("Tickets 툴바·키보드·할당 뒤(브라우저, GAN-124)", () => {
     expect(await page.getByRole("tab", { name: tickets.filter.all }).textContent()).toBe(
       `${tickets.filter.all}0`,
     );
-    await page.getByText(tickets.panel.empty, { exact: true }).waitFor();
+    const empty = page.locator("[data-panel-empty]");
+    await empty.waitFor();
+    const emptyStart = await box(empty);
     await page.reload();
     await hydrated(page);
     expect(await search.inputValue()).toBe("없는 티켓");
     await page.getByRole("button", { name: tickets.search.clear }).click();
     expect(await search.inputValue()).toBe("");
     await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBeNull();
+    const panelStart = await box(
+      page.getByRole("region", { name: panelLabel }).locator(":scope > div > :first-child"),
+    );
+    expect({ x: emptyStart.x, y: emptyStart.y }).toEqual({ x: panelStart.x, y: panelStart.y });
   });
 
   it("할당하면 토스트에 진행 중에서 보기가 있고, 목록에서 빠진 티켓의 패널은 빈 안내로 바뀐다(D6)", async () => {
@@ -1198,9 +1211,190 @@ describe("Tickets 툴바·키보드·할당 뒤(브라우저, GAN-124)", () => {
     const showInProgress = page.getByRole("button", { name: tickets.assign.showInProgress });
     await showInProgress.waitFor();
     await page.getByText(tickets.panel.empty, { exact: true }).waitFor();
+    await expect.poll(() => new URL(page.url()).searchParams.get("sel")).toBeNull();
+    expect(await page.getByText(tickets.panel.empty, { exact: true }).isVisible()).toBe(true);
+
+    await page.getByRole("tab", { name: tickets.filter.assignable }).focus();
     await showInProgress.click();
     await expect.poll(() => new URL(page.url()).searchParams.get("f")).toBe("in-progress");
     await panel.getByRole("heading", { name: "Ticket number 61" }).waitFor();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const active = document.activeElement;
+          return {
+            row: active?.closest("[data-row-key]")?.textContent?.includes("ACME-61") ?? false,
+            select: active?.hasAttribute("data-issue-select") ?? false,
+            tab: active?.getAttribute("role") === "tab",
+          };
+        }),
+      )
+      .toEqual({ row: true, select: true, tab: false });
+  });
+});
+
+describe("Tickets 할당 대화상자·하위 줄(브라우저, GAN-139)", () => {
+  it("러너 고르기를 펼치고 닫거나 한도 경고가 생겨도 할당하기 버튼의 y 위치가 그대로다(K5)", async () => {
+    const key = "ACME-62";
+    const submitTop = async (): Promise<number> => {
+      const dialog = page.getByRole("dialog", { name: fill(tickets.assign.title, { key }) });
+      await settled(dialog);
+      return topOf(dialog.getByRole("button", { name: tickets.assign.submit }));
+    };
+    const open = async () => {
+      await page.goto(ticketUrl(toTicketKey(key)));
+      await hydrated(page);
+      await page
+        .getByRole("region", { name: tickets.panel.label })
+        .getByRole("button", { name: tickets.panel.assign })
+        .click();
+      const dialog = page.getByRole("dialog", { name: fill(tickets.assign.title, { key }) });
+      await dialog.waitFor();
+      return dialog;
+    };
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const dialog = await open();
+    const before = await submitTop();
+    for (const label of [tickets.assign.runner, tickets.assign.project, tickets.assign.agent]) {
+      const head = dialog.getByRole("button", { name: new RegExp(`^${label}`) });
+      await head.click();
+      expect(await head.getAttribute("aria-expanded")).toBe("true");
+      await expect.poll(submitTop).toBe(before);
+      await head.click();
+      expect(await head.getAttribute("aria-expanded")).toBe("false");
+      await expect.poll(submitTop).toBe(before);
+    }
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+
+    recordProviderUsage(db, {
+      runnerId,
+      readAt: new Date(),
+      reading: {
+        kind: "read",
+        providers: [
+          {
+            provider: "claude",
+            status: "ok",
+            windows: [
+              { kind: "session", usedPercent: 100, resetsAt: new Date(Date.now() + 60 * 60_000) },
+            ],
+          },
+        ],
+      },
+    });
+    try {
+      const limited = await open();
+      const runnerRow = limited.getByRole("button", {
+        name: new RegExp(`^${tickets.assign.runner}`),
+      });
+      expect(await runnerRow.textContent()).toMatch(/지금 시작할 수 있는 러너가 없어요/);
+      await expect.poll(submitTop).toBe(before);
+      await runnerRow.click();
+      await limited.getByRole("radio", { name: /^runner-a/ }).click();
+      expect(await runnerRow.textContent()).toMatch(/한도에 닿아 .+ 뒤 시작해요/);
+      await expect.poll(submitTop).toBe(before);
+      await page.keyboard.press("Escape");
+      await limited.waitFor({ state: "hidden" });
+    } finally {
+      recordProviderUsage(db, {
+        runnerId,
+        readAt: new Date(),
+        reading: { kind: "read", providers: [] },
+      });
+    }
+  });
+
+  it("하위 티켓 줄은 PR 링크가 있어도 hover·포커스 링·누르는 영역이 줄 전체 폭이고, PR 링크는 따로 누른다(K6)", async () => {
+    const parentKey = toTicketKey("ACME-710");
+    const childKey = toTicketKey("ACME-711");
+    const child = tracker.tickets.get(childKey);
+    if (child === undefined) throw new Error("no ACME-711");
+    tracker.tickets.set(childKey, {
+      ...child,
+      ancestors: [
+        {
+          id: "issue-710",
+          key: parentKey,
+          title: "Ticket number 710",
+          url: "https://tracker.example.com/ACME-710",
+          state: { name: "Todo", category: "unstarted" },
+        },
+      ],
+    });
+    const prUrl = "https://code.example.com/acme/web/pull/171";
+    const id = assignQueued(childKey);
+    endCanceled(id, new Date());
+    updateRunRecords(db, id, {
+      pullRequest: {
+        id: toPullRequestId("171"),
+        displayId: "#171",
+        url: prUrl,
+        ci: "success",
+        checkedAt: new Date(),
+        signals: null,
+      },
+    });
+    try {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto(ticketUrl(parentKey));
+      await hydrated(page);
+      await page.getByRole("button", { name: tickets.reread.action }).click();
+      await page.getByRole("button", { name: tickets.reread.action }).waitFor();
+      await page.waitForLoadState("networkidle");
+      const panel = page.getByRole("region", { name: tickets.panel.label });
+      await panel.getByRole("heading", { name: "Ticket number 710" }).waitFor();
+      const item = panel.getByRole("listitem").filter({ hasText: "ACME-711" });
+      const select = item.getByRole("button", { name: /ACME-711/ });
+      const link = item.getByRole("link", { name: "PR #171" });
+
+      const area = await select.evaluate((node) => {
+        const row = node.closest("li")?.getBoundingClientRect();
+        const after = getComputedStyle(node, "::after");
+        const parent = node.parentElement?.getBoundingClientRect();
+        return {
+          rowWidth: Math.round(row?.width ?? 0),
+          areaWidth: Math.round(parent?.width ?? 0),
+          position: after.position,
+          inset: after.inset,
+        };
+      });
+      expect(area.position).toBe("absolute");
+      expect(area.inset).toBe("0px");
+      expect(area.areaWidth).toBe(area.rowWidth);
+
+      const itemBox = await item.boundingBox();
+      if (itemBox === null) throw new Error("no row box");
+      const rightEdge = { x: itemBox.x + itemBox.width - 4, y: itemBox.y + itemBox.height / 2 };
+      const background = () =>
+        item.evaluate((node) => getComputedStyle(node.firstElementChild ?? node).backgroundColor);
+      const resting = await background();
+      await page.mouse.move(rightEdge.x, rightEdge.y);
+      await expect.poll(background).not.toBe(resting);
+
+      await page.keyboard.press("Shift+Tab");
+      await select.focus();
+      const ring = await select.evaluate((node) => {
+        const after = getComputedStyle(node, "::after");
+        return { style: after.outlineStyle, width: after.outlineWidth };
+      });
+      expect(ring).toEqual({ style: "solid", width: "2px" });
+      expect(await select.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe("none");
+
+      const linkBox = await link.boundingBox();
+      if (linkBox === null) throw new Error("no link box");
+      expect(
+        await page.evaluate(
+          ({ x, y }) => document.elementFromPoint(x, y)?.closest("a")?.textContent ?? null,
+          { x: linkBox.x + linkBox.width / 2, y: linkBox.y + linkBox.height / 2 },
+        ),
+      ).toBe("PR #171");
+
+      await page.mouse.click(rightEdge.x, rightEdge.y);
+      await panel.getByRole("heading", { name: "Ticket number 711" }).waitFor();
+    } finally {
+      tracker.tickets.set(childKey, child);
+    }
   });
 });
 
