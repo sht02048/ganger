@@ -169,7 +169,7 @@
 - **저장 피드백은 `SaveStatus` 하나다(GAN-126).** 바로 저장하는 줄(선택·스위치)과 펼친 편집 영역의 저장은 줄의 `status` 칸에 `SaveStatus`(`state`: `idle`·`saving`·`saved`·`reverted`, `labels`)를 둔다. 저장하는 중 → 저장했어요(2초 뒤 150ms 흐려지며 사라진다)이고, 실패하면 되돌렸어요를 남기고 이유는 줄 아래 `message`에 한 줄로 둔다. 같은 일을 토스트나 빨간 오류 글로 다시 알리지 않는다. 줄 밖에 홀로 둘 때는 `live`로 `role="status"`를 단다.
 - **펼친 편집 영역의 행동 줄은 `SettingsEditorActions`다(GAN-126).** 바닥줄 오른쪽 끝에 [닫기][저장] 순서로 두고, 둘 다 높이 `control`이다. 닫기는 `secondary`, 저장은 `primary`다. 보조 링크·안내는 `footer`로 왼쪽에 둔다. 화면 높이보다 길어지는 편집기(에이전트 지시)는 `sticky`로 행동 줄이 늘 보이게 한다. 같은 줄의 다른 행동(설정 ›, 켜기 ›)도 링크 글이 아니라 `바꾸기`와 같은 `ghost` 버튼 모양이다.
 - **토스트의 되돌리기.** 바로 되돌릴 수 있는 빼기(저장소 줄)는 `showToast(message, { action: { label, onAction } })`로 토스트에 되돌리기 버튼 하나를 단다.
-- 닫기 역할: 레이어(`Dialog`·`Sheet`)를 닫는 버튼은 `secondary`(`DialogClose` 기본값, `Sheet` 머리의 닫기)다. 줄 안에서 펼친 편집의 닫기는 아래 `SettingsEditorActions`를 따른다.
+- 닫기 역할: 레이어(`Dialog`·`Sheet`)를 닫는 버튼은 `secondary`(`DialogClose` 기본값, `Sheet` 머리의 닫기)다. 줄 안에서 펼친 편집의 닫기는 위 `SettingsEditorActions`를 따른다.
 - 바쁜 동안 버튼 글을 삼항(`{busy ? "…하는 중" : "…"}`)으로 바꾸지 않고 `Button busy`로 두 글을 겹쳐 폭을 지킨다(`scripts/button-busy-label.test.ts`).
 - 굵은 포인터(`pointer: coarse`)에서 누르는 영역을 44px로 넓히는 처리는 `touchTargetStyles.coarse`(`touch.targetContent`·`touch.targetMin` 변수) 하나다. `Button`, `Tabs`(`chips`·`icons`), `SegmentedTabs`, `Menu variant="icon"`, `Switch`가 함께 쓰고, 28px처럼 작은 컨트롤을 새로 만들면 이것을 붙인다.
 
