@@ -25,7 +25,6 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslations } from "use-intl";
-import { LabeledTime } from "../format/labeled-time";
 import { useTime } from "../format/time";
 import { isPushCheck, prerequisiteHint, summarizePushChecks } from "@ganger/app/prerequisites";
 import { usePrerequisiteName } from "../labels";
@@ -164,8 +163,15 @@ export type SubmitState =
   | { kind: "sending" }
   | { kind: "failed"; reason: string };
 
+export const SuccessToastContext = createContext<(message: string) => void>(showToast);
+
+export function useSuccessToast(): (message: string) => void {
+  return use(SuccessToastContext);
+}
+
 export function useSubmit() {
   const [state, setState] = useState<SubmitState>({ kind: "idle" });
+  const toast = useSuccessToast();
   const run = (action: () => Promise<ActionResult>, success: string, onSuccess?: () => void) => {
     if (state.kind === "sending") return;
     setState({ kind: "sending" });
@@ -173,7 +179,7 @@ export function useSubmit() {
       (result) => {
         if (result.ok) {
           setState({ kind: "idle" });
-          showToast(success);
+          toast(success);
           onSuccess?.();
         } else {
           setState({ kind: "failed", reason: result.reason });
@@ -238,6 +244,7 @@ function useValidateAfterBlur() {
   };
   return {
     isTouched: (inputName: string) => touched.has(inputName),
+    reset: () => setTouched(new Set()),
     touch,
     touchBlurredInput: (event: FocusEvent<HTMLFormElement>) => {
       const target = event.target;
@@ -430,6 +437,7 @@ export function RunnerForm({
             setSshTarget("");
             setOrcaPath(blankOrcaPath);
             setCapacity("1");
+            validation.reset();
           },
         );
       }}
@@ -461,14 +469,12 @@ export function RunnerForm({
             {t("close")}
           </Button>
         )}
-        <Button variant={primary ? "primary" : "secondary"} type="submit" disabled={submit.sending}>
-          {submit.sending
-            ? t("saving")
-            : isNew
-              ? direct
-                ? t("runners.direct.submit")
-                : t("runners.add")
-              : t("runners.save")}
+        <Button
+          variant={primary ? "primary" : "secondary"}
+          type="submit"
+          busy={{ active: submit.sending, label: t("saving") }}
+        >
+          {isNew ? (direct ? t("runners.direct.submit") : t("runners.add")) : t("runners.save")}
         </Button>
       </div>
     </form>
@@ -528,12 +534,12 @@ export function RunnerCheck({
         </span>
         <Button
           variant={primary ? "primary" : "secondary"}
-          disabled={checking}
+          busy={{ active: checking, label: t("checking") }}
           onClick={() =>
             submit.run(() => actions.recheckRunner({ id: runner.id }), t("checkRequested"))
           }
         >
-          {checking ? t("checking") : t("recheck")}
+          {t("recheck")}
         </Button>
       </div>
       <SubmitError state={submit.state} />
@@ -598,9 +604,9 @@ function CheckResult({
             </DividedList>
           )}
           <Text variant="meta">
-            <LabeledTime dateTime={check.completedAt} label={t("checkedLabel")}>
-              {ago(check.completedAt, check.completedAgoMs)}
-            </LabeledTime>
+            <time dateTime={check.completedAt}>
+              {t("lastChecked", { time: ago(check.completedAt, check.completedAgoMs) })}
+            </time>
           </Text>
         </div>
       );
@@ -636,26 +642,29 @@ function Prerequisite({ prerequisite }: { prerequisite: PrerequisiteView }) {
       : null;
   return (
     <DividedItem tight>
-      <span {...stylex.props(styles.inline)}>
-        <Text variant="ui" tone="strong">
-          {prerequisiteName(prerequisite)}
-        </Text>
-        {broken ? (
-          <Text variant="ui" tone="problem">
-            {t("unsatisfied")}
+      {push === null ? (
+        <span {...stylex.props(styles.inline)}>
+          <Text variant="ui" tone="strong">
+            {prerequisiteName(prerequisite)}
           </Text>
-        ) : (
-          <Text variant="meta">
-            {prerequisite.satisfied === null ? t("unknown") : t("satisfied")}
-          </Text>
-        )}
-      </span>
-      {broken && hint !== null ? (
+          {broken ? (
+            <Text variant="ui" tone="problem">
+              {t("unsatisfied")}
+            </Text>
+          ) : (
+            <Text variant="meta">
+              {prerequisite.satisfied === null ? t("unknown") : t("satisfied")}
+            </Text>
+          )}
+        </span>
+      ) : (
+        <PushProblems summary={push} inline />
+      )}
+      {broken && hint !== null && push === null ? (
         <Text variant="meta" mono>
           {hint}
         </Text>
       ) : null}
-      {push === null ? null : <PushProblems summary={push} />}
       {broken && prerequisite.blocksAssignment ? (
         <div {...stylex.props(styles.fix)}>
           <Text variant="ui" as="p" tone="problem">
