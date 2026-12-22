@@ -25,6 +25,10 @@ import {
 
 const PENDING_DIM_CHECK_MS = PENDING_SHOW_AFTER_MS + 100;
 
+declare global {
+  var railOpeningMarks: { clickedAt: number | null; openingAt: number | null };
+}
+
 const resultsDir = fileURLToPath(new URL("../test-results", import.meta.url));
 
 let world: NavigationWorld;
@@ -139,11 +143,23 @@ describe("원격에서 화면 옮기기(브라우저, 0122)", () => {
     expect(await seen()).toBe(false);
   });
 
-  it("트래커를 기다리는 늦은 이동은 본문 맨 위에 진행 표시와 상태 문장을 두고, 레일은 본문과 함께 바뀌며, 끝나면 걷는다(GAN-125 E10)", async (context) => {
+  it("트래커를 기다리는 늦은 이동은 본문 맨 위에 진행 표시와 상태 문장을 두고, 누른 레일 항목에 바로 여는 중 표시를 두며, 레일 현재 표시는 본문과 함께 바뀌고, 끝나면 걷는다(GAN-125 E10, GAN-146 S8)", async (context) => {
     const page = await newPage(context);
     await open(page, "/runs", "runs");
     await page.mouse.move(0, 0);
     markAllTrackersChanged(world.db);
+    await page.evaluate(() => {
+      const marks: { clickedAt: number | null; openingAt: number | null } = {
+        clickedAt: null,
+        openingAt: null,
+      };
+      document.addEventListener("click", () => (marks.clickedAt ??= performance.now()), true);
+      new MutationObserver(() => {
+        if (document.querySelector("[data-rail-opening]") !== null)
+          marks.openingAt ??= performance.now();
+      }).observe(document.body, { subtree: true, attributes: true, childList: true });
+      globalThis.railOpeningMarks = marks;
+    });
 
     const navigation = navigateByRail(page, "tickets", "first");
     await page.locator(PENDING_BAR_SELECTOR).waitFor({ state: "visible" });
@@ -158,6 +174,15 @@ describe("원격에서 화면 옮기기(브라우저, 0122)", () => {
     expect(await rail.locator('[aria-current="page"]').getAttribute("href")).toMatch(
       /^\/runs(\?|$)/,
     );
+    const opening = rail.locator("[data-rail-opening]");
+    expect(await opening.count()).toBe(1);
+    expect(await opening.getAttribute("href")).toMatch(/^\/tickets(\?|$)/);
+    expect(await opening.getAttribute("aria-current")).toBeNull();
+    expect(await opening.locator("[data-rail-opening-bar]").count()).toBe(1);
+    const marks = await page.evaluate(() => globalThis.railOpeningMarks);
+    expect(marks.clickedAt).not.toBeNull();
+    expect(marks.openingAt).not.toBeNull();
+    expect((marks.openingAt ?? 0) - (marks.clickedAt ?? 0)).toBeLessThan(PENDING_SHOW_AFTER_MS);
     await page.waitForTimeout(PENDING_DIM_CHECK_MS);
     const body = await page.locator("main").evaluate((main) => {
       const box = main.getBoundingClientRect();
@@ -179,6 +204,7 @@ describe("원격에서 화면 옮기기(브라우저, 0122)", () => {
     await page.locator(PENDING_BAR_SELECTOR).waitFor({ state: "detached" });
     expect(await page.locator("main").getAttribute("aria-busy")).toBeNull();
     expect(await current().getAttribute("href")).toMatch(/^\/tickets(\?|$)/);
+    expect(await rail.locator("[data-rail-opening]").count()).toBe(0);
   });
 });
 

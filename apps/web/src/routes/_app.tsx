@@ -30,6 +30,14 @@ function AppLayout() {
       return railPathnameOf(shown.pathname, originOfHistoryState(shown.state));
     },
   });
+  const openingPathname = useRouterState({
+    select: (state) => {
+      const resolved = state.resolvedLocation;
+      if (state.status !== "pending" || resolved === undefined) return null;
+      if (state.location.pathname === resolved.pathname) return null;
+      return railPathnameOf(state.location.pathname, originOfHistoryState(state.location.state));
+    },
+  });
   const navigate = useNavigate();
   return (
     <ChangeEventsProvider>
@@ -38,6 +46,7 @@ function AppLayout() {
           shell={shell}
           workspace={resolveWorkspace(shell.workspaces, ws)}
           pathname={pathname}
+          openingPathname={openingPathname}
           onWorkspaceChange={(next) => {
             void navigate({ to: ".", search: { ws: next } });
           }}
