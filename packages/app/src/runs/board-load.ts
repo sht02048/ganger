@@ -1,6 +1,6 @@
 import { listRunners, listRunsWithRecords, listWorkspaces, toWorkspaceId } from "@ganger/db";
 import type { Database, RunRecords, StoredRun } from "@ganger/db";
-import { pendingInput } from "../home/load.js";
+import { oldestPendingInput } from "../home/load.js";
 import type { NextStepInputWait } from "../run-next-step.js";
 import { resolveWorkspace } from "../shell/model.js";
 import { DAY_MS, DEFAULT_TIME_ZONE, calendarDay } from "../time-zone.js";
@@ -32,7 +32,6 @@ export interface RunsBoardOptions {
   endedLimit?: number;
   conditions?: RunBoardConditions;
   view?: RunListView;
-  failedOnly?: boolean;
   timeZone?: string;
   serverGitHub?: ServerGitHub | null;
 }
@@ -47,7 +46,6 @@ export function loadRunsBoard(
     endedLimit = ENDED_RUNS_PAGE_SIZE,
     conditions = {},
     view = DEFAULT_RUN_LIST_VIEW,
-    failedOnly = false,
     timeZone = DEFAULT_TIME_ZONE,
     serverGitHub = null,
   } = options;
@@ -63,7 +61,6 @@ export function loadRunsBoard(
       groups: [],
       counts: { all: 0, now: 0, ended: 0, problem: 0 },
       summary: summarizeEnded([]),
-      failedOnly,
       days,
       shownEnded: 0,
       moreEnded: false,
@@ -86,17 +83,18 @@ export function loadRunsBoard(
   };
   const endedScope = { ...scope, endedBetween: endedBounds(days, now, timeZone) };
 
-  const toBoardRun = (entry: RunEntry) => boardRun(db, toView(entry, false), entry);
+  const toBoardRun = (entry: RunEntry) => boardRun(db, toView(entry, false), entry, now);
 
-  const active = failedOnly
-    ? []
-    : listRunsWithRecords(db, { ...scope, states: ACTIVE_STATES, order: "newest" }).map(toBoardRun);
+  const active = listRunsWithRecords(db, {
+    ...scope,
+    states: ACTIVE_STATES,
+    order: "newest",
+  }).map(toBoardRun);
   const live = active.filter(isLive);
   const queued = queuedOrder(active);
 
   const ended = listRunsWithRecords(db, { ...endedScope, states: ["ended"], order: "newest" })
     .map(toBoardRun)
-    .filter((run) => !failedOnly || (run.state === "ended" && run.summary === "failed"))
     .toSorted((a, b) => endedTime(b) - endedTime(a));
   const problems = ended.filter(isProblemRun);
   const listedEnded = view === "problem" ? problems : view === "now" ? [] : ended;
@@ -117,7 +115,6 @@ export function loadRunsBoard(
       problem: problems.length,
     },
     summary: summarizeEnded(ended),
-    failedOnly,
     days,
     shownEnded: shownEnded.length,
     moreEnded: listedEnded.length > endedLimit,
@@ -137,13 +134,15 @@ function nowGroups(live: BoardRun[], queued: BoardRun[]): RunGroup[] {
 
 type RunEntry = { run: StoredRun; records: RunRecords };
 
-function boardRun(db: Database, view: RunView, entry: RunEntry): BoardRun {
+function boardRun(db: Database, view: RunView, entry: RunEntry, now: Date): BoardRun {
   const { run } = entry;
-  const pending = run.state === "waiting-for-input" ? pendingInput(db, run.id) : null;
+  const oldest = run.state === "waiting-for-input" ? oldestPendingInput(db, run.id) : null;
+  const pending = oldest?.input ?? null;
   return {
     ...view,
     runnerId: run.runnerId,
     waitingFor: pending?.kind ?? null,
+    waitingMs: oldest === null ? null : Math.max(0, now.getTime() - oldest.at.getTime()),
     handledInput: pending === null ? null : handledInputOf(pending),
   };
 }

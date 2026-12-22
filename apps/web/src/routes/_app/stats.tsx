@@ -128,10 +128,10 @@ function StatsRoute() {
           });
         }}
         failedRunsHref={(days) =>
-          router.buildLocation({ to: "/runs", search: { ...place, f: "failed", days } }).href
+          router.buildLocation({ to: "/runs", search: { ...place, view: "problem", days } }).href
         }
         onOpenFailedRuns={(days) => {
-          void navigate({ to: "/runs", search: { ...place, f: "failed", days } });
+          void navigate({ to: "/runs", search: { ...place, view: "problem", days } });
         }}
       />
     </ScreenMessages>

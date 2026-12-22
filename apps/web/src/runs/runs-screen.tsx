@@ -47,7 +47,7 @@ import type { ConditionKey } from "@ganger/app/runs/conditions";
 import type { StatsPeriodDays } from "@ganger/app/stats/model";
 import type { RunCondition } from "@ganger/app/runs/model";
 
-export type ClearableCondition = ConditionKey | "f";
+export type ClearableCondition = ConditionKey;
 
 const ALL_RUNNERS = "all";
 const DEFAULT_PERIOD_DAYS = periodPickerValue(DEFAULT_ENDED_DAYS) ?? 7;
@@ -141,7 +141,7 @@ function RunsBoard(props: RunsScreenProps) {
   }, [page]);
 
   const chipConditions = page.conditions.filter((condition) => condition.key !== "days");
-  const hasChips = chipConditions.length > 0 || page.failedOnly;
+  const hasChips = chipConditions.length > 0;
   return (
     <ScreenLayout
       header={
@@ -159,7 +159,6 @@ function RunsBoard(props: RunsScreenProps) {
           <div ref={filterBar}>
             <ConditionChips
               conditions={chipConditions}
-              failedOnly={page.failedOnly}
               onClear={(keys) => {
                 focusAfterClear.current = true;
                 onClearConditions?.(keys);
@@ -277,6 +276,7 @@ function ListTools({
       <span {...stylex.props(styles.menus)}>
         <span {...stylex.props(styles.menu)}>
           <Select
+            toolbar
             aria-label={t("list.runnerLabel")}
             value={runnerValue}
             placeholder={t("list.noRunner")}
@@ -304,8 +304,7 @@ function ListTools({
 function RunGroups({ page, drawKey = "", selectedId, onSelect, onShowMoreEnded }: RunsScreenProps) {
   const t = useTranslations("runs.list");
   const more = useRef<HTMLDivElement>(null);
-  const conditioned =
-    page.conditions.some((condition) => condition.key !== "days") || page.failedOnly;
+  const conditioned = page.conditions.some((condition) => condition.key !== "days");
   const canLoadMore = page.moreEnded && onShowMoreEnded !== undefined;
   const loadMore = useRef(onShowMoreEnded);
   loadMore.current = onShowMoreEnded;
@@ -331,7 +330,7 @@ function RunGroups({ page, drawKey = "", selectedId, onSelect, onShowMoreEnded }
             : t("emptyInView")}
       </TableEmpty>
     );
-  const resetKey = JSON.stringify([page.view, page.days, page.conditions, page.failedOnly]);
+  const resetKey = JSON.stringify([page.view, page.days, page.conditions]);
   return (
     <div {...stylex.props(styles.groups)}>
       <MotionScope key={drawKey}>
@@ -410,11 +409,9 @@ function useGroupTitle(group: RunGroup): string {
 
 function ConditionChips({
   conditions,
-  failedOnly,
   onClear,
 }: {
   conditions: ReadonlyArray<RunCondition>;
-  failedOnly: boolean;
   onClear: (keys: ReadonlyArray<ClearableCondition>) => void;
 }) {
   const t = useTranslations("runs.conditions");
@@ -431,10 +428,10 @@ function ConditionChips({
         return t("days", { days: condition.days });
     }
   };
-  const chips: Array<{ key: ClearableCondition; text: string }> = [
-    ...conditions.map((condition) => ({ key: condition.key, text: text(condition) })),
-    ...(failedOnly ? [{ key: "f" as const, text: t("failed") }] : []),
-  ];
+  const chips: Array<{ key: ClearableCondition; text: string }> = conditions.map((condition) => ({
+    key: condition.key,
+    text: text(condition),
+  }));
   return (
     <div role="group" aria-label={t("label")} {...stylex.props(styles.conditions)}>
       {chips.map((chip) => (
@@ -525,6 +522,7 @@ function useResultText(run: BoardRun): { text: string; problem: boolean } {
   const t = useTranslations("runs");
   const domain = useTranslations("domain");
   const queuedReason = useQueuedReasonText();
+  const { elapsed } = useTime();
   if (run.state === "ended") {
     const result = endedResultOf(run);
     switch (result.kind) {
@@ -549,7 +547,13 @@ function useResultText(run: BoardRun): { text: string; problem: boolean } {
       problem: reason.kind === "blockers-stuck",
     };
   }
-  return { text: t(`word.${runWord(run)}`), problem: false };
+  const word = runWord(run);
+  if (
+    run.waitingMs !== null &&
+    (word === "question" || word === "permission" || word === "human-check")
+  )
+    return { text: t(`waited.${word}`, { elapsed: elapsed(run.waitingMs) }), problem: false };
+  return { text: t(`word.${word}`), problem: false };
 }
 
 export function boardRunStatus(run: BoardRun): PillStatus {
@@ -577,7 +581,7 @@ const styles = stylex.create({
     height: "100%",
     minHeight: 0,
     overflowY: "auto",
-    paddingTop: space.s6,
+    paddingTop: space.s8,
     paddingInline: { default: space.s8, [breakpoints.narrowScreen]: space.s4 },
     paddingBottom: `max(${space.s10}, var(--pinned-toast-space, 0px) + ${space.s10})`,
   },

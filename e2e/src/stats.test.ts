@@ -147,6 +147,40 @@ describe("Stats 기간(브라우저, 0072)", () => {
   });
 });
 
+describe("Runs·Stats 기간 고르기(브라우저, GAN-140 M1·M2)", () => {
+  it("기본 기간이 두 화면 모두 14일이고, 기간 고르기 줄의 y 위치가 같다", async (context) => {
+    const page = await openPage(context, 1440);
+    const periodOn = async (path: string) => {
+      await page.goto(`${path}?ws=${workspaceId}`);
+      await hydrated(page);
+      const periods = page.getByRole("tablist", { name: domain.period.label });
+      return {
+        selected: await periods.getByRole("tab", { selected: true }).textContent(),
+        top: (await periods.boundingBox())?.y ?? Number.NaN,
+      };
+    };
+    const onRuns = await periodOn("/runs");
+    const onStats = await periodOn("/stats");
+    expect(onRuns.selected).toBe("14일");
+    expect(onStats.selected).toBe("14일");
+    expect(Math.abs(onRuns.top - onStats.top)).toBeLessThanOrEqual(1);
+  });
+
+  it("Runs 툴바의 러너 고르기 칸 높이가 탭·기간 고르기와 같은 32px이다", async (context) => {
+    const page = await openPage(context, 1440);
+    await page.goto(`/runs?ws=${workspaceId}`);
+    await hydrated(page);
+    const heights = await Promise.all(
+      [
+        page.getByRole("tablist", { name: runs.views.label }),
+        page.getByRole("combobox", { name: runs.list.runnerLabel }),
+        page.getByRole("tablist", { name: domain.period.label }),
+      ].map(async (control) => (await control.boundingBox())?.height ?? Number.NaN),
+    );
+    expect(heights).toEqual([32, 32, 32]);
+  });
+});
+
 describe("Stats 날짜별 처리량(브라우저, 0053)", () => {
   it("키보드로 '표로 보기'를 누르면 날짜별 값 표가 화면에 보인다", async (context) => {
     const page = await openPage(context);
@@ -427,22 +461,34 @@ describe("Stats 'Failed 런 보기'(브라우저, 0093)", () => {
     expect(box.height).toBeGreaterThanOrEqual(24);
   });
 
-  it("누르면 Failed 와 Stats 기간 조건으로 Runs 를 연다", async (context) => {
+  it("누르면 Stats 기간의 '문제' 탭으로 Runs 를 열고, 따로 조건 칩을 두지 않아 툴바가 밀리지 않는다(GAN-140 M6)", async (context) => {
     const page = await openPage(context);
+    await page.goto(`/runs?ws=${workspaceId}&days=30`);
+    await hydrated(page);
+    const viewTabs = page.getByRole("tablist", { name: runs.views.label });
+    const plainTop = (await viewTabs.boundingBox())?.y ?? Number.NaN;
+
     await page.goto(`/stats?ws=${workspaceId}&days=30`);
     await hydrated(page);
-
     await page.getByRole("link", { name: stats.failures.openRuns }).click();
 
     await page.waitForURL(/\/runs\?/);
     const search = new URL(page.url()).searchParams;
-    expect(search.get("f")).toBe("failed");
+    expect(search.get("view")).toBe("problem");
+    expect(search.get("f")).toBeNull();
     expect(search.get("days")).toBe("30");
     expect(search.get("ws")).toBe(workspaceId);
     await page.getByRole("option").filter({ hasText: "ACME-2" }).waitFor();
     expect(await page.getByRole("option").allTextContents()).toEqual([
       expect.stringContaining("ACME-2"),
     ]);
+    expect(await viewTabs.getByRole("tab", { selected: true }).textContent()).toMatch(
+      new RegExp(`^${runs.views.problem}`),
+    );
+    expect(await page.getByRole("group", { name: runs.conditions.label }).count()).toBe(0);
+    expect(
+      Math.abs(((await viewTabs.boundingBox())?.y ?? Number.NaN) - plainTop),
+    ).toBeLessThanOrEqual(1);
   });
 });
 
