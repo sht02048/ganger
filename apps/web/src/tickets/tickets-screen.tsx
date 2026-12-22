@@ -288,12 +288,15 @@ function TicketsList({
   };
   const [query, setQueryState] = useState(initialQuery);
   const [seenQuery, setSeenQuery] = useState(initialQuery);
+  const sentQueries = useRef(new Set<string>());
   if (seenQuery !== initialQuery) {
     setSeenQuery(initialQuery);
-    if (initialQuery !== query) setQueryState(initialQuery);
+    if (sentQueries.current.has(initialQuery)) sentQueries.current.delete(initialQuery);
+    else if (initialQuery !== query) setQueryState(initialQuery);
   }
   const setQuery = (next: string) => {
     setQueryState(next);
+    sentQueries.current.add(next);
     onQueryChange?.(next);
   };
   const [panelPickedId, setPanelPickedId] = useState<string | null>(null);
@@ -303,6 +306,7 @@ function TicketsList({
   if (expansionNarrowing !== narrowing) {
     setExpansionNarrowing(narrowing);
     setExpansion(new Map());
+    setPanelPickedId(null);
   }
   const groupMotion = useIssueGroupMotion(`${view}\u0000${narrowing}`);
   const presentedExpansion = useMemo(
@@ -1219,9 +1223,7 @@ function TicketPanelHead({
     <PanelHeader
       eyebrow={meta}
       corner={
-        url === null ? (
-          <span />
-        ) : (
+        url === null ? null : (
           <ExternalIconLink href={url} label={`${t("openInTracker")} (${t("newTab")})`} />
         )
       }

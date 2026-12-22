@@ -190,7 +190,7 @@ export function PanelHeader({
     eyebrow === undefined ? null : <p {...stylex.props(styles.panelSub)}>{eyebrow}</p>;
   return (
     <div {...stylex.props(styles.panelHead)}>
-      {corner === undefined ? null : (
+      {corner === undefined || (corner === null && eyebrow === undefined) ? null : (
         <div {...stylex.props(styles.panelCornerLine)}>
           {eyebrowLine ?? <span />}
           <span {...stylex.props(styles.panelCorner)}>{corner}</span>
