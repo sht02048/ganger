@@ -36,7 +36,7 @@ import {
   type RenderSettingsLink,
   type WorkspaceView,
 } from "./settings-page";
-import type { SettingsActions } from "./settings-screen";
+import { SuccessToastContext, useSuccessToast, type SettingsActions } from "./settings-screen";
 
 export interface ProjectsScreenProps {
   page: SettingsPage;
@@ -55,6 +55,8 @@ export interface ConnectionProjectGroup {
   label: ConnectionLabel | null;
   bound: ReadonlyArray<BoundProject>;
 }
+
+function skipToast(): void {}
 
 export function projectGroups(workspace: WorkspaceSettings): ConnectionProjectGroup[] {
   const connections = new Map<string, Choice>();
@@ -77,6 +79,7 @@ function ProjectsPage({
   readProjects,
 }: ProjectsScreenProps) {
   const t = useTranslations("settings");
+  const toast = useSuccessToast();
   const workspace = page.workspace;
   const add = useInlineEdit("projects-add");
   const [addSession, setAddSession] = useState(0);
@@ -125,18 +128,20 @@ function ProjectsPage({
                   }
                   expanded={
                     <FocusFirst onEscape={add.close}>
-                      <FreshProjectCandidates
-                        session={addSession}
-                        workspace={workspace}
-                        actions={actions}
-                        {...(readProjects === undefined ? {} : { readProjects })}
-                        onAdded={(connectionId, projectId) => {
-                          add.close();
-                          if (onAdded === undefined)
-                            setFocusKey(projectRowId(connectionId, projectId));
-                          else onAdded(connectionId, projectId);
-                        }}
-                      />
+                      <SuccessToastContext value={onAdded === undefined ? toast : skipToast}>
+                        <FreshProjectCandidates
+                          session={addSession}
+                          workspace={workspace}
+                          actions={actions}
+                          {...(readProjects === undefined ? {} : { readProjects })}
+                          onAdded={(connectionId, projectId) => {
+                            add.close();
+                            if (onAdded === undefined)
+                              setFocusKey(projectRowId(connectionId, projectId));
+                            else onAdded(connectionId, projectId);
+                          }}
+                        />
+                      </SuccessToastContext>
                       <SettingsEditorActions>
                         <Button onClick={add.close}>{t("close")}</Button>
                       </SettingsEditorActions>
@@ -234,28 +239,31 @@ function AutoAssignLabelRow({
   const labelId = useId();
   const name = t("projects.autoLabel");
   return (
-    <SettingsRow
-      label={name}
-      labelId={labelId}
-      info={
-        <InfoTip label={t("infoLabel", { label: name })} content={t("projects.autoLabelInfo")} />
-      }
-      {...(autoLabelName(workspace, label.connection.id) === null
-        ? { detail: t("projects.autoLabelNone") }
-        : {})}
-      wideControl
-      control={
-        <span {...stylex.props(styles.select)}>
-          <AutoAssignLabelPicker
-            ws={ws}
-            label={label}
-            actions={actions}
-            selectLabel={t("projects.autoLabelSelect", { connection: label.connection.name })}
-            showReload={false}
-            confirmChange
-          />
-        </span>
-      }
+    <AutoAssignLabelPicker
+      ws={ws}
+      label={label}
+      actions={actions}
+      selectLabel={t("projects.autoLabelSelect", { connection: label.connection.name })}
+      showReload={false}
+      confirmChange
+      layout={({ picker, status }) => (
+        <SettingsRow
+          label={name}
+          labelId={labelId}
+          info={
+            <InfoTip
+              label={t("infoLabel", { label: name })}
+              content={t("projects.autoLabelInfo")}
+            />
+          }
+          {...(autoLabelName(workspace, label.connection.id) === null
+            ? { detail: t("projects.autoLabelNone") }
+            : {})}
+          wideControl
+          status={status}
+          control={<span {...stylex.props(styles.select)}>{picker}</span>}
+        />
+      )}
     />
   );
 }

@@ -168,7 +168,12 @@ const styles = stylex.create({
     fontSize: fontSize.small,
     lineHeight: lineHeight.snug,
   },
-  empty: { paddingInline: space.s2, paddingBlock: space.s2, color: colors.textSecondary },
+  empty: {
+    position: { default: "static", ":empty": "absolute" },
+    paddingInline: { default: space.s2, ":empty": 0 },
+    paddingBlock: { default: space.s2, ":empty": 0 },
+    color: colors.textSecondary,
+  },
   footer: {
     display: "flex",
     flexWrap: "wrap",
