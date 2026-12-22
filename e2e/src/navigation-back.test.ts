@@ -144,7 +144,7 @@ afterAll(async () => {
 });
 
 describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
-  it("Tickets 에서 답하기로 간 런 상세의 ‹ 는 거르기·고른 줄·스크롤을 그대로 돌려준다", async (context) => {
+  it("Tickets 의 답하기는 목록을 떠나지 않고 런 패널 질문 탭을 열고, 닫으면 거르기·고른 줄·스크롤·포커스를 그대로 둔다(GAN-124)", async (context) => {
     const page = await newPage(context, { width: 1280, height: 480 });
     const key = "ACME-Q6";
     await open(page, `/tickets?ws=${workspaceId}&f=todo&sel=${ticketSel(key)}`);
@@ -162,25 +162,26 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
     const urlBefore = page.url();
     await markDocument(page);
 
-    await row.getByRole("button", { name: ticketsJson.row.answer }).click();
-    await page.waitForURL((url) => url.pathname === `/runs/${run}`);
-    expect(new URL(page.url()).hash).toBe("#answer");
-    await waitForScreenQuerySettled(page, ["runs", "detail", run]);
+    const answer = row.getByRole("button", { name: ticketsJson.row.answer });
+    await answer.click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("run")).toBe(run);
+    expect(new URL(page.url()).pathname).toBe("/tickets");
+    const sheet = page.getByRole("dialog");
     await expect
       .poll(() =>
-        page.evaluate(() => {
-          const active = document.activeElement;
-          return active !== null && active !== document.body && active.closest("#answer") !== null;
-        }),
+        sheet
+          .getByRole("tab", { name: homeJson.sheet.tabs.question })
+          .getAttribute("aria-selected"),
       )
-      .toBe(true);
+      .toBe("true");
+    expect(await list.isVisible()).toBe(true);
 
-    await backLink(page, runJson.backTo.tickets).click();
-    await page.waitForURL((url) => url.pathname === "/tickets");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+    await expect.poll(() => page.url()).toBe(urlBefore);
     await panel.getByRole("heading", { name: `Ticket ${key}`, exact: true }).waitFor();
-
-    expect(page.url()).toBe(urlBefore);
     await expect.poll(() => listScrollTop(page, key)).toBe(before);
+    expect(await answer.evaluate((node) => node === document.activeElement)).toBe(true);
     expect(await documentKept(page)).toBe(true);
   });
 
@@ -223,8 +224,11 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
     await open(page, `/tickets?ws=${workspaceId}&sel=${ticketSel(questionKey)}`);
     await page
       .getByRole("region", { name: ticketsJson.panel.label })
-      .getByRole("button", { name: ticketsJson.panel.openRun })
+      .getByRole("button", { name: ticketsJson.panel.answer })
       .click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("tab", { name: homeJson.sheet.tabs.run, exact: true }).click();
+    await sheet.getByRole("link", { name: homeJson.sheet.runDetail, exact: true }).click();
     await backLink(page, runJson.backTo.tickets).waitFor();
 
     await page.reload();

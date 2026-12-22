@@ -249,8 +249,13 @@ function isDone(run: TicketRun): boolean {
 }
 
 export function matchesFilter(ticket: TicketView, filter: TicketFilter): boolean {
-  if (filter === "assignable" && ticket.isParentIssue) return false;
+  if (filter === "assignable" && (ticket.isParentIssue || isTrackerClosed(ticket))) return false;
   return matchesRunFilter(ticket, filter);
+}
+
+function isTrackerClosed(ticket: TicketView): boolean {
+  const { category } = ticket.trackerState;
+  return category === "completed" || category === "canceled";
 }
 
 export function matchesRunFilter(ticket: TicketView, filter: TicketFilter): boolean {

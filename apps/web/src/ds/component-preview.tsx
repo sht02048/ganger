@@ -899,7 +899,9 @@ export function ComponentSections() {
             <Button onClick={() => showToast(t("toast.message"))}>{t("toast.trigger")}</Button>
             <Button
               onClick={() =>
-                showToast(t("toast.undoMessage"), { label: t("toast.undo"), onAction: () => {} })
+                showToast(t("toast.undoMessage"), {
+                  action: { label: t("toast.undo"), onAction: () => {} },
+                })
               }
             >
               {t("toast.undoTrigger")}

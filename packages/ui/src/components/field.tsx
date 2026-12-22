@@ -55,6 +55,7 @@ interface InputBaseProps {
   autoComplete?: string;
   inputMode?: "text" | "numeric" | "decimal" | "email" | "url" | "search";
   mono?: boolean;
+  toolbar?: boolean;
   invalid?: boolean;
   spellCheck?: boolean;
   id?: string;
@@ -83,6 +84,7 @@ export type InputProps = InputBaseProps &
 
 export function Input({
   mono,
+  toolbar,
   invalid: invalidProp,
   spellCheck,
   onValueChange,
@@ -103,6 +105,7 @@ export function Input({
           fieldStyles.control,
           styles.input,
           mono === true && styles.mono,
+          toolbar === true && styles.toolbar,
           s.readOnly && styles.readOnly,
           invalid && styles.invalid,
           s.disabled && styles.disabled,
@@ -179,6 +182,7 @@ const styles = stylex.create({
     "::placeholder": { color: colors.textDisabled },
   },
   mono: { fontFamily: fonts.mono },
+  toolbar: { height: size.control },
   textarea: {
     display: "block",
     height: "auto",

@@ -399,11 +399,13 @@ export function MappingEditor({
               setFocusAfter({ kind: "add" });
               change(withRepoRemoved(draft, repo.id), repo.id);
               showToast(t("removedRepo", { repo: nameOf(repo.id) }), {
-                label: t("undo"),
-                onAction: () => {
-                  const current = latestDraft.current;
-                  if (current.repos.some((r) => r.id === repo.id)) return;
-                  change({ ...current, repos: [...current.repos, repo] }, MAPPING_TARGET);
+                action: {
+                  label: t("undo"),
+                  onAction: () => {
+                    const current = latestDraft.current;
+                    if (current.repos.some((r) => r.id === repo.id)) return;
+                    change({ ...current, repos: [...current.repos, repo] }, MAPPING_TARGET);
+                  },
                 },
               });
             }}
