@@ -5,10 +5,12 @@ import type { Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InputHistoryItem, QuestionHistoryItem } from "@ganger/app/home/input-history";
-import type { PanelTimeline } from "@ganger/app/home/panel-timeline";
+import type { PanelTimeline, PanelTimelineEvent } from "@ganger/app/home/panel-timeline";
 import type { HomePage, HomeRun, InputWait } from "@ganger/app/home/model";
 import { DEFAULT_TIME_ZONE } from "@ganger/app/time-zone";
+import domain from "../../messages/ko/domain.json" with { type: "json" };
 import homeJson from "../../messages/ko/home.json" with { type: "json" };
+import runJson from "../../messages/ko/run.json" with { type: "json" };
 import questionJson from "../../messages/ko/question.json" with { type: "json" };
 import { appMessages, defaultLocale } from "../i18n";
 import { MutationRejectedError } from "../query/mutation-error";
@@ -174,6 +176,7 @@ function draw(page: HomePage, actions: Partial<HomeScreenProps> = {}) {
           onLoadInputHistory={() => Promise.resolve([])}
           onLoadTimeline={() => Promise.resolve(emptyTimeline)}
           onClearTodo={resolved}
+          onCancel={resolved}
           {...actions}
         />
       </IntlProvider>,
@@ -199,9 +202,16 @@ function cardButton(runId: string): HTMLElement {
   return button;
 }
 
+function shownText(element: Element): string {
+  const copy = element.cloneNode(true);
+  if (!(copy instanceof Element)) return element.textContent;
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  return copy.textContent;
+}
+
 function dialogButton(name: string): HTMLElement {
   const button = [...(dialog()?.querySelectorAll("button") ?? [])].find(
-    (candidate) => candidate.textContent === name,
+    (candidate) => shownText(candidate) === name,
   );
   if (button === undefined) throw new Error(`no button ${name}`);
   return button;
@@ -388,7 +398,7 @@ describe("Dashboard 패널 보내기(티켓 0193)", () => {
     draw(page);
     const runId = targetRun(page).id;
     await openSheet(runId);
-    await press(dialogButton(homeJson.permission.send));
+    await press(dialogButton(homeJson.permission.sendWithoutReason));
     expect(dialog()).toBeNull();
     expect(toast.mock.calls).toEqual([[fill(homeJson.sheetSent.denied)]]);
     expect(document.activeElement).toBe(cardButton(runId));
@@ -578,7 +588,7 @@ describe("Dashboard 패널 보내기(티켓 0193)", () => {
     const page = withInput(loadSeededPage(), permissionInput);
     draw(page, { onDeny: () => Promise.reject(new MutationRejectedError("resolved")) });
     await openSheet(targetRun(page).id);
-    await press(dialogButton(homeJson.permission.send));
+    await press(dialogButton(homeJson.permission.sendWithoutReason));
     expect(dialog()?.querySelector('[role="status"]')?.textContent).toBe(
       homeJson.permission.rejected.resolved,
     );
@@ -734,8 +744,10 @@ describe("Dashboard 패널 아이콘 탭(티켓 0199, GAN-17)", () => {
     expect(question.querySelector("[data-tab-dot]")?.getAttribute("data-tab-dot")).toBe("answer");
     expect(panelOf(tabNamed(sheet.tabs.run)).textContent).toContain(sheet.timeline.waitingAnswer);
     await press(question);
-    expect(panelOf(question).textContent).toContain(homeJson.permission.send);
-    expect(panelOf(tabNamed(sheet.tabs.run)).textContent).not.toContain(homeJson.permission.send);
+    expect(panelOf(question).textContent).toContain(homeJson.permission.sendWithoutReason);
+    expect(panelOf(tabNamed(sheet.tabs.run)).textContent).not.toContain(
+      homeJson.permission.sendWithoutReason,
+    );
   });
 
   it("입력이 한 번도 없던 런은 「질문」 탭을 흐리게 두고, 열면 빈 안내를 보인다", async () => {
@@ -1398,7 +1410,9 @@ describe("「질문」 탭의 지난 질문·확인·권한 목록(GAN-19)", () 
     draw(page, { onLoadInputHistory: () => Promise.resolve([pastQuestion("same-id", 5)]) });
     await openSummary(targetRun(page).id);
     await press(tabNamed(sheet.tabs.question));
-    expect(panelOf(tabNamed(sheet.tabs.question)).textContent).toContain(homeJson.permission.send);
+    expect(panelOf(tabNamed(sheet.tabs.question)).textContent).toContain(
+      homeJson.permission.sendWithoutReason,
+    );
     expect(historyEntries()).toHaveLength(1);
   });
 });
@@ -1734,5 +1748,194 @@ describe("「런」 탭의 지나온 일(GAN-44)", () => {
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     expect(retry.parentElement).toBe(clearButton().parentElement);
+  });
+});
+
+describe("Dashboard 런 패널 행동(GAN-122)", () => {
+  const timeline = sheet.timeline;
+  const PANEL_NOW = "2026-11-23T06:00:00.000Z";
+  const minutesBefore = (minutes: number) =>
+    new Date(Date.parse(PANEL_NOW) - minutes * 60_000).toISOString();
+  const started = {
+    kind: "started" as const,
+    runner: "runner-1",
+    agent: toAgentId("claude"),
+    waitMs: 60_000,
+    branch: "acme/acme-60",
+    at: minutesBefore(50),
+  };
+  const pausedRun: HomeRun = {
+    ...baseRun("run-paused", "ACME-61"),
+    state: "paused",
+    pausedMs: 8 * 60_000,
+    pauseSource: "runner",
+  };
+  const runningRun: HomeRun = { ...baseRun("run-running", "ACME-62"), state: "running" };
+  const disconnectedRun: HomeRun = {
+    ...baseRun("run-off", "ACME-60"),
+    state: "disconnected",
+    unreachableMs: 27 * 60_000,
+  };
+
+  function drawWith(
+    run: HomeRun,
+    actions: Partial<HomeScreenProps> = {},
+    events: PanelTimelineEvent[] = [started],
+  ) {
+    const page: HomePage = {
+      ...loadSeededPage(),
+      attention: run.state === "disconnected" ? [{ kind: "run", run }] : [],
+      running: run.state === "disconnected" ? [] : [run],
+    };
+    draw(page, {
+      onLoadTimeline: () => Promise.resolve({ now: PANEL_NOW, events }),
+      ...actions,
+    });
+    return page;
+  }
+
+  function runPanel(): HTMLElement {
+    return panelOf(tabNamed(sheet.tabs.run));
+  }
+
+  function lastEvent(): Element | undefined {
+    return [...runPanel().querySelectorAll("[data-event]")].at(-1);
+  }
+
+  function actionRow(): HTMLElement {
+    const row = runPanel().querySelector<HTMLElement>("[data-run-actions]");
+    if (row === null) throw new Error("no action row");
+    return row;
+  }
+
+  function cancelTrigger(): HTMLElement {
+    const trigger = [...actionRow().querySelectorAll<HTMLElement>("button")].find(
+      (button) => shownText(button) === runJson.cancel.trigger,
+    );
+    if (trigger === undefined) throw new Error("no cancel trigger");
+    return trigger;
+  }
+
+  function follows(first: Element, second: Element): boolean {
+    return (
+      (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) ===
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  }
+
+  it("Disconnected 런 패널은 지나온 일 끝에 연결이 끊긴 꼬리 줄을, 그 아래 Runners에서 보기와 위험 글자 런 취소를 둔다(B2)", async () => {
+    drawWith(disconnectedRun);
+    await openSummary(disconnectedRun.id);
+    const tail = lastEvent();
+    expect(tail?.getAttribute("data-event")).toBe("disconnected");
+    expect(tail?.textContent).toContain(timeline.disconnectedNow);
+    expect(tail?.textContent).toContain("27분");
+    const runners = [...actionRow().querySelectorAll("a")].find(
+      (link) => link.textContent === sheet.viewRunners,
+    );
+    expect(runners?.getAttribute("href")).toBe("/runners?ws=ws-commerce");
+    expect(cancelTrigger().getAttribute("data-variant")).toBe("danger");
+    const timelineBlock = runPanel().querySelector("[data-run-timeline]");
+    if (timelineBlock === null || runners === undefined) throw new Error("no timeline");
+    expect(follows(timelineBlock, actionRow())).toBe(true);
+    expect(follows(cancelTrigger(), runners)).toBe(true);
+  });
+
+  it("Paused 런 패널 지나온 일에 멈춤·재개 사건과 멈춰 있어요 꼬리 줄, 멈춘 이유가 있다(B11)", async () => {
+    drawWith(pausedRun, {}, [
+      started,
+      { kind: "paused", at: minutesBefore(40) },
+      { kind: "unpaused", at: minutesBefore(30) },
+      { kind: "paused", at: minutesBefore(8) },
+    ]);
+    await openSummary(pausedRun.id);
+    const events = [...runPanel().querySelectorAll("[data-event]")];
+    expect(events.map((event) => event.getAttribute("data-event"))).toEqual([
+      "started",
+      "paused",
+      "started",
+      "paused",
+      "paused",
+    ]);
+    expect(events[1]?.textContent).toContain(timeline.paused);
+    expect(events[2]?.textContent).toContain(timeline.unpaused);
+    const tail = lastEvent();
+    expect(tail?.textContent).toContain(timeline.pausedNow);
+    expect(tail?.textContent).toContain("8분");
+    expect(tail?.textContent).toContain(domain.pauseSource.runner);
+  });
+
+  it("지나온 일 시각은 렌더 때의 지금이 아니라 서버 now 로 그린다(B13)", async () => {
+    drawWith(runningRun, {}, [{ ...started, at: minutesBefore(60) }]);
+    await openSummary(runningRun.id);
+    const time = runPanel().querySelector('[data-event="started"] time');
+    expect(time?.getAttribute("datetime")).toBe(minutesBefore(60));
+    expect(time?.textContent).toMatch(/ 05:00$/);
+    expect(time?.textContent).not.toContain("11월");
+  });
+
+  for (const run of [pausedRun, runningRun]) {
+    it(`${run.state} 런 패널은 재개·멈추기와 떨어진 행동 줄 왼쪽 끝에 위험 글자 런 취소를 두고 Run 상세와 같은 확인을 거친다(B3)`, async () => {
+      const onCancel = vi.fn<(runId: string) => Promise<void>>(() => Promise.resolve());
+      drawWith(run, { onCancel });
+      await openSummary(run.id);
+      const trigger = cancelTrigger();
+      expect(trigger.getAttribute("data-variant")).toBe("danger");
+      const control = dialogButton(
+        run.state === "paused" ? homeJson.card.resume : homeJson.card.pause,
+      );
+      expect(follows(trigger, control)).toBe(true);
+      expect(control.closest("[data-run-actions]")).toBe(actionRow());
+      await press(trigger);
+      const confirm = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find(
+        (button) => shownText(button) === runJson.cancel.confirm,
+      );
+      expect(document.body.textContent).toContain(runJson.cancel.title);
+      if (confirm === undefined) throw new Error("no confirm");
+      expect(onCancel).not.toHaveBeenCalled();
+      await press(confirm);
+      expect(onCancel).toHaveBeenCalledWith(run.id);
+    });
+  }
+
+  it("재개가 끝나 멈추기 버튼이 생기면 포커스가 멈추기로 간다(B7)", async () => {
+    const page = drawWith(pausedRun, { onControl: () => Promise.resolve("requested") });
+    await openSummary(pausedRun.id);
+    await press(dialogButton(homeJson.card.resume));
+    const pending: HomeRun = {
+      ...pausedRun,
+      control: { control: "resume", status: "pending" },
+    };
+    draw({ ...page, running: [pending] }, { onControl: () => Promise.resolve("requested") });
+    await settle();
+    const status = actionRow().querySelector('[role="status"]');
+    expect(document.activeElement).toBe(status);
+    draw(
+      { ...page, running: [{ ...baseRun("run-paused", "ACME-61"), state: "running" }] },
+      { onControl: () => Promise.resolve("requested") },
+    );
+    await settle();
+    expect(document.activeElement).toBe(dialogButton(homeJson.card.pause));
+  });
+
+  it("Permission 거절 이유가 비어 있으면 버튼 이름이 이유 없이 거절하기다(B4)", async () => {
+    const page = withInput(loadSeededPage(), permissionInput);
+    draw(page);
+    await openSheet(targetRun(page).id);
+    expect(dialogButton(homeJson.permission.sendWithoutReason)).toBeDefined();
+    const input = dialog()?.querySelector<HTMLInputElement>('input[name="reason"]');
+    if (input === null || input === undefined) throw new Error("no reason input");
+    await act(async () => {
+      Reflect.set(HTMLInputElement.prototype, "value", "  ", input);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(dialogButton(homeJson.permission.sendWithoutReason)).toBeDefined();
+    await act(async () => {
+      Reflect.set(HTMLInputElement.prototype, "value", "force push 는 안 돼요", input);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(dialogButton(homeJson.permission.send)).toBeDefined();
   });
 });

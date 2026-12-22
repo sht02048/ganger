@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { Actions, Button, Field, HumanCheckBrief, Text, Textarea, TextLink } from "@ganger/ui";
+import { Button, Field, HumanCheckBrief, Text, Textarea, TextLink } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import type { HumanCheckDecision } from "@ganger/app/home/actions";
 import {
@@ -159,26 +159,28 @@ export function HumanCheckAnswer({
       >
         <Textarea name="note" value={note} onValueChange={setNote} />
       </Field>
-      <Actions>
-        <Button
-          variant="primary"
-          disabled={blocked}
-          onClick={() => {
-            send("confirmed");
-          }}
-        >
-          {sending === "confirmed" ? t("sending") : t("confirm")}
-        </Button>
+      <div data-human-check-actions="" {...stylex.props(styles.actions)}>
         <Button
           variant="secondary"
           disabled={blocked}
+          busy={{ active: sending === "changes-requested", label: t("sending") }}
           onClick={() => {
             send("changes-requested");
           }}
         >
-          {sending === "changes-requested" ? t("sending") : t("requestChanges")}
+          {t("requestChanges")}
         </Button>
-      </Actions>
+        <Button
+          variant="primary"
+          disabled={blocked}
+          busy={{ active: sending === "confirmed", label: t("sending") }}
+          onClick={() => {
+            send("confirmed");
+          }}
+        >
+          {t("confirm")}
+        </Button>
+      </div>
       {failed ? (
         <Text variant="ui" tone="problem" as="p" role="alert">
           {t("failed")}
@@ -190,4 +192,5 @@ export function HumanCheckAnswer({
 
 const styles = stylex.create({
   stack: { display: "flex", flexDirection: "column", gap: space.s3, minWidth: 0 },
+  actions: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: space.s2 },
 });

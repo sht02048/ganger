@@ -3,12 +3,18 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { RunControlOutcome } from "@ganger/app/run-control-view";
 import { toRunId } from "@ganger/core";
 import type { MergeMethod, RunId } from "@ganger/core";
-import { ANSWER_REJECT_REASONS, DENY_REJECT_REASONS, rejectedAs } from "../query/mutation-error";
+import {
+  ANSWER_REJECT_REASONS,
+  DENY_REJECT_REASONS,
+  okOrThrow,
+  rejectedAs,
+} from "../query/mutation-error";
 import { withRunActionRequestId } from "../query/run-action-request-ids";
 import { keysChangedByRunWrite } from "../runs/queries";
 import {
   answerHumanCheck,
   answerQuestion,
+  cancelRun,
   clearRunTodo,
   controlRun,
   denyPermission,
@@ -38,6 +44,7 @@ export interface DashboardActions {
   onLoadInputHistory: InputHistoryLoader;
   onLoadTimeline: PanelTimelineLoader;
   onClearTodo: (runId: RunId) => Promise<void>;
+  onCancel: (runId: RunId) => Promise<void>;
 }
 
 export function useDashboardActions(): DashboardActions {
@@ -111,6 +118,13 @@ export function useDashboardActions(): DashboardActions {
       }),
     onSettled: (_result, _error, runId) => afterWrite(runId),
   });
+  const cancel = useMutation({
+    mutationFn: (runId: RunId) =>
+      withRunActionRequestId(queryClient, runId, "cancel", "", async (requestId) =>
+        okOrThrow<object, string>(await cancelRun({ data: { runId, requestId } })),
+      ),
+    onSettled: (_result, _error, runId) => afterWrite(runId),
+  });
   return {
     onAnswer: async (input) => {
       await answer.mutateAsync(input);
@@ -128,6 +142,9 @@ export function useDashboardActions(): DashboardActions {
     onLoadTimeline: (runId) => getRunPanelTimeline({ data: { runId } }),
     onClearTodo: async (runId) => {
       await clearTodo.mutateAsync(runId);
+    },
+    onCancel: async (runId) => {
+      await cancel.mutateAsync(runId);
     },
   };
 }

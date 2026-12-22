@@ -46,7 +46,12 @@ import { RunSheet, useSheetControl } from "./run-sheet";
 import type { CommitsLoader, MergeHandler } from "./sheet-pr-tab";
 import type { InputHistoryLoader } from "./sheet-input-history";
 import type { PanelTimelineLoader } from "./sheet-timeline";
-import type { ClearTodoHandler, SheetSentHandler, SheetTarget } from "./run-sheet";
+import type {
+  CancelRunHandler,
+  ClearTodoHandler,
+  SheetSentHandler,
+  SheetTarget,
+} from "./run-sheet";
 import { initialSheetTab, opensAnswer } from "./sheet-tabs";
 import type { SheetTab } from "./sheet-tabs";
 import { href } from "./run-text";
@@ -95,8 +100,9 @@ export interface HomeScreenProps {
   onLoadInputHistory: InputHistoryLoader;
   onLoadTimeline: PanelTimelineLoader;
   onClearTodo: ClearTodoHandler;
+  onCancel: CancelRunHandler;
   openRunId?: RunId | undefined;
-  onOpenRunShown?: () => void;
+  onOpenRunChange?: (runId: RunId | undefined) => void;
   stale?: boolean;
 }
 
@@ -132,8 +138,9 @@ export function HomeScreen({
   onLoadInputHistory,
   onLoadTimeline,
   onClearTodo,
+  onCancel,
   openRunId,
-  onOpenRunShown = () => {},
+  onOpenRunChange = () => {},
   stale = false,
 }: HomeScreenProps) {
   const t = useTranslations("home");
@@ -174,14 +181,16 @@ export function HomeScreen({
     if (removedWhileFocused || leavingWhileFocused) {
       const next =
         card ?? columnHeads.current.get(boardColumnOf(dashboardBoard(page), followed.run)) ?? null;
-      if (next !== null && next !== active) next.focus();
+      if (next !== null && next !== active) next.focus({ preventScroll: true });
       followed.element = next;
     } else if (active !== held && active?.closest('[role="dialog"]') == null) {
       sentCardFocus.current = null;
     }
   }, [page, open, workspaceScope]);
   useControlFailureToasts(page);
-  const sheetControl = useSheetControl(onControl, (run) => cards.current.get(run.id)?.focus());
+  const sheetControl = useSheetControl(onControl, (run) =>
+    cards.current.get(run.id)?.focus({ preventScroll: true }),
+  );
   useEffect(() => {
     if (page.workspace.kind === "none") return;
     const { queued, running, done } = dashboardBoard(page);
@@ -197,8 +206,11 @@ export function HomeScreen({
     if (page.workspace.kind === "none") return;
     shownRunId.current = openRunId;
     const run = boardRuns(dashboardBoard(page)).find((candidate) => candidate.id === openRunId);
-    onOpenRunShown();
-    if (run === undefined) return;
+    if (run === undefined) {
+      shownRunId.current = undefined;
+      onOpenRunChange(undefined);
+      return;
+    }
     const tagged = page.attention.some((item) => item.run.id === run.id);
     setRevealedId(run.id);
     const mode = opensAnswer(run) ? "answer" : "summary";
@@ -206,7 +218,7 @@ export function HomeScreen({
     setSheetTab(initialSheetTab(run, mode));
     setSheetOpening((count) => count + 1);
     setOpen(true);
-  }, [openRunId, page, onOpenRunShown]);
+  }, [openRunId, page, onOpenRunChange]);
   if (page.workspace.kind === "none") {
     return (
       <ScreenLayout header={<PageHeader title={t("title")} />}>
@@ -239,6 +251,8 @@ export function HomeScreen({
       setSheetTab(initialSheetTab(run, mode));
       setSheetOpening((count) => count + 1);
       setOpen(true);
+      shownRunId.current = run.id;
+      onOpenRunChange(run.id);
     },
     onControl: sheetControl,
   };
@@ -246,13 +260,18 @@ export function HomeScreen({
     if (element === null) columnHeads.current.delete(column);
     else columnHeads.current.set(column, element);
   };
+  const closeSheet = () => {
+    setOpen(false);
+    shownRunId.current = undefined;
+    onOpenRunChange(undefined);
+  };
   const onSheetSent: SheetSentHandler = (run, sent) => {
     const live = liveSheetOpening.current === sheetOpening;
     if (sent === "answered" && live) return;
     showToast(t(`sheetSent.${sent}`, { key: run.ticketKey }));
     if (!live) return;
     sentCardFocus.current = { run, scope: workspaceScope, element: null };
-    setOpen(false);
+    closeSheet();
   };
   const runningTodo = new Set(board.running.todo.map((run) => run.id));
   const humanChecks = board.running.todo.filter((run) => todoGroupOf(run) === "check");
@@ -377,7 +396,10 @@ export function HomeScreen({
               : { ...target, run: fresh, tagged: todoIds.has(fresh.id) }
           }
           open={open}
-          onOpenChange={setOpen}
+          onOpenChange={(next) => {
+            if (next) setOpen(true);
+            else closeSheet();
+          }}
           finalFocus={() => {
             if (target === null) return null;
             const element =
@@ -399,6 +421,7 @@ export function HomeScreen({
           onLoadInputHistory={onLoadInputHistory}
           onLoadTimeline={onLoadTimeline}
           onClearTodo={onClearTodo}
+          onCancel={onCancel}
         />
       </div>
     </ScreenLayout>

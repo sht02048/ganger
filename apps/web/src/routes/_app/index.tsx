@@ -46,13 +46,16 @@ function HomeRoute() {
   const { view, run } = Route.useSearch();
   const navigate = Route.useNavigate();
   const actions = useDashboardActions();
-  const clearOpenRun = useCallback(() => {
-    void navigate({
-      search: (prev) => ({ ...prev, run: undefined }),
-      replace: true,
-      resetScroll: false,
-    });
-  }, [navigate]);
+  const changeOpenRun = useCallback(
+    (runId: string | undefined) => {
+      void navigate({
+        search: (prev) => ({ ...prev, run: runId }),
+        replace: true,
+        resetScroll: false,
+      });
+    },
+    [navigate],
+  );
   return (
     <ScreenMessages messages={homeMessages}>
       <HomeScreen
@@ -75,8 +78,9 @@ function HomeRoute() {
         onLoadInputHistory={actions.onLoadInputHistory}
         onLoadTimeline={actions.onLoadTimeline}
         onClearTodo={actions.onClearTodo}
+        onCancel={actions.onCancel}
         openRunId={run === undefined ? undefined : toRunId(run)}
-        onOpenRunShown={clearOpenRun}
+        onOpenRunChange={changeOpenRun}
         stale={stale}
       />
     </ScreenMessages>
