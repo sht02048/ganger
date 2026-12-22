@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { z } from "zod";
 import { ChangeEventsProvider } from "../change-events/subscription";
+import { originOfHistoryState, railPathnameOf } from "../navigation/back-target";
 import { InAppLinks } from "../navigation/in-app-links";
 import { AppShell } from "../shell/app-shell";
 import { CreateWorkspaceProvider } from "../shell/create-workspace";
@@ -23,7 +24,10 @@ export const Route = createFileRoute("/_app")({
 function AppLayout() {
   const shell = useShell();
   const { ws } = Route.useSearch();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const pathname = useRouterState({
+    select: (state) =>
+      railPathnameOf(state.location.pathname, originOfHistoryState(state.location.state)),
+  });
   const navigate = useNavigate();
   return (
     <ChangeEventsProvider>

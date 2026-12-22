@@ -47,11 +47,11 @@ import {
   showToast,
 } from "@ganger/ui";
 import type { EventTone, PillStatus, SignalTone } from "@ganger/ui";
-import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
+import { breakpoints, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode, RefObject } from "react";
 import { useTranslations } from "use-intl";
-import { LabeledTime } from "../format/labeled-time";
+import { LabeledDuration, LabeledTime } from "../format/labeled-time";
 import { useTime } from "../format/time";
 import { usePrReadDiagnosisText } from "../pr-read-diagnosis";
 import { runTicketHref } from "../run-ticket-href";
@@ -193,6 +193,7 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
       ? run.status.input
       : null;
   const answerable = waitingInput !== null;
+  const todoKind = waitingInput === null || inputHandled(waitingInput) ? null : waitingInput.kind;
   const openedAtAnswer = useRef(false);
   useEffect(() => {
     if (props.openAtAnswer !== true || !answerable || openedAtAnswer.current) return;
@@ -234,11 +235,25 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
                 )}
               />
               <StatusPill status={status}>{statusName(status)}</StatusPill>
+              {todoKind === null ? null : (
+                <Text variant="meta">{t("head.todoKind", { kind: statusName(todoKind) })}</Text>
+              )}
             </span>
           }
           title={run.ticketTitle ?? run.ticketKey}
           subtitle={<RunSummaryLine run={run} />}
-          actions={<HeadLinks run={run} />}
+          actions={
+            <span {...stylex.props(styles.headLinks)}>
+              {cancelable ? (
+                <ConfirmDanger
+                  messages="run.cancel"
+                  onConfirm={props.onCancel}
+                  focusAfter={() => focusFirst(cancelStatusRef, headRef)}
+                />
+              ) : null}
+              <HeadLinks run={run} />
+            </span>
+          }
         />
       }
     >
@@ -259,10 +274,7 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
                 </Text>
               </span>
             </p>
-            {!cancelable &&
-            headControl === null &&
-            !removable &&
-            run.continueOffer === null ? null : (
+            {headControl === null && !removable && run.continueOffer === null ? null : (
               <Actions>
                 {headControl === null ? null : (
                   <ControlRun
@@ -273,13 +285,6 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
                     focusAfter={() => focusFirst(cancelStatusRef, headRef)}
                   />
                 )}
-                {cancelable ? (
-                  <ConfirmDanger
-                    messages="run.cancel"
-                    onConfirm={props.onCancel}
-                    focusAfter={() => focusFirst(cancelStatusRef, headRef)}
-                  />
-                ) : null}
                 {run.continueOffer === null ? null : run.continueOffer.agent !== "gone" ? (
                   <Button aria-disabled aria-describedby={CONTINUE_BLOCKED_ID}>
                     {t("continue.trigger")}
@@ -388,6 +393,7 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
                           input={waitingInput}
                           lastAnswer={run.lastAnswer}
                           waitedMs={inputWaitedMs(run)}
+                          runnerName={run.runner?.name ?? null}
                           onAnswer={props.onAnswer}
                           onHumanCheck={props.onHumanCheck}
                           onDeny={props.onDeny}
@@ -625,7 +631,9 @@ function Reason({ run }: { run: RunDetail }) {
     case "running":
       return t("running");
     case "paused":
-      return t("paused", { source: domain(`pauseSource.${status.pauseSource}`) });
+      return status.pauseSource === "operator"
+        ? t("paused")
+        : t("pausedBy", { source: domain(`pauseSource.${status.pauseSource}`) });
     case "waiting-for-input":
       return t(inputKey(status.input));
     case "disconnected":
@@ -639,6 +647,18 @@ function Reason({ run }: { run: RunDetail }) {
         : t("disconnectedSince", { time: clock(status.unreachableSince) });
     case "ended":
       return t(status.summary);
+  }
+}
+
+function inputHandled(input: PendingInput): boolean {
+  switch (input.kind) {
+    case "question":
+    case "human-check":
+      return input.answered;
+    case "permission":
+      return input.denied;
+    case "unknown":
+      return false;
   }
 }
 
@@ -947,6 +967,7 @@ function InputBlock({
   input,
   lastAnswer,
   waitedMs,
+  runnerName,
   onAnswer,
   onHumanCheck,
   onDeny,
@@ -955,6 +976,7 @@ function InputBlock({
   input: PendingInput;
   lastAnswer: RunDetail["lastAnswer"];
   waitedMs: number | null;
+  runnerName: string | null;
   onAnswer: RunDetailActions["onAnswer"];
   onHumanCheck: RunDetailActions["onHumanCheck"];
   onDeny: RunDetailActions["onDeny"];
@@ -988,6 +1010,7 @@ function InputBlock({
           key={input.promptId}
           wait={input}
           waitedMs={waitedMs}
+          runnerName={runnerName}
           onDeny={onDeny}
           headRef={headRef}
         />
@@ -1181,11 +1204,13 @@ function HumanCheckForm({
 function PermissionWait({
   wait,
   waitedMs,
+  runnerName,
   onDeny,
   headRef,
 }: {
   wait: Extract<PendingInput, { kind: "permission" }>;
   waitedMs: number | null;
+  runnerName: string | null;
   onDeny: RunDetailActions["onDeny"];
   headRef: RefObject<HTMLElement | null>;
 }) {
@@ -1211,13 +1236,21 @@ function PermissionWait({
               void run(() => onDeny(wait.promptId, reason));
             }}
           >
-            <Text variant="body">{t("permission.body")}</Text>
+            <Text variant="body">
+              {runnerName === null
+                ? t("permission.bodyNoRunner")
+                : t("permission.body", { runner: runnerName })}
+            </Text>
             <Field label={t("permission.reasonLabel")} description={t("permission.reasonHelp")}>
               <Input name="reason" value={reason} onValueChange={setReason} autoComplete="off" />
             </Field>
             <Actions>
-              <Button type="submit" variant="danger" disabled={submit.kind === "sending"}>
-                {submit.kind === "sending" ? t("permission.denying") : t("permission.deny")}
+              <Button
+                type="submit"
+                variant="danger"
+                busy={{ active: submit.kind === "sending", label: t("permission.denying") }}
+              >
+                {t("permission.deny")}
               </Button>
             </Actions>
           </form>
@@ -1514,10 +1547,11 @@ function ControlRun({
     <>
       <Button
         variant={variant}
-        aria-disabled={state === "sending"}
-        aria-busy={state === "sending"}
+        busy={{
+          active: state === "sending",
+          label: t(control === "pause" ? "pausePending" : "resumePending"),
+        }}
         onClick={() => {
-          if (state === "sending") return;
           setState("sending");
           onControl(control).then(
             (outcome) => {
@@ -2052,9 +2086,8 @@ function LogTail({
         live ? (
           <Button
             variant="ghost"
-            aria-disabled={refreshing}
+            busy={{ active: refreshing, label: t("refreshing") }}
             onClick={() => {
-              if (refreshing) return;
               setRefresh("refreshing");
               onRefresh().then(
                 () => setRefresh("idle"),
@@ -2062,7 +2095,7 @@ function LogTail({
               );
             }}
           >
-            {refreshing ? t("refreshing") : t("refresh")}
+            {t("refresh")}
           </Button>
         ) : undefined
       }
@@ -2251,7 +2284,14 @@ function useStatusLine(): (run: RunDetail) => { status: PillStatus; when: ReactN
       case "running":
       case "waiting-for-input":
       case "disconnected":
-        return { status: runStatus(status), when: elapsed(run.executionMs ?? 0) };
+        return {
+          status: runStatus(status),
+          when: (
+            <LabeledDuration label={t("workedLabel")}>
+              {elapsed(run.executionMs ?? 0)}
+            </LabeledDuration>
+          ),
+        };
       case "paused":
         return {
           status: runStatus(status),
@@ -2275,7 +2315,6 @@ const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     gap: space.s6,
-    maxWidth: size.detailPageWidth,
     paddingTop: space.s6,
     paddingInline: { default: space.s8, [breakpoints.narrowScreen]: space.s4 },
     paddingBottom: space.s10,
