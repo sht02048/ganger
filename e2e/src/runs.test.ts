@@ -209,6 +209,28 @@ describe("Runs 화면(브라우저, 0056)", () => {
     await page.getByRole("dialog").waitFor({ state: "detached" });
   });
 
+  it("Runs 에서 연 Failed 런 패널 행동 줄은 확인했어요(보조) 다음 맨 오른쪽 다시 맡기기(주) 하나다(GAN-137 H6)", async (context) => {
+    const page = await newPage(context, { width: 1280, height: 900 });
+    await page.goto(`/runs?ws=${opsWorkspace}`);
+    await waitForScreenQuerySettled(page, runsListKey);
+    await page.getByRole("option", { name: new RegExp(`${opsEndedKey}(\\D|$)`) }).click();
+    const dialog = page.getByRole("dialog");
+    const retry = dialog.getByRole("link", { name: homeJson.sheet.retry, exact: true });
+    const clear = dialog.getByRole("button", { name: homeJson.sheet.clearTodo, exact: true });
+    await retry.waitFor();
+    expect(await retry.getAttribute("data-variant")).toBe("primary");
+    expect(await clear.getAttribute("data-variant")).toBe("secondary");
+    expect(await dialog.locator('[data-variant="primary"]').count()).toBe(1);
+    const [retryBox, clearBox, rowBox] = await Promise.all([
+      retry.boundingBox(),
+      clear.boundingBox(),
+      dialog.locator("[data-run-actions]").boundingBox(),
+    ]);
+    if (retryBox === null || clearBox === null || rowBox === null) throw new Error("no box");
+    expect(clearBox.x).toBeLessThan(retryBox.x);
+    expect(retryBox.x + retryBox.width).toBeCloseTo(rowBox.x + rowBox.width, 0);
+  });
+
   it("Runs 에서 연 패널의 질문 탭에서 답을 보내면 목록 줄 상태가 바뀐다(GAN-45)", async (context) => {
     const page = await newPage(context, { width: 1280, height: 900 });
     await openRuns(page);

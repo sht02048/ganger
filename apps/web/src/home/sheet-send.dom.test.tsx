@@ -11,6 +11,7 @@ import { DEFAULT_TIME_ZONE } from "@ganger/app/time-zone";
 import domain from "../../messages/ko/domain.json" with { type: "json" };
 import homeJson from "../../messages/ko/home.json" with { type: "json" };
 import runJson from "../../messages/ko/run.json" with { type: "json" };
+import settingsJson from "../../messages/ko/settings.json" with { type: "json" };
 import questionJson from "../../messages/ko/question.json" with { type: "json" };
 import { appMessages, defaultLocale } from "../i18n";
 import { MutationRejectedError } from "../query/mutation-error";
@@ -886,6 +887,22 @@ describe("Dashboard 패널의 확인했어요(티켓 0235)", () => {
     );
     expect(retry).toBeDefined();
     expect(retry?.parentElement).toBe(clearButton().parentElement);
+  });
+
+  it("Failed 패널 행동 줄은 확인했어요(보조) 다음 다시 맡기기(주) 순서이고 주 버튼은 하나다(GAN-137 H6)", async () => {
+    draw(failedPage());
+    await openSummary(failedRun.id);
+    const row = dialog()?.querySelector("[data-run-actions]");
+    if (row === null || row === undefined) throw new Error("no action row");
+    const items = [...row.querySelectorAll("a, button")].map((item) => ({
+      name: shownText(item),
+      variant: item.getAttribute("data-variant"),
+    }));
+    expect(items).toEqual([
+      { name: homeJson.sheet.clearTodo, variant: "secondary" },
+      { name: homeJson.sheet.retry, variant: "primary" },
+    ]);
+    expect(dialog()?.querySelectorAll('[data-variant="primary"]')).toHaveLength(1);
   });
 
   it("누르면 To do 에서 빼고 패널을 닫은 뒤 Done 칸으로 옮긴 카드로 포커스를 돌린다", async () => {
@@ -2058,5 +2075,74 @@ describe("Dashboard 런 패널 행동(GAN-122)", () => {
       await Promise.resolve();
     });
     expect(dialogButton(homeJson.permission.send)).toBeDefined();
+  });
+
+  function confirmButton(name: string): HTMLElement {
+    const button = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find(
+      (candidate) => shownText(candidate) === name,
+    );
+    if (button === undefined) throw new Error(`no confirm button ${name}`);
+    return button;
+  }
+
+  for (const run of [pausedRun, runningRun, disconnectedRun]) {
+    it(`${run.state} 런 패널에서 런 취소가 끝나면 포커스가 패널 제목으로 가고 body 에 남지 않는다(GAN-137 H1)`, async () => {
+      drawWith(run, { onCancel: () => Promise.resolve() });
+      await openSummary(run.id);
+      await press(cancelTrigger());
+      await press(confirmButton(runJson.cancel.confirm));
+      const title = dialog()?.querySelector("[data-sheet-title]");
+      expect(title).not.toBeNull();
+      expect(document.activeElement).toBe(title);
+      expect(document.activeElement).not.toBe(document.body);
+    });
+  }
+
+  it("런 취소 확인의 물러나기는 Settings 위험 확인과 같은 그대로 두기이고 위험 버튼 이름은 그대로다(GAN-137 H2)", async () => {
+    expect(runJson.cancel.dismiss).toBe("그대로 두기");
+    expect(runJson.cancel.dismiss).toBe(settingsJson.mobile.phone.cancel);
+    expect(runJson.cancel.confirm).toBe("런 취소하기");
+    drawWith(pausedRun);
+    await openSummary(pausedRun.id);
+    await press(cancelTrigger());
+    const names = [...document.querySelectorAll('[role="dialog"] button')].map(shownText);
+    expect(names).toContain(runJson.cancel.dismiss);
+    expect(names).toContain(runJson.cancel.confirm);
+    await press(confirmButton(runJson.cancel.dismiss));
+    expect(document.body.textContent).not.toContain(runJson.cancel.title);
+  });
+
+  it("멈춘 이유가 기본값인 Paused 런은 지나온 일에 멈췄어요가 한 번만 나온다(GAN-137 H3)", async () => {
+    const operatorPaused: HomeRun = { ...pausedRun, pauseSource: "operator" };
+    drawWith(operatorPaused, {}, [started, { kind: "paused", at: minutesBefore(8) }]);
+    await openSummary(operatorPaused.id);
+    const timelineText = runPanel().querySelector("[data-run-timeline]")?.textContent ?? "";
+    expect(domain.pauseSource.operator).toBe(timeline.paused);
+    expect(timelineText.split(timeline.paused).length - 1).toBe(1);
+    const tail = lastEvent();
+    expect(tail?.textContent).toContain(timeline.pausedNow);
+    expect(tail?.textContent).toContain("8분");
+  });
+
+  function headStatus(): Element | null | undefined {
+    return dialog()?.querySelector("[data-sheet-title]")?.parentElement?.previousElementSibling
+      ?.firstElementChild;
+  }
+
+  it("Disconnected 런 패널 머리에도 다른 상태와 같은 자리, 상태 알약 옆에 닿지 않은 시간이 있다(GAN-137 H5)", async () => {
+    drawWith(disconnectedRun);
+    await openSummary(disconnectedRun.id);
+    const disconnected = [...(headStatus()?.children ?? [])].map((child) => child.textContent);
+    expect(disconnected).toEqual([
+      expect.any(String),
+      sheet.since.unreachable.replace("{elapsed}", "27분"),
+    ]);
+    await press(dialogButton(sheet.close));
+    drawWith(pausedRun);
+    await openSummary(pausedRun.id);
+    expect([...(headStatus()?.children ?? [])].map((child) => child.textContent)).toEqual([
+      expect.any(String),
+      sheet.since.paused.replace("{elapsed}", "8분"),
+    ]);
   });
 });

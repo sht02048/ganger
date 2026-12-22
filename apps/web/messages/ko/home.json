@@ -98,7 +98,8 @@
       "waiting": "{elapsed} 기다려요",
       "running": "{elapsed} 일하고 있어요",
       "endedLabel": "끝난 때",
-      "paused": "{elapsed} 멈춰 있어요"
+      "paused": "{elapsed} 멈춰 있어요",
+      "unreachable": "{elapsed} 닿지 않아요"
     },
     "openPr": "PR {pr} 보기",
     "retry": "다시 맡기기",

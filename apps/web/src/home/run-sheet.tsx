@@ -294,7 +294,9 @@ export function SheetStatus({ run, status }: { run: HomeRun; status: PillStatus 
           ? null
           : t("since.waiting", { elapsed: elapsed(run.waitingMs) });
       case "disconnected":
-        return null;
+        return run.unreachableMs === null
+          ? null
+          : t("since.unreachable", { elapsed: elapsed(run.unreachableMs) });
       case "ended":
         return (
           <LabeledTime dateTime={run.endedAt} label={t("since.endedLabel")}>
@@ -590,6 +592,13 @@ function CancelRun({
   );
 }
 
+function focusPanelTitle(inside: HTMLElement | null): void {
+  inside
+    ?.closest('[role="dialog"]')
+    ?.querySelector<HTMLElement>("[data-sheet-title]")
+    ?.focus({ focusVisible: false });
+}
+
 function DisconnectedActions({ run, onCancel }: { run: HomeRun; onCancel: CancelRunHandler }) {
   const t = useTranslations("home.sheet");
   const statusRef = useRef<HTMLParagraphElement>(null);
@@ -604,7 +613,7 @@ function DisconnectedActions({ run, onCancel }: { run: HomeRun; onCancel: Cancel
             <CancelRun
               run={run}
               onCancel={onCancel}
-              focusAfter={() => statusRef.current?.focus()}
+              focusAfter={() => focusPanelTitle(statusRef.current)}
             />
           )}
           <a
@@ -656,13 +665,6 @@ function FailedActions({
       </Text>
       <div {...stylex.props(failed && styles.controlBelowStatus)}>
         <Actions placement="end">
-          <a
-            href={ticketHref(run)}
-            data-variant="secondary"
-            {...stylex.props(...buttonStyles("secondary"))}
-          >
-            {t("retry")}
-          </a>
           <Button
             variant="secondary"
             busy={{ active: sending, label: t("clearingTodo") }}
@@ -670,6 +672,13 @@ function FailedActions({
           >
             {t("clearTodo")}
           </Button>
+          <a
+            href={ticketHref(run)}
+            data-variant="primary"
+            {...stylex.props(...buttonStyles("primary"), styles.link)}
+          >
+            {t("retry")}
+          </a>
         </Actions>
       </div>
     </div>
@@ -769,7 +778,7 @@ function ControlBlock({
               <CancelRun
                 run={run}
                 onCancel={onCancel}
-                focusAfter={() => statusRef.current?.focus()}
+                focusAfter={() => focusPanelTitle(statusRef.current)}
               />
             ) : null}
             {available === null ? null : (

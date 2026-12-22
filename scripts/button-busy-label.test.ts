@@ -7,20 +7,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const scannedDirs = ["apps/web/src", "packages/ui/src"];
 
 const KNOWN_UNTIL_SCREEN_TICKETS = new Set([
-  'apps/web/src/home/run-sheet.tsx: sending ? t("denying")',
-  'apps/web/src/onboarding/onboarding-screen.tsx: recheck.sending ? ts("checking")',
-  'apps/web/src/question/human-check-answer.tsx: sending === "confirmed" ? t("sending")',
-  'apps/web/src/question/human-check-answer.tsx: sending === "changes-requested" ? t("sending")',
-  'apps/web/src/settings/credential-forms.tsx: submit.sending ? t("connections.checking")',
-  'apps/web/src/settings/credential-forms.tsx: submit.sending ? t("saving")',
-  'apps/web/src/settings/github-auth.tsx: check.sending ? t("checking")',
-  'apps/web/src/settings/log-section.tsx: making ? t("logs.making")',
   'apps/web/src/settings/notifications-page.tsx: view.deviceLink === "reconnecting" ? t("deviceLink.reconnecting")',
-  'apps/web/src/settings/settings-screen.tsx: checking ? t("checking")',
-  'apps/web/src/settings/settings-screen.tsx: submit.sending ? t("saving")',
-  'apps/web/src/settings/updates-panel.tsx: view.check.kind === "checking" ? t("checking")',
-  'apps/web/src/settings/workspace-brief.tsx: submit.sending ? t("saving")',
-  'apps/web/src/tickets/assign-dialog.tsx: pending ? t("submitting")',
 ]);
 
 const BUSY_CONDITION =
@@ -80,8 +67,8 @@ describe("Button 바쁜 글(C10)", () => {
     expect(busyLabelTernaries("sample.tsx", sample)).toEqual(['sample.tsx: sending ? t("saving")']);
   });
 
-  it("새 화면은 글을 바꾸지 않고 Button busy 로 두 글을 겹친다", () => {
-    const found = scannedDirs
+  const found = () =>
+    scannedDirs
       .flatMap(sourceFiles)
       .flatMap((path) =>
         busyLabelTernaries(
@@ -89,6 +76,13 @@ describe("Button 바쁜 글(C10)", () => {
           readFileSync(join(root, path), "utf8"),
         ),
       );
-    expect(found.filter((entry) => !KNOWN_UNTIL_SCREEN_TICKETS.has(entry))).toEqual([]);
+
+  it("새 화면은 글을 바꾸지 않고 Button busy 로 두 글을 겹친다", () => {
+    expect(found().filter((entry) => !KNOWN_UNTIL_SCREEN_TICKETS.has(entry))).toEqual([]);
+  });
+
+  it("허용 목록에는 아직 삼항으로 남은 줄만 있고 busy 로 바뀐 줄은 없다(GAN-137 H7)", () => {
+    const left = new Set(found());
+    expect([...KNOWN_UNTIL_SCREEN_TICKETS].filter((entry) => !left.has(entry))).toEqual([]);
   });
 });
