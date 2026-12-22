@@ -478,7 +478,7 @@ describe("Runs 전체 보기의 Workspace 탭(브라우저, GAN-31)", () => {
 
   it("조건 칩을 지워도, 런 패널을 열고 닫아도, Run 상세에 갔다가 뒤로 와도 같은 탭이다", async (context) => {
     const page = await newPage(context, { width: 1280, height: 900 });
-    await openAll(page, `/runs?ws=all&in=${opsWorkspace}&runner=${onlineRunner}&f=failed`);
+    await openAll(page, `/runs?ws=all&in=${opsWorkspace}&runner=${onlineRunner}`);
     const conditions = page.getByRole("group", { name: runsJson.conditions.label });
     await conditions
       .getByRole("button", {
@@ -488,13 +488,6 @@ describe("Runs 전체 보기의 Workspace 탭(브라우저, GAN-31)", () => {
       })
       .click();
     await expect.poll(() => new URL(page.url()).searchParams.get("runner")).toBeNull();
-    expect(inParam(page)()).toBe(opsWorkspace);
-    await conditions
-      .getByRole("button", {
-        name: fill(runsJson.conditions.remove, { condition: runsJson.conditions.failed }),
-      })
-      .click();
-    await expect.poll(() => new URL(page.url()).searchParams.get("f")).toBeNull();
     expect(inParam(page)()).toBe(opsWorkspace);
     await expect.poll(() => selectedTab(page)).toMatch(/^Ops/);
 

@@ -1,5 +1,5 @@
-import { toPullRequestId } from "@ganger/core";
-import { changeRunState, updateRunRecords } from "@ganger/db";
+import { toPullRequestId, toQuestionId } from "@ganger/core";
+import { changeRunState, recordRunQuestions, updateRunRecords } from "@ganger/db";
 import { describe, expect, it } from "vitest";
 import domain from "../../messages/ko/domain.json" with { type: "json" };
 import runsJson from "../../messages/ko/runs.json" with { type: "json" };
@@ -15,6 +15,8 @@ import {
   offlineQueuedKey,
   seedDatabase,
 } from "../testing/seed";
+import { loadPanelRun } from "@ganger/app/home/load";
+import { loadRunDetail } from "@ganger/app/run-detail/load";
 import { loadRunsBoard } from "@ganger/app/runs/board-load";
 import type { RunsBoardPage } from "@ganger/app/runs/board";
 import { runsMessages } from "./messages";
@@ -253,11 +255,10 @@ describe("Runs 한 목록(GAN-43)", () => {
     expect(textOf(html)).not.toContain("확인 필요");
   });
 
-  it("걸린 조건은 지울 수 있는 칩이고 Stats 의 Failed 조건도 칩이다", () => {
+  it("걸린 조건은 지울 수 있는 칩이다", () => {
     const { db } = seedDatabase();
     const page = loadRunsBoard(db, undefined, now, {
-      conditions: { runner: "runner-a", agent: "codex", days: 14 },
-      failedOnly: true,
+      conditions: { runner: "runner-a", agent: "nobody", days: 14 },
     });
     const html = render(page);
     expect(html).toContain(`role="group" aria-label="${runsJson.conditions.label}"`);
@@ -265,7 +266,6 @@ describe("Runs 한 목록(GAN-43)", () => {
     expect(html).toContain('aria-label="러너: runner-a 조건 지우기"');
     expect(html).not.toContain(">기간: 최근 14일<");
     expect(html).not.toContain('data-condition="days"');
-    expect(html).toContain(`>${runsJson.conditions.failed}<`);
     expect(html).toContain(`>${runsJson.conditions.clearAll}<`);
     expect(html).toContain(runsJson.list.emptyWithConditions);
     expect(render(loadRunsBoard(db, undefined, now))).not.toContain(runsJson.conditions.label);
@@ -328,5 +328,40 @@ describe("전체 보기의 Workspace 탭(GAN-31)", () => {
         allView: pick({ workspaces: [twoWorkspaces[0]!] }),
       }),
     ).not.toContain("Workspace 고르기");
+  });
+});
+
+describe("Runs 답을 기다리는 줄의 기다린 시간(GAN-140 M5)", () => {
+  it("'답을 기다려요 · N분'으로 쓰고, 그 값이 런 패널 머리·Run 상세 폼과 같다", () => {
+    const { db, ids } = seedDatabase();
+    const runId = ids.get("ACME-11");
+    if (runId === undefined) throw new Error("ACME-11 not seeded");
+    recordRunQuestions(db, runId, [
+      {
+        id: toQuestionId("q-wait"),
+        body: "Which format?",
+        options: [],
+        askedAt: new Date(now.getTime() - 6 * 60_000),
+      },
+    ]);
+
+    const boardRun = loadRunsBoard(db, undefined, now)
+      .groups.flatMap((group) => group.runs)
+      .find((run) => run.id === runId);
+    const panel = loadPanelRun(db, undefined, runId, now)?.run;
+    const detail = loadRunDetail(db, runId, now);
+    const detailWaited =
+      detail.kind === "found" &&
+      detail.run.status.state === "waiting-for-input" &&
+      detail.run.status.inputSince !== null
+        ? now.getTime() - Date.parse(detail.run.status.inputSince)
+        : null;
+
+    expect(boardRun?.waitingMs).toBe(6 * 60_000);
+    expect(panel?.state === "waiting-for-input" ? panel.waitingMs : null).toBe(boardRun?.waitingMs);
+    expect(detailWaited).toBe(boardRun?.waitingMs);
+
+    const row = textOf(render(loadRunsBoard(db, undefined, now)));
+    expect(row).toContain(runsJson.waited.question.replace("{elapsed}", "6분"));
   });
 });

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { WorkspaceChoice } from "../shell/model.js";
-import { STATS_PERIOD_DAYS } from "../stats/model.js";
+import { DEFAULT_STATS_PERIOD_DAYS, STATS_PERIOD_DAYS } from "../stats/model.js";
 import { pickConditions } from "./conditions.js";
 import type { RunConditions } from "./conditions.js";
 import { currentPrState } from "./model.js";
@@ -11,7 +11,7 @@ import type { AgentResult } from "@ganger/core";
 export const RUN_BOARD_DAYS = [1, ...STATS_PERIOD_DAYS] as const;
 export type RunBoardDays = (typeof RUN_BOARD_DAYS)[number];
 export const runBoardDaysSchema = z.literal(RUN_BOARD_DAYS);
-export const DEFAULT_ENDED_DAYS: RunBoardDays = 7;
+export const DEFAULT_ENDED_DAYS: RunBoardDays = DEFAULT_STATS_PERIOD_DAYS;
 
 export type RunBoardConditions = Omit<RunConditions, "days"> & { days?: RunBoardDays };
 
@@ -43,6 +43,7 @@ export type HandledInput = "answered" | "denied";
 export type BoardRun = RunView & {
   runnerId: string | null;
   waitingFor: WaitingFor | null;
+  waitingMs: number | null;
   handledInput: HandledInput | null;
 };
 
@@ -76,7 +77,6 @@ export interface RunsBoardPage {
   groups: RunGroup[];
   counts: RunListCounts;
   summary: RunsSummary;
-  failedOnly: boolean;
   days: RunBoardDays;
   shownEnded: number;
   moreEnded: boolean;

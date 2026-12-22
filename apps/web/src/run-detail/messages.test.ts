@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import domain from "../../messages/ko/domain.json" with { type: "json" };
 import home from "../../messages/ko/home.json" with { type: "json" };
+import onboarding from "../../messages/ko/onboarding.json" with { type: "json" };
 import question from "../../messages/ko/question.json" with { type: "json" };
 import runs from "../../messages/ko/runs.json" with { type: "json" };
 import run from "../../messages/ko/run.json" with { type: "json" };
+import runners from "../../messages/ko/runners.json" with { type: "json" };
+import settings from "../../messages/ko/settings.json" with { type: "json" };
 
 function sentencesOf(messages: unknown): string[] {
   if (typeof messages === "string") return [messages];
@@ -18,7 +21,10 @@ describe("런 문구(GAN-123)", () => {
     ["question", question],
     ["runs", runs],
     ["domain", domain],
-  ])("%s 한국어 화면 문장에 worker 가 나오지 않는다(C3)", (_name, messages) => {
+    ["runners", runners],
+    ["settings", settings],
+    ["onboarding", onboarding],
+  ])("%s 한국어 화면 문장에 worker 가 나오지 않는다(C3, GAN-140 M7)", (_name, messages) => {
     const sentences = sentencesOf(messages);
     expect(sentences.length).toBeGreaterThan(0);
     expect(sentences.filter((sentence) => /worker/i.test(sentence))).toEqual([]);
