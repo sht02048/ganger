@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import domainJson from "../../messages/ko/domain.json" with { type: "json" };
+import runsJson from "../../messages/ko/runs.json" with { type: "json" };
+import statsJson from "../../messages/ko/stats.json" with { type: "json" };
 import { renderWithMessages } from "../testing/render";
 import { addRunDecisionCases, commerce, labs, now, seedStatsDatabase } from "../testing/stats-seed";
 import type { WorkspacePick } from "../shell/workspace-picker";
@@ -227,21 +230,29 @@ describe("Stats 화면(0072)", () => {
     expect(text(render(seeded()))).not.toContain("이름을 누르면");
   });
 
-  it("왜 실패했나요 아래 'Failed 런 보기'는 Stats 기간의 문제 런을 여는 링크다", () => {
+  it("왜 실패했나요 아래 '문제 런 보기'는 Stats 기간의 문제 런을 여는 링크로, 도착 탭 이름과 같다(GAN-146 S1)", () => {
     const failedRunsHref = (days: StatsPeriodDays) => `/runs?view=problem&days=${days}`;
     const html = render(seeded(7), { failedRunsHref });
     const failures = between(html, "왜 실패했나요</h2>", "나눠 보기");
-    expect(failures).toMatch(/<a href="\/runs\?view=problem&amp;days=7"[^>]*>Failed 런 보기<\/a>/);
-    expect(render(seeded())).not.toContain("Failed 런 보기");
+    expect(failures).toMatch(/<a href="\/runs\?view=problem&amp;days=7"[^>]*>문제 런 보기<\/a>/);
+    expect(statsJson.failures.openRuns).toContain(runsJson.views.problem);
+    expect(render(seeded())).not.toContain("문제 런 보기");
   });
 
-  it("기간에 Failed 런이 없으면 'Failed 런 보기'를 두지 않는다", () => {
+  it("PR 병합 수는 Runs 머리와 같은 메시지 키 하나(domain.prMerged)로 부른다(GAN-146 S2)", () => {
+    const html = render(seeded());
+    expect(text(html)).toContain(domainJson.prMerged);
+    expect(JSON.stringify(statsJson)).not.toContain('prMerged"');
+    expect(runsJson.summary.merged).toContain("{name}");
+  });
+
+  it("기간에 Failed 런이 없으면 '문제 런 보기'를 두지 않는다", () => {
     const failedRunsHref = () => "/runs?view=problem";
     const html = render(
       loadStatsPage(seedStatsDatabase(), undefined, new Date("2027-01-01T00:00:00Z"), "UTC", 14),
       { failedRunsHref },
     );
-    expect(html).not.toContain("Failed 런 보기");
+    expect(html).not.toContain("문제 런 보기");
   });
 
   it("오른쪽 상세 패널이 없고 나눠 보기 행은 고르는 목록이 아니다", () => {

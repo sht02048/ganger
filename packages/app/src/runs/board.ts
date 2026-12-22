@@ -54,10 +54,17 @@ export interface RunnerChoice {
 
 export type RunListCounts = Record<RunListView, number>;
 
+export interface ProblemKinds {
+  failed: number;
+  canceled: number;
+  ciFailed: number;
+}
+
 export interface RunsSummary {
   ended: number;
   merged: number;
   problem: number;
+  problemKinds: ProblemKinds;
   medianWorkedMs: number | null;
 }
 
@@ -152,6 +159,17 @@ export function medianOf(values: ReadonlyArray<number>): number | null {
   return Math.round((lower + upper) / 2);
 }
 
+export function problemKindsOf(ended: ReadonlyArray<BoardRun>): ProblemKinds {
+  const problems = ended.filter(isProblemRun);
+  return {
+    failed: problems.filter((run) => run.state === "ended" && run.summary === "failed").length,
+    canceled: problems.filter((run) => run.state === "ended" && run.summary === "canceled").length,
+    ciFailed: problems.filter(
+      (run) => run.state === "ended" && run.summary === "succeeded" && isPrCiFailed(run),
+    ).length,
+  };
+}
+
 export function summarizeEnded(ended: ReadonlyArray<BoardRun>): RunsSummary {
   const finished = ended.filter((run) => run.state === "ended");
   return {
@@ -159,6 +177,7 @@ export function summarizeEnded(ended: ReadonlyArray<BoardRun>): RunsSummary {
     merged: finished.filter((run) => run.pullRequest !== null && currentPrState(run) === "merged")
       .length,
     problem: finished.filter(isProblemRun).length,
+    problemKinds: problemKindsOf(finished),
     medianWorkedMs: medianOf(
       finished.flatMap((run) => (run.executionMs === null ? [] : [run.executionMs])),
     ),

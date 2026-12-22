@@ -12,7 +12,6 @@
     "down": "앞 {days}일보다 {points}%p 내렸어요",
     "same": "앞 {days}일과 같아요",
     "noPrevious": "앞 {days}일에는 비교할 런이 없어요",
-    "prMerged": "PR 병합",
     "prMergedDetail": "이 기간에 끝난 런 중 PR이 병합된 런 수예요",
     "leadTime": "리드 타임 중앙값",
     "leadTimeP90": "느린 10%는 {p90} 넘게 걸렸어요",
@@ -52,7 +51,7 @@
     "separator": " · ",
     "count": "{runs}개",
     "empty": "이 기간에 Failed 런이 없어요.",
-    "openRuns": "Failed 런 보기"
+    "openRuns": "문제 런 보기"
   },
   "dimension": {
     "title": "나눠 보기",

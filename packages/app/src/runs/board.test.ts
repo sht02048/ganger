@@ -245,8 +245,15 @@ describe("요약 숫자(GAN-43)", () => {
       ended("succeeded", { id: "o", pr: signals({}), executionMs: 180_000 }),
       ended("failed", { id: "f", executionMs: 120_000 }),
       ended("canceled", { id: "c", executionMs: null }),
+      ended("succeeded", { id: "ci", pr: signals({ ciFailed: true }), executionMs: null }),
     ]);
-    expect(summary).toEqual({ ended: 4, merged: 1, problem: 2, medianWorkedMs: 120_000 });
+    expect(summary).toEqual({
+      ended: 5,
+      merged: 1,
+      problem: 3,
+      problemKinds: { failed: 1, canceled: 1, ciFailed: 1 },
+      medianWorkedMs: 120_000,
+    });
   });
 });
 

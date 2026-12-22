@@ -80,6 +80,11 @@ export type RunnerLoadView = { readAt: string; agoMs: number } & (
 
 export type RunnerGhAccountsView = { readAt: string; agoMs: number } & GhAccountsReading;
 
+export interface RunnerUsageLimitView {
+  provider: string;
+  resetsInMs: number;
+}
+
 export interface RunnerLoadHigh {
   cpuPercent: number | null;
   memoryPercent: number | null;
@@ -108,6 +113,7 @@ export interface RunnerView {
   sshTarget: string | null;
   orcaPath: string | null;
   usage: RunnerUsageView | null;
+  usageLimits?: RunnerUsageLimitView[];
   load?: RunnerLoadView | null;
   ghAccounts?: RunnerGhAccountsView | null;
 }

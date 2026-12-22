@@ -25,6 +25,7 @@
     "closed": "닫힘",
     "unknown": "못 읽음"
   },
+  "prMerged": "PR 병합",
   "summary": {
     "succeeded": "Succeeded",
     "failed": "Failed",
