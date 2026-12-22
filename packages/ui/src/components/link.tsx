@@ -3,6 +3,7 @@ import type { KeyboardEvent, MouseEventHandler, ReactNode, Ref, SyntheticEvent }
 import type { StyleArg } from "../cx";
 import { colors, fontWeight, space } from "../tokens.stylex";
 import { focusStyles } from "./focus";
+import { useRowControlTabIndex } from "./row-controls";
 
 export type LinkTone = "accent" | "quiet" | "action" | "plain" | "row";
 
@@ -56,9 +57,11 @@ function keepKeyFromRow(event: KeyboardEvent<HTMLAnchorElement>) {
 }
 
 export function RowLink({ href, children }: { href: string; children: ReactNode }) {
+  const rowControl = useRowControlTabIndex();
   return (
     <a
       href={href}
+      {...rowControl}
       target="_blank"
       rel="noreferrer"
       onClick={keepFromRow}

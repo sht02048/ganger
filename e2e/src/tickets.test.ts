@@ -1006,6 +1006,204 @@ describe("Tickets 목록의 PR 번호 링크(브라우저, 0184)", () => {
   });
 });
 
+describe("Tickets 툴바·키보드·할당 뒤(브라우저, GAN-124)", () => {
+  const filters = ["all", "assignable", "todo", "in-progress", "done"] as const;
+  const panelLabel = tickets.panel.label;
+
+  async function box(target: Locator): Promise<{ x: number; y: number; w: number; h: number }> {
+    const found = await target.boundingBox();
+    if (found === null) throw new Error("no box");
+    return { x: found.x, y: found.y, w: found.width, h: found.height };
+  }
+
+  it("툴바 조작 높이가 하나이고, 검색 칸은 보기 전환에 붙어 탭 숫자와 함께 움직이지 않으며, 열 머리 높이는 탭마다 같다(D3·D4·D5)", async () => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/tickets?ws=${workspaceId}`);
+    await hydrated(page);
+    const tabs = page.getByRole("tablist", { name: tickets.filter.label });
+    const search = page.getByRole("searchbox", { name: tickets.search.label });
+    const viewGroup = page.getByRole("group", { name: tickets.view.label });
+    const reread = page.getByRole("button", { name: tickets.reread.action });
+    const controls = [
+      tabs,
+      search,
+      viewGroup.getByRole("button").first(),
+      viewGroup.getByRole("button").last(),
+      reread,
+    ];
+    const heights = await Promise.all(controls.map(async (c) => Math.round((await box(c)).h)));
+    expect(new Set(heights)).toEqual(new Set([heights[0]]));
+
+    const searchBox = await box(search);
+    const groupBox = await box(viewGroup);
+    expect(groupBox.x - (searchBox.x + searchBox.w)).toBeGreaterThanOrEqual(0);
+    expect(groupBox.x - (searchBox.x + searchBox.w)).toBeLessThanOrEqual(8);
+    expect(Math.round(groupBox.y + groupBox.h / 2)).toBe(Math.round(searchBox.y + searchBox.h / 2));
+
+    const head = page.getByText(tickets.columns.key, { exact: true }).first().locator("xpath=..");
+    const headHeights: number[] = [];
+    for (const filter of filters) {
+      await page.getByRole("tab", { name: tickets.filter[filter] }).click();
+      await expect.poll(() => new URL(page.url()).searchParams.get("f") ?? "all").toBe(filter);
+      await page.waitForLoadState("networkidle");
+      headHeights.push(Math.round((await box(head)).h));
+    }
+    expect(new Set(headHeights)).toEqual(new Set([30]));
+
+    await page.getByRole("tab", { name: tickets.filter.all }).click();
+    const searchX = (await box(search)).x;
+    await search.fill("number 1000");
+    await expect
+      .poll(() => page.getByRole("tab", { name: tickets.filter.all }).textContent())
+      .toBe(`${tickets.filter.all}1`);
+    expect((await box(search)).x).toBe(searchX);
+    await search.fill("");
+
+    await page.setViewportSize({ width: 1100, height: 800 });
+    expect((await box(search)).y).toBeLessThanOrEqual((await box(tabs)).y);
+    await page.setViewportSize({ width: 900, height: 800 });
+    expect(Math.round((await box(viewGroup)).y + 16)).toBe(
+      Math.round((await box(search)).y + (await box(search)).h / 2),
+    );
+  });
+
+  it("행 안 PR 링크·버튼은 Tab 정지가 아니고 방향키로 들어가며, Tab 한 번에 패널로 간다(D10)", async () => {
+    const key = toTicketKey("ACME-60");
+    const id = assignQueued(key);
+    endCanceled(id, new Date());
+    updateRunRecords(db, id, {
+      pullRequest: {
+        id: toPullRequestId("160"),
+        displayId: "#160",
+        url: "https://code.example.com/acme/web/pull/160",
+        ci: "success",
+        checkedAt: new Date(),
+        signals: null,
+      },
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(ticketUrl(key));
+    await hydrated(page);
+    const row = page
+      .getByRole("list", { name: tickets.listLabel })
+      .getByRole("listitem")
+      .filter({ hasText: /ACME-60(?!\d)/ });
+    const select = row.getByRole("button", { name: "ACME-60 Ticket number 60", exact: true });
+    const link = row.getByRole("link", { name: "PR #160" });
+    const action = row.getByRole("button", { name: tickets.row.newRun });
+    const isFocused = (target: Locator) =>
+      target.evaluate((node) => node === document.activeElement);
+    expect(await link.getAttribute("tabindex")).toBe("-1");
+    expect(await action.getAttribute("tabindex")).toBe("-1");
+
+    await select.focus();
+    await page.keyboard.press("ArrowRight");
+    expect(await isFocused(link)).toBe(true);
+    await page.keyboard.press("ArrowRight");
+    expect(await isFocused(action)).toBe(true);
+    await page.keyboard.press("ArrowLeft");
+    expect(await isFocused(link)).toBe(true);
+    await page.keyboard.press("ArrowLeft");
+    expect(await isFocused(select)).toBe(true);
+
+    await page.keyboard.press("Tab");
+    expect(
+      await page.evaluate(
+        (label) => document.activeElement?.closest(`section[aria-label="${label}"]`) !== null,
+        panelLabel,
+      ),
+    ).toBe(true);
+
+    await select.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(() => new URL(page.url()).searchParams.get("sel")).not.toContain("ACME-60");
+    expect(
+      await page.evaluate(() => document.activeElement?.hasAttribute("data-issue-select")),
+    ).toBe(true);
+  });
+
+  it("상위 이슈 펼침 버튼은 보이는 크기를 두고 누르는 영역이 32px 이상이다(D13)", async () => {
+    const childKey = toTicketKey("ACME-701");
+    const child = tracker.tickets.get(childKey);
+    if (child === undefined) throw new Error("no ACME-701");
+    tracker.tickets.set(childKey, {
+      ...child,
+      ancestors: [
+        {
+          id: "issue-700",
+          key: toTicketKey("ACME-700"),
+          title: "Ticket number 700",
+          url: "https://tracker.example.com/ACME-700",
+          state: { name: "Todo", category: "unstarted" },
+        },
+      ],
+    });
+    try {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto(`/tickets?ws=${workspaceId}&f=assignable`);
+      await hydrated(page);
+      await page.getByRole("button", { name: tickets.reread.action }).click();
+      const toggle = page
+        .getByRole("list", { name: tickets.listLabel })
+        .getByRole("button", { name: fill(tickets.group.collapse, { key: "ACME-700" }) });
+      await toggle.waitFor();
+      const area = await toggle.evaluate((node) => {
+        const before = getComputedStyle(node, "::before");
+        const own = node.getBoundingClientRect();
+        return {
+          visible: Math.round(own.width),
+          width: Number.parseFloat(before.width),
+          height: Number.parseFloat(before.height),
+        };
+      });
+      expect(area.visible).toBe(20);
+      expect(area.width).toBeGreaterThanOrEqual(32);
+      expect(area.height).toBeGreaterThanOrEqual(32);
+      expect(await toggle.getAttribute("tabindex")).toBe("-1");
+    } finally {
+      tracker.tickets.set(childKey, child);
+    }
+  });
+
+  it("검색 0건이면 검색어 지우기와 패널 고르기 안내를 보이고, 검색어는 주소에 남는다(D9)", async () => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/tickets?ws=${workspaceId}`);
+    await hydrated(page);
+    const search = page.getByRole("searchbox", { name: tickets.search.label });
+    await search.fill("없는 티켓");
+    await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("없는 티켓");
+    expect(await page.getByRole("tab", { name: tickets.filter.all }).textContent()).toBe(
+      `${tickets.filter.all}0`,
+    );
+    await page.getByText(tickets.panel.empty, { exact: true }).waitFor();
+    await page.reload();
+    await hydrated(page);
+    expect(await search.inputValue()).toBe("없는 티켓");
+    await page.getByRole("button", { name: tickets.search.clear }).click();
+    expect(await search.inputValue()).toBe("");
+    await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBeNull();
+  });
+
+  it("할당하면 토스트에 진행 중에서 보기가 있고, 목록에서 빠진 티켓의 패널은 빈 안내로 바뀐다(D6)", async () => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${ticketUrl(toTicketKey("ACME-61"))}&f=assignable`);
+    await hydrated(page);
+    const panel = page.getByRole("region", { name: panelLabel });
+    await panel.getByRole("button", { name: tickets.panel.assign }).click();
+    const dialog = page.getByRole("dialog", {
+      name: fill(tickets.assign.title, { key: "ACME-61" }),
+    });
+    await dialog.getByRole("button", { name: tickets.assign.submit }).click();
+    const showInProgress = page.getByRole("button", { name: tickets.assign.showInProgress });
+    await showInProgress.waitFor();
+    await page.getByText(tickets.panel.empty, { exact: true }).waitFor();
+    await showInProgress.click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("f")).toBe("in-progress");
+    await panel.getByRole("heading", { name: "Ticket number 61" }).waitFor();
+  });
+});
+
 function ticketUrl(key: string): string {
   const sel = encodeURIComponent(JSON.stringify(JSON.stringify([connection, key])));
   return `/tickets?ws=${workspaceId}&sel=${sel}`;
