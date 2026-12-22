@@ -46,6 +46,7 @@ import { chromium } from "playwright-core";
 import type { Browser, BrowserContext, Locator, Page } from "playwright-core";
 import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, onTestFailed } from "vitest";
+import home from "../../apps/web/messages/ko/home.json" with { type: "json" };
 import {
   EXTRA_TRACKER_TICKETS,
   connection,
@@ -146,15 +147,11 @@ export function setUpHome(): void {
   });
 }
 
-export async function refetchScreen(target: Page): Promise<void> {
-  await target.evaluate(() => {
-    const field = (owner: unknown, name: string): unknown =>
-      typeof owner === "object" && owner !== null ? Reflect.get(owner, name) : undefined;
-    const router: unknown = Reflect.get(window, "__TSR_ROUTER__");
-    const client = field(field(field(router, "options"), "context"), "queryClient");
-    const invalidate = field(client, "invalidateQueries");
-    if (typeof invalidate === "function") Reflect.apply(invalidate, client, []);
-  });
+export function doneHeadLink(target: Page): Locator {
+  const name = new RegExp(
+    `^${home.board.doneLink.replace("{column}", home.column.done).replace("{count}", "\\d+")}$`,
+  );
+  return target.getByRole("region", { name: home.column.done }).getByRole("link", { name });
 }
 
 function seed(db: Database): void {
@@ -351,32 +348,6 @@ export function card(target: Page, key: string): Locator {
 
 export function cardButton(target: Page, key: string): Locator {
   return card(target, key).locator('button[aria-haspopup="dialog"]');
-}
-
-export async function openRun(target: Page, key: string): Promise<void> {
-  await target.goto(`/?ws=${workspaceId}&run=${runIds.get(key)}`);
-  await hydrated(target);
-  await target
-    .getByRole("dialog")
-    .getByRole("heading", { name: new RegExp(key) })
-    .waitFor();
-}
-
-export async function boxOf(locator: Locator) {
-  const box = await locator.boundingBox();
-  if (box === null) throw new Error("no box");
-  return box;
-}
-
-export async function settledPanel(target: Page): Promise<Locator> {
-  const panel = target.getByRole("dialog");
-  await panel.evaluate(async (dialog) => {
-    while (dialog.hasAttribute("data-starting-style")) {
-      await new Promise(requestAnimationFrame);
-    }
-    await Promise.all(dialog.getAnimations().map((animation) => animation.finished));
-  });
-  return panel;
 }
 
 export async function openHome(target: Page): Promise<void> {

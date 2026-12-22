@@ -218,7 +218,7 @@ web 안의 트래커 쓰기(라벨 만들기, 트래커 연결·프로젝트 저
 4. **SSE가 끊기면 30초 폴링.** 통로를 막으면 보이는 query가 30초마다 다시 읽힌다(가짜 시계).
 5. **0117 브라우저 시험이 통과한다.** `e2e/src/navigation.test.ts` 세 시험이 같은 뜻으로 통과한다. 0127이 `getTicketsPage`를 나누면 시험이 기다리는 서버 함수 이름만 트래커를 읽는 새 함수로 바꾼다. 그 밖의 기대는 바꾸지 않는다.
 
-0129 전체 확인: 1번은 모든 `_app` 화면(`dashboard-query`·`runs-query`·`query-screens`·`settings-query`·`query-cache`), 2번은 쓰기가 있는 화면(Dashboard, Run 상세, Tickets 할당, Runners 점검, Settings 저장), 3번은 Dashboard·Runs·Run 상세(그 밖에 Runners 러너 Offline, Settings 다른 탭 저장), 4번은 Dashboard, Run 상세, Runners, Settings에 더해 0129가 Tickets·Runs·Stats(`query-screens.test.ts` "변경 기록이 끊기면 열린 $name 가…")를 더했다. 5번은 `navigation.test.ts`다.
+0129 전체 확인: 1번은 모든 `_app` 화면(`dashboard-query`·`runs-query`·`query-screens`·`settings-query`·`query-cache`), 2번은 쓰기가 있는 화면(Dashboard, Run 상세, Tickets 할당, Runners 점검, Settings 저장), 3번은 Dashboard·Runs·Run 상세(그 밖에 Runners 러너 Offline, Settings 다른 탭 저장), 4번은 Dashboard, Run 상세, Runners, Settings에 더해 0129가 Tickets·Runs·Stats(`query-screens-shell.test.ts` "변경 기록이 끊기면 열린 $name 가…")를 더했다. 5번은 `navigation.test.ts`다.
 
 이 밖에 0124는 쓰기 함수마다 `change_events` 줄이 같은 트랜잭션에 생기는지(롤백하면 줄도 없는지), `Last-Event-ID` 이어 받기, `reset`의 두 경우(표가 빈 경우와 지금보다 큰 번호 포함), 하루 지난 줄 지우기를 시험한다.
 
