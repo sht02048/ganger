@@ -8,12 +8,18 @@ import { ScreenMessages, defaultLocale } from "../i18n";
 import { onboardingMessages } from "../onboarding/messages";
 import { rememberSetupFinished } from "../home/ready-notice";
 import { PRELOAD_FRESH_MS } from "../query/query-client";
-import { HOME_PATH, ONBOARDING_PATH, resolveStep, stepToPin } from "../onboarding/model";
+import {
+  HOME_PATH,
+  ONBOARDING_PATH,
+  resolveStep,
+  setupFinishedCookie,
+  stepToPin,
+} from "../onboarding/model";
 import { OnboardingScreen } from "../onboarding/onboarding-screen";
 import type { OnboardingActions } from "../onboarding/onboarding-screen";
 import type { DirectEntry } from "../runner-setup/runner-setup";
 import {
-  getOnboardingComplete,
+  getOnboardingFinished,
   getOnboardingPage,
   setUpWorkspace,
 } from "../server/onboarding-functions";
@@ -42,7 +48,7 @@ export const Route = createFileRoute("/onboarding")({
     ws: z.string().optional().catch(undefined),
   }),
   beforeLoad: async ({ cause, search }) => {
-    if (cause === "enter" && search.from !== "settings" && (await getOnboardingComplete())) {
+    if (cause === "enter" && search.from !== "settings" && (await getOnboardingFinished())) {
       throw redirect({ to: HOME_PATH, replace: true });
     }
   },
@@ -125,6 +131,7 @@ function OnboardingRoute() {
           : {})}
         onFinish={() => {
           rememberSetupFinished();
+          document.cookie = setupFinishedCookie();
           showToast(t("finished"));
           void navigate({ to: HOME_PATH });
         }}

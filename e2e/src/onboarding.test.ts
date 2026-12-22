@@ -374,20 +374,14 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
   it("설정 마치기를 누르면 설정을 마쳤다고 알리고, 첫 Dashboard 준비 안내는 닫거나 첫 런이 생길 때까지 남는다(GAN-127, GAN-142 P6·P7)", async () => {
     const bound = getWorkspaceTrackerProject(db, connectionId(), trackerProject);
     if (bound === null) throw new Error("no bound tracker project");
-    await open(5);
     saveAutoAssignLabel(db, {
       workspaceId: bound.workspaceId,
       connection: connectionId(),
       labelId: toLabelId("lb-auto"),
     });
-    await page.evaluate(async () => {
-      const router: unknown = Reflect.get(globalThis, "__TSR_ROUTER__");
-      const invalidate: unknown =
-        typeof router === "object" && router !== null ? Reflect.get(router, "invalidate") : null;
-      if (typeof invalidate === "function") await Promise.resolve(invalidate.call(router));
-    });
+    await open(5);
+    expect(new URL(page.url()).pathname).toBe("/onboarding");
     const finish = page.getByRole("button", { name: onboarding.finish });
-    await expect.poll(() => finish.isDisabled()).toBe(false);
     await finish.click();
     await page.waitForURL((url) => url.pathname === "/");
 
@@ -424,7 +418,12 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
     expect(await page.getByRole("region", { name: home.ready.title }).count()).toBe(0);
   });
 
-  it("설정을 마친 뒤 /onboarding 을 열면 Dashboard 로 간다(GAN-142 P7)", async () => {
+  it("설정 마치기를 누른 뒤에만 /onboarding 을 열면 Dashboard 로 간다(GAN-142 P7)", async () => {
+    await open(5);
+    expect(new URL(page.url()).pathname).toBe("/onboarding");
+    await page.getByRole("button", { name: onboarding.finish }).waitFor();
+
+    await page.context().addCookies([{ name: "ganger-setup-finished", value: "1", url: baseUrl }]);
     for (const path of ["/onboarding", "/onboarding?step=3"]) {
       await page.goto(path);
       await page.waitForURL((url) => url.pathname === "/");

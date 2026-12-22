@@ -67,7 +67,9 @@ import {
   ONBOARDING_PATH,
   ONBOARDING_STEPS,
   missingMappingParts,
+  leavesOnboarding,
   onboardingRedirect,
+  setupFinishedCookie,
   resolveStep,
   serviceInstallCommand,
   stepPassed,
@@ -369,6 +371,16 @@ describe("온보딩으로 보내기", () => {
       expect({ path, to: onboardingRedirect(path, complete) }).toEqual({ path, to: null });
     }
     expect(resolveStep(await page(f), undefined)).toBe(0);
+  });
+});
+
+describe("설정을 마친 뒤 온보딩 떠나기(GAN-142 P7)", () => {
+  it("서버 설정이 끝났어도 설정 마치기를 누른 표시가 없으면 온보딩에 남는다", () => {
+    expect(leavesOnboarding(false, undefined)).toBe(false);
+    expect(leavesOnboarding(true, undefined)).toBe(false);
+    expect(leavesOnboarding(false, "1")).toBe(false);
+    expect(leavesOnboarding(true, "1")).toBe(true);
+    expect(setupFinishedCookie()).toMatch(/^ganger-setup-finished=1; Path=\/;/u);
   });
 });
 

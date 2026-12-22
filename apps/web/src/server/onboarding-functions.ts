@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { getCookie } from "@tanstack/react-start/server";
 import { z } from "zod";
 import {
   createNewWorkspace,
@@ -8,6 +9,7 @@ import {
   newWorkspaceInput,
   setUpFirstWorkspace,
 } from "../onboarding/load";
+import { SETUP_FINISHED_COOKIE, leavesOnboarding } from "../onboarding/model";
 import { loadTrackerProjectChoices } from "@ganger/app/settings/load";
 import type { SettingsContext } from "@ganger/app/settings/load";
 import { getAdapterRegistry, getGitHubAuth, getSecretBox } from "./adapters";
@@ -24,6 +26,13 @@ function context(): SettingsContext {
 
 export const getOnboardingComplete = createServerFn({ method: "GET" }).handler(() =>
   isOnboardingComplete(getDatabase(), getSecretBox()),
+);
+
+export const getOnboardingFinished = createServerFn({ method: "GET" }).handler(() =>
+  leavesOnboarding(
+    isOnboardingComplete(getDatabase(), getSecretBox()),
+    getCookie(SETUP_FINISHED_COOKIE),
+  ),
 );
 
 export const getOnboardingPage = createServerFn({ method: "GET" })
