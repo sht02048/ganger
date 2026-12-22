@@ -238,6 +238,7 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
   };
   const failedActions = failedRun ? (
     <FailedRunActions
+      secondaryOnly={nextStep !== "failed" && nextStep !== "none"}
       offer={run.continueOffer}
       retry={retry}
       onContinue={onContinue}

@@ -40,6 +40,7 @@ export interface DialogProps {
   onOpenChange?: (open: boolean) => void;
   scrollBody?: boolean;
   status?: ReactNode;
+  statusHidden?: boolean;
   wide?: boolean;
   anchorTop?: boolean;
   steadyActions?: boolean;
@@ -78,6 +79,7 @@ export function Dialog({
   onOpenChange,
   scrollBody = false,
   status,
+  statusHidden = false,
   finalFocus,
   wide = false,
   anchorTop = false,
@@ -131,7 +133,7 @@ export function Dialog({
         <DialogContent
           {...windowRegion("no-drag")}
           {...(finalFocus === undefined ? {} : { finalFocus })}
-          {...(anchorTop ? { ref: anchor } : {})}
+          {...(anchorTop || steady ? { ref: anchor } : {})}
           className={cx(
             styles.content,
             scrollBody && styles.contentFits,
@@ -161,7 +163,14 @@ export function Dialog({
           ) : (
             children
           )}
-          {status === undefined ? null : <div {...stylex.props(styles.status)}>{status}</div>}
+          {status === undefined ? null : (
+            <div
+              {...(statusHidden ? { "aria-hidden": true } : {})}
+              {...stylex.props(styles.status, statusHidden && styles.statusHidden)}
+            >
+              {status}
+            </div>
+          )}
           <div {...stylex.props(styles.actions)}>{actions}</div>
         </DialogContent>
       </RowControlsContext>
@@ -272,6 +281,7 @@ const styles = stylex.create({
   },
   head: { display: "flex", flexDirection: "column", gap: space.s2, flexShrink: 0 },
   status: { flexShrink: 0 },
+  statusHidden: { visibility: "hidden" },
   title: {
     margin: 0,
     fontSize: fontSize.panel,

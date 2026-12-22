@@ -9,7 +9,6 @@ import {
   showToast,
 } from "@ganger/ui";
 import type { ButtonVariant, ChoiceOption, SelectOption } from "@ganger/ui";
-import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { providerOfAgent } from "@ganger/core";
@@ -123,17 +122,13 @@ export function AssignDialog({
       scrollBody
       anchorTop
       steadyActions
+      statusHidden={failure === null && !waits}
       {...(finalFocus === undefined ? {} : { finalFocus })}
       status={
         failure === null ? (
-          <div
-            data-start-waits={waits ? "" : undefined}
-            {...stylex.props(!waits && styles.reserved)}
-          >
-            <Text variant="ui" as="p" tone="muted">
-              {t("startWaits")}
-            </Text>
-          </div>
+          <Text variant="ui" as="p" tone="muted" {...(waits ? { "data-start-waits": "" } : {})}>
+            {t("startWaits")}
+          </Text>
         ) : (
           <Text variant="ui" as="p" tone="problem" role="alert">
             {t(`error.${failure}`)}
@@ -423,7 +418,3 @@ export function AssignForm({
     </ChoiceList>
   );
 }
-
-const styles = stylex.create({
-  reserved: { visibility: "hidden" },
-});

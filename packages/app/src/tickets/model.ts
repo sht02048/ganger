@@ -344,7 +344,7 @@ export function autoRunnerPick(
       blockedProjects: runner.blockedProjects.map(toRunnerProjectId),
       usageLimits: runner.usageLimits.map((limit) => ({
         provider: limit.provider,
-        until: new Date(limit.resetsInMs),
+        until: new Date(Date.now() + limit.resetsInMs),
       })),
     })),
     runs: [],

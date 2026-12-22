@@ -463,13 +463,18 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     {
       checkTotal = 4,
       keptWorktree = false,
-    }: { checkTotal?: number | null; keptWorktree?: boolean } = {},
+      failed = false,
+    }: { checkTotal?: number | null; keptWorktree?: boolean; failed?: boolean } = {},
   ) => {
     const { db } = seedDatabase();
     const id = assign(db, "ACME-70", 400);
     walk(db, id, 400, [
       startedOn("ACME-70"),
-      { to: "ended", agentResult: "reported-success", prState: "open" },
+      {
+        to: "ended",
+        agentResult: failed ? "reported-failure" : "reported-success",
+        prState: "open",
+      },
     ]);
     updateRunRecords(db, id, {
       pullRequest: {
@@ -511,6 +516,16 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     [...html.matchAll(/<a [^>]*data-variant="primary"[^>]*>/g)].map(
       (match) => /href="([^"]+)"/.exec(match[0])?.[1] ?? "",
     );
+
+  it("PR CI 가 실패한 Failed 런은 띠의 PR 버튼만 주이고, 이어서·처음부터 다시 맡기기는 보조다(GAN-144 Q2)", () => {
+    const html = endedWithPr(true, false, { failed: true });
+    expect(primaryLinks(html)).toHaveLength(1);
+    expect(buttonsOf(html).filter((b) => b.variant === "primary")).toEqual([]);
+    expect(buttonsOf(html)).toContainEqual({
+      label: runJson.failedRun.retry,
+      variant: "secondary",
+    });
+  });
 
   it("PR CI 가 실패한 끝난 런은 띠의 노란 버튼이 실패한 검사로 가고 할 일이 없다고 하지 않는다", () => {
     const html = endedWithPr(true, false);

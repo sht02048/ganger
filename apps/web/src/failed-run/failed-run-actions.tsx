@@ -40,6 +40,7 @@ export interface FailedRunActionsProps {
   focusFallback: () => void;
   leading?: ReactNode;
   continueBlockedId?: string;
+  secondaryOnly?: boolean;
 }
 
 export function FailedRunActions({
@@ -50,6 +51,7 @@ export function FailedRunActions({
   focusFallback,
   leading,
   continueBlockedId,
+  secondaryOnly = false,
 }: FailedRunActionsProps) {
   const t = useTranslations("run.failedRun");
   const continueText = useTranslations("run.continue");
@@ -72,7 +74,8 @@ export function FailedRunActions({
     },
     [],
   );
-  const primary = failedRunPrimary(offer, retry);
+  const order = failedRunPrimary(offer, retry);
+  const primary = secondaryOnly ? null : order;
   const blockedId = continueBlockedId ?? ownBlockedId;
   const continueNode =
     offer === null ? null : offer.agent === "gone" ? (
@@ -116,8 +119,8 @@ export function FailedRunActions({
     >
       <Actions placement="end">
         {leading}
-        {primary === "continue" ? retryNode : continueNode}
-        {primary === "continue" ? continueNode : retryNode}
+        {order === "continue" ? retryNode : continueNode}
+        {order === "continue" ? continueNode : retryNode}
       </Actions>
       {retry.kind === "blocked" ? (
         <Text variant="ui" as="p" tone="muted">
