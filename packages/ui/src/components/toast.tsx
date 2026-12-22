@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { Toast, ToastRegion, ToastTitle, toast } from "@ui-sdk/react/toast";
+import { Toast, ToastAction, ToastRegion, ToastTitle, toast } from "@ui-sdk/react/toast";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { cx } from "../cx";
@@ -15,8 +15,19 @@ import {
   space,
 } from "../tokens.stylex";
 
-export function showToast(message: string): void {
-  toast(message);
+export interface ToastActionOptions {
+  label: string;
+  onAction: () => void;
+}
+
+export function showToast(message: string, options?: { action: ToastActionOptions }): void {
+  if (options === undefined) {
+    toast(message);
+    return;
+  }
+  toast(message, {
+    action: { label: options.action.label, onAction: () => options.action.onAction() },
+  });
 }
 
 export interface ToasterProps {
@@ -39,6 +50,7 @@ export function Toaster({ label, pinned }: ToasterProps) {
             }
           >
             <ToastTitle className={cx(styles.title)} />
+            <ToastAction className={cx(styles.toastAction)} />
           </Toast>
         )}
       </ToastRegion>
@@ -269,7 +281,26 @@ const styles = stylex.create({
   },
   front: { opacity: 1 },
   leaving: { opacity: 0, transform: "translateY(6px)" },
-  title: { margin: 0 },
+  title: { flexGrow: 1, margin: 0 },
+  toastAction: {
+    flexShrink: 0,
+    height: size.controlCompact,
+    paddingInline: space.s2,
+    borderWidth: 0,
+    borderRadius: radius.control,
+    backgroundColor: {
+      default: colors.bgControl,
+      ":hover": { default: null, "@media (hover: hover)": colors.bgControlHover },
+    },
+    color: colors.textPrimary,
+    font: "inherit",
+    fontSize: fontSize.small,
+    fontWeight: fontWeight.medium,
+    whiteSpace: "nowrap",
+    cursor: "pointer",
+    outline: { default: null, ":focus-visible": `2px solid ${colors.accentText}` },
+    outlineOffset: 2,
+  },
 });
 
 const lifted = stylex.create({

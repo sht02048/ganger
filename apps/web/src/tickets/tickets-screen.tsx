@@ -115,6 +115,9 @@ export interface TicketsScreenProps {
   onAssign: (input: AssignInput) => Promise<AssignResult>;
   onAssignMany: (input: BulkAssignInput) => Promise<BulkAssignResult>;
   onAssigned: (ticketId: string) => void;
+  onShowInProgress?: (ticketId: string) => void;
+  query?: string;
+  onQueryChange?: (query: string) => void;
   onReadBlockers: (ticket: TicketView) => Promise<TicketBlockersResult>;
   onReread: () => Promise<void>;
 }
@@ -255,6 +258,9 @@ function TicketsList({
   onAssign,
   onAssignMany,
   onAssigned,
+  onShowInProgress,
+  query: initialQuery = "",
+  onQueryChange,
   onReadBlockers,
 }: TicketsScreenProps & { reread: Reread }) {
   const t = useTranslations("tickets");
@@ -264,7 +270,7 @@ function TicketsList({
   const [bulkOpen, setBulkOpen] = useState(false);
   const bulkOpener = useRef<HTMLElement | null>(null);
   const bulkAssigned = useRef(false);
-  const parentTitleRef = useRef<HTMLDivElement>(null);
+  const parentTitleRef = useRef<HTMLHeadingElement>(null);
   const openBulkAssign = (group: TicketGroup, opener: HTMLElement) => {
     bulkOpener.current = opener;
     bulkAssigned.current = false;
@@ -274,12 +280,18 @@ function TicketsList({
   const bulkFinalFocus = (): HTMLElement | null => {
     const title = parentTitleRef.current;
     if (bulkAssigned.current) {
-      return title?.dataset["groupId"] === bulkTarget?.group.id ? title : null;
+      const owner = title?.closest<HTMLElement>("[data-group-id]");
+      return owner?.dataset["groupId"] === bulkTarget?.group.id ? title : null;
     }
     const opener = bulkOpener.current;
     return opener?.isConnected === true ? opener : title;
   };
-  const [query, setQuery] = useState("");
+  const [query, setQueryState] = useState(initialQuery);
+  const setQuery = (next: string) => {
+    setQueryState(next);
+    onQueryChange?.(next);
+  };
+  const [panelPickedId, setPanelPickedId] = useState<string | null>(null);
   const [expansion, setExpansion] = useState<ReadonlyMap<string, boolean>>(new Map());
   const narrowing = `${filter}\u0000${query}`;
   const [expansionNarrowing, setExpansionNarrowing] = useState(narrowing);
@@ -319,15 +331,39 @@ function TicketsList({
     [rows, movingChildren],
   );
   const counts = useMemo(
+    () => filterCounts(view, page.tickets, grouping, query),
+    [view, page.tickets, grouping, query],
+  );
+  const unsearchedCounts = useMemo(
     () => filterCounts(view, page.tickets, grouping),
     [view, page.tickets, grouping],
+  );
+  const listedIds = useMemo(
+    () =>
+      new Set(
+        listRows({
+          view,
+          tickets: page.tickets,
+          grouping,
+          filter,
+          query,
+          overrides: new Map(),
+          selectedId,
+        }).map((row) => row.id),
+      ),
+    [view, page.tickets, grouping, filter, query, selectedId],
   );
   const selectionExists =
     selectedId !== undefined &&
     (page.tickets.some((ticket) => ticket.id === selectedId) || issueGroups.has(selectedId));
   const effectiveId = selectionExists ? selectedId : selectableRows[0]?.id;
-  const selectedGroup = effectiveId === undefined ? null : (issueGroups.get(effectiveId) ?? null);
-  const selectedTicket = page.tickets.find((ticket) => ticket.id === effectiveId);
+  const panelId =
+    effectiveId !== undefined && (listedIds.has(effectiveId) || effectiveId === panelPickedId)
+      ? effectiveId
+      : undefined;
+  const selectedGroup = panelId === undefined ? null : (issueGroups.get(panelId) ?? null);
+  const selectedTicket =
+    panelId === undefined ? undefined : page.tickets.find((ticket) => ticket.id === panelId);
   const selectedIndex = rows.findIndex((row) => row.id === effectiveId);
   const rowKeys = useMemo(() => rows.map((row) => row.id), [rows]);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -371,10 +407,16 @@ function TicketsList({
     const next = selectableRows[nextIndex];
     if (next === undefined) return;
     pendingRowFocus.current = next.id;
+    setPanelPickedId(null);
     onSelect(next.id);
+  };
+  const selectFromList = (id: string) => {
+    setPanelPickedId(null);
+    onSelect(id);
   };
   const selectFromPanel = (id: string) => {
     setRelationPickedId(id);
+    setPanelPickedId(id);
     for (const group of grouping.groups) {
       if (group.children.some((child) => child.id === id)) groupMotion.cancel(group.id);
     }
@@ -403,11 +445,12 @@ function TicketsList({
       selected={row.id === effectiveId}
       tabbable={row.id === tabbableId}
       groupPhase={groupMotion.phases.get(row.id)}
-      onSelect={onSelect}
+      onSelect={selectFromList}
       onToggle={toggleGroup}
       onOpenRun={onOpenRun}
       onAssign={onAssign}
       onAssigned={assignedFromList}
+      {...(onShowInProgress === undefined ? {} : { onShowInProgress })}
       onBulkAssign={openBulkAssign}
     />
   );
@@ -443,8 +486,8 @@ function TicketsList({
   };
 
   let empty: string;
-  const filtered = counts[filter] > 0;
-  if (query.trim() !== "" && filtered) empty = t("noMatch", { query: query.trim() });
+  const searchedOut = query.trim() !== "" && unsearchedCounts[filter] > 0;
+  if (searchedOut) empty = t("noMatch", { query: query.trim() });
   else if (page.tickets.length > 0 || page.errors.length > 0) empty = t("empty");
   else if (page.trackerProjectCount === 0) empty = t("noProjects");
   else empty = t("noTickets");
@@ -480,7 +523,7 @@ function TicketsList({
                   ))}
                 </div>
               )}
-              <div {...stylex.props(styles.toolbar)}>
+              <div data-tickets-toolbar="" {...stylex.props(styles.toolbar)}>
                 <SegmentedTabs<TicketFilter>
                   value={filter}
                   onValueChange={onFilterChange}
@@ -491,25 +534,28 @@ function TicketsList({
                     count: counts[key],
                   }))}
                 />
-                <div {...stylex.props(styles.search)}>
-                  <Input
-                    type="search"
-                    aria-label={t("search.label")}
-                    value={query}
-                    onValueChange={setQuery}
-                    placeholder={t("search.placeholder")}
-                    autoComplete="off"
+                <div data-tickets-toolbar-end="" {...stylex.props(styles.toolbarEnd)}>
+                  <div {...stylex.props(styles.search)}>
+                    <Input
+                      type="search"
+                      toolbar
+                      aria-label={t("search.label")}
+                      value={query}
+                      onValueChange={setQuery}
+                      placeholder={t("search.placeholder")}
+                      autoComplete="off"
+                    />
+                  </div>
+                  <IconToggleGroup<TicketListView>
+                    label={t("view.label")}
+                    value={view}
+                    onValueChange={(next) => onViewChange?.(next)}
+                    items={[
+                      { value: "grouped", label: t("view.grouped"), icon: <GroupedViewIcon /> },
+                      { value: "flat", label: t("view.flat"), icon: <FlatViewIcon /> },
+                    ]}
                   />
                 </div>
-                <IconToggleGroup<TicketListView>
-                  label={t("view.label")}
-                  value={view}
-                  onValueChange={(next) => onViewChange?.(next)}
-                  items={[
-                    { value: "grouped", label: t("view.grouped"), icon: <GroupedViewIcon /> },
-                    { value: "flat", label: t("view.flat"), icon: <FlatViewIcon /> },
-                  ]}
-                />
               </div>
             </div>
             <div {...stylex.props(styles.tableFrame)}>
@@ -532,6 +578,11 @@ function TicketsList({
                           <MascotMessage mood="resting" size="small">
                             {empty}
                           </MascotMessage>
+                        ) : searchedOut ? (
+                          <span {...stylex.props(styles.emptySearch)}>
+                            <span>{empty}</span>
+                            <Button onClick={() => setQuery("")}>{t("search.clear")}</Button>
+                          </span>
                         ) : (
                           empty
                         )}
@@ -562,7 +613,9 @@ function TicketsList({
                 onFocusedTitle={() => setRelationPickedId(null)}
               />
             </section>
-          ) : selectedTicket === undefined ? null : (
+          ) : selectedTicket === undefined ? (
+            <PanelEmpty takeFocus={assignedId !== null} onTookFocus={() => setAssignedId(null)} />
+          ) : (
             <section aria-label={t("panel.label")}>
               <TicketPanel
                 key={selectedTicket.id}
@@ -580,6 +633,9 @@ function TicketsList({
                   setAssignedId(selectedTicket.id);
                   onAssigned(selectedTicket.id);
                 }}
+                {...(onShowInProgress === undefined
+                  ? {}
+                  : { onShowInProgress: () => onShowInProgress(selectedTicket.id) })}
                 focusOpenRun={assignedId === selectedTicket.id}
                 onFocusedOpenRun={() => setAssignedId(null)}
               />
@@ -608,6 +664,24 @@ function TicketsList({
         />
       )}
     </>
+  );
+}
+
+function PanelEmpty({ takeFocus, onTookFocus }: { takeFocus: boolean; onTookFocus: () => void }) {
+  const t = useTranslations("tickets.panel");
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!takeFocus) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body) ref.current?.focus();
+    onTookFocus();
+  }, [takeFocus, onTookFocus]);
+  return (
+    <div data-panel-empty="" {...stylex.props(styles.panelEmpty)}>
+      <Text ref={ref} tabIndex={-1} variant="body" tone="muted" as="p">
+        {t("empty")}
+      </Text>
+    </div>
   );
 }
 
@@ -671,6 +745,7 @@ interface TicketListRowViewProps {
   onOpenRun: OpenRun;
   onAssign: TicketsScreenProps["onAssign"];
   onAssigned: (id: string) => void;
+  onShowInProgress?: (id: string) => void;
   onBulkAssign: (group: TicketGroup, opener: HTMLElement) => void;
   issueGroups: ReadonlyMap<string, TicketGroup>;
 }
@@ -726,6 +801,7 @@ function ParentRow({
   onOpenRun,
   onAssign,
   onAssigned,
+  onShowInProgress,
   onBulkAssign,
 }: RowCommon & {
   rowKey: string;
@@ -736,6 +812,7 @@ function ParentRow({
   showParentLine?: boolean;
 }) {
   const t = useTranslations("tickets.group");
+  const progressSummary = useProgressSummary();
   const { progress, root, rootTicket } = group;
   const parentLine = showParentLine ? rootTicket?.ancestors[0] : undefined;
   const ownAction = rootTicket === null ? null : rowActionOf(rootTicket);
@@ -754,7 +831,7 @@ function ParentRow({
         <ProgressRing
           done={progress.done}
           total={progress.total}
-          label={t("progress", { done: progress.done, total: progress.total })}
+          label={t("progress", { summary: progressSummary(progress) })}
         />
       }
       ticketKey={root.key}
@@ -784,6 +861,7 @@ function ParentRow({
                   onOpenRun={onOpenRun}
                   onAssign={onAssign}
                   onAssigned={onAssigned}
+                  {...(onShowInProgress === undefined ? {} : { onShowInProgress })}
                 />
               ),
             })}
@@ -804,6 +882,7 @@ function TicketRow({
   onOpenRun,
   onAssign,
   onAssigned,
+  onShowInProgress,
   onBulkAssign,
 }: RowCommon & {
   ticket: TicketView;
@@ -853,6 +932,7 @@ function TicketRow({
             onOpenRun={onOpenRun}
             onAssign={onAssign}
             onAssigned={onAssigned}
+            {...(onShowInProgress === undefined ? {} : { onShowInProgress })}
           />
         ) : (
           <BulkAssignButton group={bulkGroup} inRow onBulkAssign={onBulkAssign} />
@@ -934,18 +1014,24 @@ function GroupRunSummary({ group }: { group: TicketGroup }) {
   return <Text variant="meta">{childSummary}</Text>;
 }
 
+function answerLabelKey(run: TicketRun): "check" | "answer" {
+  return run.state !== "ended" && run.waitingOn === "human-check" ? "check" : "answer";
+}
+
 function TicketRowActionButton({
   ticket,
   page,
   onOpenRun,
   onAssign,
   onAssigned,
+  onShowInProgress,
 }: {
   ticket: TicketView;
   page: TicketsPage;
   onOpenRun: OpenRun;
   onAssign: TicketsScreenProps["onAssign"];
   onAssigned: (id: string) => void;
+  onShowInProgress?: (id: string) => void;
 }) {
   const t = useTranslations("tickets.row");
   const action = rowActionOf(ticket);
@@ -955,7 +1041,7 @@ function TicketRowActionButton({
     if (run === undefined) return null;
     return (
       <Button compact onClick={() => onOpenRun(run.id, action === "answer" ? "answer" : undefined)}>
-        {action === "answer" ? t("answer") : t("openRun")}
+        {action === "answer" ? t(answerLabelKey(run)) : t("openRun")}
       </Button>
     );
   }
@@ -970,6 +1056,9 @@ function TicketRowActionButton({
       triggerInRow
       onAssign={onAssign}
       onAssigned={() => onAssigned(ticket.id)}
+      {...(onShowInProgress === undefined
+        ? {}
+        : { onShowInProgress: () => onShowInProgress(ticket.id) })}
     />
   );
 }
@@ -985,7 +1074,7 @@ function ParentIssuePanel({
   onFocusedTitle,
 }: {
   group: TicketGroup;
-  titleRef: RefObject<HTMLDivElement | null>;
+  titleRef: RefObject<HTMLHeadingElement | null>;
   onBulkAssign: (group: TicketGroup, opener: HTMLElement) => void;
   onSelectTicket: (id: string) => void;
   onOpenRun: OpenRun;
@@ -996,6 +1085,7 @@ function ParentIssuePanel({
   const t = useTranslations("tickets.panel");
   const tTickets = useTranslations("tickets");
   const statusName = useStatusName();
+  const progressSummary = useProgressSummary();
   const { root, rootTicket, progress, children } = group;
   useEffect(() => {
     if (!focusTitle) return;
@@ -1007,39 +1097,31 @@ function ParentIssuePanel({
     .join(" · ");
   return (
     <DetailPanel>
-      <div ref={titleRef} tabIndex={-1} data-group-id={group.id}>
-        <PanelHeader
-          eyebrow={meta}
-          status={
-            <>
-              <Chip wrapText>{root.state.name}</Chip>
-              {root.url === null ? null : (
-                <ExternalIconLink href={root.url} label={`${t("openInLinear")} (${t("newTab")})`} />
-              )}
-              <BulkAssignButton group={group} onBulkAssign={onBulkAssign} />
-            </>
-          }
+      <div data-group-id={group.id}>
+        <TicketPanelHead
+          titleRef={titleRef}
+          meta={meta}
+          url={root.url}
           title={root.title}
+          chips={<Chip wrapText>{root.state.name}</Chip>}
           {...(rootTicket === null ? { subtitle: t("outOfScope") } : {})}
         />
       </div>
       {rootTicket === null ? null : (
         <>
-          <PanelSection title={t("childrenTitle")} titleRole="subheading" count={children.length}>
+          <PanelSection
+            title={t("childrenTitle")}
+            titleRole="subheading"
+            count={children.length}
+            meta={<BulkAssignButton group={group} onBulkAssign={onBulkAssign} />}
+          >
             <span {...stylex.props(styles.runLine)}>
               <ProgressRing
                 done={progress.done}
                 total={progress.total}
-                label={tTickets("group.progress", { done: progress.done, total: progress.total })}
+                label={tTickets("group.progress", { summary: progressSummary(progress) })}
               />
-              <Text variant="meta">
-                {t("childrenProgress", {
-                  total: progress.total,
-                  done: progress.done,
-                  inProgress: progress.inProgress,
-                  remaining: progress.remaining,
-                })}
-              </Text>
+              <Text variant="meta">{progressSummary(progress)}</Text>
             </span>
             <PanelList>
               {children.map((child) => {
@@ -1100,6 +1182,54 @@ function ParentIssuePanel({
         </>
       )}
     </DetailPanel>
+  );
+}
+
+function useProgressSummary(): (progress: TicketGroup["progress"]) => string {
+  const t = useTranslations("tickets.panel.progress");
+  return (progress) => {
+    if (progress.total === 0) return t("none");
+    if (progress.done >= progress.total) return t("allDone", { total: progress.total });
+    const parts = [
+      progress.done > 0 ? t("done", { count: progress.done }) : null,
+      progress.inProgress > 0 ? t("inProgress", { count: progress.inProgress }) : null,
+      progress.remaining > 0 ? t("remaining", { count: progress.remaining }) : null,
+    ].filter((part) => part !== null);
+    return t("of", { total: progress.total, parts: parts.join(" · ") });
+  };
+}
+
+function TicketPanelHead({
+  meta,
+  url,
+  title,
+  chips,
+  subtitle,
+  titleRef,
+}: {
+  titleRef: RefObject<HTMLHeadingElement | null>;
+  meta: string;
+  url: string | null;
+  title: string;
+  chips: ReactNode;
+  subtitle?: string;
+}) {
+  const t = useTranslations("tickets.panel");
+  return (
+    <PanelHeader
+      eyebrow={meta}
+      corner={
+        url === null ? (
+          <span />
+        ) : (
+          <ExternalIconLink href={url} label={`${t("openInTracker")} (${t("newTab")})`} />
+        )
+      }
+      title={title}
+      titleRef={titleRef}
+      status={chips}
+      {...(subtitle === undefined ? {} : { subtitle })}
+    />
   );
 }
 
@@ -1474,6 +1604,7 @@ function TicketPanel({
   onAssigned,
   focusOpenRun,
   onFocusedOpenRun,
+  onShowInProgress,
 }: {
   ticket: TicketView;
   page: TicketsPage;
@@ -1488,6 +1619,7 @@ function TicketPanel({
   onAssigned: () => void;
   focusOpenRun: boolean;
   onFocusedOpenRun: () => void;
+  onShowInProgress?: () => void;
 }) {
   const t = useTranslations("tickets.panel");
   const tTickets = useTranslations("tickets");
@@ -1496,7 +1628,7 @@ function TicketPanel({
   const run = lastRun(ticket);
   const { assignability } = ticket;
   const openRunRef = useRef<HTMLSpanElement>(null);
-  const titleRef = useRef<HTMLElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (!focusOpenRun) return;
     const button = openRunRef.current?.querySelector("button");
@@ -1520,22 +1652,21 @@ function TicketPanel({
   return (
     <DetailPanel>
       <div {...stylex.props(styles.panelHead)}>
-        <div {...stylex.props(styles.panelMeta)}>
-          <Text variant="meta" numeric wrap="anywhere">
-            {`${ticket.key} · ${ticket.trackerProject.name}`}
-          </Text>
-          {ticket.url === null ? null : (
-            <ExternalIconLink href={ticket.url} label={`${t("openInTracker")} (${t("newTab")})`} />
-          )}
-        </div>
-        <Text ref={titleRef} tabIndex={-1} variant="heading">
-          {ticket.title}
-        </Text>
-        <div {...stylex.props(styles.chips)}>
-          <Chip wrapText>{ticket.trackerState.name}</Chip>
-          {ticket.priority === "none" ? null : (
-            <Chip>{tTickets(`priority.${ticket.priority}`)}</Chip>
-          )}
+        <div>
+          <TicketPanelHead
+            titleRef={titleRef}
+            meta={`${ticket.key} · ${ticket.trackerProject.name}`}
+            url={ticket.url}
+            title={ticket.title}
+            chips={
+              <>
+                <Chip wrapText>{ticket.trackerState.name}</Chip>
+                {ticket.priority === "none" ? null : (
+                  <Chip>{tTickets(`priority.${ticket.priority}`)}</Chip>
+                )}
+              </>
+            }
+          />
         </div>
         {parentIssue === undefined ? null : (
           <div {...stylex.props(styles.parentLine)}>
@@ -1589,11 +1720,18 @@ function TicketPanel({
                 triggerLabel={run === undefined ? t("assign") : t("reassign")}
                 onAssign={onAssign}
                 onAssigned={onAssigned}
+                {...(onShowInProgress === undefined ? {} : { onShowInProgress })}
               />
             ) : null}
             {openRunId === undefined ? null : (
               <span ref={openRunRef} {...stylex.props(styles.contents)}>
-                <Button onClick={() => onOpenRun(openRunId)}>{t("openRun")}</Button>
+                {run !== undefined && run.id === openRunId && run.state === "waiting-for-input" ? (
+                  <Button onClick={() => onOpenRun(openRunId, "answer")}>
+                    {t(answerLabelKey(run))}
+                  </Button>
+                ) : (
+                  <Button onClick={() => onOpenRun(openRunId)}>{t("openRun")}</Button>
+                )}
               </span>
             )}
           </Actions>
@@ -1661,18 +1799,26 @@ const styles = stylex.create({
   lines: { display: "flex", flexDirection: "column", gap: space.s1 },
   toolbar: {
     display: "flex",
-    flexWrap: "wrap",
+    flexWrap: "wrap-reverse",
     alignItems: "center",
     justifyContent: "space-between",
     gap: space.s3,
   },
-  search: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: size.searchMinWidth,
-    maxWidth: size.searchMaxWidth,
+  toolbarEnd: {
+    display: "flex",
+    flexShrink: 0,
+    alignItems: "center",
+    gap: space.s2,
+    marginInlineStart: "auto",
   },
+  search: { width: size.searchMinWidth },
+  emptySearch: {
+    display: "inline-flex",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: space.s3,
+  },
+  panelEmpty: { paddingBlock: space.s6, paddingInline: space.s1 },
   tableFrame: { display: "grid", gridTemplateRows: "minmax(0, 1fr)", minHeight: 0 },
   scroll: {
     flexGrow: 1,
@@ -1687,13 +1833,6 @@ const styles = stylex.create({
   contents: { display: "contents" },
   panelHead: { display: "flex", flexDirection: "column", gap: space.s2 },
   lastRun: { display: "flex", flexDirection: "column", gap: space.s3 },
-  panelMeta: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: space.s2,
-    minWidth: 0,
-  },
   lastRunState: { display: "flex", alignItems: "center", gap: space.s2, minWidth: 0 },
   lastRunRunner: {
     display: "flex",

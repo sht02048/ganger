@@ -36,6 +36,7 @@ export interface AssignDialogProps {
   triggerInRow?: boolean;
   onAssign: (input: AssignInput) => Promise<AssignResult>;
   onAssigned: () => void;
+  onShowInProgress?: () => void;
 }
 
 export function AssignDialog({
@@ -47,6 +48,7 @@ export function AssignDialog({
   triggerInRow = false,
   onAssign,
   onAssigned,
+  onShowInProgress,
 }: AssignDialogProps) {
   const t = useTranslations("tickets.assign");
   const [open, setOpen] = useState(false);
@@ -79,7 +81,12 @@ export function AssignDialog({
         setPending(false);
         if (result.ok) {
           setOpen(false);
-          showToast(t("done", { key: ticket.key }));
+          showToast(
+            t("done", { key: ticket.key }),
+            ...(onShowInProgress === undefined
+              ? []
+              : [{ action: { label: t("showInProgress"), onAction: onShowInProgress } }]),
+          );
           onAssigned();
         } else {
           setFailure(result.reason);
@@ -118,8 +125,12 @@ export function AssignDialog({
       actions={
         <>
           <DialogClose>{t("cancel")}</DialogClose>
-          <Button variant="primary" disabled={pending} onClick={submit}>
-            {pending ? t("submitting") : t("submit")}
+          <Button
+            variant="primary"
+            busy={{ active: pending, label: t("submitting") }}
+            onClick={submit}
+          >
+            {t("submit")}
           </Button>
         </>
       }
@@ -180,7 +191,7 @@ export function runnerRowsFor(
     if (r.blockedProjects.includes(runnerProject)) {
       return { ...row, note: { kind: "repo-blocked" }, disabled: true };
     }
-    if (!r.online) return { ...row, note: { kind: "offline" }, disabled: false };
+    if (!r.online) return { ...row, note: { kind: "offline" }, disabled: true };
     const limit = r.usageLimits.find((l) => l.provider === provider);
     return {
       ...row,
@@ -213,7 +224,7 @@ export function runnerOptionsFor(
         case "repo-blocked":
           return { value: row.id, label: label.repoBlocked(row.name), disabled: true };
         case "offline":
-          return { value: row.id, label: label.offline(row.name) };
+          return { value: row.id, label: label.offline(row.name), disabled: true };
         case "limited":
           return { value: row.id, label: label.limited(row.name, row.note.limit) };
         case undefined:

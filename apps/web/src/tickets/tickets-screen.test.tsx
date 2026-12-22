@@ -428,12 +428,13 @@ describe("Tickets 화면", () => {
     expect(text(html)).toContain("1000");
   });
 
-  it("고른 티켓이 필터에서 빠져도 패널은 그 티켓을 보인다(0054)", async () => {
+  it("고른 티켓이 목록에서 빠지면 패널은 빈 안내를 보인다(GAN-124 D6)", async () => {
     const { context } = setupTickets();
     const page = await loadTicketsPage(context, undefined, now);
     const acme3 = page.tickets.find((t) => t.key === "ACME-3");
     const html = render(page, { filter: "assignable", selectedId: acme3?.id ?? "" });
-    expect(panelText(html)).toContain("ACME-3 제목");
+    expect(panelText(html)).not.toContain("ACME-3 제목");
+    expect(panelText(html)).toContain(ticketsMessages.tickets.panel.empty);
     expect(html.split("<aside")[0]).not.toContain('aria-current="true"');
   });
 
@@ -476,7 +477,7 @@ describe("Tickets 화면", () => {
     const page = await loadTicketsPage(context, undefined, now);
     const acme1 = page.tickets.find((t) => t.key === "ACME-1");
     const panel = panelText(render(page, { selectedId: acme1?.id ?? "" }));
-    expect(panel).toContain("새 런 시작");
+    expect(panel).toContain(ticketsMessages.tickets.panel.reassign);
     expect(panel).toContain("런 보기");
     expect(panel).toContain("런 2");
     expect(panel).not.toContain("런 수");
@@ -960,7 +961,7 @@ describe("상위 이슈로 묶기(0171)", () => {
     const id = page.tickets.find((ticket) => ticket.key === "ACME-6")?.id ?? "";
     const panel = panelText(render(page, { selectedId: id }));
     expect(panel).toContain("ACME-6 · Web · 상위 이슈");
-    expect(panel).toContain("2개 중 0개 Done · 0개 진행 중 · 2개 남았어요");
+    expect(panel).toContain("2개 중 2개 남았어요");
     expect(panel).toContain("ACME-5 ACME-5 제목");
     expect(panel).toContain("티켓 정보");
     expect(panel).not.toContain("할당하기");
@@ -1128,7 +1129,7 @@ describe("수동 할당 폼", () => {
     expect(runnerOptionsFor(runners, "p", "claude", labels)).toEqual([
       { value: AUTO_RUNNER, label: "auto" },
       { value: "runner-a", label: "runner-a" },
-      { value: "runner-b", label: "runner-b offline" },
+      { value: "runner-b", label: "runner-b offline", disabled: true },
       { value: "runner-c", label: "runner-c blocked", disabled: true },
       { value: "runner-e", label: "runner-e repo blocked", disabled: true },
     ]);
@@ -1176,6 +1177,9 @@ describe("수동 할당 폼", () => {
         AUTO_RUNNER,
         "claude",
       ),
+    ).toEqual({ kind: "none-ready", resetsInMs: 60_000 });
+    expect(
+      runnerWarningFor([choice("runner-a", { online: false })], "p", AUTO_RUNNER, "claude"),
     ).toEqual({ kind: "none-ready", resetsInMs: null });
   });
 

@@ -57,6 +57,7 @@ export function ProgressRing({
   label: string;
 }) {
   const share = total === 0 ? 0 : Math.min(done / total, 1);
+  const finished = total > 0 && done >= total;
   return (
     <Tooltip
       content={label}
@@ -66,6 +67,7 @@ export function ProgressRing({
           role="img"
           aria-label={label}
           data-progress={`${done}/${total}`}
+          data-progress-done={finished ? "" : undefined}
           {...stylex.props(styles.stateIcon)}
         />
       }
@@ -83,6 +85,15 @@ export function ProgressRing({
           opacity={share === 0 ? 0 : 1}
           {...stylex.props(styles.ringFill)}
         />
+        {finished ? (
+          <path
+            d="M5.25 8.25l1.9 1.9 3.6-4"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            {...stylex.props(styles.ringCheck)}
+          />
+        ) : null}
       </svg>
     </Tooltip>
   );
@@ -92,4 +103,5 @@ const styles = stylex.create({
   stateIcon: { display: "inline-flex", flexShrink: 0, color: colors.textSecondary },
   ringTrack: { stroke: colors.meterTrack },
   ringFill: { stroke: colors.meterFill },
+  ringCheck: { stroke: colors.meterFill },
 });
