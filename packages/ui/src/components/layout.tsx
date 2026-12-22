@@ -1,7 +1,9 @@
 import * as stylex from "@stylexjs/stylex";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { focusStyles } from "./focus";
 import { textStyles } from "./text";
+import { useToastClearance } from "./toast";
 import { useTitleBarHidden } from "./window-chrome";
 import { windowRegion } from "../window-frame";
 import {
@@ -34,6 +36,8 @@ export function SplitView({
   stackedListShare = "half",
 }: SplitViewProps) {
   const editor = variant === "editor";
+  const [panelElement, setPanelElement] = useState<HTMLElement | null>(null);
+  useToastClearance(panelElement);
   return (
     <div {...stylex.props(styles.frame, fill ? styles.fill : styles.contained)}>
       <div
@@ -44,7 +48,9 @@ export function SplitView({
         )}
       >
         <div {...stylex.props(styles.list)}>{list}</div>
-        <aside {...stylex.props(styles.panel, editor && styles.panelEditor)}>{panel}</aside>
+        <aside ref={setPanelElement} {...stylex.props(styles.panel, editor && styles.panelEditor)}>
+          {panel}
+        </aside>
       </div>
     </div>
   );

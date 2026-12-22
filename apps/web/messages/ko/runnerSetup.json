@@ -129,7 +129,7 @@
     "reviewCommandLabel": "내려받아 확인한 뒤 실행하는 명령",
     "copy": "명령 복사",
     "copied": "명령을 복사했어요",
-    "copyFailed": "복사하지 못했어요. 명령을 직접 골라 복사해 주세요.",
+    "copyFailed": "복사하지 못했어요. 명령을 직접 골라 복사해 주세요",
     "viewScript": "스크립트 내용 보기",
     "reviewFirst": "확인 뒤 실행",
     "oneLine": "바로 실행",

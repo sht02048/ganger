@@ -33,11 +33,7 @@ export function Toaster({ label, pinned }: ToasterProps) {
     <>
       <ToastRegion aria-label={label} className={region.className ?? ""} style={region.style ?? {}}>
         {() => (
-          <Toast
-            className={(s) =>
-              cx(styles.toast, s.front && styles.front, s.leaving && styles.leaving)
-            }
-          >
+          <Toast className={(s) => cx(styles.toast, s.front && styles.front)}>
             <ToastTitle className={cx(styles.title)} />
           </Toast>
         )}
@@ -52,6 +48,50 @@ export function Toaster({ label, pinned }: ToasterProps) {
 }
 
 export const PINNED_TOAST_SPACE = "--pinned-toast-space";
+export const TOAST_CLEAR_END = "--toast-clear-end";
+
+const clearances = new Map<HTMLElement, number>();
+
+function publishClearance(): void {
+  const widest = Math.max(0, ...clearances.values());
+  const root = document.documentElement;
+  if (widest > 0) root.style.setProperty(TOAST_CLEAR_END, `${widest}px`);
+  else root.style.removeProperty(TOAST_CLEAR_END);
+}
+
+export function sidePanelClearance(panel: DOMRect, viewportWidth: number): number {
+  const touchesEnd = Math.abs(viewportWidth - panel.right) < 1;
+  const besideContent = panel.width > 0 && panel.width * 2 <= viewportWidth;
+  return touchesEnd && besideContent ? viewportWidth - panel.left : 0;
+}
+
+export function useToastClearance(panel: HTMLElement | null): void {
+  useEffect(() => {
+    if (panel === null) return;
+    const measure = () => {
+      clearances.set(
+        panel,
+        sidePanelClearance(panel.getBoundingClientRect(), document.documentElement.clientWidth),
+      );
+      publishClearance();
+    };
+    const settled = (event: Event) => {
+      if (event.target === panel) measure();
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(panel);
+    window.addEventListener("resize", measure);
+    panel.addEventListener("transitionend", settled);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      panel.removeEventListener("transitionend", settled);
+      clearances.delete(panel);
+      publishClearance();
+    };
+  }, [panel]);
+}
 
 function useKeepFocusClear(slot: HTMLElement | null): void {
   useEffect(() => {
@@ -182,15 +222,20 @@ export function PinnedToast({ title, announcement, actions, children }: PinnedTo
   );
 }
 
+const REDUCED = "@media (prefers-reduced-motion: reduce)";
+const STARTING = ":is([data-starting-style])";
+const ENDING = ":is([data-ending-style])";
+const TOAST_OFFSET = "translateY(6px)";
+
 const rise = stylex.keyframes({
-  from: { opacity: 0, transform: "translateY(6px)" },
+  from: { opacity: 0, transform: TOAST_OFFSET },
   to: { opacity: 1, transform: "none" },
 });
 
 const styles = stylex.create({
   region: {
     position: "fixed",
-    right: space.s6,
+    right: `calc(${space.s6} + var(${TOAST_CLEAR_END}, 0px))`,
     bottom: space.s6,
     zIndex: 300,
     width: 320,
@@ -219,7 +264,7 @@ const styles = stylex.create({
     color: colors.textPrimary,
     fontSize: fontSize.ui,
     lineHeight: lineHeight.normal,
-    animationName: { default: rise, "@media (prefers-reduced-motion: reduce)": "none" },
+    animationName: { default: rise, [REDUCED]: "none" },
     animationDuration: motion.durationToast,
     animationTimingFunction: motion.easeOut,
   },
@@ -259,16 +304,18 @@ const styles = stylex.create({
     color: colors.textPrimary,
     fontSize: fontSize.ui,
     opacity: 0,
-    animationName: { default: rise, "@media (prefers-reduced-motion: reduce)": "none" },
-    animationDuration: motion.durationToast,
-    animationTimingFunction: motion.easeOut,
+    transform: {
+      default: "none",
+      [STARTING]: TOAST_OFFSET,
+      [ENDING]: TOAST_OFFSET,
+      [REDUCED]: "none",
+    },
     transitionProperty: "opacity, transform",
-    transitionDuration: motion.durationToast,
+    transitionDuration: { default: motion.durationToast, [REDUCED]: motion.durationReducedFade },
     transitionTimingFunction: motion.easeOut,
     userSelect: "none",
   },
-  front: { opacity: 1 },
-  leaving: { opacity: 0, transform: "translateY(6px)" },
+  front: { opacity: { default: 1, [STARTING]: 0, [ENDING]: 0 } },
   title: { margin: 0 },
 });
 

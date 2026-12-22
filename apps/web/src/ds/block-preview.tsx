@@ -117,6 +117,7 @@ import {
   ScrollRegion,
   Sheet,
   StatusPill,
+  showToast,
 } from "@ganger/ui";
 import { size, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -947,6 +948,7 @@ export function BlockSections() {
               closeLabel={t("sheet.close")}
             >
               <Text variant="body">{t("kanban.detail")}</Text>
+              <Button onClick={() => showToast(t("sheet.toastDone"))}>{t("sheet.toast")}</Button>
             </Sheet>
           </Demo>
         </Section>
