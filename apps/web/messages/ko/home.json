@@ -102,7 +102,6 @@
       "unreachable": "{elapsed} 닿지 않아요"
     },
     "openPr": "PR {pr} 보기",
-    "retry": "다시 맡기기",
     "clearTodo": "확인했어요",
     "clearingTodo": "보내는 중…",
     "cancelling": "런을 취소하고 있어요",

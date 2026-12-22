@@ -27,7 +27,7 @@ import {
 } from "@ganger/ui";
 import type { PillStatus } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode, RefObject } from "react";
 import { useTranslations } from "use-intl";
 import { LabeledTime } from "../format/labeled-time";
@@ -44,7 +44,8 @@ import { QuestionAnswer } from "../question/question-answer";
 import { isPlainLinkClick } from "../navigation/in-app-links";
 import { runTicketHref } from "../run-ticket-href";
 import type { SheetMode } from "./run-card";
-import { RunKey, cardStatus, href, runHref, ticketHref, useRunText } from "./run-text";
+import { RunKey, cardStatus, href, runHref, useRunText } from "./run-text";
+import { PanelFailedRunContext } from "../failed-run/panel-failed-run-context";
 import { ConfirmDanger } from "../run-detail/confirm-danger";
 import type { AnswerInput, ControlInput, DenyInput, HumanCheckInput } from "./home-screen";
 import { answerRejection, denyRejection } from "./rejection";
@@ -567,8 +568,16 @@ function RunAction({
     return <ControlBlock key={run.id} run={run} onControl={onControl} onCancel={onCancel} />;
   if (run.state === "disconnected")
     return <DisconnectedActions key={run.id} run={run} onCancel={onCancel} />;
-  if (run.state === "ended" && tagged && run.summary === "failed")
-    return <FailedActions key={run.id} run={run} onClearTodo={onClearTodo} onSent={onSent} />;
+  if (run.state === "ended" && run.summary === "failed")
+    return (
+      <FailedActions
+        key={run.id}
+        run={run}
+        tagged={tagged}
+        onClearTodo={onClearTodo}
+        onSent={onSent}
+      />
+    );
   return null;
 }
 
@@ -631,14 +640,17 @@ function DisconnectedActions({ run, onCancel }: { run: HomeRun; onCancel: Cancel
 
 function FailedActions({
   run,
+  tagged,
   onClearTodo,
   onSent,
 }: {
   run: HomeRun;
+  tagged: boolean;
   onClearTodo: ClearTodoHandler;
   onSent: SheetSentHandler;
 }) {
   const t = useTranslations("home.sheet");
+  const Retry = useContext(PanelFailedRunContext);
   const statusRef = useRef<HTMLParagraphElement>(null);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -658,28 +670,36 @@ function FailedActions({
       },
     );
   };
+  const clearButton = (
+    <Button
+      variant="secondary"
+      busy={{ active: sending, label: t("clearingTodo") }}
+      onClick={clear}
+    >
+      {t("clearTodo")}
+    </Button>
+  );
   return (
     <div data-run-actions="" {...stylex.props(styles.controlGroup)}>
       <Text variant="ui" as="p" ref={statusRef} role="status" tabIndex={-1} tone="problem">
         {failed ? t("clearTodoFailed") : null}
       </Text>
       <div {...stylex.props(failed && styles.controlBelowStatus)}>
-        <Actions placement="end">
-          <Button
-            variant="secondary"
-            busy={{ active: sending, label: t("clearingTodo") }}
-            onClick={clear}
-          >
-            {t("clearTodo")}
-          </Button>
-          <a
-            href={ticketHref(run)}
-            data-variant="primary"
-            {...stylex.props(...buttonStyles("primary"), styles.link)}
-          >
-            {t("retry")}
-          </a>
-        </Actions>
+        {Retry === null ? (
+          tagged ? (
+            <Actions placement="end">{clearButton}</Actions>
+          ) : null
+        ) : (
+          <Retry
+            run={run}
+            leading={tagged ? clearButton : null}
+            focusFallback={() =>
+              focusPanelTitle(
+                statusRef.current ?? document.querySelector<HTMLElement>("[data-sheet-title]"),
+              )
+            }
+          />
+        )}
       </div>
     </div>
   );

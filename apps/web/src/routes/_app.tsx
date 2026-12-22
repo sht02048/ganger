@@ -11,6 +11,7 @@ import { originOfHistoryState, railPathnameOf } from "../navigation/back-target"
 import { InAppLinks } from "../navigation/in-app-links";
 import { AppShell } from "../shell/app-shell";
 import { CreateWorkspaceProvider } from "../shell/create-workspace";
+import { PanelFailedRunProvider } from "../failed-run/panel-failed-run";
 import { shellQuery, useShell } from "../shell/shell-query";
 import { resolveWorkspace } from "@ganger/app/shell/model";
 
@@ -43,7 +44,9 @@ function AppLayout() {
           }}
         >
           <InAppLinks />
-          <Outlet />
+          <PanelFailedRunProvider>
+            <Outlet />
+          </PanelFailedRunProvider>
         </AppShell>
       </CreateWorkspaceProvider>
     </ChangeEventsProvider>

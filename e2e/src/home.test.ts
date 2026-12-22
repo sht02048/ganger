@@ -53,7 +53,15 @@ import home from "../../apps/web/messages/ko/home.json" with { type: "json" };
 import questionJson from "../../apps/web/messages/ko/question.json" with { type: "json" };
 import runJson from "../../apps/web/messages/ko/run.json" with { type: "json" };
 import shellJson from "../../apps/web/messages/ko/shell.json" with { type: "json" };
-import { connection, fakeKind, trackerProject, workspaceId } from "./browser/fixtures.js";
+import tickets from "../../apps/web/messages/ko/tickets.json" with { type: "json" };
+import {
+  EXTRA_TRACKER_TICKETS,
+  connection,
+  extraTrackerTicketsEnv,
+  fakeKind,
+  trackerProject,
+  workspaceId,
+} from "./browser/fixtures.js";
 import { startWebServer } from "./web-server.js";
 
 const webRoot = fileURLToPath(new URL("../../apps/web", import.meta.url));
@@ -98,6 +106,10 @@ beforeAll(async () => {
 
   process.env["DATABASE_PATH"] = dbPath;
   process.env["ENCRYPTION_KEY"] = Buffer.from(encryptionKey).toString("base64");
+  process.env[EXTRA_TRACKER_TICKETS] = extraTrackerTicketsEnv([
+    { key: "ACME-31" },
+    { key: "ACME-34" },
+  ]);
   ({ server: web, baseUrl } = await startWebServer({
     plugins: [fakeAdapters],
     cacheDir: join(dir, "vite-cache"),
@@ -117,6 +129,7 @@ afterAll(async () => {
   db?.$client.close();
   delete process.env["DATABASE_PATH"];
   delete process.env["ENCRYPTION_KEY"];
+  delete process.env[EXTRA_TRACKER_TICKETS];
   if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -526,7 +539,7 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
     expect(await links.count()).toBe(0);
   });
 
-  it("Failed 카드의 패널은 「런」 탭 지나온 일에 끝남 사건과 Tickets 에서 다시 맡기기 링크를, 「PR」 탭에 PR 결과를 보인다(0199, GAN-44)", async () => {
+  it("Failed 카드의 패널은 「런」 탭 지나온 일에 끝남 사건과 처음부터 다시 맡기기를, 「PR」 탭에 PR 결과를 보이고, 다시 맡기기는 화면을 옮기지 않고 할당 대화상자를 연다(0199, GAN-44, GAN-144 Q3·Q4)", async () => {
     await openHome(page);
     await cardButton(page, "ACME-34").click();
     const panel = page.getByRole("dialog");
@@ -538,32 +551,22 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
       .click();
     await panel.getByText(home.sheet.pr.noneEnded).waitFor();
     await panel.getByRole("tab", { name: home.sheet.tabs.run }).click();
-    const retry = await panel.getByRole("link", { name: home.sheet.retry }).getAttribute("href");
-    const url = new URL(retry ?? "", baseUrl);
-    expect(url.pathname).toBe("/tickets");
-    expect(url.searchParams.get("ws")).toBe(workspaceId);
-    expect(url.searchParams.get("sel")).toBe(
-      JSON.stringify(JSON.stringify([connection, "ACME-34"])),
-    );
+    const retry = panel.getByRole("button", { name: runJson.failedRun.retry, exact: true });
+    await expect.poll(() => retry.getAttribute("aria-busy")).toBe(null);
+    expect(await retry.getAttribute("data-variant")).toBe("primary");
+    expect(await panel.locator('a[href^="/tickets"]').count()).toBe(0);
 
-    await panel.getByRole("link", { name: home.sheet.retry }).click();
-    await page.waitForURL(/\/tickets/);
-    await hydrated(page);
-    const search = await page.evaluate(() => {
-      const router: unknown = Reflect.get(globalThis, "__TSR_ROUTER__");
-      const state: unknown =
-        router === undefined ? undefined : Reflect.get(Object(router), "state");
-      const location: unknown =
-        state === undefined ? undefined : Reflect.get(Object(state), "location");
-      return location === undefined
-        ? undefined
-        : JSON.stringify(Reflect.get(Object(location), "search"));
+    const shown = page.url();
+    await retry.click();
+    const assign = page.getByRole("dialog", {
+      name: tickets.assign.title.replace("{key}", "ACME-34"),
     });
-    expect(JSON.parse(search ?? "{}")).toMatchObject({
-      ws: workspaceId,
-      sel: JSON.stringify([connection, "ACME-34"]),
-    });
-    await page.getByRole("heading", { level: 1, name: "Tickets" }).waitFor();
+    await assign.waitFor();
+    expect(page.url()).toBe(shown);
+    await assign.getByRole("button", { name: tickets.assign.cancel, exact: true }).click();
+    await assign.waitFor({ state: "detached" });
+    await expect.poll(() => retry.evaluate((node) => node === document.activeElement)).toBe(true);
+    expect(await panel.isVisible()).toBe(true);
   });
 });
 
@@ -1020,18 +1023,18 @@ describe("Dashboard·런 패널 다듬기(브라우저, GAN-122)", () => {
         key: "ACME-71",
         order: [questionJson.humanCheck.requestChanges, questionJson.humanCheck.confirm],
       },
-      { key: "ACME-31", order: [sheet.clearTodo, sheet.retry] },
+      { key: "ACME-31", order: [sheet.clearTodo, runJson.failedRun.retry] },
       { key: "ACME-72", order: [home.card.resume] },
     ];
     for (const row of rows) {
       await openRun(page, row.key);
       const panel = await settledPanel(page);
       const area = await boxOf(panel.getByRole("tabpanel").filter({ visible: true }));
-      const boxes = await Promise.all(
-        row.order.map((name) =>
-          boxOf(panel.getByRole(name === sheet.retry ? "link" : "button", { name, exact: true })),
-        ),
-      );
+      const buttons = row.order.map((name) => panel.getByRole("button", { name, exact: true }));
+      for (const button of buttons) {
+        await expect.poll(() => button.getAttribute("aria-busy")).not.toBe("true");
+      }
+      const boxes = await Promise.all(buttons.map(boxOf));
       const last = boxes.at(-1);
       if (last === undefined) throw new Error("no buttons");
       expect(last.x + last.width).toBeCloseTo(area.x + area.width, 0);
