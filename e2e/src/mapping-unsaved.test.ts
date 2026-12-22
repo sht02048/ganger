@@ -205,7 +205,7 @@ describe("연결 편집기는 다 고르지 않은 초안을 남기고 옮길 �
     expect(savedMapping("RepoOnly")).toBeNull();
   }, 120_000);
 
-  it("저장할 수 없는 채 떠나면 저장을 막고 이유를 말하며 닫으면 에이전트 칸으로 가고, 에이전트를 골라 저장 전이 빠져도 표 열이 옆으로 가지 않고 안내 줄은 접힌다(GAN-141 N3·N4·N5)", async (context) => {
+  it("저장할 수 없는 채 떠나면 저장을 묻지 않고 이유와 결과를 말하며 닫으면 에이전트 칸으로 가고, 에이전트를 골라 저장 전이 빠져도 표 열이 옆으로 가지 않고 안내 줄은 접힌다(GAN-141 N3·N4·N5, GAN-147 T3)", async (context) => {
     runnerHas(["acme/web"]);
     const page = await newPage(context);
     await createWorkspace(page, "Columns", "Columns");
@@ -220,14 +220,16 @@ describe("연결 편집기는 다 고르지 않은 초안을 남기고 옮길 �
 
     await nav.getByRole("link", { name: settings.pages.general }).click();
     await dialog.waitFor();
-    const save = dialog.getByRole("button", { name: settings.leave.save, exact: true });
-    expect(await save.getAttribute("aria-disabled")).toBe("true");
-    await save.click({ force: true });
-    expect(await dialog.isVisible()).toBe(true);
-    await dialog.getByText(settings.leave.needAgent, { exact: true }).waitFor();
-    expect(await save.getAttribute("aria-describedby")).toBe(
-      await dialog.getByText(settings.leave.needAgent, { exact: true }).getAttribute("id"),
-    );
+    await dialog
+      .getByText("에이전트를 고르면 저장할 수 있어요. 지금 옮기면 고친 값은 버려져요.", {
+        exact: true,
+      })
+      .waitFor();
+    expect(await dialog.getByText(settings.leave.body).count()).toBe(0);
+    expect(await dialog.getByRole("button").allTextContents()).toEqual([
+      settings.leave.keep,
+      settings.leave.discard,
+    ]);
     await dialog.getByRole("button", { name: settings.leave.keep, exact: true }).click();
     await dialog.waitFor({ state: "detached" });
     await expect.poll(agentFocused).toBe(true);
