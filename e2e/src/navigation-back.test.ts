@@ -60,6 +60,7 @@ const agent = toAgentId("claude");
 const encryptionKey = new Uint8Array(32).fill(7);
 const questionKey = "ACME-ASK";
 const fillerTickets = 30;
+const SETTLE_MS = 15_000;
 const fillerKeys = Array.from({ length: fillerTickets }, (_, index) => `ACME-Q${index}`);
 const registryKey = "__gangerE2eNavigationBackRegistry";
 const virtualAdapters = "\0e2e-navigation-back-adapters";
@@ -197,7 +198,8 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
       .getByRole("link", { name: homeJson.sheet.runDetail, exact: true })
       .click();
     await page.waitForURL((url) => url.pathname === `/runs/${shownRun}`);
-    await expect.poll(() => railCurrentPath(page)).toBe("/");
+    await backLink(page, runJson.backTo.dashboard).waitFor();
+    await expect.poll(() => railCurrentPath(page), { timeout: SETTLE_MS }).toBe("/");
 
     await backLink(page, runJson.backTo.dashboard).click();
     await page.waitForURL((url) => url.pathname === "/");
@@ -261,17 +263,21 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
 
       const rowId = `project-${connection}-${trackerProject}`;
       expect(decodeURIComponent(new URL(page.url()).hash)).toBe(`#${rowId}`);
+      await page.locator(`[id="${rowId}"]`).waitFor();
+      await expect.poll(() => scrollSettled(page, rowId), { timeout: SETTLE_MS }).toBe(true);
       await expect
-        .poll(() =>
-          page.evaluate((id) => {
-            const row = document.getElementById(id);
-            if (row === null) return false;
-            const box = row.getBoundingClientRect();
-            const x = box.left + box.width / 2;
-            return [box.top + 2, box.bottom - 2].every((y) =>
-              row.contains(document.elementFromPoint(x, y)),
-            );
-          }, rowId),
+        .poll(
+          () =>
+            page.evaluate((id) => {
+              const row = document.getElementById(id);
+              if (row === null) return false;
+              const box = row.getBoundingClientRect();
+              const x = box.left + box.width / 2;
+              return [box.top + 2, box.bottom - 2].every((y) =>
+                row.contains(document.elementFromPoint(x, y)),
+              );
+            }, rowId),
+          { timeout: SETTLE_MS },
         )
         .toBe(true);
       await browserContext.close();
@@ -294,6 +300,23 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
 
 function backLink(page: Page, name: string) {
   return page.getByRole("link", { name, exact: true }).first();
+}
+
+function scrollSettled(page: Page, id: string): Promise<boolean> {
+  return page.evaluate(async (rowId) => {
+    const row = document.getElementById(rowId);
+    if (row === null) return false;
+    const read = () => {
+      const tops: number[] = [row.getBoundingClientRect().top];
+      for (let node = row.parentElement; node !== null; node = node.parentElement) {
+        tops.push(node.scrollTop);
+      }
+      return tops.join(",");
+    };
+    const before = read();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return read() === before;
+  }, id);
 }
 
 function railCurrentPath(page: Page): Promise<string> {

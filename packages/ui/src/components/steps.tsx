@@ -1,5 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
+import { useSyncExternalStore } from "react";
+import { cx } from "../cx";
 import {
   breakpoints,
   colors,
@@ -13,6 +15,7 @@ import {
 import { focusStyles } from "./focus";
 import { CheckIcon } from "./icons";
 import { textStyles } from "./text";
+import { Tooltip } from "./tooltip";
 import { VisuallyHidden } from "./visually-hidden";
 
 export type StepState = "todo" | "current" | "done";
@@ -41,9 +44,25 @@ export function StepActions({ start, children }: { start?: ReactNode; children: 
   );
 }
 
+export const STEPS_STACKED_QUERY = "(max-width: 900px)";
+
+function subscribeStepsStacked(onChange: () => void): () => void {
+  const query = window.matchMedia(STEPS_STACKED_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function useStepsStacked(): boolean {
+  return useSyncExternalStore(
+    subscribeStepsStacked,
+    () => window.matchMedia(STEPS_STACKED_QUERY).matches,
+    () => false,
+  );
+}
+
 export interface StepNavItemProps {
   number: number;
-  name: ReactNode;
+  name: string;
   state: StepState;
   doneLabel: string;
   onSelect?: () => void;
@@ -51,6 +70,7 @@ export interface StepNavItemProps {
 
 export function StepNavItem({ number, name, state, doneLabel, onSelect }: StepNavItemProps) {
   const done = state === "done";
+  const stacked = useStepsStacked();
   const content = (
     <>
       <StepMarker state={state}>
@@ -77,13 +97,21 @@ export function StepNavItem({ number, name, state, doneLabel, onSelect }: StepNa
           {content}
         </span>
       ) : (
-        <button
-          type="button"
-          onClick={onSelect}
-          {...stylex.props(styles.step, styles.button, focusStyles.ring, done && styles.done)}
+        <Tooltip
+          content={name}
+          side="bottom"
+          silent
+          disabled={!stacked}
+          render={
+            <button
+              type="button"
+              onClick={onSelect}
+              className={cx(styles.step, styles.button, focusStyles.ring, done && styles.done)}
+            />
+          }
         >
           {content}
-        </button>
+        </Tooltip>
       )}
     </li>
   );
@@ -205,7 +233,8 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: space.s3,
-    paddingBlock: space.s4,
+    paddingTop: space.s4,
+    paddingBottom: `calc(${space.s4} + ${space.s10})`,
     backgroundColor: colors.bgCanvas,
   },
   stepActionsEnd: {

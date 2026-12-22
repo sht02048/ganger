@@ -578,12 +578,15 @@ describe("단계 목록과 주 버튼(ADR 0010)", () => {
     ]);
   });
 
-  it("왼쪽 단계 목록에 다섯 단계 이름과 지금 단계를 보인다", async () => {
+  it("왼쪽 단계 목록에 다섯 단계 이름과 지금 단계를 보이고, 단계 이름 툴팁은 단추 설명으로 잇지 않는다(GAN-148 U8)", async () => {
     const f = fixture();
     await connectTracker(f);
     const html = render(await page(f), "github");
-    const nav = html.slice(html.indexOf("<nav"), html.indexOf("</nav>"));
+    const nav = html
+      .slice(html.indexOf("<nav"), html.indexOf("</nav>"))
+      .replace(/<div[^>]*role="tooltip"[^>]*hidden=""[^>]*>.*?<\/div>/g, "");
     expect(text(nav)).toContain("시작하기 1 Tracker 완료 2 GitHub 3 Runner 4 Workspace 5 Mapping");
+    expect(nav).not.toMatch(/aria-describedby="[^"]+"/);
     expect(nav).toMatch(/aria-current="step"[^>]*>.*?GitHub</);
     const buttons = (nav.match(/<button.*?<\/button>/g) ?? []).map(text);
     expect(buttons).toEqual([" 1 Tracker 완료 "]);

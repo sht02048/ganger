@@ -2,8 +2,8 @@ import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { colors, size, space } from "../tokens.stylex";
 
-export function DividedList({ children }: { children: ReactNode }) {
-  return <ul {...stylex.props(styles.list)}>{children}</ul>;
+export function DividedList({ fill = false, children }: { fill?: boolean; children: ReactNode }) {
+  return <ul {...stylex.props(styles.list, fill && styles.fill)}>{children}</ul>;
 }
 
 export function DividedItem({ tight, children }: { tight?: boolean; children: ReactNode }) {
@@ -19,6 +19,7 @@ const styles = stylex.create({
     flexDirection: "column",
     maxWidth: size.formWidth,
   },
+  fill: { maxWidth: "none" },
   item: {
     display: "flex",
     flexDirection: "column",

@@ -321,22 +321,37 @@ interface EditControl {
   onChange: (open: boolean) => void;
 }
 
+const FIRST_FIELD =
+  'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), [role="combobox"]';
+
 function useEditToggle(control?: EditControl) {
   const [own, setOwn] = useState(false);
   const editing = control?.open ?? own;
   const setEditing = control?.onChange ?? setOwn;
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
   const refocus = useRef(false);
+  const focusForm = useRef(false);
   const close = useCallback(() => setEditing(false), [setEditing]);
   useEffect(() => {
-    if (editing || !refocus.current) return;
+    if (editing) {
+      if (!focusForm.current) return;
+      focusForm.current = false;
+      formRef.current?.querySelector<HTMLElement>(FIRST_FIELD)?.focus();
+      return;
+    }
+    if (!refocus.current) return;
     refocus.current = false;
     toggleRef.current?.focus();
   }, [editing]);
   return {
     editing,
     toggleRef,
-    toggle: () => setEditing(!editing),
+    formRef,
+    toggle: () => {
+      focusForm.current = !editing;
+      setEditing(!editing);
+    },
     close,
     done: () => {
       refocus.current = true;
@@ -474,12 +489,14 @@ function TrackerConnectionItem({
         <ToggleButton edit={edit} label={t("edit")} />
       </SummaryRow>
       {edit.editing ? (
-        <TrackerKeyForm
-          connection={connection}
-          actions={actions}
-          onDone={edit.done}
-          guide={<TrackerKeyGuide />}
-        />
+        <div ref={edit.formRef}>
+          <TrackerKeyForm
+            connection={connection}
+            actions={actions}
+            onDone={edit.done}
+            guide={<TrackerKeyGuide />}
+          />
+        </div>
       ) : null}
     </Card>
   );
@@ -683,11 +700,18 @@ function RunnerStep({
         <RunnerSetup
           actions={actions}
           manualForm={
-            <RunnerForm runner={null} actions={actions} primary={runners.length === 0} direct />
+            <RunnerForm
+              runner={null}
+              actions={actions}
+              primary={runners.length === 0}
+              direct
+              fill
+            />
           }
           direct={direct}
           primary={runners.length === 0}
           onRegistered={setRegisteredId}
+          chooserInCard
         />
       ) : null}
     </div>
@@ -729,7 +753,9 @@ function RunnerItem({
     if (lost) titleRef.current?.focus();
   }, [passed, titleRef, closeEdit]);
   const editForm = edit.editing ? (
-    <RunnerForm runner={runner} actions={actions} direct onClose={edit.done} />
+    <div ref={edit.formRef}>
+      <RunnerForm runner={runner} actions={actions} direct fill onClose={edit.done} />
+    </div>
   ) : null;
 
   if (passed && runner.check?.status === "done") {
@@ -986,13 +1012,15 @@ function WorkspaceStep({
         <ToggleButton edit={edit} label={t("edit")} />
       </SummaryRow>
       {edit.editing ? (
-        <WorkspaceForm
-          workspace={workspace}
-          groups={trackerProjects}
-          actions={actions}
-          primary={false}
-          onDone={edit.done}
-        />
+        <div ref={edit.formRef}>
+          <WorkspaceForm
+            workspace={workspace}
+            groups={trackerProjects}
+            actions={actions}
+            primary={false}
+            onDone={edit.done}
+          />
+        </div>
       ) : null}
     </Card>
   );
@@ -1131,7 +1159,7 @@ function WorkspaceForm({
         )}
       </fieldset>
       <SubmitError state={submit.state} />
-      <Actions>
+      <Actions placement="end">
         <Button
           variant={primary ? "primary" : "secondary"}
           type="submit"
@@ -1324,7 +1352,7 @@ const styles = stylex.create({
     minHeight: "100dvh",
     paddingTop: space.s10,
     paddingInline: space.s6,
-    paddingBottom: space.s10,
+    paddingBottom: 0,
     boxSizing: "border-box",
   },
   pageBelowTitleBar: { minHeight: `calc(100dvh - ${size.titleBar})`, paddingTop: space.s4 },
