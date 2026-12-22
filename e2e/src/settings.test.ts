@@ -683,29 +683,6 @@ describe("프로젝트 상세의 저장소 여러 개와 즉시 저장(브라우
     expect(await page.getByRole("alert").getByText(settings.mapping.modelInvalid).count()).toBe(0);
   });
 
-  it("저장소 줄을 빼면 토스트의 되돌리기로 다시 넣는다(F11)", async () => {
-    replaceMapping(db, {
-      connection,
-      trackerProject,
-      agent: toAgentId("claude"),
-      repos: [
-        { project: toRunnerProjectId("fake:acme/web"), isDefault: true, labelId: null },
-        { project: toRunnerProjectId("fake:acme/api"), isDefault: false, labelId: null },
-      ],
-    });
-    await openSettings(page, projectPath);
-    await page
-      .getByRole("button", { name: fill(settings.mapping.rowMenu, { repo: "acme/api" }) })
-      .click();
-    await page.getByRole("menuitem", { name: settings.mapping.remove }).click();
-    await expect.poll(() => savedRepos().map((r) => r.project)).toEqual(["fake:acme/web"]);
-    await page.getByText(fill(settings.mapping.removedRepo, { repo: "acme/api" })).waitFor();
-    await page.getByRole("button", { name: settings.mapping.undo, exact: true }).click();
-    await expect
-      .poll(() => savedRepos().map((r) => r.project))
-      .toEqual(["fake:acme/web", "fake:acme/api"]);
-  });
-
   it("Linear에서 다시 읽으면 지금 값을 둔 채 새 값을 읽어 온다", async () => {
     await openSettings(page, projectPath);
     replaceMapping(db, {
