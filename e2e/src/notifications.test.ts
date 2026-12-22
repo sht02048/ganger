@@ -77,7 +77,6 @@ beforeAll(async () => {
   process.env["ENCRYPTION_KEY"] = Buffer.from(encryptionKey).toString("base64");
   ({ server: web, baseUrl } = await startWebServer({
     plugins: [fakeAdapters],
-    cacheDir: join(dir, "vite-cache"),
   }));
   const registered = await fetch(new URL(V1_DESKTOP_REGISTER_PATH, baseUrl), {
     method: "POST",

@@ -216,7 +216,6 @@ beforeAll(async () => {
   process.env["ENCRYPTION_KEY"] = Buffer.from(encryptionKey).toString("base64");
   ({ server: web, baseUrl } = await startWebServer({
     plugins: [replaceModules],
-    cacheDir: join(dir, "vite-cache"),
   }));
   const warm = await dashboard();
   if (warm.status !== 401) throw new Error(`warm-up failed: ${warm.status}`);

@@ -1,9 +1,6 @@
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { createServer } from "vite";
 import type { Plugin, ViteDevServer } from "vite";
-
-const webRoot = fileURLToPath(new URL("../../apps/web", import.meta.url));
+import { inject } from "vitest";
+import { createWebDevServer } from "./web-dev-server.js";
 
 export interface WebServer {
   server: ViteDevServer;
@@ -12,23 +9,13 @@ export interface WebServer {
 
 export async function startWebServer(options: {
   plugins: Plugin[];
-  cacheDir: string;
   hmr?: boolean;
   port?: number;
 }): Promise<WebServer> {
-  const server = await createServer({
-    root: webRoot,
-    configFile: join(webRoot, "vite.config.ts"),
-    cacheDir: options.cacheDir,
-    logLevel: "warn",
-    plugins: options.plugins,
-    server: {
-      host: "127.0.0.1",
-      port: options.port ?? 0,
-      strictPort: options.port !== undefined,
-      hmr: options.hmr ?? false,
-      watch: null,
-    },
+  const server = await createWebDevServer({
+    ...options,
+    cacheRoot: inject("webCacheRoot"),
+    discoverDeps: false,
   });
   await server.listen();
   const address = server.httpServer?.address();

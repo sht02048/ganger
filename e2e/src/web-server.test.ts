@@ -1,8 +1,10 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Plugin } from "vite";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { webCacheDirFor } from "./web-dev-server.js";
 import { startWebServer } from "./web-server.js";
 import type { WebServer } from "./web-server.js";
 
@@ -25,30 +27,31 @@ afterAll(async () => {
   if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
 });
 
-async function optimizedDeps(cacheDir: string): Promise<string> {
+function plugin(name: string): Plugin {
+  return { name, enforce: "pre" };
+}
+
+function readOptimizedDeps(cacheDir: string) {
   const metadata = join(cacheDir, "deps", "_metadata.json");
-  const deadline = Date.now() + 60_000;
-  while (!existsSync(metadata)) {
-    if (Date.now() > deadline) throw new Error(`no optimized deps in ${cacheDir}`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  return readFileSync(metadata, "utf8");
+  return { content: readFileSync(metadata, "utf8"), writtenAt: statSync(metadata).mtimeMs };
 }
 
 describe("e2e web dev 서버", () => {
   it("플러그인이 다른 서버가 떠도 먼저 뜬 서버의 최적화한 의존성을 지우거나 바꾸지 않는다", async () => {
-    const firstCache = join(dir, "first");
-    const secondCache = join(dir, "second");
-    started.push(await startWebServer({ plugins: [{ name: "e2e-first" }], cacheDir: firstCache }));
-    const before = await optimizedDeps(firstCache);
+    const cacheDir = webCacheDirFor(inject("webCacheRoot"), false);
+    const prebundled = readOptimizedDeps(cacheDir);
 
-    started.push(
-      await startWebServer({ plugins: [{ name: "e2e-second" }], cacheDir: secondCache }),
-    );
-    await optimizedDeps(secondCache);
+    started.push(await startWebServer({ plugins: [plugin("e2e-first")] }));
+    started.push(await startWebServer({ plugins: [plugin("e2e-second"), plugin("e2e-third")] }));
 
-    expect(readFileSync(join(firstCache, "deps", "_metadata.json"), "utf8")).toBe(before);
-    expect(started.map(({ server }) => server.config.cacheDir)).toEqual([firstCache, secondCache]);
+    expect(started.map(({ server }) => server.config.cacheDir)).toEqual([cacheDir, cacheDir]);
+    for (const { server } of started) {
+      const optimizer = server.environments.client.depsOptimizer;
+      expect(optimizer?.options.noDiscovery).toBe(true);
+      expect(Object.keys(optimizer?.metadata.optimized ?? {})).toContain("react");
+    }
+    expect(readOptimizedDeps(cacheDir)).toEqual(prebundled);
+    expect(readdirSync(cacheDir)).toEqual(["deps"]);
   }, 120_000);
 
   it("e2e 시험 파일은 vite createServer 를 직접 부르지 않고 startWebServer 로 서버를 띄운다", () => {

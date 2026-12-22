@@ -113,7 +113,6 @@ beforeAll(async () => {
   ]);
   ({ server: web, baseUrl } = await startWebServer({
     plugins: [fakeAdapters],
-    cacheDir: join(dir, "vite-cache"),
   }));
 
   browser = await chromium.launch({ channel: "chrome" });

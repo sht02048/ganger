@@ -89,7 +89,6 @@ beforeAll(async () => {
   process.env["GANGER_TAILSCALE_CLI"] = join(dir, "no-tailscale");
   ({ server: web, baseUrl } = await startWebServer({
     plugins: [settingsAdapters],
-    cacheDir: join(dir, "vite-cache"),
   }));
 
   browser = await chromium.launch({
