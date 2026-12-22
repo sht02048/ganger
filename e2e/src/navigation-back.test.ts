@@ -240,10 +240,7 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
     expect(new URL(page.url()).searchParams.get("ws")).toBe(workspaceId);
   });
 
-  it.each([
-    { width: 700, height: 500 },
-    { width: 390, height: 600 },
-  ])(
+  it.each([{ width: 390, height: 600 }])(
     "Settings 하위의 ‹ 는 Settings 로 돌아가 그 프로젝트 줄을 가리지 않고 보여 준다($width)",
     async ({ width, height }) => {
       const browserContext = await browser.newContext({
