@@ -15,7 +15,6 @@ import {
   Select,
   Text,
   VisuallyHidden,
-  textStyles,
 } from "@ganger/ui";
 import type { PickerGroup, SelectOption } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
@@ -168,7 +167,12 @@ function RouteRow({ row }: { row: RepoRouteRow & Partial<LabelContext> }) {
               {name}
             </Text>
             {repo.isDefault ? <Chip strong>{t("default")}</Chip> : null}
-            <RowSaveState unsaved={row.unsaved} status={row.status} />
+            <SaveStatusText
+              live
+              reserveWidth
+              status={row.status}
+              note={row.unsaved ? t("unsavedRow") : null}
+            />
           </span>
           {row.github === null ? null : (
             <Text variant="meta" mono wrap="anywhere">
@@ -194,31 +198,6 @@ function RouteRow({ row }: { row: RepoRouteRow & Partial<LabelContext> }) {
         </span>
       </DataTableCell>
     </DataTableRow>
-  );
-}
-
-function RowSaveState({ unsaved, status }: { unsaved: boolean; status: SaveStatus }) {
-  const t = useTranslations("settings.mapping");
-  const ts = useTranslations("settings.status");
-  const reserved = [t("unsavedRow"), ts("saving"), ts("saved"), ts("reverted")];
-  return (
-    <span data-row-save-state="" {...stylex.props(styles.rowState)}>
-      {reserved.map((text) => (
-        <span
-          key={text}
-          aria-hidden="true"
-          data-reserve={text}
-          {...stylex.props(textStyles("meta"), styles.stack, styles.reserved)}
-        />
-      ))}
-      <span {...stylex.props(styles.stack)}>
-        {unsaved ? (
-          <Text variant="meta">{t("unsavedRow")}</Text>
-        ) : (
-          <SaveStatusText live status={status} />
-        )}
-      </span>
-    </span>
   );
 }
 
@@ -356,7 +335,4 @@ const styles = stylex.create({
   to: { display: "flex", flexDirection: "column", gap: space.px2, minWidth: 0 },
   repoName: { display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: space.s2 },
   menu: { display: "inline-flex", justifyContent: "flex-end" },
-  rowState: { display: "inline-grid" },
-  stack: { gridArea: "1 / 1" },
-  reserved: { visibility: "hidden", "::before": { content: "attr(data-reserve)" } },
 });

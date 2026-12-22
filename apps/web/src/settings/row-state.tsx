@@ -314,10 +314,13 @@ export function LeaveConfirmDialog({
           </Button>
           <Button
             variant="primary"
-            disabled={blockedReason !== null}
-            {...(blockedReason === null ? {} : { "aria-describedby": reasonId })}
+            {...(blockedReason === null
+              ? {}
+              : { "aria-disabled": true, "aria-describedby": reasonId })}
             busy={{ active: saving, label: t("saving") }}
-            onClick={() => onChoose("save")}
+            onClick={() => {
+              if (blockedReason === null) onChoose("save");
+            }}
           >
             {t("save")}
           </Button>

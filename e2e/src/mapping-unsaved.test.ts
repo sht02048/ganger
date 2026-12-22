@@ -221,7 +221,9 @@ describe("연결 편집기는 다 고르지 않은 초안을 남기고 옮길 �
     await nav.getByRole("link", { name: settings.pages.general }).click();
     await dialog.waitFor();
     const save = dialog.getByRole("button", { name: settings.leave.save, exact: true });
-    expect(await save.isDisabled()).toBe(true);
+    expect(await save.getAttribute("aria-disabled")).toBe("true");
+    await save.click({ force: true });
+    expect(await dialog.isVisible()).toBe(true);
     await dialog.getByText(settings.leave.needAgent, { exact: true }).waitFor();
     expect(await save.getAttribute("aria-describedby")).toBe(
       await dialog.getByText(settings.leave.needAgent, { exact: true }).getAttribute("id"),

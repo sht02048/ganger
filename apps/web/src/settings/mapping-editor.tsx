@@ -205,7 +205,9 @@ export function MappingEditor({
     return result.ok;
   };
   const missingField = () =>
-    editorRef.current?.querySelector<HTMLElement>(`[aria-describedby="${missingId}"]`) ?? null;
+    editorRef.current?.querySelector<HTMLElement>(`[aria-describedby="${missingId}"]`) ??
+    editorRef.current?.querySelector<HTMLElement>(`[aria-label="${t("agent")}"]`) ??
+    null;
   useReportUnsaved(
     isUnsavedDraft(bound, draft) || holdsUnsavedRepos(bound, draft) || model.trim() !== draft.model,
     saveNow,

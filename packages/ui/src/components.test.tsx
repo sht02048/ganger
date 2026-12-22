@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { SaveStatus } from "./components/save-status";
 import { sectionScrollTop } from "./components/settings-layout";
 
 import {
@@ -2381,5 +2382,27 @@ describe("ChoiceList(GAN-66)", () => {
     ]);
     expect(radios.map((radio) => /\sdisabled=""/.test(radio))).toEqual([false, false, true]);
     expect(radios.map((radio) => /tabindex="0"/.test(radio))).toEqual([false, true, false]);
+  });
+});
+
+describe("SaveStatus 자리 잡기(GAN-141 N4)", () => {
+  const labels = { saving: "저장하는 중…", saved: "저장했어요", reverted: "되돌렸어요" };
+
+  it("reserveWidth 면 모든 상태 글과 note 만큼 자리를 잡고, 글은 의사 요소에만 둬 화면 글로 읽히지 않는다", () => {
+    const html = renderToString(
+      <SaveStatus state="idle" labels={labels} live reserveWidth note="저장 전" />,
+    );
+    for (const text of [...Object.values(labels), "저장 전"]) {
+      expect(html).toContain(`data-reserve="${text}"`);
+    }
+    expect(html.match(/aria-hidden="true"/g)).toHaveLength(4);
+    expect(html).toMatch(/role="status"[^>]*>저장 전</);
+    expect(html.replace(/data-reserve="[^"]*"/g, "").match(/저장했어요/g)).toBeNull();
+  });
+
+  it("note 가 없으면 지금 상태 글을 보이고, reserveWidth 가 없으면 자리 칸을 그리지 않는다", () => {
+    const html = renderToString(<SaveStatus state="saving" labels={labels} live />);
+    expect(html).not.toContain("data-reserve");
+    expect(html).toMatch(/role="status"[^>]*>저장하는 중…</);
   });
 });
