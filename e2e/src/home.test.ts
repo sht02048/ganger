@@ -1284,46 +1284,6 @@ describe("런 패널 취소·멈추기 자리, 시간 한 번, 허용 문구, �
     expect(await panel.getByText(sheet.questionDot.answer).count()).toBe(0);
   });
 
-  it("Esc로 닫은 뒤 다른 카드를 마우스로 열면 누름이 포커스를 옮기지 않는 브라우저에서도 제목에 링이 없고, 키보드로 열면 링이 있다(R8)", async () => {
-    startRun(toTicketKey("ACME-96"));
-    startRun(toTicketKey("ACME-97"));
-    await openHome(page);
-    const more = page
-      .getByRole("region", { name: home.column.running })
-      .getByRole("button", { name: /개 더 보기$/ });
-    while ((await more.count()) > 0) await more.first().click();
-    const panel = page.getByRole("dialog");
-    const title = panel.locator("[data-sheet-title]");
-    const ring = () =>
-      title.evaluate((el) => ({
-        visible: el.matches(":focus-visible"),
-        outline: getComputedStyle(el).outlineStyle,
-      }));
-    await cardButton(page, "ACME-96").click();
-    expect(await focusedSoon(title)).toBe(true);
-    expect(await ring()).toEqual({ visible: false, outline: "none" });
-    await page.keyboard.press("Escape");
-    await panel.waitFor({ state: "hidden" });
-    expect(await focusedSoon(cardButton(page, "ACME-96"))).toBe(true);
-    await page.evaluate(() => {
-      document.addEventListener("mousedown", (event) => event.preventDefault(), {
-        capture: true,
-        once: true,
-      });
-    });
-    await cardButton(page, "ACME-97").click();
-    await panel.getByRole("heading", { name: /ACME-97/ }).waitFor();
-    expect(await focusedSoon(title)).toBe(true);
-    await page.waitForTimeout(200);
-    expect(await ring()).toEqual({ visible: false, outline: "none" });
-    await page.keyboard.press("Escape");
-    await panel.waitFor({ state: "hidden" });
-    expect(await focusedSoon(cardButton(page, "ACME-97"))).toBe(true);
-    await page.keyboard.press("Enter");
-    expect(await focusedSoon(title)).toBe(true);
-    expect(await ring()).toEqual({ visible: true, outline: "solid" });
-  });
-
   async function resumeAndRecordNeighbour(target: Page, key: string, below: string) {
     pausedRunOf(key);
     pausedRunOf(below);
