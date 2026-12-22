@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { Button, Card, ClampedText, EventList, PanelSection, Text } from "@ganger/ui";
+import { Button, Card, ClampedText, EventList, PanelSection, Text, TextLink } from "@ganger/ui";
 import type { EventEntry, EventIcon, EventTone } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
@@ -86,14 +86,16 @@ export function RunTimeline({
   run,
   active,
   onLoad,
+  logHref,
 }: {
   run: HomeRun;
   active: boolean;
   onLoad: PanelTimelineLoader;
+  logHref?: string;
 }) {
   const t = useTranslations("home.sheet.timeline");
   const loaded = useRunTimeline(run, active, onLoad);
-  const entries = useTimelineEntries(run, loaded.timeline);
+  const entries = useTimelineEntries(run, loaded.timeline, logHref);
   return (
     <div data-run-timeline="" {...stylex.props(styles.section)}>
       <PanelSection title={t("title")}>
@@ -118,7 +120,11 @@ export function RunTimeline({
   );
 }
 
-function useTimelineEntries(run: HomeRun, timeline: PanelTimeline | null): EventEntry[] | null {
+function useTimelineEntries(
+  run: HomeRun,
+  timeline: PanelTimeline | null,
+  logHref: string | undefined,
+): EventEntry[] | null {
   const t = useTranslations("home.sheet.timeline");
   const { stamp, elapsed } = useTime();
   const agentName = useAgentName();
@@ -249,6 +255,17 @@ function useTimelineEntries(run: HomeRun, timeline: PanelTimeline | null): Event
         return {};
       case "ended": {
         const report = event.report?.trim() ?? "";
+        if (report === "" && event.agentResult === "ended-without-report" && logHref !== undefined)
+          return {
+            body: (
+              <span data-log-tail-link="">
+                <TextLink standalone href={logHref}>
+                  {t("logTail")}
+                  <span aria-hidden="true">{" ›"}</span>
+                </TextLink>
+              </span>
+            ),
+          };
         if (report === "") return {};
         const { done, left } = splitReport(report);
         return {

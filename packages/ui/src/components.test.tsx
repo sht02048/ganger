@@ -162,6 +162,7 @@ describe("아이콘(GAN-33)", () => {
     ["PermissionIcon", icons.PermissionIcon, "shield"],
     ["GroupedViewIcon", icons.GroupedViewIcon, "list-tree"],
     ["FlatViewIcon", icons.FlatViewIcon, "align-justify"],
+    ["AllWorkspacesIcon", icons.AllWorkspacesIcon, "layers"],
     ["AlertIcon", icons.AlertIcon, "circle-alert"],
     ["ArrowUpRightIcon", icons.ArrowUpRightIcon, "arrow-up-right"],
   ] as const)("%s 은 화면 읽기에서 숨은 Lucide 아이콘을 그린다", (_, Icon, name) => {
@@ -171,7 +172,7 @@ describe("아이콘(GAN-33)", () => {
   });
 
   it("공용 아이콘을 빠짐없이 확인한다", () => {
-    expect(Object.keys(icons)).toHaveLength(21);
+    expect(Object.keys(icons)).toHaveLength(22);
   });
 
   it("16px 격자였던 아이콘은 화면에서 1.5px 선이고 24px 격자였던 아이콘은 선 2 다", () => {

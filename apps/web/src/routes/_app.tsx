@@ -25,8 +25,10 @@ function AppLayout() {
   const shell = useShell();
   const { ws } = Route.useSearch();
   const pathname = useRouterState({
-    select: (state) =>
-      railPathnameOf(state.location.pathname, originOfHistoryState(state.location.state)),
+    select: (state) => {
+      const shown = state.resolvedLocation ?? state.location;
+      return railPathnameOf(shown.pathname, originOfHistoryState(shown.state));
+    },
   });
   const navigate = useNavigate();
   return (

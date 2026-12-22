@@ -9,6 +9,17 @@ export function runStatus(run: RunStatusInput): PillStatus {
   return run.state === "ended" ? run.summary : run.state;
 }
 
+export type AwaitedInput = "question" | "permission" | "human-check";
+
+export function runStatusAwaiting(
+  run: RunStatusInput,
+  awaited: { kind: AwaitedInput | null; awaitsOperator: boolean },
+): PillStatus {
+  if (run.state === "waiting-for-input" && awaited.kind !== null && awaited.awaitsOperator)
+    return awaited.kind;
+  return runStatus(run);
+}
+
 export function useStatusName(): (status: PillStatus) => string {
   const t = useTranslations("domain");
   return (status) => {

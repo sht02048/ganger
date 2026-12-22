@@ -115,6 +115,7 @@ export interface RunDetailScreenProps extends RunDetailActions {
   logStalled?: boolean;
   back?: RunDetailBack;
   openAtAnswer?: boolean;
+  openAtLog?: boolean;
 }
 
 export interface RunDetailBack {
@@ -171,7 +172,10 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
   const continuationRef = useRef<HTMLSpanElement>(null);
   const continuedById = run.continuedBy?.id ?? null;
   const focusContinuation = useRef(false);
-  const [tab, setTab] = useState<RunDetailTab>("exchange");
+  const [tab, setTab] = useState<RunDetailTab>(props.openAtLog === true ? "log" : "exchange");
+  useEffect(() => {
+    if (props.openAtLog === true) setTab("log");
+  }, [props.openAtLog]);
   useEffect(() => {
     if (continuedById === null || !focusContinuation.current) return;
     focusContinuation.current = false;

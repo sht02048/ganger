@@ -3,6 +3,7 @@ import {
   Button,
   GroupHeader,
   MotionList,
+  MotionScope,
   NoticeLayout,
   PageHeader,
   RemovableChip,
@@ -22,16 +23,18 @@ import {
 import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
+import type { PillStatus } from "@ganger/ui";
 import { useTranslations } from "use-intl";
 import { useTime } from "../format/time";
 import { useAgentName, useQueuedReasonText } from "../labels";
 import type { PanelRun } from "@ganger/app/home/load";
 import type { DashboardActions } from "../home/mutations";
 import { PanelRunSheet } from "../home/panel-run-sheet";
-import { runStatus, useStatusName } from "../status";
+import { runStatusAwaiting, useStatusName } from "../status";
 import { workspacePickerHeader } from "../shell/workspace-picker";
 import type { WorkspacePick } from "../shell/workspace-picker";
-import { ENDED_PERIOD_CHOICES, endedResultOf, runWord } from "@ganger/app/runs/board";
+import { PeriodPicker, periodPickerValue } from "../stats/period-picker";
+import { DEFAULT_ENDED_DAYS, endedResultOf, runWord } from "@ganger/app/runs/board";
 import type {
   BoardRun,
   RunBoardDays,
@@ -41,11 +44,13 @@ import type {
   RunsSummary,
 } from "@ganger/app/runs/board";
 import type { ConditionKey } from "@ganger/app/runs/conditions";
+import type { StatsPeriodDays } from "@ganger/app/stats/model";
 import type { RunCondition } from "@ganger/app/runs/model";
 
 export type ClearableCondition = ConditionKey | "f";
 
 const ALL_RUNNERS = "all";
+const DEFAULT_PERIOD_DAYS = periodPickerValue(DEFAULT_ENDED_DAYS) ?? 7;
 
 const flexibleTitleColumn = "minmax(0, 1fr)";
 const columns = [
@@ -82,7 +87,7 @@ export interface RunsScreenProps {
   onOpen: (runId: string) => void;
   allView?: WorkspacePick;
   onViewChange?: (view: RunListView) => void;
-  onPeriodChange?: (days: RunBoardDays) => void;
+  onPeriodChange?: (days: StatsPeriodDays) => void;
   onRunnerChange?: (runnerId: string | undefined) => void;
   onShowMoreEnded?: () => void;
   onClearConditions?: (keys: ReadonlyArray<ClearableCondition>) => void;
@@ -135,7 +140,8 @@ function RunsBoard(props: RunsScreenProps) {
     )?.focus();
   }, [page]);
 
-  const hasChips = page.conditions.length > 0 || page.failedOnly;
+  const chipConditions = page.conditions.filter((condition) => condition.key !== "days");
+  const hasChips = chipConditions.length > 0 || page.failedOnly;
   return (
     <ScreenLayout
       header={
@@ -152,7 +158,7 @@ function RunsBoard(props: RunsScreenProps) {
         {hasChips ? (
           <div ref={filterBar}>
             <ConditionChips
-              conditions={page.conditions}
+              conditions={chipConditions}
               failedOnly={page.failedOnly}
               onClear={(keys) => {
                 focusAfterClear.current = true;
@@ -250,7 +256,6 @@ function ListTools({
   onRunnerChange,
 }: RunsScreenProps) {
   const t = useTranslations("runs");
-  const periodIsChoice = ENDED_PERIOD_CHOICES.some((days) => days === page.days);
   const removedRunnerName = page.conditions.flatMap((condition) =>
     condition.key === "runner" && condition.name !== null ? [condition.name] : [],
   )[0];
@@ -287,21 +292,10 @@ function ListTools({
             onValueChange={(value) => onRunnerChange?.(value === ALL_RUNNERS ? undefined : value)}
           />
         </span>
-        <span {...stylex.props(styles.menu)}>
-          <Select
-            aria-label={t("list.periodLabel")}
-            value={periodIsChoice ? String(page.days) : null}
-            placeholder={t("list.periodOther", { days: page.days })}
-            options={ENDED_PERIOD_CHOICES.map((days) => ({
-              value: String(days),
-              label: t("list.period", { days }),
-            }))}
-            onValueChange={(value) => {
-              const days = ENDED_PERIOD_CHOICES.find((choice) => String(choice) === value);
-              if (days !== undefined) onPeriodChange?.(days);
-            }}
-          />
-        </span>
+        <PeriodPicker
+          days={periodPickerValue(page.days) ?? DEFAULT_PERIOD_DAYS}
+          onChange={(days) => onPeriodChange?.(days)}
+        />
       </span>
     </div>
   );
@@ -340,16 +334,17 @@ function RunGroups({ page, drawKey = "", selectedId, onSelect, onShowMoreEnded }
   const resetKey = JSON.stringify([page.view, page.days, page.conditions, page.failedOnly]);
   return (
     <div {...stylex.props(styles.groups)}>
-      {page.groups.map((group) => (
-        <GroupRuns
-          key={groupKey(group)}
-          group={group}
-          drawKey={drawKey}
-          resetKey={resetKey}
-          selectedId={selectedId}
-          onSelect={onSelect}
-        />
-      ))}
+      <MotionScope key={drawKey}>
+        {page.groups.map((group) => (
+          <GroupRuns
+            key={groupKey(group)}
+            group={group}
+            resetKey={resetKey}
+            selectedId={selectedId}
+            onSelect={onSelect}
+          />
+        ))}
+      </MotionScope>
       {page.moreEnded ? (
         <div ref={more} {...stylex.props(styles.more)}>
           <Text variant="meta" as="p" role="status">
@@ -368,13 +363,11 @@ function groupKey(group: RunGroup): string {
 
 function GroupRuns({
   group,
-  drawKey,
   resetKey,
   selectedId,
   onSelect,
 }: {
   group: RunGroup;
-  drawKey: string;
   resetKey: string;
   selectedId: string | undefined;
   onSelect: (runId: string) => void;
@@ -392,13 +385,7 @@ function GroupRuns({
           onValueChange={() => {}}
           motionItems
         >
-          <MotionList
-            key={drawKey}
-            items={group.runs}
-            getKey={(run) => run.id}
-            itemGap="row"
-            resetKey={resetKey}
-          >
+          <MotionList items={group.runs} getKey={(run) => run.id} itemGap="row" resetKey={resetKey}>
             {(run, { leaving }) => (
               <RunRow run={run} leaving={leaving} onOpen={() => onSelect(run.id)} />
             )}
@@ -473,7 +460,7 @@ function RunRow({ run, leaving, onOpen }: { run: BoardRun; leaving: boolean; onO
   const t = useTranslations("runs");
   const statusName = useStatusName();
   const { clock, elapsed, duration } = useTime();
-  const status = runStatus(run);
+  const status = boardRunStatus(run);
   const result = useResultText(run);
   const runner = run.runner?.name ?? t("list.noRunner");
   const worked =
@@ -487,7 +474,9 @@ function RunRow({ run, leaving, onOpen }: { run: BoardRun; leaving: boolean; onO
   return (
     <TableRow value={run.id} label={ticketName(run)} onActivate={onOpen} disabled={leaving}>
       <TableCell>
-        <StatusPill status={status}>{statusName(status)}</StatusPill>
+        <StatusPill status={status} changeMotion>
+          {statusName(status)}
+        </StatusPill>
       </TableCell>
       <TableCell hideWhen="second">
         <Text variant="meta" numeric>
@@ -561,6 +550,15 @@ function useResultText(run: BoardRun): { text: string; problem: boolean } {
     };
   }
   return { text: t(`word.${runWord(run)}`), problem: false };
+}
+
+export function boardRunStatus(run: BoardRun): PillStatus {
+  return run.state === "ended"
+    ? run.summary
+    : runStatusAwaiting(run, {
+        kind: run.waitingFor,
+        awaitsOperator: run.handledInput === null,
+      });
 }
 
 function ticketName(run: BoardRun): string {

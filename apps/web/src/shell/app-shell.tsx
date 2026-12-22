@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import {
+  AllWorkspacesIcon,
   AppFrame,
   GangerMark,
   Menu,
@@ -150,7 +151,7 @@ function RailLink({
           ref={linkRef}
           to={item.path}
           activeOptions={RAIL_LINK_SELF_ONLY}
-          {...(current ? { "aria-current": "page" } : {})}
+          {...(current ? { "aria-current": "page", "data-rail-current": "" } : {})}
           {...stylex.props(railLinkStyles(current))}
         />
       }
@@ -189,7 +190,12 @@ export function WorkspaceSwitcher({
       variant="rail"
       label={t("switch", { workspace: name })}
       triggerRef={triggerRef}
-      trigger={<WorkspaceBadge name={name} initial={initialOf(name)} />}
+      trigger={
+        <WorkspaceBadge
+          name={name}
+          initial={workspace.kind === "all" ? <AllWorkspacesIcon /> : initialOf(name)}
+        />
+      }
     >
       <MenuRadio value={value} onValueChange={onWorkspaceChange}>
         {shell.workspaces.map((w) => (

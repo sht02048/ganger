@@ -9,6 +9,7 @@ import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
 import type { TestContext } from "vitest";
+import shell from "../../apps/web/messages/ko/shell.json" with { type: "json" };
 import tickets from "../../apps/web/messages/ko/tickets.json" with { type: "json" };
 import { TRACKER_DELAY_MS } from "./browser/slow-tracker-adapters.js";
 import { navigationWorkspace, startNavigationWorld, watchedTicket } from "./navigation-world.js";
@@ -135,7 +136,7 @@ describe("원격에서 화면 옮기기(브라우저, 0122)", () => {
     expect(await seen()).toBe(false);
   });
 
-  it("트래커를 기다리는 늦은 이동은 본문 맨 위에 진행 표시와 상태 문장을 두고, 끝나면 걷는다", async (context) => {
+  it("트래커를 기다리는 늦은 이동은 본문 맨 위에 진행 표시와 상태 문장을 두고, 레일은 본문과 함께 바뀌며, 끝나면 걷는다(GAN-125 E10)", async (context) => {
     const page = await newPage(context);
     await open(page, "/runs", "runs");
     await page.mouse.move(0, 0);
@@ -145,11 +146,16 @@ describe("원격에서 화면 옮기기(브라우저, 0122)", () => {
     await page.locator(PENDING_BAR_SELECTOR).waitFor({ state: "visible" });
     await expect.poll(() => page.locator("main").getAttribute("aria-busy")).toBe("true");
     await expect.poll(() => page.getByRole("status").first().innerText()).not.toBe("");
+    const current = () =>
+      page.getByRole("navigation", { name: shell.nav.label }).locator("[data-rail-current]");
+    expect(await current().getAttribute("href")).toMatch(/^\/runs(\?|$)/);
+    expect(await page.getByRole("heading", { level: 1 }).first().textContent()).toBe("Runs");
     const sample = await navigation;
 
     expect(sample.ms).toBeGreaterThanOrEqual(TRACKER_DELAY_MS);
     await page.locator(PENDING_BAR_SELECTOR).waitFor({ state: "detached" });
     expect(await page.locator("main").getAttribute("aria-busy")).toBeNull();
+    expect(await current().getAttribute("href")).toMatch(/^\/tickets(\?|$)/);
   });
 });
 

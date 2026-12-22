@@ -11,7 +11,6 @@ import type { AgentResult } from "@ganger/core";
 export const RUN_BOARD_DAYS = [1, ...STATS_PERIOD_DAYS] as const;
 export type RunBoardDays = (typeof RUN_BOARD_DAYS)[number];
 export const runBoardDaysSchema = z.literal(RUN_BOARD_DAYS);
-export const ENDED_PERIOD_CHOICES = [1, 7, 30] as const satisfies ReadonlyArray<RunBoardDays>;
 export const DEFAULT_ENDED_DAYS: RunBoardDays = 7;
 
 export type RunBoardConditions = Omit<RunConditions, "days"> & { days?: RunBoardDays };

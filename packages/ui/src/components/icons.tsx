@@ -12,6 +12,7 @@ import {
   ExternalLink,
   GitPullRequest,
   Info,
+  Layers,
   ListTree,
   MessageCircleQuestionMark,
   Minus,
@@ -83,6 +84,10 @@ export function PlusIcon() {
 
 export function MoreIcon() {
   return <ThinIcon icon={Ellipsis} />;
+}
+
+export function AllWorkspacesIcon() {
+  return <GlyphIcon icon={Layers} size={18} />;
 }
 
 export function GroupedViewIcon() {

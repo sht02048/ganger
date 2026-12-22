@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import {
   Button,
   Card,
+  ChangeFade,
   MotionList,
   MotionScope,
   PILL_STATUSES,
@@ -56,6 +57,7 @@ export function MotionSection() {
         </MotionScope>
         <TimelineDemo />
         <PillDemo />
+        <ChangeFadeDemo />
       </Section>
     </div>
   );
@@ -201,6 +203,23 @@ function PillDemo() {
           {statusName(status)}
         </StatusPill>
         <Button onClick={() => setIndex((current) => current + 1)}>{t("nextStatus")}</Button>
+      </div>
+    </div>
+  );
+}
+
+function ChangeFadeDemo() {
+  const t = useTranslations("ds.motionDemo");
+  const [count, setCount] = useState(0);
+  return (
+    <div {...stylex.props(styles.demo)}>
+      <div {...stylex.props(styles.actions)}>
+        <ChangeFade changeKey={String(count)}>
+          <Text variant="ui" numeric>
+            {t("fadeValue", { count })}
+          </Text>
+        </ChangeFade>
+        <Button onClick={() => setCount((current) => current + 1)}>{t("nextValue")}</Button>
       </div>
     </div>
   );

@@ -27,6 +27,16 @@ export function Chip({ children, strong, tone, wrapText }: ChipProps) {
   );
 }
 
+export function ChipSwatch({ tone }: { tone?: "accent" }) {
+  return (
+    <i
+      aria-hidden="true"
+      data-chip-swatch={tone ?? "plain"}
+      {...stylex.props(styles.swatch, tone === "accent" ? styles.swatchAccent : styles.swatchPlain)}
+    />
+  );
+}
+
 export interface LinkChipProps {
   href: string;
   title?: string;
@@ -90,5 +100,14 @@ const styles = stylex.create({
     textDecoration: "none",
   },
   linkText: { minWidth: 0 },
+  swatch: {
+    display: "inline-block",
+    flexShrink: 0,
+    width: space.s2,
+    height: space.s2,
+    borderRadius: radius.full,
+  },
+  swatchAccent: { backgroundColor: colors.accentText },
+  swatchPlain: { backgroundColor: colors.textTertiary },
   linkIcon: { display: "inline-flex", flexShrink: 0, color: colors.textTertiary },
 });

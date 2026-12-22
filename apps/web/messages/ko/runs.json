@@ -51,9 +51,6 @@
     "usage-limit": "사용 한도에 닿았어요"
   },
   "list": {
-    "periodLabel": "기간",
-    "period": "{days, plural, =1 {오늘} other {{days}일}}",
-    "periodOther": "{days}일",
     "runnerLabel": "러너",
     "allRunners": "모든 러너",
     "noRunner": "러너 없음",

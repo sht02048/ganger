@@ -31,6 +31,7 @@ import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
+import runnerSetup from "../../apps/web/messages/ko/runnerSetup.json" with { type: "json" };
 import runners from "../../apps/web/messages/ko/runners.json" with { type: "json" };
 import { connection, fakeKind, trackerProject, workspaceId } from "./browser/fixtures.js";
 import { startWebServer } from "./web-server.js";
@@ -201,6 +202,77 @@ describe("Runners 목록 + 패널(브라우저, 0057·0071)", () => {
     expect(await panel.getByRole("button", { name: runners.panel.checking }).isDisabled()).toBe(
       true,
     );
+  });
+});
+
+describe("Runners 다듬기(브라우저, GAN-125)", () => {
+  it("패널의 'Runs에서 보기'는 누르는 영역이 글자 폭이고 높이 24px 이상이다(E5)", async (context) => {
+    const page = await openPage(context.task.name, { width: 1280, height: 800 });
+    await page.goto(`/runners?ws=${workspaceId}&sel=${longRunner}`);
+    await hydrated(page);
+
+    const panel = page.getByRole("region", { name: runners.panel.label });
+    const box = await panel.getByRole("link", { name: runners.panel.viewRuns }).evaluate((link) => {
+      const range = document.createRange();
+      range.selectNodeContents(link);
+      return {
+        link: link.getBoundingClientRect().width,
+        text: range.getBoundingClientRect().width,
+        height: link.getBoundingClientRect().height,
+        parent: link.parentElement?.getBoundingClientRect().width ?? 0,
+      };
+    });
+    expect(box.link).toBeCloseTo(box.text, 0);
+    expect(box.link).toBeLessThan(box.parent);
+    expect(box.height).toBeGreaterThanOrEqual(24);
+  });
+
+  it("900px에서 행의 문제 문장이 말줄임 없이 보인다(E9)", async (context) => {
+    const page = await openPage(context.task.name, { width: 900, height: 800 });
+    await page.goto(`/runners?ws=${workspaceId}&sel=${selectedRunner}`);
+    await hydrated(page);
+
+    const row = page.getByRole("option").filter({ has: page.locator(`#runner-${selectedRunner}`) });
+    const sentence = row.locator("[data-runner-sentence] > *");
+    expect(await sentence.textContent()).toBe(runners.row.offline);
+    const layout = await sentence.evaluate((node) => ({
+      textOverflow: getComputedStyle(node).textOverflow,
+      clipped: node.scrollWidth > node.clientWidth + 1,
+    }));
+    expect(layout).toEqual({ textOverflow: "clip", clipped: false });
+  });
+
+  it("러너 추가 패널은 열면 제목에 포커스하고, 이 방법으로 계속이 주 버튼, 주소 직접 입력은 보조 링크, 범례는 누를 수 없는 글이다(E8)", async (context) => {
+    const page = await openPage(context.task.name, { width: 1280, height: 900 });
+    await page.goto(`/runners?ws=${workspaceId}`);
+    await hydrated(page);
+
+    await page.getByRole("link", { name: runners.add, exact: true }).click();
+    const title = page.locator("[data-add-runner-title]");
+    await expect.poll(() => title.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(await title.textContent()).toBe(runners.add);
+
+    const panel = page.getByRole("region", { name: runners.add });
+    const proceed = panel.getByRole("button", { name: runnerSetup.choose.continue });
+    expect(await proceed.getAttribute("data-variant")).toBe("primary");
+    expect(
+      await page.getByRole("link", { name: runners.add, exact: true }).getAttribute("data-variant"),
+    ).toBe("secondary");
+    const direct = panel.getByRole("link", { name: runnerSetup.choose.directLink });
+    const look = await direct.evaluate((link) => ({
+      weight: getComputedStyle(link).fontWeight,
+      underline: getComputedStyle(link).textDecorationLine,
+    }));
+    expect(look).toEqual({ weight: "400", underline: "none" });
+    const legend = panel.locator("[data-step-legend]");
+    expect(await legend.locator("[data-chip-swatch]").count()).toBe(2);
+    expect(
+      await legend.evaluate((node) =>
+        [...node.querySelectorAll("*")].some(
+          (child) => getComputedStyle(child).borderRadius !== "0px" && child.textContent !== "",
+        ),
+      ),
+    ).toBe(false);
   });
 });
 
