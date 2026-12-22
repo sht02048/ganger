@@ -26,6 +26,22 @@ describe("assignShards", () => {
     expect(assigned.toSorted()).toEqual(["a", "b", "c", "d", "e"]);
   });
 
+  it("splits into eight shards with every file in one shard and an unknown file at the average", () => {
+    const known = new Map([90, 80, 70, 60, 40, 30, 20, 10].map((ms) => [`known-${ms}`, ms]));
+    const files = [...known.keys(), "new"].map(file);
+    const shards = paths(assignShards(files, known, 8));
+    expect(shards).toEqual([
+      ["known-90"],
+      ["known-80"],
+      ["known-70"],
+      ["known-60"],
+      ["new"],
+      ["known-40"],
+      ["known-30"],
+      ["known-20", "known-10"],
+    ]);
+  });
+
   it("gives the longest remaining file to the lightest shard", () => {
     const shards = assignShards([...times.keys()].map(file), times, 2);
     expect(paths(shards)).toEqual([
