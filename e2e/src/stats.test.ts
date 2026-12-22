@@ -231,9 +231,10 @@ describe("Stats 나눠 보기에서 Runs 열기(브라우저, 0075)", () => {
     expect(search.get("runner")).toBe("runner-a");
     expect(search.get("days")).toBe("7");
     expect(search.get("ws")).toBe(workspaceId);
-    const conditions = page.getByRole("group", { name: runs.conditions.label });
-    await conditions.getByRole("button", { name: "러너: runner-a 조건 지우기" }).waitFor();
-    expect(await conditions.getByRole("button", { name: /^기간:/ }).count()).toBe(0);
+    await expect
+      .poll(() => page.getByRole("combobox", { name: runs.list.runnerLabel }).textContent())
+      .toContain("runner-a");
+    expect(await page.getByRole("group", { name: runs.conditions.label }).count()).toBe(0);
     const period = page
       .getByRole("tablist", { name: domain.period.label })
       .getByRole("tab", { name: "7일" });
@@ -461,7 +462,7 @@ describe("Stats 'Failed 런 보기'(브라우저, 0093)", () => {
     expect(box.height).toBeGreaterThanOrEqual(24);
   });
 
-  it("누르면 Stats 기간의 '문제' 탭으로 Runs 를 열고, 따로 조건 칩을 두지 않아 툴바가 밀리지 않는다(GAN-140 M6)", async (context) => {
+  it("누르면 Stats 기간의 '문제' 탭으로 Runs 를 열고, 따로 조건 칩을 두지 않아 툴바가 밀리지 않는다(GAN-140 M6, GAN-146 S1)", async (context) => {
     const page = await openPage(context);
     await page.goto(`/runs?ws=${workspaceId}&days=30`);
     await hydrated(page);
@@ -482,10 +483,14 @@ describe("Stats 'Failed 런 보기'(브라우저, 0093)", () => {
     expect(await page.getByRole("option").allTextContents()).toEqual([
       expect.stringContaining("ACME-2"),
     ]);
-    expect(await viewTabs.getByRole("tab", { selected: true }).textContent()).toMatch(
-      new RegExp(`^${runs.views.problem}`),
-    );
+    const problemTab = viewTabs.getByRole("tab", { selected: true });
+    expect(await problemTab.textContent()).toMatch(new RegExp(`^${runs.views.problem}`));
+    expect(stats.failures.openRuns).toBe(`${runs.views.problem} 런 보기`);
     expect(await page.getByRole("group", { name: runs.conditions.label }).count()).toBe(0);
+    await problemTab.hover();
+    await expect
+      .poll(() => page.getByRole("tooltip").textContent())
+      .toBe(runs.views.problemKinds.failed.replace("{count}", "1"));
     expect(
       Math.abs(((await viewTabs.boundingBox())?.y ?? Number.NaN) - plainTop),
     ).toBeLessThanOrEqual(1);

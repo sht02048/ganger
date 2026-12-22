@@ -39,8 +39,13 @@
     "assignmentBlocked": "러너 확인 항목이 깨져 새 할당에서 빠졌어요.",
     "full": "꽉 찼어요.",
     "fullWaiting": "꽉 찼어요. 런 {count}개가 자리를 기다려요.",
+    "fullWaitingHere": "꽉 찼어요. 런 {count}개가 자리를 기다리고, 그중 {here}개가 이 Workspace 런이에요.",
     "over": "자리보다 {count}개 더 돌아요.",
     "free": "{free}자리가 비어 있어요.",
+    "freeLimited": "{free}자리가 비었지만 {providers} 한도라 {waits} 받아요.",
+    "limitWait": "{provider} 런은 {duration} 뒤",
+    "providerSeparator": "·",
+    "waitSeparator": ", ",
     "withPushBlocked": "저장소 {count}개는 push가 안 돼 맡기지 않아요. {capacity}"
   },
   "panel": {

@@ -28,7 +28,7 @@ import type { BlockerView, QueuedReason } from "./model.js";
 
 export type QueuedReasonCode =
   | { kind: "starting" | "behind" | UnplacedReason }
-  | { kind: "no-capacity"; runnerId: RunnerId }
+  | { kind: "no-capacity"; runnerId: RunnerId; position: number; waiting: number }
   | { kind: "usage-limit"; provider: string; until: Date }
   | { kind: "blockers-waiting"; blockers: BlockerView[]; finished?: BlockerView[] }
   | {
@@ -45,7 +45,12 @@ export function describeQueuedReason(
 ): QueuedReason {
   switch (code.kind) {
     case "no-capacity":
-      return { kind: "no-capacity", runner: runnerName(code.runnerId) };
+      return {
+        kind: "no-capacity",
+        runner: runnerName(code.runnerId),
+        position: code.position,
+        waiting: code.waiting,
+      };
     case "usage-limit":
       return {
         kind: "usage-limit",
@@ -108,7 +113,7 @@ export function explainQueue(input: {
   const unplaced = new Map(plan.unplaced.map((u) => [u.runId, u]));
   const assigned = new Map(plan.assigned.map((a) => [a.runId, a.runnerId]));
 
-  const waitedOn = new Set<RunnerId>();
+  const lines = new Map<RunnerId, RunId[]>();
   for (const run of queueOrder(eligible)) {
     if (starting.has(run.id)) {
       reasons.set(run.id, { kind: "starting" });
@@ -125,12 +130,18 @@ export function explainQueue(input: {
       continue;
     }
     const runnerId = assigned.get(run.id) ?? run.runnerId;
-    if (runnerId === null || waitedOn.has(runnerId)) {
-      reasons.set(run.id, { kind: "behind" });
-    } else {
-      waitedOn.add(runnerId);
-      reasons.set(run.id, { kind: "no-capacity", runnerId });
-    }
+    if (runnerId === null) reasons.set(run.id, { kind: "behind" });
+    else lines.set(runnerId, [...(lines.get(runnerId) ?? []), run.id]);
+  }
+  for (const [runnerId, line] of lines) {
+    line.forEach((runId, index) =>
+      reasons.set(runId, {
+        kind: "no-capacity",
+        runnerId,
+        position: index + 1,
+        waiting: line.length,
+      }),
+    );
   }
   return reasons;
 }

@@ -43,6 +43,7 @@ export interface AppShellProps {
   shell: ShellData;
   workspace: WorkspaceChoice;
   pathname: string;
+  openingPathname?: string | null;
   onWorkspaceChange: (ws: string) => void;
   children: ReactNode;
 }
@@ -51,6 +52,7 @@ export function AppShell({
   shell,
   workspace,
   pathname,
+  openingPathname = null,
   onWorkspaceChange,
   children,
 }: AppShellProps) {
@@ -68,8 +70,9 @@ export function AppShell({
     if (screen === "dashboard") return { kind: "todo", count: todoCountOf(shell.todo, workspace) };
     return null;
   };
-  const isCurrent = (to: string) =>
-    to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
+  const isCurrent = (to: string) => isPathOf(pathname, to);
+  const isOpening = (to: string) =>
+    openingPathname !== null && !isCurrent(to) && isPathOf(openingPathname, to);
   return (
     <AppFrame
       skipLabel={t("skipToMain")}
@@ -92,6 +95,7 @@ export function AppShell({
                       item={item}
                       to={railPathOf(item, workspace.kind)}
                       current={isCurrent(item.path)}
+                      opening={isOpening(item.path)}
                       badge={badgeOf(item.screen)}
                       showShortcut={inDesktopApp}
                       linkRef={(element) => {
@@ -120,14 +124,23 @@ interface RailBadge {
   count: number;
 }
 
+function isPathOf(pathname: string, to: string): boolean {
+  return to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
+}
+
 const RailAnchor = createLink(function RailAnchor({
   "aria-current": _routerCurrent,
   "data-status": _routerStatus,
   current,
+  opening,
   ...anchor
-}: ComponentProps<"a"> & { "data-status"?: string; current: boolean }) {
+}: ComponentProps<"a"> & { "data-status"?: string; current: boolean; opening: boolean }) {
   return (
-    <a {...anchor} {...(current ? { "aria-current": "page", "data-rail-current": "" } : {})} />
+    <a
+      {...anchor}
+      {...(current ? { "aria-current": "page", "data-rail-current": "" } : {})}
+      {...(opening ? { "data-rail-opening": "" } : {})}
+    />
   );
 });
 
@@ -139,6 +152,7 @@ function RailLink({
   item,
   to,
   current,
+  opening,
   badge,
   showShortcut,
   linkRef,
@@ -146,6 +160,7 @@ function RailLink({
   item: NavShortcut;
   to: string;
   current: boolean;
+  opening: boolean;
   badge: RailBadge | null;
   showShortcut: boolean;
   linkRef: (element: HTMLAnchorElement | null) => void;
@@ -169,6 +184,7 @@ function RailLink({
           ref={linkRef}
           to={to}
           current={current}
+          opening={opening}
           {...stylex.props(railLinkStyles(current))}
         />
       }
@@ -177,6 +193,7 @@ function RailLink({
         icon={navIcons[item.screen]}
         name={name}
         issues={count}
+        opening={opening}
         {...(badge === null ? {} : { badge: badge.kind })}
       />
     </Tooltip>

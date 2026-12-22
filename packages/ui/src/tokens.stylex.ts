@@ -198,7 +198,7 @@ export const size = stylex.defineVars({
   stepContentWidth: "760px",
   searchMinWidth: "216px",
   searchMaxWidth: "320px",
-  searchFloorWidth: "32px",
+  searchFloorWidth: "160px",
   ticketKeyColumn: "112px",
   lastRunColumn: "160px",
   issueLeadColumn: "52px",

@@ -100,6 +100,7 @@ export interface RunnersScreenProps {
   page: RunnersPage;
   selectedId: string | undefined;
   ws: string | undefined;
+  workspaceId?: string | undefined;
   onSelect: (id: string) => void;
   actions: RunnerActions;
   setup?: ReactNode;
@@ -111,6 +112,7 @@ export function RunnersScreen({
   page,
   selectedId,
   ws,
+  workspaceId,
   onSelect,
   actions,
   setup,
@@ -185,7 +187,7 @@ export function RunnersScreen({
                     onValueChange={selectUnlessUnsaved}
                   >
                     {runners.map((runner) => (
-                      <RunnerRow key={runner.id} runner={runner} />
+                      <RunnerRow key={runner.id} runner={runner} workspaceId={workspaceId} />
                     ))}
                   </TableRows>
                 </Table>
@@ -257,7 +259,13 @@ export function rowMarkerId(runnerId: string): string {
   return `runner-${runnerId}`;
 }
 
-function RunnerRow({ runner }: { runner: RunnerView }) {
+function RunnerRow({
+  runner,
+  workspaceId,
+}: {
+  runner: RunnerView;
+  workspaceId: string | undefined;
+}) {
   const statusName = useStatusName();
   const status = runnerRowStatus(runner);
   return (
@@ -292,7 +300,7 @@ function RunnerRow({ runner }: { runner: RunnerView }) {
                   wrap="anywhere"
                   {...(status === "online" ? {} : { tone: "problem" })}
                 >
-                  <RowSentence runner={runner} />
+                  <RowSentence runner={runner} workspaceId={workspaceId} />
                 </Text>
               </span>
             </>
@@ -320,9 +328,16 @@ function capacityTone(runner: RunnerView): CapacityTone {
   return runnerRowStatus(runner) === "online" ? "progress" : "problem";
 }
 
-function RowSentence({ runner }: { runner: RunnerView }) {
+function RowSentence({
+  runner,
+  workspaceId,
+}: {
+  runner: RunnerView;
+  workspaceId: string | undefined;
+}) {
   const t = useTranslations("runners.row");
   const { duration } = useTime();
+  const names = useUsageNames();
   const free = Math.max(0, runner.capacity - runner.occupying.length);
   const over = runner.occupying.length - runner.capacity;
   if (!runner.online)
@@ -330,14 +345,37 @@ function RowSentence({ runner }: { runner: RunnerView }) {
       ? t("offline")
       : t("offlineFor", { duration: duration(runner.offlineMs) });
   if (runner.assignmentBlocked) return t("assignmentBlocked");
+  const limits = runner.usageLimits ?? [];
+  const waiting = runner.queued.length;
+  const here =
+    workspaceId === undefined
+      ? waiting
+      : runner.queued.filter((run) => run.workspace.id === workspaceId).length;
   const capacity =
     over > 0 && runner.capacity > 0
       ? t("over", { count: over })
       : free > 0
-        ? t("free", { free })
-        : runner.queued.length === 0
+        ? limits.length === 0
+          ? t("free", { free })
+          : t("freeLimited", {
+              free,
+              providers: limits
+                .map((limit) => names.provider(limit.provider))
+                .join(t("providerSeparator")),
+              waits: limits
+                .map((limit) =>
+                  t("limitWait", {
+                    provider: names.provider(limit.provider),
+                    duration: duration(limit.resetsInMs),
+                  }),
+                )
+                .join(t("waitSeparator")),
+            })
+        : waiting === 0
           ? t("full")
-          : t("fullWaiting", { count: runner.queued.length });
+          : here === waiting
+            ? t("fullWaiting", { count: waiting })
+            : t("fullWaitingHere", { count: waiting, here });
   const pushBlocked = runner.pushBlockedProjects.length;
   return pushBlocked === 0 ? capacity : t("withPushBlocked", { capacity, count: pushBlocked });
 }

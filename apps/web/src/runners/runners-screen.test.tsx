@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import domain from "../../messages/ko/domain.json" with { type: "json" };
+import ticketsJson from "../../messages/ko/tickets.json" with { type: "json" };
 import runnersJson from "../../messages/ko/runners.json" with { type: "json" };
 import { labeledTimesOf } from "../testing/labeled-times";
 import { pillsOf } from "../testing/pills";
@@ -33,12 +34,13 @@ const noActions: RunnerActions = {
   pollChecks: () => Promise.resolve(false),
 };
 
-function render(page: RunnersPage, selectedId?: string, ws?: string) {
+function render(page: RunnersPage, selectedId?: string, ws?: string, workspaceId?: string) {
   return renderWithMessages(
     <RunnersScreen
       page={page}
       selectedId={selectedId}
       ws={ws}
+      workspaceId={workspaceId}
       onSelect={() => undefined}
       actions={noActions}
     />,
@@ -265,6 +267,64 @@ describe("Runners 목록", () => {
     expect(rows[0]?.html).toContain("dev@runner.example.com");
     expect(rows[0]?.html).toContain('data-tone="progress"');
     expect(textOf(rows[1]?.html ?? "")).toContain("2자리가 비어 있어요.");
+  });
+
+  it("꽉 찬 러너를 다른 Workspace 런도 기다리면 이 Workspace 몫을 나눠 쓴다(GAN-146 S6)", () => {
+    const queued = [
+      { id: "q1", ticketKey: "ACME-2", workspace: { id: "ws", name: "Acme" }, waitMs: 1000 },
+      { id: "q2", ticketKey: "OPS-3", workspace: { id: "ops", name: "Ops" }, waitMs: 1000 },
+      { id: "q3", ticketKey: "OPS-4", workspace: { id: "ops", name: "Ops" }, waitMs: 1000 },
+    ];
+    const full = runner({
+      id: "full",
+      capacity: 1,
+      occupying: [occupyingRun({ id: "r1" })],
+      queued,
+    });
+    const mixed = rowsOf(render({ runners: [full] }, undefined, "ws", "ws"));
+    expect(textOf(mixed[0]?.html ?? "")).toContain(
+      "꽉 찼어요. 런 3개가 자리를 기다리고, 그중 1개가 이 Workspace 런이에요.",
+    );
+    const own = rowsOf(
+      render({ runners: [{ ...full, queued: queued.slice(0, 1) }] }, undefined, "ws", "ws"),
+    );
+    expect(textOf(own[0]?.html ?? "")).toContain("꽉 찼어요. 런 1개가 자리를 기다려요.");
+    const all = rowsOf(render({ runners: [full] }, undefined, "all"));
+    expect(textOf(all[0]?.html ?? "")).toContain("꽉 찼어요. 런 3개가 자리를 기다려요.");
+  });
+
+  it("모델 한도에 닿은 러너는 빈자리와 한도·풀리는 시간을 한 문장으로 말한다(GAN-146 S9)", () => {
+    const limited = runner({
+      id: "limited",
+      capacity: 2,
+      occupying: [occupyingRun({ id: "r1" })],
+      usageLimits: [{ provider: "claude", resetsInMs: 70 * 60_000 }],
+    });
+    const rows = rowsOf(render({ runners: [limited] }));
+    expect(textOf(rows[0]?.html ?? "")).toContain(
+      "1자리가 비었지만 Claude 한도라 Claude 런은 1시간 10분 뒤 받아요.",
+    );
+    const both = rowsOf(
+      render({
+        runners: [
+          {
+            ...limited,
+            usageLimits: [
+              { provider: "claude", resetsInMs: 70 * 60_000 },
+              { provider: "codex", resetsInMs: 3 * 60 * 60_000 },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(textOf(both[0]?.html ?? "")).toContain(
+      "1자리가 비었지만 Claude·Codex 한도라 Claude 런은 1시간 10분 뒤, Codex 런은 3시간 뒤 받아요.",
+    );
+    expect(textOf(rows[0]?.html ?? "")).not.toContain("1자리가 비어 있어요.");
+    expect(runnersJson.row.freeLimited).toContain("한도라");
+    expect(ticketsJson.assign.runnerLimited).toContain("{provider} 한도");
+    expect(runnersJson.row.limitWait).toContain("{duration} 뒤");
+    expect(ticketsJson.assign.runnerLimited).toContain("{duration} 뒤");
   });
 
   it("문제 있는 러너가 있어도 머리는 제목과 러너 추가뿐이고 요약 문장이 없다(GAN-29)", () => {

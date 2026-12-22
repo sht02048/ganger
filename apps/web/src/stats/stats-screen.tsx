@@ -218,6 +218,7 @@ function Figures({
   days: number;
 }) {
   const t = useTranslations("stats");
+  const domain = useTranslations("domain");
   const { duration } = useTime();
   const percentText = usePercentText();
   const change = successRateChange(total, previous);
@@ -246,7 +247,7 @@ function Figures({
         {...(trend === undefined ? {} : { trend })}
       />
       <StatTile
-        label={t("figures.prMerged")}
+        label={domain("prMerged")}
         value={total.prMerged}
         detail={t("figures.prMergedDetail")}
       />

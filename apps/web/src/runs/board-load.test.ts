@@ -186,6 +186,11 @@ describe("Runs 한 목록 읽기(GAN-43)", () => {
       ended: endedCases.length + 2,
       merged: 3,
       problem: endedCases.filter((c) => c.summary === "failed").length,
+      problemKinds: {
+        failed: endedCases.filter((c) => c.summary === "failed").length,
+        canceled: 0,
+        ciFailed: 0,
+      },
       medianWorkedMs: 29 * 60_000,
     });
     const cut = loadRunsBoard(db, undefined, now, { endedLimit: 2, view: "problem" });

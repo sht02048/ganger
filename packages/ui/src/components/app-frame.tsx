@@ -157,11 +157,23 @@ export interface RailLinkContentProps {
   name: ReactNode;
   issues: number;
   badge?: RailBadgeKind;
+  opening?: boolean;
 }
 
-export function RailLinkContent({ icon, name, issues, badge = "problem" }: RailLinkContentProps) {
+export function RailLinkContent({
+  icon,
+  name,
+  issues,
+  badge = "problem",
+  opening = false,
+}: RailLinkContentProps) {
   return (
     <>
+      {opening ? (
+        <span aria-hidden="true" data-rail-opening-bar {...stylex.props(styles.openingTrack)}>
+          <span {...stylex.props(styles.pendingBar)} />
+        </span>
+      ) : null}
       <span {...stylex.props(styles.iconBox)}>
         {icon}
         {issues > 0 ? (
@@ -301,6 +313,7 @@ const styles = stylex.create({
     listStyle: "none",
   },
   navLink: {
+    position: "relative",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
@@ -318,6 +331,15 @@ const styles = stylex.create({
   navLinkCurrent: {
     backgroundColor: { default: colors.bgSelected, ":hover": colors.bgSelected },
     color: { default: colors.accentText, ":hover": colors.accentText },
+  },
+  openingTrack: {
+    position: "absolute",
+    insetInline: space.s2,
+    bottom: 0,
+    height: 2,
+    overflow: "hidden",
+    borderRadius: radius.full,
+    pointerEvents: "none",
   },
   iconBox: {
     position: "relative",

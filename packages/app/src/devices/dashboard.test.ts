@@ -29,7 +29,7 @@ const blocker = { key: "ACME-9", title: "선행", stateName: "Todo", stateCatego
 const queuedReasons: QueuedReason[] = [
   { kind: "starting" },
   { kind: "behind" },
-  { kind: "no-capacity", runner: "runner-a" },
+  { kind: "no-capacity", runner: "runner-a", position: 1, waiting: 1 },
   { kind: "runner-offline" },
   { kind: "project-missing" },
   { kind: "assignment-blocked" },

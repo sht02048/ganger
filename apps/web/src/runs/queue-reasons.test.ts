@@ -36,7 +36,7 @@ const runner = (
 });
 
 describe("explainQueue", () => {
-  it("러너가 꽉 차면 그 러너의 첫 런은 capacity 를, 뒤 런은 앞 런을 기다리고 다른 러너의 런은 시작한다(F3)", () => {
+  it("러너가 꽉 차면 그 러너에 걸린 런은 모두 capacity 를 순서와 함께 기다리고 다른 러너의 런은 시작한다(F3, GAN-146 S6)", () => {
     const reasons = explainQueue({
       queued: [
         { ...queued("r1", 1, "runner-a"), pinnedToRunner: true },
@@ -46,8 +46,18 @@ describe("explainQueue", () => {
       runners: [runner("runner-a", true, 1), runner("runner-b", true, 1)],
       runs: [{ runnerId: runnerA, state: "running" }],
     });
-    expect(reasons.get(toRunId("r1"))).toEqual({ kind: "no-capacity", runnerId: runnerA });
-    expect(reasons.get(toRunId("r2"))).toEqual({ kind: "behind" });
+    expect(reasons.get(toRunId("r1"))).toEqual({
+      kind: "no-capacity",
+      runnerId: runnerA,
+      position: 1,
+      waiting: 2,
+    });
+    expect(reasons.get(toRunId("r2"))).toEqual({
+      kind: "no-capacity",
+      runnerId: runnerA,
+      position: 2,
+      waiting: 2,
+    });
     expect(reasons.get(toRunId("r3"))).toEqual({ kind: "starting" });
   });
 
@@ -77,7 +87,12 @@ describe("explainQueue", () => {
       runners: [runner("runner-a", true, 1), runner("runner-b", false, 1)],
       runs: [{ runnerId: runnerA, state: "running" }],
     });
-    expect(reasons.get(toRunId("r1"))).toEqual({ kind: "no-capacity", runnerId: runnerA });
+    expect(reasons.get(toRunId("r1"))).toEqual({
+      kind: "no-capacity",
+      runnerId: runnerA,
+      position: 1,
+      waiting: 1,
+    });
   });
 
   it("러너에서 프로젝트가 빠졌거나 GitHub 인증이 깨져 러너를 비운 런은 그 이유로 순서에서 빠진다(Q78·Q82.13·Q87)", () => {
@@ -126,10 +141,13 @@ describe("describeQueuedReason", () => {
   });
 
   it("capacity 이유는 러너 이름을, 나머지는 그대로 둔다", () => {
-    expect(describeQueuedReason({ kind: "no-capacity", runnerId: runnerA }, name, now)).toEqual({
-      kind: "no-capacity",
-      runner: "name-runner-a",
-    });
+    expect(
+      describeQueuedReason(
+        { kind: "no-capacity", runnerId: runnerA, position: 2, waiting: 3 },
+        name,
+        now,
+      ),
+    ).toEqual({ kind: "no-capacity", runner: "name-runner-a", position: 2, waiting: 3 });
     expect(describeQueuedReason({ kind: "behind" }, name, now)).toEqual({ kind: "behind" });
   });
 });

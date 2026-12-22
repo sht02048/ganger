@@ -37,6 +37,7 @@ import { PeriodPicker, periodPickerValue } from "../stats/period-picker";
 import { endedResultOf, runWord } from "@ganger/app/runs/board";
 import type {
   BoardRun,
+  ProblemKinds,
   RunBoardDays,
   RunGroup,
   RunListView,
@@ -140,7 +141,9 @@ function RunsBoard(props: RunsScreenProps) {
     )?.focus();
   }, [page]);
 
-  const chipConditions = page.conditions.filter((condition) => condition.key !== "days");
+  const chipConditions = page.conditions.filter(
+    (condition) => condition.key !== "days" && condition.key !== "runner",
+  );
   const hasChips = chipConditions.length > 0;
   return (
     <ScreenLayout
@@ -204,6 +207,7 @@ function RunsRunSheet({
 
 function SummaryFigures({ summary, days }: { summary: RunsSummary; days: RunBoardDays }) {
   const t = useTranslations("runs.summary");
+  const domain = useTranslations("domain");
   const { duration } = useTime();
   const figure =
     (tone?: "problem") =>
@@ -214,7 +218,10 @@ function SummaryFigures({ summary, days }: { summary: RunsSummary; days: RunBoar
     );
   const items: Array<{ key: string; text: ReactNode; problem?: boolean }> = [
     { key: "ended", text: t.rich("ended", { count: summary.ended, n: figure() }) },
-    { key: "merged", text: t.rich("merged", { count: summary.merged, n: figure() }) },
+    {
+      key: "merged",
+      text: t.rich("merged", { count: summary.merged, name: domain("prMerged"), n: figure() }),
+    },
     {
       key: "problem",
       problem: summary.problem > 0,
@@ -260,6 +267,7 @@ function ListTools({
   )[0];
   const runnerValue = runnerId === undefined ? ALL_RUNNERS : runnerId === "" ? null : runnerId;
   const views: ReadonlyArray<RunListView> = ["all", "now", "ended", "problem"];
+  const problemHint = useProblemHint(page.summary.problemKinds);
   return (
     <div data-list-tools {...stylex.props(styles.tools)}>
       <SegmentedTabs<RunListView>
@@ -270,7 +278,7 @@ function ListTools({
           value: view,
           label: t(`views.${view}`),
           count: page.counts[view],
-          ...(view === "problem" ? { attention: true } : {}),
+          ...(view === "problem" ? { attention: true, hint: problemHint } : {}),
         }))}
       />
       <span {...stylex.props(styles.menus)}>
@@ -299,6 +307,14 @@ function ListTools({
       </span>
     </div>
   );
+}
+
+function useProblemHint(kinds: ProblemKinds): string | null {
+  const t = useTranslations("runs");
+  const parts = (["failed", "canceled", "ciFailed"] as const).flatMap((kind) =>
+    kinds[kind] === 0 ? [] : [t(`views.problemKinds.${kind}`, { count: kinds[kind] })],
+  );
+  return parts.length === 0 ? null : parts.join(t("metaSeparator"));
 }
 
 function RunGroups({ page, drawKey = "", selectedId, onSelect, onShowMoreEnded }: RunsScreenProps) {
@@ -543,7 +559,9 @@ function useResultText(run: BoardRun): { text: string; problem: boolean } {
       text:
         reason.kind === "blockers-waiting" || reason.kind === "blockers-stuck"
           ? queuedReason(reason)
-          : t(`queueReason.${reason.kind}`),
+          : reason.kind === "no-capacity" && reason.waiting > 1
+            ? t("queueReason.no-capacity-order", { position: reason.position })
+            : t(`queueReason.${reason.kind}`),
       problem: reason.kind === "blockers-stuck",
     };
   }

@@ -33,6 +33,7 @@ import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
 import runnerSetup from "../../apps/web/messages/ko/runnerSetup.json" with { type: "json" };
 import runners from "../../apps/web/messages/ko/runners.json" with { type: "json" };
+import runsJson from "../../apps/web/messages/ko/runs.json" with { type: "json" };
 import { connection, fakeKind, trackerProject, workspaceId } from "./browser/fixtures.js";
 import { startWebServer } from "./web-server.js";
 
@@ -225,6 +226,31 @@ describe("Runners 다듬기(브라우저, GAN-125)", () => {
     expect(box.link).toBeCloseTo(box.text, 0);
     expect(box.link).toBeLessThan(box.parent);
     expect(box.height).toBeGreaterThanOrEqual(24);
+  });
+
+  it("'Runs에서 보기'로 연 Runs 는 러너 조건 칩 줄 없이 러너 고르기 칸 하나로 조건을 보이고, 툴바 y가 다른 진입과 같다(GAN-146 S5)", async (context) => {
+    const page = await openPage(context.task.name, { width: 1280, height: 800 });
+    const toolbarTop = async () =>
+      (await page.getByRole("tablist", { name: runsJson.views.label }).boundingBox())?.y ??
+      Number.NaN;
+    await page.goto(`/runs?ws=${workspaceId}`);
+    await hydrated(page);
+    const plainTop = await toolbarTop();
+
+    await page.goto(`/runners?ws=${workspaceId}&sel=${longRunner}`);
+    await hydrated(page);
+    await page
+      .getByRole("region", { name: runners.panel.label })
+      .getByRole("link", { name: runners.panel.viewRuns })
+      .click();
+    await page.waitForURL(/\/runs\?/);
+    await hydrated(page);
+    expect(new URL(page.url()).searchParams.get("runner")).toBe(longRunner);
+    await expect
+      .poll(() => page.getByRole("combobox", { name: runsJson.list.runnerLabel }).textContent())
+      .toContain(longRunnerName);
+    expect(await page.getByRole("group", { name: runsJson.conditions.label }).count()).toBe(0);
+    expect(Math.abs((await toolbarTop()) - plainTop)).toBeLessThanOrEqual(1);
   });
 
   it("900px에서 행의 문제 문장이 말줄임 없이 보인다(E9)", async (context) => {

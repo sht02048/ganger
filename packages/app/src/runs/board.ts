@@ -6,7 +6,7 @@ import type { RunConditions } from "./conditions.js";
 import { currentPrState } from "./model.js";
 import type { RunCondition, RunView } from "./model.js";
 import { DAY_MS, calendarDay } from "../time-zone.js";
-import type { AgentResult } from "@ganger/core";
+import type { AgentResult, SummaryOutcome } from "@ganger/core";
 
 export const RUN_BOARD_DAYS = [1, ...STATS_PERIOD_DAYS] as const;
 export type RunBoardDays = (typeof RUN_BOARD_DAYS)[number];
@@ -54,10 +54,17 @@ export interface RunnerChoice {
 
 export type RunListCounts = Record<RunListView, number>;
 
+export interface ProblemKinds {
+  failed: number;
+  canceled: number;
+  ciFailed: number;
+}
+
 export interface RunsSummary {
   ended: number;
   merged: number;
   problem: number;
+  problemKinds: ProblemKinds;
   medianWorkedMs: number | null;
 }
 
@@ -152,6 +159,19 @@ export function medianOf(values: ReadonlyArray<number>): number | null {
   return Math.round((lower + upper) / 2);
 }
 
+function summaryOf(run: BoardRun): SummaryOutcome | null {
+  return run.state === "ended" ? run.summary : null;
+}
+
+export function problemKindsOf(ended: ReadonlyArray<BoardRun>): ProblemKinds {
+  const problems = ended.filter(isProblemRun);
+  return {
+    failed: problems.filter((run) => summaryOf(run) === "failed").length,
+    canceled: problems.filter((run) => summaryOf(run) === "canceled").length,
+    ciFailed: problems.filter((run) => summaryOf(run) === "succeeded").length,
+  };
+}
+
 export function summarizeEnded(ended: ReadonlyArray<BoardRun>): RunsSummary {
   const finished = ended.filter((run) => run.state === "ended");
   return {
@@ -159,6 +179,7 @@ export function summarizeEnded(ended: ReadonlyArray<BoardRun>): RunsSummary {
     merged: finished.filter((run) => run.pullRequest !== null && currentPrState(run) === "merged")
       .length,
     problem: finished.filter(isProblemRun).length,
+    problemKinds: problemKindsOf(finished),
     medianWorkedMs: medianOf(
       finished.flatMap((run) => (run.executionMs === null ? [] : [run.executionMs])),
     ),
