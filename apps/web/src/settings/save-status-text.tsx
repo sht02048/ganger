@@ -1,12 +1,13 @@
-import { Text } from "@ganger/ui";
+import { SaveStatus, type SaveState } from "@ganger/ui";
 import { useTranslations } from "use-intl";
-import type { SaveStatus } from "./synced-save";
 
-export function SaveStatusText({ status }: { status: SaveStatus }) {
-  const t = useTranslations("settings.mapping.status");
+export function SaveStatusText({ status, live = false }: { status: SaveState; live?: boolean }) {
+  const t = useTranslations("settings.status");
   return (
-    <Text variant="meta" role="status" {...(status === "reverted" ? { tone: "problem" } : {})}>
-      {status === "idle" ? null : t(status)}
-    </Text>
+    <SaveStatus
+      state={status}
+      live={live}
+      labels={{ saving: t("saving"), saved: t("saved"), reverted: t("reverted") }}
+    />
   );
 }

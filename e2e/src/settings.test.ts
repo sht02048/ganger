@@ -233,7 +233,7 @@ describe("Settings 페이지(브라우저, 0214)", () => {
     const githubSecrets = await secretAttributes();
     expect(githubSecrets.length).toBe(1);
     await github.getByRole("link", { name: new RegExp(settings.github.guideLink) }).waitFor();
-    await github.getByText(fill(settings.github.tokenHint, { last4: "mple" })).waitFor();
+    expect(await github.getByText("mple").count()).toBe(0);
     await github.getByRole("button", { name: settings.close }).click();
 
     await page.getByRole("button", { name: keyChange }).click();
@@ -268,8 +268,11 @@ describe("Settings 페이지(브라우저, 0214)", () => {
       await page.waitForLoadState("networkidle");
       const main = page.getByRole("main");
       await main.getByText(`http://${lockedHost}:${port}`).waitFor();
-      await main.getByRole("button", { name: settings.mobile.turnOff }).click();
-      await main.getByRole("status").getByText(settings.mobile.refusal["locks-out"]).waitFor();
+      await main.getByRole("switch", { name: settings.mobile.open }).click();
+      await main.getByRole("alert").getByText(settings.mobile.refusal["locks-out"]).waitFor();
+      expect(
+        await main.getByRole("switch", { name: settings.mobile.open }).getAttribute("aria-checked"),
+      ).toBe("true");
       expect(getInstallSettings(db).webAddress).toBe(`http://${lockedHost}:${port}`);
       await shot(page, "settings-row-error-1280");
     } finally {
@@ -368,19 +371,22 @@ describe("Settings 폼과 도움말(브라우저, 0119 리뷰 후속)", () => {
     await expect.poll(() => page.getByRole("tooltip").filter({ visible: true }).count()).toBe(0);
   });
 
-  it("고친 값이 남은 줄이 펼쳐져 있으면 다른 줄을 펼치지 않고 알린다", async () => {
+  it("고친 값이 남은 줄이 펼쳐져 있으면 다른 줄을 펼치기 전에 저장·버리고 옮기기·계속 고치기를 묻는다(F13)", async () => {
     await openSettings(page, "/settings/connections");
     const acme = page.getByRole("group", { name: "Acme", exact: true });
     await acme.getByRole("button", { name: keyChange }).click();
     const key = page.getByRole("textbox", { name: settings.connection.apiKey, exact: true });
     await key.fill("lin_api_draft");
     await page.getByRole("button", { name: tokenOpen }).click();
-    await page.getByRole("alert").getByText(settings.unsavedBlocked).waitFor();
+    await leave(settings.leave.keep);
+    expect(await page.getByText("한 번 더 누르면", { exact: false }).count()).toBe(0);
+    await expect.poll(() => key.evaluate((el) => el === document.activeElement)).toBe(true);
     expect(await key.inputValue()).toBe("lin_api_draft");
     expect(await page.getByRole("textbox", { name: settings.github.token }).count()).toBe(0);
-    await acme.getByRole("button", { name: settings.close }).click();
     await page.getByRole("button", { name: tokenOpen }).click();
+    await leave(settings.leave.discard);
     await page.getByRole("textbox", { name: settings.github.token }).waitFor();
+    expect(await key.count()).toBe(0);
   });
 
   it("연결 더하기는 목록을 밀지 않는 오른쪽 Sheet 이고, 키를 비운 채 저장하면 키 칸 아래에 알리며 닫으면 더하기로 포커스를 돌린다(0240)", async () => {
@@ -421,7 +427,7 @@ describe("Settings 폼과 도움말(브라우저, 0119 리뷰 후속)", () => {
     expect(await token.getAttribute("aria-invalid")).toBe("true");
   });
 
-  it("다른 줄이 막히면 고친 값이 남은 줄을 화면에 보이고 그 칸으로 포커스를 옮긴다", async () => {
+  it("계속 고치기를 고르면 고친 값이 남은 줄을 화면에 보이고 그 칸으로 포커스를 옮긴다(F13)", async () => {
     await page.setViewportSize({ width: 1280, height: 700 });
     await openSettings(page, "/settings/connections");
     await page
@@ -432,13 +438,13 @@ describe("Settings 폼과 도움말(브라우저, 0119 리뷰 후속)", () => {
     const webhook = page.getByRole("textbox", { name: settings.webhook.address.field });
     await webhook.fill("https://draft.example.com");
     await page.getByRole("button", { name: keyChange }).click();
-    await page.getByRole("alert").getByText(settings.unsavedBlocked).waitFor();
+    await leave(settings.leave.keep);
     await expect.poll(() => webhook.evaluate((el) => el === document.activeElement)).toBe(true);
     expect(await webhook.isVisible()).toBe(true);
     await page.keyboard.press("Escape");
   });
 
-  it("고친 값이 남아 있으면 다른 페이지로 옮기지 않고 그 줄을 보인다", async () => {
+  it("고친 값이 남아 있으면 다른 메뉴로 옮기기 전에 묻고, 계속 고치기는 머물고 버리고 옮기기는 옮긴다(F13)", async () => {
     await openSettings(page, "/settings/general");
     const main = page.getByRole("main");
     await main
@@ -448,12 +454,47 @@ describe("Settings 폼과 도움말(브라우저, 0119 리뷰 후속)", () => {
     await name.fill("Acme Leaving");
     const nav = page.getByRole("navigation", { name: settings.nav.label });
     await nav.getByRole("link", { name: settings.pages.mcp }).click();
-    await page.getByRole("alert").getByText(settings.unsavedBlocked).waitFor();
+    await leave(settings.leave.keep);
     expect(new URL(page.url()).pathname).toBe("/settings/general");
     expect(await name.inputValue()).toBe("Acme Leaving");
-    await main.getByRole("button", { name: settings.close }).click();
     await nav.getByRole("link", { name: settings.pages.mcp }).click();
+    await leave(settings.leave.discard);
     await page.waitForURL(/\/settings\/mcp/);
+  });
+
+  it("펼친 편집 영역의 행동 줄은 바닥줄 오른쪽 끝에 [닫기][저장] 순서로 같은 높이이고, 긴 지시 편집기는 행동 줄이 늘 보인다(F2)", async () => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await openSettings(page, "/settings/general");
+    const main = page.getByRole("main");
+    await main
+      .getByRole("button", { name: `${settings.workspace.name} ${settings.change}` })
+      .click();
+    const row = main.locator("form[data-editing]");
+    const actionsOf = async (scope: Locator) => {
+      const close = await scope
+        .getByRole("button", { name: settings.close, exact: true })
+        .boundingBox();
+      const save = await scope.locator('button[type="submit"]').last().boundingBox();
+      const box = await scope.boundingBox();
+      if (close === null || save === null || box === null) throw new Error("행동 줄이 없다");
+      return { close, save, box };
+    };
+    const inline = await actionsOf(row);
+    expect(inline.close.x + inline.close.width).toBeLessThan(inline.save.x);
+    expect(inline.close.height).toBe(inline.save.height);
+    expect(inline.save.height).toBeGreaterThanOrEqual(32);
+    expect(inline.box.x + inline.box.width - (inline.save.x + inline.save.width)).toBeLessThan(32);
+    await main.getByRole("button", { name: settings.close, exact: true }).click();
+
+    await main.getByRole("button", { name: `${settings.brief.title} ${settings.change}` }).click();
+    const editor = main.locator("[data-editing]");
+    const bar = editor.locator("[data-editor-actions]");
+    expect(await bar.evaluate((node) => getComputedStyle(node).position)).toBe("sticky");
+    const brief = await actionsOf(editor);
+    expect(brief.close.x + brief.close.width).toBeLessThan(brief.save.x);
+    expect(brief.close.height).toBe(brief.save.height);
+    expect(brief.save.y + brief.save.height).toBeLessThanOrEqual(600);
+    await main.getByRole("button", { name: settings.close, exact: true }).click();
   });
 
   it("스위치 줄의 이름을 눌러도 스위치가 바뀐다", async () => {
@@ -545,7 +586,7 @@ describe("프로젝트 상세의 저장소 여러 개와 즉시 저장(브라우
   it("저장소를 더하고 라벨을 붙이면 바로 저장하고 그 행에 저장했어요를 보인다", async () => {
     await openSettings(page, projectPath);
     await addRepo(page, "Web", "acme/api");
-    await page.getByRole("status").getByText(settings.mapping.status.saved).first().waitFor();
+    await page.getByRole("status").getByText(settings.status.saved).first().waitFor();
     await expect
       .poll(() => savedRepos().map((r) => r.project))
       .toEqual(["fake:acme/web", "fake:acme/api"]);
@@ -587,8 +628,8 @@ describe("프로젝트 상세의 저장소 여러 개와 즉시 저장(브라우
     await page.route("**/_serverFn/**", fail);
     await addRepo(page, "Web", "acme/api");
 
-    await page.getByRole("status").getByText(settings.mapping.status.reverted).waitFor();
-    await page.getByRole("alert").getByText(settings.mapping.revertedRetry).waitFor();
+    await page.getByRole("status").getByText(settings.status.reverted).waitFor();
+    await page.getByRole("alert").getByText(settings.revertedRetry).waitFor();
     expect(
       await page
         .getByRole("button", { name: fill(settings.mapping.rowMenu, { repo: "acme/api" }) })
@@ -599,6 +640,59 @@ describe("프로젝트 상세의 저장소 여러 개와 즉시 저장(브라우
     ).toBe(true);
     await page.unroute("**/_serverFn/**", fail);
     expect(savedRepos().map((r) => r.project)).toEqual(["fake:acme/web"]);
+  });
+
+  it("에이전트를 바꾸면 모델을 기본값으로 비우고 그 줄에 알리며, 잘못된 모델은 모델 줄 오류로 알리고 연결을 탓하지 않는다(F4·F5)", async () => {
+    replaceMapping(db, {
+      connection,
+      trackerProject,
+      agent: toAgentId("claude"),
+      model: "sonnet",
+      repos: [{ project: toRunnerProjectId("fake:acme/web"), isDefault: true, labelId: null }],
+    });
+    await openSettings(page, projectPath);
+    const model = page.getByRole("textbox", { name: settings.mapping.model, exact: true });
+    expect(await model.inputValue()).toBe("sonnet");
+    await pick(page, settings.mapping.agent, "Codex");
+    await page.getByText(settings.mapping.modelReset, { exact: true }).waitFor();
+    await expect.poll(() => model.inputValue()).toBe("");
+    await expect
+      .poll(() => getMapping(db, connection, trackerProject))
+      .toMatchObject({ agent: "codex", model: null });
+
+    await model.fill("-sonnet");
+    await model.press("Enter");
+    await page.getByRole("alert").getByText(settings.mapping.modelInvalid).waitFor();
+    expect(await model.getAttribute("aria-invalid")).toBe("true");
+    expect(await page.getByText("연결을 확인", { exact: false }).count()).toBe(0);
+    expect(getMapping(db, connection, trackerProject)?.model ?? null).toBeNull();
+    await model.fill("opus");
+    await model.press("Enter");
+    await expect.poll(() => getMapping(db, connection, trackerProject)?.model).toBe("opus");
+    expect(await page.getByRole("alert").getByText(settings.mapping.modelInvalid).count()).toBe(0);
+  });
+
+  it("저장소 줄을 빼면 토스트의 되돌리기로 다시 넣는다(F11)", async () => {
+    replaceMapping(db, {
+      connection,
+      trackerProject,
+      agent: toAgentId("claude"),
+      repos: [
+        { project: toRunnerProjectId("fake:acme/web"), isDefault: true, labelId: null },
+        { project: toRunnerProjectId("fake:acme/api"), isDefault: false, labelId: null },
+      ],
+    });
+    await openSettings(page, projectPath);
+    await page
+      .getByRole("button", { name: fill(settings.mapping.rowMenu, { repo: "acme/api" }) })
+      .click();
+    await page.getByRole("menuitem", { name: settings.mapping.remove }).click();
+    await expect.poll(() => savedRepos().map((r) => r.project)).toEqual(["fake:acme/web"]);
+    await page.getByText(fill(settings.mapping.removedRepo, { repo: "acme/api" })).waitFor();
+    await page.getByRole("button", { name: settings.mapping.undo, exact: true }).click();
+    await expect
+      .poll(() => savedRepos().map((r) => r.project))
+      .toEqual(["fake:acme/web", "fake:acme/api"]);
   });
 
   it("Linear에서 다시 읽으면 지금 값을 둔 채 새 값을 읽어 온다", async () => {
@@ -630,6 +724,14 @@ describe("프로젝트 페이지의 바로 할당 라벨(브라우저, 0115·011
 
     const select = fill(settings.projects.autoLabelSelect, { connection: "Acme" });
     await pick(page, select, fill(settings.label.create, { name: "ganger" }));
+    const confirm = page.getByRole("dialog", { name: settings.label.confirmTitle });
+    await confirm.getByText(settings.label.confirmBody).waitFor();
+    await confirm.getByRole("button", { name: settings.label.confirmKeep }).click();
+    await confirm.waitFor({ state: "detached" });
+    expect(getAutoAssignLabel(db, workspaceId, connection)).toBe("factory");
+    await pick(page, select, fill(settings.label.create, { name: "ganger" }));
+    await confirm.getByRole("button", { name: settings.label.confirmChange }).click();
+    await confirm.waitFor({ state: "detached" });
     await expect
       .poll(() => getAutoAssignLabel(db, workspaceId, connection))
       .toBe("label-created-1");
@@ -660,6 +762,18 @@ async function secretAttributes(): Promise<
       lastPass: input.getAttribute("data-lpignore"),
     })),
   );
+}
+
+async function leave(choice: string): Promise<void> {
+  const dialog = page.getByRole("dialog", { name: settings.leave.title });
+  await dialog.waitFor();
+  expect(await dialog.getByRole("button").allTextContents()).toEqual([
+    settings.leave.keep,
+    settings.leave.discard,
+    expect.stringContaining(settings.leave.save),
+  ]);
+  await dialog.getByRole("button", { name: choice, exact: true }).click();
+  await dialog.waitFor({ state: "detached" });
 }
 
 async function openSettings(target: Page, path = "/settings"): Promise<void> {
@@ -869,12 +983,17 @@ describe("트래커 연결 상세의 webhook 켜기(브라우저, 0130)", () => 
     await again.fill("whsec_new");
     await webhook.getByRole("button", { name: settings.webhook.secret.save }).click();
     await webhook.getByText(settings.webhook.status.waiting).waitFor();
+    await again.waitFor({ state: "detached" });
+    await webhook.getByText(settings.status.saved, { exact: true }).waitFor();
 
-    await webhook.getByRole("button", { name: settings.webhook.off.trigger }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: settings.webhook.off.confirm })
-      .click();
+    await webhook.getByRole("button", { name: settings.webhook.off.trigger, exact: true }).click();
+    const offDialog = page.getByRole("dialog");
+    expect(await offDialog.getByRole("button").allTextContents()).toEqual([
+      settings.webhook.off.cancel,
+      settings.webhook.off.confirm,
+    ]);
+    expect(settings.webhook.off.cancel).toBe("그대로 두기");
+    await offDialog.getByRole("button", { name: settings.webhook.off.confirm }).click();
     await webhook.getByText(settings.webhook.status.off).waitFor();
     await expect.poll(focused).toContain(settings.webhook.title);
     await openSettings(page, "/settings/connections");

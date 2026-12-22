@@ -4,7 +4,8 @@ import { useTranslations } from "use-intl";
 import type { PowerView, SettingsPage } from "@ganger/app/settings/model";
 import type { LogSettingsView } from "@ganger/app/diagnostics/model";
 import { LogSection, type LogActions } from "./log-section";
-import { AutoSaveStatusText, RevertedMessage, useAutoSave } from "./row-state";
+import { RevertedMessage, useAutoSave } from "./row-state";
+import { SaveStatusText } from "./save-status-text";
 import type { UnsavedGuard } from "./navigation-guard";
 import { SettingsFrame, withSettingsEditors } from "./settings-frame";
 import type { SettingsActions } from "./settings-screen";
@@ -52,10 +53,13 @@ function PowerRow({ power, actions }: { power: PowerView; actions: SettingsActio
       labelFor={switchId}
       disabled={!power.available}
       info={
-        <InfoTip label={t("infoLabel", { label: t("power.toggle") })} content={t("power.info")} />
+        <InfoTip
+          label={t("infoLabel", { label: t("power.toggle") })}
+          content={`${t("power.info")} ${t("power.detail")}`}
+        />
       }
-      detail={power.available ? t("power.detail") : t("power.unavailable")}
-      status={<AutoSaveStatusText status={autoSave.status} />}
+      {...(power.available ? {} : { detail: t("power.unavailable") })}
+      status={<SaveStatusText status={autoSave.status} />}
       control={
         <Switch
           id={switchId}

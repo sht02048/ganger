@@ -126,9 +126,11 @@ export function HumanCheckRequest({
 
 export function HumanCheckAnswer({
   body,
+  placement = "page",
   onSend,
 }: {
   body: string;
+  placement?: "page" | "panel";
   onSend: (decision: HumanCheckDecision, note: string) => Promise<void>;
 }) {
   const t = useTranslations("question.humanCheck");
@@ -150,6 +152,32 @@ export function HumanCheckAnswer({
       },
     );
   };
+  const confirm = (
+    <Button
+      key="confirmed"
+      variant="primary"
+      disabled={blocked}
+      busy={{ active: sending === "confirmed", label: t("sending") }}
+      onClick={() => {
+        send("confirmed");
+      }}
+    >
+      {t("confirm")}
+    </Button>
+  );
+  const requestChanges = (
+    <Button
+      key="changes-requested"
+      variant="secondary"
+      disabled={blocked}
+      busy={{ active: sending === "changes-requested", label: t("sending") }}
+      onClick={() => {
+        send("changes-requested");
+      }}
+    >
+      {t("requestChanges")}
+    </Button>
+  );
   return (
     <div data-human-check {...stylex.props(styles.stack)}>
       <HumanCheckRequest body={body} />
@@ -159,25 +187,8 @@ export function HumanCheckAnswer({
       >
         <Textarea name="note" value={note} onValueChange={setNote} />
       </Field>
-      <Actions>
-        <Button
-          variant="primary"
-          disabled={blocked}
-          onClick={() => {
-            send("confirmed");
-          }}
-        >
-          {sending === "confirmed" ? t("sending") : t("confirm")}
-        </Button>
-        <Button
-          variant="secondary"
-          disabled={blocked}
-          onClick={() => {
-            send("changes-requested");
-          }}
-        >
-          {sending === "changes-requested" ? t("sending") : t("requestChanges")}
-        </Button>
+      <Actions placement={placement === "panel" ? "end" : "start"}>
+        {placement === "panel" ? [requestChanges, confirm] : [confirm, requestChanges]}
       </Actions>
       {failed ? (
         <Text variant="ui" tone="problem" as="p" role="alert">

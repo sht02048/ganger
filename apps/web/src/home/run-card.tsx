@@ -248,8 +248,7 @@ function useCardParts(
                   variant="secondary"
                   block
                   aria-describedby={titleId}
-                  aria-disabled={sending}
-                  aria-busy={sending}
+                  busy={{ active: sending, label: t("resuming") }}
                   onClick={() => onControl("resume")}
                 >
                   {t("resume")}
@@ -304,6 +303,21 @@ function useCardParts(
             detail: t("permission", { command: input.detail }),
             meta: input.denied ? t("denied") : runner,
             ...time,
+            ...(input.denied
+              ? {}
+              : {
+                  actionFullWidth: true,
+                  action: (
+                    <Button
+                      variant="secondary"
+                      block
+                      aria-describedby={titleId}
+                      onClick={() => onOpen("answer")}
+                    >
+                      {t("deny")}
+                    </Button>
+                  ),
+                }),
           };
       }
       return {};

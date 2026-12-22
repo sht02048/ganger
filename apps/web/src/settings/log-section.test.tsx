@@ -73,5 +73,9 @@ describe("Settings 로그와 진단 구역(0134)", () => {
     expect(text(html)).toContain(settings.logs.unavailable);
     expect(text(html)).not.toContain(settings.logs.folder);
     expect(html).toMatch(/role="switch"[^>]*disabled=""|disabled=""[^>]*role="switch"/);
+    expect(text(html)).toContain(settings.logs.debugUnavailable);
+    expect(html).toMatch(
+      new RegExp(`role="tooltip"[^>]*hidden=""[^>]*>[^<]*${settings.logs.debugDetail}`),
+    );
   });
 });

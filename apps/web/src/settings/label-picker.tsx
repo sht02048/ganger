@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { Select, Text } from "@ganger/ui";
+import { Button, Dialog, Select, Text } from "@ganger/ui";
 import type { SelectOption } from "@ganger/ui";
 import { size, space } from "@ganger/ui/tokens.stylex";
 import { useId, useState } from "react";
@@ -9,6 +9,7 @@ import type { Choice, ConnectionLabel } from "@ganger/app/settings/model";
 import { ReloadFromTracker, useLabelCreatedToast } from "./mapping-editor";
 import { useReason } from "./settings-screen";
 import type { ActionResult, SettingsActions } from "./settings-screen";
+import { SaveStatusText } from "./save-status-text";
 import { useSyncedSave } from "./synced-save";
 
 export const CREATE_LABEL = "\u0000create";
@@ -70,6 +71,7 @@ export function AutoAssignLabelPicker({
   onSaved,
   selectLabel,
   showReload = true,
+  confirmChange = false,
 }: {
   ws: string;
   label: ConnectionLabel;
@@ -77,13 +79,14 @@ export function AutoAssignLabelPicker({
   onSaved?: () => void;
   selectLabel: string;
   showReload?: boolean;
+  confirmChange?: boolean;
 }) {
   const t = useTranslations("settings.label");
-  const ts = useTranslations("settings.mapping.status");
   const labelReason = useLabelReason();
   const toast = useLabelCreatedToast();
   const goneId = useId();
   const [extra, setExtra] = useState<Choice | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
   const [creating, setCreating] = useState<
     { kind: "idle" } | { kind: "sending" } | { kind: "failed"; reason: string }
   >({ kind: "idle" });
@@ -136,14 +139,6 @@ export function AutoAssignLabelPicker({
     );
   };
 
-  const statusText =
-    creating.kind === "sending"
-      ? t("creating")
-      : creating.kind === "failed"
-        ? t("createFailedStatus")
-        : save.status === "idle"
-          ? null
-          : ts(save.status);
   const failureText =
     creating.kind === "failed"
       ? creating.reason === "rejected"
@@ -159,8 +154,37 @@ export function AutoAssignLabelPicker({
         : null;
   const problem = creating.kind === "failed" || save.status === "reverted";
 
+  const apply = (value: string) => {
+    setCreating({ kind: "idle" });
+    if (value === CREATE_LABEL) createOrPick();
+    else save.choose(value);
+  };
+
   return (
     <div {...stylex.props(styles.picker)}>
+      <Dialog
+        open={asking !== null}
+        onOpenChange={(open) => {
+          if (!open) setAsking(null);
+        }}
+        title={t("confirmTitle")}
+        description={t("confirmBody")}
+        actions={
+          <>
+            <Button onClick={() => setAsking(null)}>{t("confirmKeep")}</Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                const value = asking;
+                setAsking(null);
+                if (value !== null) apply(value);
+              }}
+            >
+              {t("confirmChange")}
+            </Button>
+          </>
+        }
+      />
       <div {...stylex.props(styles.controls)}>
         <span {...stylex.props(styles.select)}>
           <Select
@@ -169,16 +193,19 @@ export function AutoAssignLabelPicker({
             options={options}
             value={save.draft}
             onValueChange={(value) => {
-              setCreating({ kind: "idle" });
-              if (value === CREATE_LABEL) createOrPick();
-              else save.choose(value);
+              if (confirmChange) setAsking(value);
+              else apply(value);
             }}
             placeholder={t("choose")}
           />
         </span>
-        <Text variant="meta" role="status" {...(problem ? { tone: "problem" } : {})}>
-          {statusText}
-        </Text>
+        {creating.kind === "idle" ? (
+          <SaveStatusText live status={save.status} />
+        ) : (
+          <Text variant="meta" role="status" {...(problem ? { tone: "problem" } : {})}>
+            {creating.kind === "sending" ? t("creating") : t("createFailedStatus")}
+          </Text>
+        )}
         {showReload ? <ReloadFromTracker onReload={actions.reloadFromTracker} /> : null}
       </div>
       {label.labels.ok ? null : (

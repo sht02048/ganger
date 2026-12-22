@@ -64,10 +64,10 @@ export function Menu({
         )}
       </MenuTrigger>
       <MenuContent
-        side={rail ? "right" : "bottom"}
-        align={icon ? "end" : "start"}
+        side={rail ? "right" : icon ? "left" : "bottom"}
+        align="start"
         sideOffset={rail ? 8 : 4}
-        className={cx(popupStyles.content)}
+        className={cx(popupStyles.content, icon && styles.iconContent)}
       >
         {children}
       </MenuContent>
@@ -94,6 +94,7 @@ export function MenuItem({ value, children, onSelect, disabled, tone }: MenuItem
       className={(s) =>
         cx(
           popupStyles.item,
+          styles.item,
           s.highlighted && popupStyles.highlighted,
           danger && styles.dangerItem,
           s.disabled && popupStyles.disabled,
@@ -133,6 +134,7 @@ export function MenuRadioOption({ value, children }: { value: string; children: 
       className={(s) =>
         cx(
           popupStyles.item,
+          styles.item,
           s.highlighted && popupStyles.highlighted,
           s.checked && popupStyles.selected,
         )
@@ -151,6 +153,8 @@ export function MenuSeparator({ strong = false }: { strong?: boolean }) {
 }
 
 const styles = stylex.create({
+  item: { height: size.control },
+  iconContent: { minWidth: `max(var(--anchor-width, 0px), ${size.menuMinWidth})` },
   dangerItem: { color: colors.problem },
   trigger: {
     display: "flex",

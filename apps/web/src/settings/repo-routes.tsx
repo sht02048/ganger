@@ -11,6 +11,7 @@ import {
   MenuItem,
   MoreIcon,
   PickerPopover,
+  PlusIcon,
   Select,
   Text,
   VisuallyHidden,
@@ -79,7 +80,12 @@ export function RepoAdd({
   return (
     <span ref={holderRef} {...stylex.props(styles.add)}>
       <PickerPopover
-        trigger={first ? t("addFirst") : t("add")}
+        trigger={
+          <>
+            <PlusIcon />
+            {first ? t("addFirst") : t("add")}
+          </>
+        }
         label={
           first
             ? t("addFirstLabel", { project: bound.project.name })
@@ -111,6 +117,7 @@ export interface RepoRouteRow {
   name: string;
   github: string | null;
   status: SaveStatus;
+  unsaved: boolean;
   failureLine: ReactNode;
   actionRef: (node: HTMLSpanElement | null) => void;
   onLabel: (labelId: string | null) => void;
@@ -160,7 +167,11 @@ function RouteRow({ row }: { row: RepoRouteRow & Partial<LabelContext> }) {
               {name}
             </Text>
             {repo.isDefault ? <Chip strong>{t("default")}</Chip> : null}
-            <SaveStatusText status={row.status} />
+            {row.unsaved ? (
+              <Text variant="meta">{t("unsavedRow")}</Text>
+            ) : (
+              <SaveStatusText live status={row.status} />
+            )}
           </span>
           {row.github === null ? null : (
             <Text variant="meta" mono wrap="anywhere">

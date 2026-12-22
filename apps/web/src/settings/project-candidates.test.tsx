@@ -169,4 +169,10 @@ describe("넣기 목록 화면(0239)", () => {
     expect(row("Billing")).toContain("+1팀");
     expect(row("Billing")).toContain("<button");
   });
+
+  it("후보 줄의 버튼은 더하기이고 접근성 이름에 프로젝트 이름이 붙는다(F9)", () => {
+    const html = render([acme]);
+    expect(html).toMatch(/<button[^>]*aria-label="Billing 더하기"[^>]*>(<span[^>]*>)*더하기</);
+    expect(html).toMatch(/aria-label="Docs 더하기"/);
+  });
 });

@@ -73,6 +73,12 @@ import {
   showToast,
   statusTone,
   type PillStatus,
+  type SaveState,
+  Expand,
+  SaveStatus,
+  SettingsEditorActions,
+  SettingsGroup,
+  SettingsRow,
   useIssueGroupMotion,
 } from "@ganger/ui";
 import { colors, fontWeight, radius, size, space } from "@ganger/ui/tokens.stylex";
@@ -225,6 +231,75 @@ function ChoiceListPreview() {
           onSelect={() => {}}
         />
       </ChoiceList>
+    </div>
+  );
+}
+
+function SaveFeedbackPreview() {
+  const t = useTranslations("ds.saveFeedback");
+  const [state, setState] = useState<SaveState>("idle");
+  const [open, setOpen] = useState(false);
+  const run = (ok: boolean) => {
+    setState("saving");
+    setTimeout(() => setState(ok ? "saved" : "reverted"), 600);
+  };
+  return (
+    <div {...stylex.props(styles.choiceListDemo)}>
+      <SettingsGroup>
+        <SettingsRow
+          label={t("row")}
+          value={t("value")}
+          status={
+            <SaveStatus
+              state={state}
+              labels={{ saving: t("saving"), saved: t("saved"), reverted: t("reverted") }}
+            />
+          }
+          control={
+            <Actions>
+              <Button onClick={() => run(true)}>{t("save")}</Button>
+              <Button onClick={() => run(false)}>{t("fail")}</Button>
+            </Actions>
+          }
+          message={
+            state === "reverted" ? (
+              <Text variant="meta" as="p" tone="problem">
+                {t("reason")}
+              </Text>
+            ) : null
+          }
+        />
+        <SettingsRow
+          label={t("editorRow")}
+          control={
+            open ? undefined : (
+              <Button variant="ghost" aria-expanded={false} onClick={() => setOpen(true)}>
+                {t("open")}
+              </Button>
+            )
+          }
+          expanded={
+            open ? (
+              <>
+                <Text variant="meta" as="p">
+                  {t("editorBody")}
+                </Text>
+                <SettingsEditorActions footer={<Text variant="meta">{t("footer")}</Text>}>
+                  <Button onClick={() => setOpen(false)}>{t("close")}</Button>
+                  <Button variant="primary" onClick={() => setOpen(false)}>
+                    {t("submit")}
+                  </Button>
+                </SettingsEditorActions>
+              </>
+            ) : null
+          }
+        />
+      </SettingsGroup>
+      <Expand open={open}>
+        <Text variant="meta" as="p">
+          {t("editorBody")}
+        </Text>
+      </Expand>
     </div>
   );
 }
@@ -754,6 +829,12 @@ export function ComponentSections() {
         </Section>
       </div>
 
+      <div id="saveFeedback">
+        <Section title={t("nav.saveFeedback")} note={t("saveFeedback.note")}>
+          <SaveFeedbackPreview />
+        </Section>
+      </div>
+
       <div id="dependencyGraph">
         <Section title={t("nav.dependencyGraph")} note={t("dependencyGraph.note")}>
           <Demo>
@@ -816,6 +897,15 @@ export function ComponentSections() {
         <Section title={t("nav.toast")} note={t("toast.note")}>
           <Demo>
             <Button onClick={() => showToast(t("toast.message"))}>{t("toast.trigger")}</Button>
+            <Button
+              onClick={() =>
+                showToast(t("toast.undoMessage"), {
+                  action: { label: t("toast.undo"), onAction: () => {} },
+                })
+              }
+            >
+              {t("toast.undoTrigger")}
+            </Button>
           </Demo>
           <Text variant="meta">{t("toast.pinnedNote")}</Text>
           <Demo>

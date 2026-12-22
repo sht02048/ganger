@@ -229,8 +229,21 @@ export function PanelFooter({ children }: { children: ReactNode }) {
   return <div {...stylex.props(styles.panelFoot)}>{children}</div>;
 }
 
-export function Actions({ children }: { children: ReactNode }) {
-  return <div {...stylex.props(styles.actions)}>{children}</div>;
+export function Actions({
+  placement = "start",
+  children,
+}: {
+  placement?: "start" | "end";
+  children: ReactNode;
+}) {
+  return (
+    <div
+      data-actions={placement}
+      {...stylex.props(styles.actions, placement === "end" && styles.actionsEnd)}
+    >
+      {children}
+    </div>
+  );
 }
 
 const LIST_STACKED = "@container (max-width: 959px)";
@@ -428,4 +441,5 @@ const styles = stylex.create({
     borderTopColor: colors.borderSubtle,
   },
   actions: { display: "flex", flexWrap: "wrap", gap: space.s2 },
+  actionsEnd: { alignItems: "flex-start", justifyContent: "flex-end" },
 });

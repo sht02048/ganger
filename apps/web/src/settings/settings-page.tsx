@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import {
   Button,
   SettingsGroup,
+  buttonStyles,
   SettingsRow,
   focusStyles,
   type SettingsLinkRowRenderProps,
@@ -142,6 +143,11 @@ export function NoWorkspace({
     </SettingsGroup>
   );
 }
+
+export const actionLinkProps = {
+  ...stylex.props(...buttonStyles("ghost")),
+  "data-variant": "ghost",
+};
 
 export function ChangeButton({
   edit,

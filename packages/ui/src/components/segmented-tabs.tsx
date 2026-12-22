@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Tabs as SdkTabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import type { ReactNode } from "react";
 import { cx } from "../cx";
-import { colors, fontSize, fontWeight, motion, radius, space } from "../tokens.stylex";
+import { colors, fontSize, fontWeight, motion, radius, size, space } from "../tokens.stylex";
 import { touchTargetStyles } from "./touch-target";
 
 export interface SegmentedTabsItem<T extends string> {
@@ -68,7 +68,7 @@ const styles = stylex.create({
     flexWrap: "wrap",
     maxWidth: "100%",
     gap: space.px2,
-    padding: space.px2,
+    padding: 0,
     borderRadius: radius.control,
     backgroundColor: colors.bgInset,
   },
@@ -77,10 +77,10 @@ const styles = stylex.create({
     flexShrink: 0,
     alignItems: "center",
     gap: space.px6,
-    height: 28,
+    height: size.control,
     paddingInline: space.s3,
     borderWidth: 0,
-    borderRadius: radius.pill,
+    borderRadius: radius.control,
     backgroundColor: { default: "transparent", ":hover": colors.bgHover },
     color: { default: colors.textTertiary, ":hover": colors.textSecondary },
     font: "inherit",

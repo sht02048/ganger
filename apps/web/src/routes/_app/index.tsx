@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { createTranslator } from "use-intl";
 import { toRunId } from "@ganger/core";
+import type { RunId } from "@ganger/core";
 import { z } from "zod";
 import { useFreshnessValue } from "../../change-events/subscription";
 import { useAgedHomePage } from "../../home/aged-page";
@@ -46,13 +47,16 @@ function HomeRoute() {
   const { view, run } = Route.useSearch();
   const navigate = Route.useNavigate();
   const actions = useDashboardActions();
-  const clearOpenRun = useCallback(() => {
-    void navigate({
-      search: (prev) => ({ ...prev, run: undefined }),
-      replace: true,
-      resetScroll: false,
-    });
-  }, [navigate]);
+  const changeOpenRun = useCallback(
+    (runId: RunId | undefined) => {
+      void navigate({
+        search: (prev) => ({ ...prev, run: runId }),
+        replace: true,
+        resetScroll: false,
+      });
+    },
+    [navigate],
+  );
   return (
     <ScreenMessages messages={homeMessages}>
       <HomeScreen
@@ -75,8 +79,9 @@ function HomeRoute() {
         onLoadInputHistory={actions.onLoadInputHistory}
         onLoadTimeline={actions.onLoadTimeline}
         onClearTodo={actions.onClearTodo}
+        onCancel={actions.onCancel}
         openRunId={run === undefined ? undefined : toRunId(run)}
-        onOpenRunShown={clearOpenRun}
+        onOpenRunChange={changeOpenRun}
         stale={stale}
       />
     </ScreenMessages>

@@ -10,6 +10,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
+import { Expand } from "./expand";
 import { focusStyles } from "./focus";
 import { CheckIcon, ChevronRightIcon } from "./icons";
 import { StepMarker } from "./steps";
@@ -479,7 +480,9 @@ export function SettingsRow({
       {message === undefined || message === null ? null : (
         <div {...stylex.props(styles.message)}>{message}</div>
       )}
-      {open ? <div {...stylex.props(styles.editor)}>{expanded}</div> : null}
+      <Expand open={open}>
+        <div {...stylex.props(styles.editor)}>{expanded}</div>
+      </Expand>
     </div>
   );
 }
@@ -563,7 +566,9 @@ export function SettingsFieldRow({
               )}
             </span>
           )}
-          {hasBelow ? <span {...stylex.props(styles.fieldBelow)}>{below}</span> : null}
+          <Expand open={hasBelow}>
+            <span {...stylex.props(styles.fieldBelow)}>{below}</span>
+          </Expand>
         </span>
       )}
       <span {...stylex.props(styles.fieldAction)}>
@@ -600,6 +605,29 @@ export function SettingsFieldRow({
     );
   }
   return <div {...common}>{content}</div>;
+}
+
+export interface SettingsEditorActionsProps {
+  footer?: ReactNode;
+  sticky?: boolean;
+  children: ReactNode;
+}
+
+export function SettingsEditorActions({
+  footer,
+  sticky = false,
+  children,
+}: SettingsEditorActionsProps) {
+  const hasFooter = footer !== undefined && footer !== null;
+  return (
+    <div
+      data-editor-actions=""
+      {...stylex.props(styles.editorActions, sticky && styles.editorActionsSticky)}
+    >
+      {hasFooter ? <span {...stylex.props(styles.editorActionsFooter)}>{footer}</span> : null}
+      <span {...stylex.props(styles.editorActionsButtons)}>{children}</span>
+    </div>
+  );
 }
 
 export function SettingsSteps({ label, children }: { label: string; children: ReactNode }) {
@@ -998,6 +1026,23 @@ const styles = stylex.create({
     paddingBlock: space.s4,
     paddingInline: { default: space.s5, [breakpoints.settingsRowStacked]: space.s4 },
   },
+  editorActions: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    columnGap: space.s3,
+    rowGap: space.s2,
+  },
+  editorActionsSticky: {
+    position: "sticky",
+    bottom: 0,
+    zIndex: 1,
+    paddingBlock: space.s3,
+    backgroundColor: colors.bgCardHover,
+  },
+  editorActionsFooter: { display: "inline-flex", alignItems: "center", gap: space.s1, minWidth: 0 },
+  editorActionsButtons: { display: "flex", gap: space.s2, marginInlineStart: "auto" },
   rowOpen: {
     backgroundColor: colors.bgCardHover,
     scrollMarginTop: { default: space.s8, [breakpoints.settingsNavTop]: NAV_TOP_HEIGHT },

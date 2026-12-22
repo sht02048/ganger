@@ -11,6 +11,7 @@ import type { ReactNode, RefObject } from "react";
 import { cx } from "../cx";
 import { windowRegion } from "../window-frame";
 import { buttonStyles } from "./button";
+import { focusStyles } from "./focus";
 import { textStyles } from "./text";
 import { useToastClearance } from "./toast";
 import { colors, fontSize, lineHeight, motion, shadow, size, space } from "../tokens.stylex";
@@ -51,7 +52,7 @@ export function Sheet({
       <DialogBackdrop {...windowRegion("no-drag")} className={cx(styles.backdrop)} />
       <DialogContent
         {...windowRegion("no-drag")}
-        {...(initialFocus === undefined ? {} : { initialFocus })}
+        initialFocus={initialFocus ?? SHEET_TITLE}
         {...(finalFocus === undefined ? {} : { finalFocus })}
         className={cx(styles.content)}
       >
@@ -62,7 +63,13 @@ export function Sheet({
           </DialogClose>
         </div>
         <div {...stylex.props(styles.titleBlock)}>
-          <DialogTitle className={cx(textStyles("panel"), styles.title)}>{title}</DialogTitle>
+          <DialogTitle
+            tabIndex={-1}
+            data-sheet-title=""
+            className={cx(textStyles("panel"), focusStyles.ring, styles.title)}
+          >
+            {title}
+          </DialogTitle>
           {subtitle === undefined ? null : <p {...stylex.props(styles.subtitle)}>{subtitle}</p>}
         </div>
         {children}
@@ -70,6 +77,8 @@ export function Sheet({
     </SdkDialog>
   );
 }
+
+const SHEET_TITLE = "[data-sheet-title]";
 
 type SheetPhase = "closed" | "open" | "closing";
 

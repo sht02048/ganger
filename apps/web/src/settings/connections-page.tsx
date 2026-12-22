@@ -12,7 +12,7 @@ import {
   SettingsSection,
   StatusPill,
   Text,
-  linkStyles,
+  PlusIcon,
 } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -31,15 +31,17 @@ import { GITHUB_TOKEN_URL, LINEAR_API_KEY_URL } from "../onboarding/model";
 import { AddConnectionSheet } from "./add-connection-sheet";
 import { ConnectionNameRow } from "./connection-detail";
 import { ExternalLink, useCredentialReason } from "./credential-forms";
-import { EditableRow, useSavedStatus } from "./editable-row";
+import { EditableRow } from "./editable-row";
 import { GitHubAuthPanel, usableGhAccounts, useGitHubSourceDetail } from "./github-auth";
 import type { UnsavedGuard } from "./navigation-guard";
-import { useInlineEdit } from "./row-state";
+import { useInlineEdit, useRowSaved } from "./row-state";
+import { SaveStatusText } from "./save-status-text";
 import { SettingsFrame, withSettingsEditors } from "./settings-frame";
 import {
   ChangeButton,
   FocusFirst,
   WEBHOOK_ADDRESS_ROW_ID,
+  actionLinkProps,
   useConnectionWebhookDetail,
   type RenderSettingsLink,
 } from "./settings-page";
@@ -76,11 +78,27 @@ function ConnectionsPage({
   const { connections, addresses } = page.install;
   return (
     <SettingsFrame title={t("pages.connections")} nav={nav}>
+      <SettingsSection id="shared" title={t("connections.shared")}>
+        <SettingsGroup>
+          <WebhookAddressRow
+            address={addresses.webhookAddress}
+            checked={addresses.webhookAddressChecked}
+            setup={setup}
+            actions={actions}
+          />
+        </SettingsGroup>
+      </SettingsSection>
       <SettingsSection
         id="linear"
         title={t("connections.linear")}
         actions={
-          <Button ref={addRef} aria-haspopup="dialog" onClick={() => setAdding(true)}>
+          <Button
+            ref={addRef}
+            aria-haspopup="dialog"
+            aria-label={t("connections.addLabel")}
+            onClick={() => setAdding(true)}
+          >
+            <PlusIcon />
             {t("connections.add")}
           </Button>
         }
@@ -107,16 +125,6 @@ function ConnectionsPage({
           unread={page.install.unreadPrRuns}
           actions={actions}
         />
-      </SettingsSection>
-      <SettingsSection id="shared" title={t("connections.shared")}>
-        <SettingsGroup>
-          <WebhookAddressRow
-            address={addresses.webhookAddress}
-            checked={addresses.webhookAddressChecked}
-            setup={setup}
-            actions={actions}
-          />
-        </SettingsGroup>
       </SettingsSection>
       <AddConnectionSheet
         open={adding}
@@ -145,6 +153,7 @@ function WebhookAddressRow({
 }) {
   const t = useTranslations("settings");
   const edit = useInlineEdit("webhook-address");
+  const saved = useRowSaved();
   const labelId = useId();
   const label = t("connections.webhookAddress");
   return (
@@ -164,6 +173,7 @@ function WebhookAddressRow({
       }
       detailMono={address !== null && checked}
       detailTone={address !== null && !checked ? "problem" : "default"}
+      status={<SaveStatusText status={saved.status} />}
       control={
         edit.open ? undefined : (
           <ChangeButton
@@ -181,7 +191,10 @@ function WebhookAddressRow({
               setup={setup}
               actions={actions}
               onClose={edit.close}
-              onSaved={edit.close}
+              onSaved={() => {
+                saved.show();
+                edit.close();
+              }}
             />
           </FocusFirst>
         ) : null
@@ -192,13 +205,7 @@ function WebhookAddressRow({
 
 export function useSecretHintText(): (hint: SecretHint | null, none: string) => string {
   const t = useTranslations("settings.connections");
-  const time = useTime();
-  return (hint, none) => {
-    if (hint === null) return none;
-    if (hint.last4 === "") return t("keySaved");
-    if (hint.savedAt === null) return t("keyValueNoDate", { last4: hint.last4 });
-    return t("keyValue", { last4: hint.last4, date: time.monthDay(hint.savedAt) });
-  };
+  return (hint, none) => (hint === null ? none : t("keySaved"));
 }
 
 export function ConnectionStatus({ check }: { check: ConnectionCheckView | null }) {
@@ -239,7 +246,7 @@ function ConnectionBox({
   const nameEditId = `connection-name-${connection.id}`;
   const nameEdit = useInlineEdit(nameEditId);
   const menuRef = useRef<HTMLButtonElement>(null);
-  const renamed = useSavedStatus();
+  const renamed = useRowSaved();
   useFocusBackWhenClosed(nameEdit.open, menuRef);
   const webhookDetail = useConnectionWebhookDetail(connection, now);
   const keyLabel = t("connection.apiKey");
@@ -255,7 +262,7 @@ function ConnectionBox({
               <ConnectionStatus check={connection.lastCheck} />
             </span>
           }
-          status={renamed.visible ? t("saved") : null}
+          status={<SaveStatusText status={renamed.status} />}
           action={
             <span {...stylex.props(styles.headActions)}>
               <Button
@@ -306,16 +313,10 @@ function ConnectionBox({
             />
           }
           value={hintText(connection.apiKey, t("connections.keyNone"))}
-          valueMono={connection.apiKey !== null && connection.apiKey.last4 !== ""}
           input={{ kind: "secret", placeholder: t("credentials.keyPlaceholder") }}
           pending="checking"
           hint={
-            <span {...stylex.props(styles.hint)}>
-              {connection.apiKey === null || connection.apiKey.last4 === "" ? null : (
-                <span>{t("connections.keyHint", { last4: connection.apiKey.last4 })}</span>
-              )}
-              <ExternalLink href={LINEAR_API_KEY_URL}>{t("credentials.keyGuideLink")}</ExternalLink>
-            </span>
+            <ExternalLink href={LINEAR_API_KEY_URL}>{t("credentials.keyGuideLink")}</ExternalLink>
           }
           validate={(value) => (value.trim() === "" ? t("credentials.keyRequired") : null)}
           describeError={describe}
@@ -330,7 +331,7 @@ function ConnectionBox({
           action={renderLink(
             { kind: "connection", connectionId: connection.id },
             {
-              ...stylex.props(linkStyles("action"), styles.link),
+              ...actionLinkProps,
               "aria-label": webhookOff
                 ? t("connections.webhookOnLabel", { name: connection.name })
                 : t("connections.webhookSetupLabel", { name: connection.name }),
@@ -450,18 +451,10 @@ function GitHubRows({
               ? t("github.tokenNoneGh")
               : t("github.tokenNone"),
         )}
-        valueMono={token !== null && token.last4 !== ""}
         action={tokenSaved ? t("github.tokenChange") : t("github.tokenAdd")}
         input={{ kind: "secret", placeholder: t("credentials.tokenPlaceholder") }}
         pending="checking"
-        hint={
-          <span {...stylex.props(styles.hint)}>
-            {token === null || token.last4 === "" ? null : (
-              <span>{t("github.tokenHint", { last4: token.last4 })}</span>
-            )}
-            <ExternalLink href={GITHUB_TOKEN_URL}>{t("github.guideLink")}</ExternalLink>
-          </span>
-        }
+        hint={<ExternalLink href={GITHUB_TOKEN_URL}>{t("github.guideLink")}</ExternalLink>}
         validate={(value) => (value.trim() === "" ? t("credentials.tokenRequired") : null)}
         describeError={describe}
         save={(value) => actions.saveGitHubToken({ token: value.trim() })}
@@ -483,6 +476,4 @@ const styles = stylex.create({
     verticalAlign: "middle",
   },
   headActions: { display: "inline-flex", alignItems: "center", gap: space.s1 },
-  hint: { display: "inline-flex", flexWrap: "wrap", alignItems: "center", columnGap: space.s2 },
-  link: { display: "inline-flex", alignItems: "center", gap: space.px2 },
 });

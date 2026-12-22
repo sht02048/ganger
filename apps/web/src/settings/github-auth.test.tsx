@@ -82,13 +82,16 @@ describe("Settings GitHub 구역 (0204)", () => {
     expect(html).toMatch(/role="group" aria-labelledby="[^"]+"/);
     expect(html).not.toMatch(/<details[^>]*\sopen=""/);
     expect(shown).toContain("붙여 넣은 토큰도 저장해 뒀어요");
-    expect(buttonsOf(html).map((b) => [b.label, b.variant])).toEqual(
+    const buttons = buttonsOf(html).map((b) => [b.label, b.variant]);
+    expect(buttons).toEqual(
       expect.arrayContaining([
+        ["닫기", "secondary"],
         ["다시 확인", "secondary"],
-        ["닫기", "ghost"],
         ["확인하고 저장", "secondary"],
       ]),
     );
+    const order = buttons.map(([label]) => label);
+    expect(order.indexOf("닫기")).toBeLessThan(order.indexOf("다시 확인"));
   });
 
   it("B: gh 로그인이 없으면 gh auth login 명령과 복사·다시 확인을 보인다", () => {

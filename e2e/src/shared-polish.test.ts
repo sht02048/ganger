@@ -177,8 +177,11 @@ describe("토스트 움직임(브라우저, C02·C03)", () => {
     const entered = await page.evaluate(() => globalThis.toastMotion);
     for (const motion of entered) {
       expect(motion.kinds).not.toContain("CSSAnimation");
-      expect(motion.properties).toEqual(expect.arrayContaining(["opacity", "transform"]));
+      expect(motion.properties.length).toBeGreaterThan(0);
+      for (const property of motion.properties)
+        expect(["opacity", "transform"]).toContain(property);
     }
+    expect(entered[0]?.properties).toContain("transform");
 
     await dismissToastRecorded(page);
     const left = await page.evaluate(() =>
