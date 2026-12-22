@@ -34,6 +34,7 @@ import { useDesktopNavigation } from "./desktop-navigation";
 import { useNavigationPending } from "./navigation-pending";
 import { useFreshnessValue } from "../change-events/subscription";
 import { FreshnessNotice, framePending } from "./freshness-notice";
+import { SETTINGS_PAGE_PATHS, settingsHomePage } from "../settings/settings-page";
 
 const mainItems = navShortcuts.filter((item) => item.screen !== "settings");
 const bottomItems = navShortcuts.filter((item) => item.screen === "settings");
@@ -89,6 +90,7 @@ export function AppShell({
                   <li key={item.screen}>
                     <RailLink
                       item={item}
+                      to={railPathOf(item, workspace.kind)}
                       current={isCurrent(item.path)}
                       badge={badgeOf(item.screen)}
                       showShortcut={inDesktopApp}
@@ -120,14 +122,20 @@ interface RailBadge {
 
 const RAIL_LINK_SELF_ONLY = { exact: true, includeSearch: false } as const;
 
+function railPathOf(item: NavShortcut, view: WorkspaceChoice["kind"]): string {
+  return item.screen === "settings" ? SETTINGS_PAGE_PATHS[settingsHomePage(view)] : item.path;
+}
+
 function RailLink({
   item,
+  to,
   current,
   badge,
   showShortcut,
   linkRef,
 }: {
   item: NavShortcut;
+  to: string;
   current: boolean;
   badge: RailBadge | null;
   showShortcut: boolean;
@@ -150,7 +158,7 @@ function RailLink({
       render={
         <Link
           ref={linkRef}
-          to={item.path}
+          to={to}
           activeOptions={RAIL_LINK_SELF_ONLY}
           {...(current ? { "aria-current": "page", "data-rail-current": "" } : {})}
           {...stylex.props(railLinkStyles(current))}

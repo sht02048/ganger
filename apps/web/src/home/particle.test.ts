@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { endsWithFinalConsonant, subjectParticle } from "./particle";
+import { directionParticle, endsWithFinalConsonant, subjectParticle } from "./particle";
 
 describe("조사 고르기", () => {
   it("한글은 마지막 글자의 받침으로 고른다", () => {
@@ -29,5 +29,18 @@ describe("조사 고르기", () => {
   it("읽을 글자가 없으면 받침 없는 쪽을 고른다", () => {
     expect(endsWithFinalConsonant("")).toBe(false);
     expect(endsWithFinalConsonant("...")).toBe(false);
+  });
+
+  it("로·으로는 받침이 없거나 ㄹ 받침이면 로, 다른 받침이면 으로를 고른다", () => {
+    expect(directionParticle("bug")).toBe("ro");
+    expect(directionParticle("ganger")).toBe("ro");
+    expect(directionParticle("api")).toBe("ro");
+    expect(directionParticle("label")).toBe("ro");
+    expect(directionParticle("버그")).toBe("ro");
+    expect(directionParticle("서버실")).toBe("ro");
+    expect(directionParticle("빌드 명령")).toBe("euro");
+    expect(directionParticle("design")).toBe("euro");
+    expect(directionParticle("v7")).toBe("ro");
+    expect(directionParticle("v3")).toBe("euro");
   });
 });

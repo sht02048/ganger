@@ -163,7 +163,7 @@
     "trail": "<projects></projects> › {connection} 연결",
     "noRunnerRepos": "러너에 더한 저장소가 아직 없어요",
     "noRunnerReposDetail": "Runners에서 러너에 저장소를 더하면 여기서 고를 수 있어요. 고른 에이전트는 그대로 둬요.",
-    "progressAdded": "{project} 트래커 프로젝트를 넣었어요.",
+    "progressAdded": "{project} 트래커 프로젝트를 더했어요.",
     "progressNext": "{missing, select, repo {저장소를} agent {에이전트를} other {저장소와 에이전트를}} 고르면 티켓을 맡길 수 있어요",
     "progressReady": "티켓을 맡길 수 있어요",
     "progressAgent": "에이전트 {done, select, true {✓} other {아직}}",
@@ -593,9 +593,9 @@
     "repoLabelUsed": "{name} · {repo} 저장소를 가르는 라벨이라 고를 수 없어요",
     "repoLabelRejected": "그 라벨은 Mapping에서 저장소를 가르는 데 쓰고 있어요. 다른 라벨을 고르거나 Mapping에서 라벨을 떼어 주세요.",
     "confirmTitle": "바로 할당 라벨을 바꿀까요?",
-    "confirmBody": "이 라벨이 붙은 티켓이 바로 할당돼요.",
+    "confirmBody": "{name} 라벨이 붙은 티켓이 바로 할당돼요.",
     "confirmKeep": "그대로 두기",
-    "confirmChange": "라벨 바꾸기"
+    "confirmChange": "{name}{particle, select, euro {으로} other {로}} 바꾸기"
   },
   "changeLabel": "{label} {action}",
   "revertedRetry": "저장하지 못해 되돌렸어요. 다시 해 주세요.",
@@ -951,6 +951,9 @@
     "save": "저장",
     "saving": "저장하는 중…",
     "discard": "버리고 옮기기",
-    "keep": "계속 고치기"
+    "keep": "계속 고치기",
+    "saved": "{label}{final, select, yes {을} other {를}} 저장했어요",
+    "needAgent": "에이전트를 고르면 저장할 수 있어요",
+    "needRepo": "저장소를 고르면 저장할 수 있어요"
   }
 }

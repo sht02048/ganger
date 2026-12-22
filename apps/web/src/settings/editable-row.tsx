@@ -110,7 +110,7 @@ export function EditableRow(props: EditableRowProps) {
     };
     return save(next).then(settle, () => settle({ ok: false, reason: "unknown" }));
   };
-  useReportUnsaved(edit.open && value !== initial, () => run(value));
+  useReportUnsaved(edit.open && value !== initial, () => run(value), undefined, { label });
   const submit = () => {
     if (sending) return;
     void run(value);
