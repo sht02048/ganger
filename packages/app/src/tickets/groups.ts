@@ -219,8 +219,12 @@ function matchesFilterInGroup(child: TicketView, filter: TicketFilter): boolean 
   return matchesFilter(child, filter);
 }
 
-export function groupedFilterCount(grouping: TicketGrouping, filter: TicketFilter): number {
-  const visible = visibleGrouping(grouping, filter, "");
+export function groupedFilterCount(
+  grouping: TicketGrouping,
+  filter: TicketFilter,
+  query = "",
+): number {
+  const visible = visibleGrouping(grouping, filter, query);
   return visible.groups.reduce(
     (count, { group, children }) =>
       count +

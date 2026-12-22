@@ -288,9 +288,12 @@ export function filterCounts(
   view: TicketListView,
   tickets: ReadonlyArray<TicketView>,
   grouping: TicketGrouping,
+  query = "",
 ): Record<TicketFilter, number> {
-  const counts = countByFilter(tickets);
+  const counts = countByFilter(tickets.filter((ticket) => matchesSearch(ticket, query)));
   if (view === "flat") return counts;
-  for (const filter of TICKET_FILTERS) counts[filter] = groupedFilterCount(grouping, filter);
+  for (const filter of TICKET_FILTERS) {
+    counts[filter] = groupedFilterCount(grouping, filter, query);
+  }
   return counts;
 }

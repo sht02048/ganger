@@ -12,6 +12,7 @@ import { useCallback, type MouseEvent, type ReactNode } from "react";
 import { cx } from "../cx";
 import { windowRegion } from "../window-frame";
 import { BusyLabels, buttonStyles, compactButtonStyle, type ButtonVariant } from "./button";
+import { RowControlsContext, useRowControlTabIndex } from "./row-controls";
 import {
   colors,
   fontSize,
@@ -80,6 +81,7 @@ export function Dialog({
     if (node === null) return undefined;
     return anchorAtOpenedTop(node);
   }, []);
+  const rowControl = useRowControlTabIndex();
   return (
     <SdkDialog
       {...(open === undefined ? {} : { open })}
@@ -89,6 +91,7 @@ export function Dialog({
     >
       {trigger === undefined ? null : (
         <DialogTrigger
+          {...rowControl}
           {...(triggerBusy === undefined
             ? {}
             : { "aria-busy": triggerBusy.active, "aria-disabled": triggerBusy.active })}
@@ -114,41 +117,43 @@ export function Dialog({
         </DialogTrigger>
       )}
       <DialogBackdrop {...windowRegion("no-drag")} className={cx(styles.backdrop)} />
-      <DialogContent
-        {...windowRegion("no-drag")}
-        {...(finalFocus === undefined ? {} : { finalFocus })}
-        {...(anchorTop ? { ref: anchor } : {})}
-        className={cx(
-          styles.content,
-          scrollBody && styles.contentFits,
-          wide && styles.contentWide,
-          anchorTop && styles.contentAnchored,
-          anchorTop && scrollBody && styles.contentAnchoredFits,
-        )}
-      >
-        <div {...stylex.props(styles.head)}>
-          <DialogTitle className={cx(styles.title)}>{title}</DialogTitle>
-          {description === undefined ? null : (
-            <DialogDescription
-              className={cx(styles.description, descriptionClamped && styles.descriptionClamped)}
-            >
-              {description}
-            </DialogDescription>
+      <RowControlsContext value={false}>
+        <DialogContent
+          {...windowRegion("no-drag")}
+          {...(finalFocus === undefined ? {} : { finalFocus })}
+          {...(anchorTop ? { ref: anchor } : {})}
+          className={cx(
+            styles.content,
+            scrollBody && styles.contentFits,
+            wide && styles.contentWide,
+            anchorTop && styles.contentAnchored,
+            anchorTop && scrollBody && styles.contentAnchoredFits,
           )}
-        </div>
-        {scrollBody ? (
-          <div
-            onFocus={(event) => event.target.scrollIntoView({ block: "nearest" })}
-            {...stylex.props(styles.body)}
-          >
-            {children}
+        >
+          <div {...stylex.props(styles.head)}>
+            <DialogTitle className={cx(styles.title)}>{title}</DialogTitle>
+            {description === undefined ? null : (
+              <DialogDescription
+                className={cx(styles.description, descriptionClamped && styles.descriptionClamped)}
+              >
+                {description}
+              </DialogDescription>
+            )}
           </div>
-        ) : (
-          children
-        )}
-        {status === undefined ? null : <div {...stylex.props(styles.status)}>{status}</div>}
-        <div {...stylex.props(styles.actions)}>{actions}</div>
-      </DialogContent>
+          {scrollBody ? (
+            <div
+              onFocus={(event) => event.target.scrollIntoView({ block: "nearest" })}
+              {...stylex.props(styles.body)}
+            >
+              {children}
+            </div>
+          ) : (
+            children
+          )}
+          {status === undefined ? null : <div {...stylex.props(styles.status)}>{status}</div>}
+          <div {...stylex.props(styles.actions)}>{actions}</div>
+        </DialogContent>
+      </RowControlsContext>
     </SdkDialog>
   );
 }

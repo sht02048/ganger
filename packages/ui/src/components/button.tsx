@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Button as SdkButton } from "@ui-sdk/react/button";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { cx, type StyleArg } from "../cx";
+import { useRowControlTabIndex } from "./row-controls";
 import { colors, fontSize, fontWeight, motion, radius, size, space } from "../tokens.stylex";
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost" | "check" | "answer";
@@ -45,9 +46,11 @@ export function Button({
       ? {}
       : { "aria-busy": busyNow || props["aria-busy"] === true, "aria-disabled": disabled };
   const handleClick = busyNow ? undefined : onClick;
+  const rowControl = useRowControlTabIndex();
   return (
     <SdkButton
       {...props}
+      {...rowControl}
       {...busyProps}
       data-variant={variant}
       {...(outlined === true ? { "data-outlined": "" } : {})}
