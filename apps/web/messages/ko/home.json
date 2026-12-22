@@ -100,7 +100,7 @@
       "paused": "{elapsed} 멈춰 있어요"
     },
     "openPr": "PR {pr} 보기",
-    "retry": "Tickets에서 다시 맡기기",
+    "retry": "다시 맡기기",
     "clearTodo": "확인했어요",
     "clearingTodo": "보내는 중…",
     "clearTodoFailed": "처리할 일에서 빼지 못했어요. 다시 눌러 주세요.",

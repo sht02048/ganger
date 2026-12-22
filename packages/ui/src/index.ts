@@ -462,6 +462,7 @@ export {
   Toaster,
   showToast,
   type PinnedToastProps,
+  type ToastActionOptions,
   type ToasterProps,
 } from "./components/toast";
 export {

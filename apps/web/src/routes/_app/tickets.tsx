@@ -1,6 +1,6 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { createTranslator } from "use-intl";
 import { z } from "zod";
 import { trackerProjectKey } from "@ganger/app/runs/conditions";
@@ -10,6 +10,10 @@ import { TICKET_VIEWS } from "@ganger/app/tickets/groups";
 import { ASSIGN_REJECT_REASONS, TICKET_FILTERS } from "@ganger/app/tickets/model";
 import type { AssignRejectReason } from "@ganger/app/tickets/model";
 import { INVALIDATED_KEYS } from "../../change-events/invalidation";
+import { homeMessages } from "../../home/messages";
+import { useDashboardActions } from "../../home/mutations";
+import { PanelRunSheet } from "../../home/panel-run-sheet";
+import { runPanelQuery } from "../../runs/queries";
 import { ScreenMessages, defaultLocale } from "../../i18n";
 import { ticketRunTarget } from "../../navigation/back-target";
 import { okOrThrow, rejectionReasonOf, toMutationError } from "../../query/mutation-error";
@@ -26,11 +30,15 @@ import {
   isAllView,
   shownWorkspaceId,
   useAllViewWorkspace,
+  workspaceQuery,
+  workspaceSearch,
 } from "../../shell/all-view";
 import { ticketsMessages } from "../../tickets/messages";
 import { TRACKER_KEY, ticketRunsQuery, trackerTicketsQuery } from "../../tickets/tickets-query";
 import { TicketsScreen } from "../../tickets/tickets-screen";
 import { ScreenError } from "../../shell/screen-error";
+
+const screenMessages = { ...homeMessages, ...ticketsMessages };
 
 const t = createTranslator({
   locale: defaultLocale,
@@ -50,6 +58,8 @@ export const Route = createFileRoute("/_app/tickets")({
     f: z.enum(TICKET_FILTERS).optional().catch(undefined),
     view: z.enum(TICKET_VIEWS).optional().catch(undefined),
     sel: z.string().optional(),
+    q: z.string().optional().catch(undefined),
+    run: z.string().optional().catch(undefined),
   }),
   beforeLoad: ({ search, context }) => {
     const target = allViewRedirect(
@@ -82,7 +92,7 @@ export const Route = createFileRoute("/_app/tickets")({
 
 function TicketsRoute() {
   const search = Route.useSearch();
-  const { f, view, sel } = search;
+  const { f, view, sel, q, run } = search;
   const shell = useShell();
   const ws = shownWorkspaceId(shell.workspaces, search);
   const allView = isAllView(search);
@@ -102,6 +112,12 @@ function TicketsRoute() {
     [navigate],
   );
   useAllViewWorkspace("tickets", search, shell.workspaces, replaceIn);
+  const { data: panelRun } = useQuery({
+    ...runPanelQuery(ws, run ?? ""),
+    enabled: run !== undefined,
+  });
+  const panelActions = useDashboardActions();
+  const runOpener = useRef<HTMLElement | null>(null);
   const assign = useMutation({
     mutationFn: async (input: AssignInput) =>
       okOrThrow<{ runId: string }, AssignRejectReason>(await assignTicket({ data: input })),
@@ -118,7 +134,7 @@ function TicketsRoute() {
       ),
   });
   return (
-    <ScreenMessages messages={ticketsMessages}>
+    <ScreenMessages messages={screenMessages}>
       <TicketsScreen
         page={page}
         {...(allView && ws !== undefined
@@ -157,7 +173,17 @@ function TicketsRoute() {
           });
         }}
         onOpenRun={(runId, place) => {
-          void navigate(ticketRunTarget(runId, search, place));
+          if (place !== "answer") {
+            void navigate(ticketRunTarget(runId, search));
+            return;
+          }
+          runOpener.current =
+            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          void navigate({
+            search: (prev) => ({ ...prev, run: runId }),
+            replace: true,
+            resetScroll: false,
+          });
         }}
         onOpenRuns={(ticket) => {
           void navigate({
@@ -179,12 +205,46 @@ function TicketsRoute() {
             resetScroll: false,
           });
         }}
+        onShowInProgress={(id) => {
+          void navigate({
+            search: (prev) => ({ ...prev, f: "in-progress", sel: id }),
+            replace: true,
+            resetScroll: false,
+          });
+        }}
+        query={q ?? ""}
+        onQueryChange={(next) => {
+          void navigate({
+            search: (prev) => ({ ...prev, q: next === "" ? undefined : next }),
+            replace: true,
+            resetScroll: false,
+          });
+        }}
         onReadBlockers={(ticket) =>
           getTicketBlockers({ data: { ws, connection: ticket.connection, key: ticket.key } })
         }
         onReread={async () => {
           await rereadTrackers();
           await queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
+        }}
+      />
+      <PanelRunSheet
+        selectedId={run}
+        panelRun={panelRun}
+        actions={panelActions}
+        onOpen={(id) => {
+          void navigate(ticketRunTarget(id, search));
+        }}
+        runHref={(id) =>
+          `/runs/${encodeURIComponent(id)}${workspaceQuery(workspaceSearch(search))}`
+        }
+        returnFocus={() => (runOpener.current?.isConnected === true ? runOpener.current : null)}
+        onClose={() => {
+          void navigate({
+            search: (prev) => ({ ...prev, run: undefined }),
+            replace: true,
+            resetScroll: false,
+          });
         }}
       />
     </ScreenMessages>
