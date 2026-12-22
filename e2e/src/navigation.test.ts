@@ -145,11 +145,27 @@ describe("원격에서 화면 옮기기(브라우저, 0122)", () => {
     await page.locator(PENDING_BAR_SELECTOR).waitFor({ state: "visible" });
     await expect.poll(() => page.locator("main").getAttribute("aria-busy")).toBe("true");
     await expect.poll(() => page.getByRole("status").first().innerText()).not.toBe("");
+    const dimmed = page.locator("main [data-pending-dim]");
+    await dimmed.waitFor();
+    const look = await dimmed.evaluate((node) => ({
+      pointerEvents: getComputedStyle(node).pointerEvents,
+      transition: `${getComputedStyle(node).transitionProperty} ${getComputedStyle(node).transitionDuration}`,
+      runsStillShown: node.querySelector("[data-list-tools]") !== null,
+    }));
+    expect(look).toEqual({
+      pointerEvents: "none",
+      transition: "opacity 0.15s",
+      runsStillShown: true,
+    });
+    await expect
+      .poll(() => dimmed.evaluate((node) => Number(getComputedStyle(node).opacity)))
+      .toBeLessThan(1);
     const sample = await navigation;
 
     expect(sample.ms).toBeGreaterThanOrEqual(TRACKER_DELAY_MS);
     await page.locator(PENDING_BAR_SELECTOR).waitFor({ state: "detached" });
     expect(await page.locator("main").getAttribute("aria-busy")).toBeNull();
+    expect(await page.locator("main [data-pending-dim]").count()).toBe(0);
   });
 });
 

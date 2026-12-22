@@ -6,6 +6,7 @@ import {
   Checklist,
   ChecklistItem,
   Chip,
+  ChipSwatch,
   DefinitionItem,
   DefinitionList,
   NumberedList,
@@ -384,9 +385,15 @@ function Chooser({
         <Text variant="title" id={questionId}>
           {t("choose.question")}
         </Text>
-        <span aria-hidden {...stylex.props(styles.inline)}>
-          <Chip tone="accent">{t("choose.you")}</Chip>
-          <Chip>{t("choose.ganger")}</Chip>
+        <span aria-hidden data-step-legend="" {...stylex.props(styles.inline)}>
+          <span {...stylex.props(styles.legendItem)}>
+            <ChipSwatch tone="accent" />
+            <Text variant="meta">{t("choose.you")}</Text>
+          </span>
+          <span {...stylex.props(styles.legendItem)}>
+            <ChipSwatch />
+            <Text variant="meta">{t("choose.ganger")}</Text>
+          </span>
         </span>
       </div>
       <RadioGroup labelledBy={questionId}>
@@ -434,7 +441,7 @@ function Chooser({
           <TextLink
             ref={directLinkRef}
             href={direct.openHref}
-            tone="action"
+            tone="quiet"
             onClick={(event) => followLink(event, () => direct.onChange(true))}
           >
             {t("choose.directLink")}
@@ -749,6 +756,7 @@ const styles = stylex.create({
     gap: space.s3,
   },
   inline: { display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: space.s2 },
+  legendItem: { display: "inline-flex", alignItems: "center", gap: space.px6 },
   optionBody: { display: "flex", flexDirection: "column", gap: space.s1, minWidth: 0 },
   chipRow: {
     display: "flex",

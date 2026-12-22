@@ -1087,3 +1087,69 @@ describe("러너의 gh 계정(0205)", () => {
     expect(loadRunnersPage(db, now).runners[0]).not.toHaveProperty("ghAccounts");
   });
 });
+
+describe("Runners 다듬기(GAN-125)", () => {
+  const busy = (count: number) =>
+    Array.from({ length: count }, (_, index) => occupyingRun({ id: `run-${String(index)}` }));
+
+  it("패널 자리 막대는 러너 상태 색을 따라 Offline·Runner Issue면 초록이 아니다(E6)", () => {
+    const toneOf = (view: RunnerView) =>
+      /data-tone="([a-z]+)"[^>]*>(?:<span aria-hidden="true" data-cell)/.exec(
+        panelHtml(render({ runners: [view] }, view.id)),
+      )?.[1];
+    expect(toneOf(runner({ id: "on", occupying: busy(1) }))).toBe("progress");
+    expect(toneOf(runner({ id: "off", online: false, occupying: busy(1) }))).toBe("problem");
+    expect(toneOf(runner({ id: "issue", assignmentBlocked: true, occupying: busy(1) }))).toBe(
+      "problem",
+    );
+  });
+
+  it("Offline 패널 머리 시간은 마지막으로 닿은 때이고, 확인 시도 시각은 다시 확인 옆에서 툴팁으로 무엇의 시간인지 말한다(E7)", () => {
+    const view = runner({
+      id: "off",
+      online: false,
+      offlineMs: 3 * 60 * 60_000,
+      checked: { at: "2026-11-23T00:00:00.000Z", agoMs: 5 * 60_000 },
+    });
+    const html = panelHtml(render({ runners: [view] }, view.id));
+    const head = html.slice(0, html.indexOf(panel.fix.offline.title));
+    expect(textOf(head)).toContain("3시간 전에 마지막으로 닿았어요");
+    expect(head).toContain(`title="${panel.lastReachedLabel}"`);
+    expect(head).not.toContain("data-check-attempt");
+    const fix = html.slice(html.indexOf(panel.fix.offline.title));
+    const attempt = fix.slice(fix.indexOf(`>${panel.recheck}<`));
+    expect(attempt).toContain("data-check-attempt");
+    expect(labeledTimesOf(attempt)[0]).toEqual(
+      expect.objectContaining({ title: panel.checkedLabel, visible: "5분 전" }),
+    );
+  });
+
+  it("Online 패널 머리 시간은 그대로 마지막으로 확인한 때다(E7)", () => {
+    const view = runner({
+      id: "on",
+      checked: { at: "2026-11-23T00:00:00.000Z", agoMs: 5 * 60_000 },
+    });
+    const html = panelHtml(render({ runners: [view] }, view.id));
+    expect(html).not.toContain("data-last-reached");
+    expect(labeledTimesOf(html)[0]).toEqual(expect.objectContaining({ title: panel.checkedLabel }));
+  });
+
+  it("자리를 넘긴 러너(4/3)는 넘친 칸이 보이고 문장이 '자리보다 1개 더 돌아요'다(E14)", () => {
+    const view = runner({ id: "over", capacity: 3, occupying: busy(4) });
+    const html = render({ runners: [view] }, view.id);
+    const row = rowsOf(html)[0]?.html ?? "";
+    expect(textOf(row)).toContain("자리보다 1개 더 돌아요");
+    expect(row.match(/data-cell="used"/g)?.length).toBe(3);
+    expect(row.match(/data-cell="over"/g)?.length).toBe(1);
+    expect(textOf(row)).toContain("4/3");
+    const track = panelHtml(html);
+    expect(track.match(/data-cell="over"/g)?.length).toBe(1);
+  });
+
+  it("'Runs에서 보기'는 글자 폭 링크다(E5)", () => {
+    const view = runner({ id: "on" });
+    expect(panelHtml(render({ runners: [view] }, view.id))).toMatch(
+      new RegExp(`data-standalone=""[^>]*>${runnersJson.panel.viewRuns}<`),
+    );
+  });
+});

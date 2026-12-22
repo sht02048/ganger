@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import {
+  AllWorkspacesIcon,
   AppFrame,
   GangerMark,
   Menu,
@@ -70,7 +71,11 @@ export function AppShell({
     to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
   return (
     <AppFrame
-      pending={{ active: pending.active, label: t(pending.label) }}
+      pending={{
+        active: pending.active,
+        label: t(pending.label),
+        dimsContent: navigationPending,
+      }}
       notice={<FreshnessNotice />}
       rail={
         <>
@@ -186,7 +191,12 @@ export function WorkspaceSwitcher({
       variant="rail"
       label={t("switch", { workspace: name })}
       triggerRef={triggerRef}
-      trigger={<WorkspaceBadge name={name} initial={initialOf(name)} />}
+      trigger={
+        <WorkspaceBadge
+          name={name}
+          initial={workspace.kind === "all" ? <AllWorkspacesIcon /> : initialOf(name)}
+        />
+      }
     >
       <MenuRadio value={value} onValueChange={onWorkspaceChange}>
         {shell.workspaces.map((w) => (

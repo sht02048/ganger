@@ -39,14 +39,18 @@
     "assignmentBlocked": "러너 확인 항목이 깨져 새 할당에서 빠졌어요.",
     "full": "꽉 찼어요.",
     "fullWaiting": "꽉 찼어요. 런 {count}개가 자리를 기다려요.",
+    "over": "자리보다 {count}개 더 돌아요.",
     "free": "{free}자리가 비어 있어요.",
     "withPushBlocked": "저장소 {count}개는 push가 안 돼 맡기지 않아요. {capacity}"
   },
   "panel": {
     "label": "고른 러너",
     "empty": "러너를 고르면 여기에 자세히 보여요.",
-    "checkedLabel": "마지막으로 확인한 때",
+    "checkedLabel": "다시 확인을 마지막으로 시도한 때",
     "neverChecked": "아직 확인하지 않았어요",
+    "lastReachedLabel": "오케스트레이터가 이 러너에 마지막으로 닿은 때",
+    "lastReached": "{duration} 전에 마지막으로 닿았어요",
+    "lastReachedUnknown": "마지막으로 닿은 때를 몰라요",
     "fix": {
       "brokenTitle": "{name} 항목이 깨졌어요",
       "pushImpact": "{projects} 티켓은 이 러너에 맡기지 않아요. 다른 저장소 티켓은 그대로 맡겨요.",
