@@ -365,7 +365,7 @@
     "pinnedBody": "다시 시작하면 앱과 서버가 함께 바뀌어 화면이 몇 초 끊겨요. 돌던 런은 러너에서 이어져요.",
     "pinnedPrimary": "다시 시작",
     "pinnedSecondary": "나중에",
-    "undoTrigger": "되돌리기 토스트 띄우기",
+    "undoTrigger": "되돌리기가 있는 토스트",
     "undoMessage": "acme/web 저장소를 뺐어요",
     "undo": "되돌리기"
   },
