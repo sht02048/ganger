@@ -125,7 +125,6 @@ beforeAll(async () => {
       swapWebModule("adapters", fakeAdaptersModule),
       swapWebModule("worker-wake", fakeWorkerWakeModule),
     ],
-    cacheDir: join(dir, "vite-cache"),
   }));
   browser = await chromium.launch({ channel: "chrome" });
 }, 120_000);

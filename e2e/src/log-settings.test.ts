@@ -89,7 +89,6 @@ beforeAll(async () => {
   process.env["GANGER_HOME"] = home;
   ({ server: web, baseUrl } = await startWebServer({
     plugins: [settingsAdapters],
-    cacheDir: join(dir, "vite-cache"),
   }));
   browser = await chromium.launch({ channel: "chrome" });
   const warm = await browser.newPage({ baseURL: baseUrl, locale: "ko-KR" });

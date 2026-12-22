@@ -71,7 +71,6 @@ const fakeAdapters: Plugin = {
 async function startWeb(fixedPort?: number): Promise<ViteDevServer> {
   const started = await startWebServer({
     plugins: [fakeAdapters],
-    cacheDir: join(dir, "vite-cache"),
     ...(fixedPort === undefined ? {} : { port: fixedPort }),
   });
   port = Number(new URL(started.baseUrl).port);

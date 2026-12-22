@@ -131,7 +131,6 @@ beforeAll(async () => {
   process.env["ENCRYPTION_KEY"] = Buffer.from(encryptionKey).toString("base64");
   ({ server: web, baseUrl } = await startWebServer({
     plugins: [],
-    cacheDir: join(dir, "vite-cache"),
   }));
   browser = await chromium.launch({ channel: "chrome" });
 
