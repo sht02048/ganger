@@ -221,6 +221,7 @@ export const size = stylex.defineVars({
   dashboardWidth: "1200px",
   dashboardSideWidth: "360px",
   sheetWidth: "440px",
+  menuMinWidth: "120px",
   todoTextMinWidth: "256px",
   labelTextMinWidth: "280px",
   labelSelectWidth: "240px",

@@ -401,6 +401,39 @@ describe("공용 움직임(브라우저, 0152)", () => {
     await page.context().close();
   });
 
+  it("카드 내용이 늘어 높이가 바뀌면 아래 카드가 미끄러지고, 움직임 줄이기에서는 바로 바뀐다(GAN-122)", async (context) => {
+    const moving = async (reducedMotion: "reduce" | "no-preference") => {
+      const page = await openDs(context.task.name, reducedMotion, "absent");
+      await slowMotion(page);
+      const below = page.locator('[data-motion-key="card-2"] > div');
+      const before = await below.evaluate((node) => node.getBoundingClientRect().top);
+      await press(page, text.grow);
+      await page.locator("#motionPrimitives").getByText(text.grownDetail).waitFor();
+      const result = await below.evaluate((node) => ({
+        top: node.getBoundingClientRect().top,
+        moves: node
+          .getAnimations()
+          .filter(
+            (animation) =>
+              animation.effect instanceof KeyframeEffect &&
+              animation.effect.getKeyframes().some((frame) => "transform" in frame),
+          ).length,
+      }));
+      const grown = await page
+        .locator('[data-motion-key="card-1"] > div')
+        .evaluate((node) => node.getAnimations().length);
+      await page.context().close();
+      return { ...result, before, grown };
+    };
+    const full = await moving("no-preference");
+    expect(full.moves).toBe(1);
+    expect(full.grown).toBe(0);
+    expect(full.top).toBeCloseTo(full.before, 0);
+    const reduced = await moving("reduce");
+    expect(reduced.moves).toBe(0);
+    expect(reduced.top).toBeGreaterThan(reduced.before + 4);
+  });
+
   it("Sheet 닫기는 같은 쪽으로 나가고, 움직임 줄이기에서는 이동 없이 흐려진다", async (context) => {
     for (const [mode, duration, moves] of [
       ["no-preference", "0.18s", true],

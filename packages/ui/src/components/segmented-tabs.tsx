@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Tabs as SdkTabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import type { ReactNode } from "react";
 import { cx } from "../cx";
-import { colors, fontSize, fontWeight, motion, radius, space } from "../tokens.stylex";
+import { colors, fontSize, fontWeight, motion, radius, size, space } from "../tokens.stylex";
 
 export interface SegmentedTabsItem<T extends string> {
   value: T;
@@ -74,7 +74,7 @@ const styles = stylex.create({
     flexShrink: 0,
     alignItems: "center",
     gap: space.px6,
-    height: 28,
+    height: size.control,
     paddingInline: space.s3,
     borderWidth: 0,
     borderRadius: radius.pill,
