@@ -1860,7 +1860,7 @@ describe("설정 한 페이지 부품(티켓 0119)", () => {
     expect(html.match(/>Acme</g)).toHaveLength(2);
   });
 
-  it("SettingsFieldRow 는 보기에서 라벨·값·동작과 상태 칸을 그리고, 바꾸는 중에는 같은 줄을 폼으로 바꿔 라벨을 입력칸에 잇는다", () => {
+  it("SettingsFieldRow 는 보기에서 라벨·값·동작과 상태 칸을 그리고, 바꿀 수 있는 줄은 펼치고 접어도 같은 폼으로 남아 라벨을 입력칸에 잇는다(GAN-141 N1)", () => {
     const closed = renderToString(
       <SettingsFieldRow
         id="name-row"
@@ -1875,6 +1875,18 @@ describe("설정 한 페이지 부품(티켓 0119)", () => {
     expect(closed).not.toContain("data-editing");
     expect(closed).toMatch(/role="status"[^>]*>저장했어요</);
     expect(closed).toContain(">Acme<");
+
+    const closedEditable = renderToString(
+      <SettingsFieldRow
+        id="name-row"
+        label="이름"
+        value="Acme"
+        action={<Button>바꾸기</Button>}
+        onSubmit={() => {}}
+      />,
+    );
+    expect(closedEditable).toMatch(/^<form noValidate="" id="name-row" class=/);
+    expect(closedEditable).not.toContain("data-editing");
 
     const open = renderToString(
       <SettingsFieldRow

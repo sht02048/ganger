@@ -430,25 +430,8 @@ export function SettingsRow({
   ref,
 }: SettingsRowProps) {
   const open = expanded !== undefined && expanded !== null && expanded !== false;
-  if (open && formOnly) {
-    return (
-      <div
-        ref={ref}
-        data-editing=""
-        {...(id === undefined ? {} : { id })}
-        {...stylex.props(styles.row, styles.rowOpen)}
-      >
-        <div {...stylex.props(styles.editor, styles.editorOnly)}>{expanded}</div>
-      </div>
-    );
-  }
-  return (
-    <div
-      ref={ref}
-      {...(open ? { "data-editing": "" } : {})}
-      {...(id === undefined ? {} : { id })}
-      {...stylex.props(styles.row, open && styles.rowOpen)}
-    >
+  const head = (
+    <>
       <div
         {...stylex.props(
           styles.rowMain,
@@ -480,8 +463,18 @@ export function SettingsRow({
       {message === undefined || message === null ? null : (
         <div {...stylex.props(styles.message)}>{message}</div>
       )}
+    </>
+  );
+  return (
+    <div
+      ref={ref}
+      {...(open ? { "data-editing": "" } : {})}
+      {...(id === undefined ? {} : { id })}
+      {...stylex.props(styles.row, open && styles.rowOpen)}
+    >
+      {formOnly ? <Expand open={!open}>{head}</Expand> : head}
       <Expand open={open}>
-        <div {...stylex.props(styles.editor)}>{expanded}</div>
+        <div {...stylex.props(styles.editor, formOnly && styles.editorOnly)}>{expanded}</div>
       </Expand>
     </div>
   );
@@ -585,19 +578,19 @@ export function SettingsFieldRow({
     ...(editing ? { "data-editing": "" } : {}),
     ...rowStyles,
   };
-  if (editing && onSubmit !== undefined) {
+  if (onSubmit !== undefined) {
     return (
       <form
         noValidate
         {...common}
         onKeyDown={(event: KeyboardEvent<HTMLFormElement>) => {
-          if (event.key !== "Escape" || onEscape === undefined) return;
+          if (!editing || event.key !== "Escape" || onEscape === undefined) return;
           event.preventDefault();
           onEscape();
         }}
         onSubmit={(event) => {
           event.preventDefault();
-          onSubmit();
+          if (editing) onSubmit();
         }}
       >
         {content}
@@ -1005,7 +998,12 @@ const styles = stylex.create({
     minWidth: 0,
     gridColumn: { default: "2", [breakpoints.settingsRowStacked]: "1 / -1" },
   },
-  sectionActions: { display: "flex", gap: space.s2, marginInlineStart: "auto" },
+  sectionActions: {
+    display: "flex",
+    alignItems: "center",
+    gap: space.s2,
+    marginInlineStart: "auto",
+  },
   group: {
     display: "flex",
     flexDirection: "column",

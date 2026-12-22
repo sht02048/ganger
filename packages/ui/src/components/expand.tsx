@@ -1,5 +1,13 @@
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { motion, space } from "../tokens.stylex";
 
 export interface ExpandProps {
@@ -9,7 +17,14 @@ export interface ExpandProps {
 
 export const EXPAND_EXIT_MS = 160;
 
+const ExpandOpenContext = createContext(true);
+
+export function useExpandOpen(): boolean {
+  return use(ExpandOpenContext);
+}
+
 export function Expand({ open, children }: ExpandProps) {
+  const parentOpen = use(ExpandOpenContext);
   const ref = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(open);
   const [grown, setGrown] = useState(open);
@@ -48,7 +63,7 @@ export function Expand({ open, children }: ExpandProps) {
     >
       <div {...stylex.props(styles.clip)}>
         <div {...stylex.props(styles.content, grown ? styles.contentOpen : styles.contentClosed)}>
-          {open ? children : kept}
+          <ExpandOpenContext value={open && parentOpen}>{open ? children : kept}</ExpandOpenContext>
         </div>
       </div>
     </div>
