@@ -90,6 +90,7 @@ export function PanelRunSheet({
       onLoadInputHistory={actions.onLoadInputHistory}
       onLoadTimeline={actions.onLoadTimeline}
       onClearTodo={actions.onClearTodo}
+      onCancel={actions.onCancel}
       detailLink={{ href: (run) => runHref(run.id), onOpen: (run) => onOpen(run.id) }}
     />
   );

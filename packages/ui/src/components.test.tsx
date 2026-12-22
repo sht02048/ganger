@@ -860,7 +860,7 @@ describe("서버 렌더", () => {
     expect(html).toMatch(/<p[^>]*>확인해 주세요<\/p>/);
   });
 
-  it("KanbanColumn headLink 는 제목과 개수를 접근 이름 있는 링크로 감싸고 없으면 링크가 없다(티켓 0186)", () => {
+  it("KanbanColumn headLink 는 제목·개수·숨긴 › 를 접근 이름 있는 링크로 감싸고 없으면 링크가 없다(티켓 0186, GAN-122)", () => {
     const linked = renderToString(
       <KanbanColumn
         title="Done"
@@ -872,7 +872,7 @@ describe("서버 렌더", () => {
       </KanbanColumn>,
     );
     expect(linked).toMatch(
-      /<a href="\/runs\?view=all" aria-label="Done 18, Runs에서 보기"[^>]*><h2[^>]*>Done<\/h2><span[^>]*>18<\/span><\/a>/,
+      /<a href="\/runs\?view=all" aria-label="Done 18, Runs에서 보기"[^>]*><h2[^>]*>Done<\/h2><span[^>]*>18<\/span><span aria-hidden="true" data-head-chevron=""[^>]*><svg[^>]*lucide-chevron-right[\s\S]*?<\/span><\/a>/,
     );
     expect(linked.indexOf("메모")).toBeGreaterThan(linked.indexOf("</a>"));
     const plain = renderToString(
@@ -881,6 +881,7 @@ describe("서버 렌더", () => {
       </KanbanColumn>,
     );
     expect(plain).not.toContain("<a ");
+    expect(plain).not.toContain("data-head-chevron");
   });
 
   it("KanbanColumn focusRef 를 주면 링크 없는 제목만 코드로 포커스를 받을 수 있다(티켓 0193)", () => {

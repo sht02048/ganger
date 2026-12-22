@@ -10,8 +10,10 @@ import {
   GitMerge,
   GitPullRequest,
   MessageCircleQuestionMark,
+  Pause,
   Play,
   Shield,
+  Unplug,
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -34,6 +36,8 @@ export const EVENT_ICONS = [
   "failed",
   "stopped",
   "merged",
+  "paused",
+  "disconnected",
 ] as const;
 export type EventIcon = (typeof EVENT_ICONS)[number];
 
@@ -61,6 +65,8 @@ const GLYPHS: Record<EventIcon, LucideIcon> = {
   failed: X,
   stopped: CircleStop,
   merged: GitMerge,
+  paused: Pause,
+  disconnected: Unplug,
 };
 
 const GLYPH_PX = 14;
