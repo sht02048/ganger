@@ -102,8 +102,8 @@
     "openPr": "PR {pr} 보기",
     "retry": "Tickets에서 다시 맡기기",
     "clearTodo": "확인했어요",
-    "clearingTodo": "치우는 중…",
-    "clearTodoFailed": "To do에서 빼지 못했어요. 다시 눌러 주세요.",
+    "clearingTodo": "보내는 중…",
+    "clearTodoFailed": "처리할 일에서 빼지 못했어요. 다시 눌러 주세요.",
     "newTab": "새 탭에서 열려요",
     "runner": "러너",
     "noRunner": "아직 없어요",
@@ -282,7 +282,7 @@
   },
   "question": {
     "title": "에이전트 질문",
-    "answered": "답을 보냈어요. worker가 에이전트에게 전해요.",
+    "answered": "답을 보냈어요. 곧 에이전트에게 전해요.",
     "rejected": {
       "already-answered": "다른 곳에서 이미 답한 질문이에요. 다시 보내지 않아도 돼요.",
       "not-found": "질문을 찾지 못했어요. 런이 끝났는지 Run 상세에서 확인해 주세요."
@@ -290,7 +290,7 @@
   },
   "humanCheck": {
     "title": "확인해 주세요",
-    "answered": "답을 보냈어요. worker가 에이전트에게 전해요.",
+    "answered": "답을 보냈어요. 곧 에이전트에게 전해요.",
     "rejected": {
       "already-answered": "다른 곳에서 이미 답한 요청이에요. 다시 보내지 않아도 돼요.",
       "not-found": "요청을 찾지 못했어요. 런이 끝났는지 Run 상세에서 확인해 주세요."
@@ -301,7 +301,7 @@
     "reasonDescription": "에이전트가 대신 할 일을 적으면 함께 전해요",
     "send": "거절 보내기",
     "denying": "거절하는 중…",
-    "denied": "거절을 보냈어요. worker가 에이전트에게 전해요.",
+    "denied": "거절을 보냈어요. 곧 에이전트에게 전해요.",
     "failed": "거절을 보내지 못했어요. 다시 보내 주세요.",
     "rejected": {
       "already-denied": "다른 곳에서 이미 거절했어요. 다시 보내지 않아도 돼요.",
@@ -315,7 +315,7 @@
     "confirmed": "{key} 확인을 보냈어요",
     "changes-requested": "{key}에 고쳐 달라고 보냈어요",
     "denied": "{key} 요청을 거절했어요",
-    "cleared": "{key} 런을 To do에서 뺐어요"
+    "cleared": "{key} 런을 처리할 일에서 뺐어요"
   },
   "control": {
     "pauseRequested": "{key} 런을 멈추고 있어요.",

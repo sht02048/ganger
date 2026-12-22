@@ -11,7 +11,8 @@
     "workedTotal": "일한 시간 합계 {duration}",
     "pr": "PR {pr}",
     "openPr": "PR {pr} 열기",
-    "openTicket": "{key} 티켓을 트래커에서 열기"
+    "openTicket": "{key} 티켓을 트래커에서 열기",
+    "todoKind": "· {kind}"
   },
   "tabs": {
     "label": "런 보기",
@@ -67,24 +68,26 @@
     "endedLabel": "끝난 때",
     "took": "{duration} 걸림",
     "endedBeforeStart": "시작하지 않고 {duration} 기다린 뒤 끝났어요",
-    "pausedFor": "{duration} 멈춰 있어요"
+    "pausedFor": "{duration} 멈춰 있어요",
+    "workedLabel": "일한 시간"
   },
   "cancelPending": "취소 중",
   "reason": {
     "cancelling": "취소를 요청했어요. 오케스트레이터가 처리하면 런이 끝나요.",
     "running": "러너에서 에이전트가 티켓을 처리하고 있어요.",
-    "question": "답하면 worker가 에이전트에게 보내요. 최대 실행 시간은 이 동안에도 흘러요.",
+    "question": "답하면 에이전트에게 보내요. 최대 실행 시간은 이 동안에도 흘러요.",
     "permission": "허용하지 않으려면 아래에서 거절할 수 있어요. 최대 실행 시간은 이 동안에도 흘러요.",
-    "human-check": "답하면 worker가 에이전트에게 보내요. 최대 실행 시간은 이 동안에도 흘러요.",
-    "waiting-unknown": "worker가 무엇을 기다리는지 확인하고 있어요. 최대 실행 시간은 이 동안에도 흘러요.",
+    "human-check": "답하면 에이전트에게 보내요. 최대 실행 시간은 이 동안에도 흘러요.",
+    "waiting-unknown": "에이전트가 무엇을 기다리는지 확인하고 있어요. 최대 실행 시간은 이 동안에도 흘러요.",
     "disconnected": "런 중 러너에 5분 넘게 닿지 않았어요. 다시 닿으면 실제 상태를 확인해요. 최대 실행 시간은 이 동안에도 흘러요.",
     "disconnectedSince": "{time}부터 러너에 닿지 않아요. 다시 닿으면 실제 상태를 확인해요. 최대 실행 시간은 이 동안에도 흘러요.",
     "succeeded": "에이전트가 성공을 보고했어요.",
     "failed": "에이전트가 실패를 보고했거나 런이 보고 없이 끝났어요. 자동으로 다시 시도하지 않아요.",
     "canceled": "운영자가 취소한 런이에요. 처리할 일에 올리지 않아요.",
-    "answered": "답을 남겼어요. worker가 에이전트에게 답을 보내면 다시 실행해요.",
-    "denied": "권한 요청을 거절했어요. worker가 에이전트에게 거절을 보내요.",
-    "paused": "{source}. 워크트리와 러너 자리는 그대로이고, 최대 실행 시간도 멈춰 있어요.",
+    "answered": "답을 남겼어요. 에이전트에게 답을 보내면 다시 실행해요.",
+    "denied": "권한 요청을 거절했어요. 곧 에이전트에게 거절을 보내요.",
+    "paused": "최대 실행 시간도 멈춰 있어요.",
+    "pausedBy": "{source}. 최대 실행 시간도 멈춰 있어요.",
     "disconnectedPaused": "멈춰 둔 런인데 러너에 5분 넘게 닿지 않았어요. 다시 닿으면 멈춘 채로 돌아와요. 최대 실행 시간은 멈춰 있어요.",
     "disconnectedPausedSince": "멈춰 둔 런인데 {time}부터 러너에 닿지 않아요. 다시 닿으면 멈춘 채로 돌아와요. 최대 실행 시간은 멈춰 있어요."
   },
@@ -134,26 +137,27 @@
   },
   "question": {
     "title": "에이전트 질문",
-    "sent": "답을 남겼어요. worker가 보내요."
+    "sent": "답을 남겼어요. 곧 에이전트에게 보내요."
   },
   "humanCheck": {
     "title": "확인해 주세요",
-    "sent": "답을 남겼어요. worker가 보내요.",
+    "sent": "답을 남겼어요. 곧 에이전트에게 보내요.",
     "rejected": {
       "already-answered": "다른 곳에서 이미 답한 요청이에요. 다시 보내지 않아도 돼요.",
       "not-found": "요청을 찾지 못했어요. 런이 끝났는지 확인해 주세요."
     }
   },
   "input": {
-    "question": "{elapsed} 답을 기다려요",
-    "permission": "{elapsed} 허용을 기다려요",
-    "human-check": "{elapsed} 확인을 기다려요"
+    "question": "답을 기다려요 · {elapsed}",
+    "permission": "허용을 기다려요 · {elapsed}",
+    "human-check": "확인을 기다려요 · {elapsed}"
   },
   "permission": {
     "title": "Permission",
-    "body": "러너 화면에서 허용해 주세요. 오케스트레이터에서는 허용할 수 없어요.",
+    "body": "허용은 {runner}의 터미널에서 해 주세요. 여기서는 거절만 할 수 있어요.",
+    "bodyNoRunner": "허용은 러너의 터미널에서 해 주세요. 여기서는 거절만 할 수 있어요.",
     "deny": "거절",
-    "denied": "거절을 남겼어요. worker가 보내요.",
+    "denied": "거절을 남겼어요. 곧 에이전트에게 보내요.",
     "reasonLabel": "거절 이유",
     "reasonHelp": "에이전트가 대신 할 일을 적으면 함께 전해요. 비워 둬도 돼요.",
     "denying": "거절하는 중"
@@ -162,7 +166,7 @@
     "trigger": "런 취소",
     "sending": "취소하는 중",
     "title": "이 런을 취소할까요?",
-    "body": "worker가 에이전트를 멈추고 런을 끝내요. 끝낸 런은 되돌릴 수 없어요.",
+    "body": "에이전트를 멈추고 런을 끝내요. 끝낸 런은 되돌릴 수 없어요.",
     "confirm": "런 취소하기",
     "dismiss": "닫기",
     "requested": "취소를 요청했어요."
@@ -220,7 +224,7 @@
       "continue_run": "이어서 맡기기",
       "cancel_run": "런 취소",
       "start_run_without_waiting": "기다리지 않고 시작",
-      "clear_todo": "To do에서 치우기",
+      "clear_todo": "처리할 일에서 치우기",
       "request_run_log": "로그 요청"
     },
     "mcpRejectedUnknown": "{tool} · 하지 못했어요",
@@ -368,8 +372,8 @@
   },
   "prUnread": {
     "title": "PR 정보를 읽지 못했어요",
-    "no-access": "GitHub 토큰이 이 저장소를 볼 수 없어요. Settings에서 토큰의 저장소 권한을 확인해 주세요. 읽을 때까지 워크트리를 남겨 두고 worker가 다시 읽어요.",
-    "other": "GitHub에서 PR을 읽지 못했어요. 읽을 때까지 워크트리를 남겨 두고 worker가 간격을 늘려 가며 다시 읽어요."
+    "no-access": "GitHub 토큰이 이 저장소를 볼 수 없어요. Settings에서 토큰의 저장소 권한을 확인해 주세요. 읽을 때까지 워크트리를 남겨 두고 다시 읽어요.",
+    "other": "GitHub에서 PR을 읽지 못했어요. 읽을 때까지 워크트리를 남겨 두고 간격을 늘려 가며 다시 읽어요."
   },
   "continue": {
     "trigger": "이어서 맡기기",
