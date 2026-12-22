@@ -6,5 +6,6 @@ export default defineProject({
     include: ["src/**/*.test.ts"],
     testTimeout: 120_000,
     hookTimeout: 120_000,
+    retry: process.env["CI"] ? 1 : 0,
   },
 });

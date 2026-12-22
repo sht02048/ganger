@@ -90,7 +90,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -102,9 +102,16 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Browser tests
+        id: browser-tests
         env:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
-        run: pnpm exec vitest run --project e2e --project demo --shard="$SHARD" --maxWorkers=2
+        run: >-
+          pnpm exec vitest run --project e2e --project demo --shard="$SHARD" --maxWorkers=2
+          --reporter=default --reporter=github-actions
+          --reporter=json --outputFile.json="$RUNNER_TEMP/browser-tests.json"
+      - name: Summarize tests that passed on retry
+        if: ${{ !cancelled() && steps.browser-tests.outcome != 'skipped' }}
+        run: node scripts/retry-summary.ts "$RUNNER_TEMP/browser-tests.json" >> "$GITHUB_STEP_SUMMARY"
       # 브라우저 시험(e2e)이 실패하면 그때의 화면을 남긴다.
       - name: Upload browser test screenshots
         if: failure()
