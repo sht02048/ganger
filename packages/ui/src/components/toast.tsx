@@ -1,8 +1,9 @@
 import * as stylex from "@stylexjs/stylex";
-import { Toast, ToastRegion, ToastTitle, toast } from "@ui-sdk/react/toast";
+import { Toast, ToastAction, ToastRegion, ToastTitle, toast } from "@ui-sdk/react/toast";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { cx } from "../cx";
+import { buttonStyles } from "./button";
 import {
   colors,
   fontSize,
@@ -15,8 +16,14 @@ import {
   space,
 } from "../tokens.stylex";
 
-export function showToast(message: string): void {
-  toast(message);
+export interface ToastActionOptions {
+  label: string;
+  onAction: () => void;
+}
+
+export function showToast(message: string, action?: ToastActionOptions): void {
+  if (action === undefined) toast(message);
+  else toast(message, { action: { label: action.label, onAction: action.onAction } });
 }
 
 export interface ToasterProps {
@@ -39,6 +46,10 @@ export function Toaster({ label, pinned }: ToasterProps) {
             }
           >
             <ToastTitle className={cx(styles.title)} />
+            <ToastAction
+              data-variant="secondary"
+              className={cx(...buttonStyles("secondary"), styles.action)}
+            />
           </Toast>
         )}
       </ToastRegion>
@@ -269,7 +280,8 @@ const styles = stylex.create({
   },
   front: { opacity: 1 },
   leaving: { opacity: 0, transform: "translateY(6px)" },
-  title: { margin: 0 },
+  title: { margin: 0, flexGrow: 1, minWidth: 0 },
+  action: { flexShrink: 0 },
 });
 
 const lifted = stylex.create({

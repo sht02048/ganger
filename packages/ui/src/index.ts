@@ -458,8 +458,18 @@ export {
   Toaster,
   showToast,
   type PinnedToastProps,
+  type ToastActionOptions,
   type ToasterProps,
 } from "./components/toast";
+export {
+  SAVED_FADE_MS,
+  SAVED_VISIBLE_MS,
+  SaveStatus,
+  type SaveState,
+  type SaveStatusLabels,
+  type SaveStatusProps,
+} from "./components/save-status";
+export { EXPAND_EXIT_MS, Expand, type ExpandProps } from "./components/expand";
 export {
   BackLink,
   ExternalIconLink,
@@ -475,6 +485,7 @@ export {
 export { Switch, type SwitchProps } from "./components/switch";
 export {
   SectionNav,
+  SettingsEditorActions,
   SettingsFieldRow,
   SettingsGroup,
   SettingsLayout,
@@ -487,6 +498,7 @@ export {
   type SectionNavItem,
   type SectionNavProps,
   type SettingsDetailTone,
+  type SettingsEditorActionsProps,
   type SettingsFieldRowProps,
   type SettingsLayoutProps,
   type SettingsLinkRowProps,
