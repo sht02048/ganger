@@ -1444,8 +1444,10 @@ describe("Run 상세 화면", () => {
     expect(labels(html)).not.toContain(runJson.control.pause);
     expect(text(html)).toContain(domain.runNextStep.body.paused);
     expect(text(html)).toContain(
-      runJson.reason.paused.replace("{source}", domain.pauseSource.operator),
+      `${domain.runNextStep.body.paused} ${runJson.reason.paused} ${runJson.control.resume}`,
     );
+    expect(runJson.reason.paused).toBe("최대 실행 시간도 멈춰 있어요.");
+    expect(text(html)).not.toContain(domain.pauseSource.operator);
     expect(text(html)).toContain(runJson.timeline.paused);
     expect(detail.executionMs).toBe(before - 30 * 60_000);
 
@@ -1479,7 +1481,7 @@ describe("Run 상세 화면", () => {
     expect(body).not.toContain(runJson.permission.deny);
   });
 
-  it("권한 대기 런은 러너 화면에서 허용하라고 안내하고 거절만 둔다", () => {
+  it("권한 대기 런은 러너 이름과 그 터미널을 말하며 허용을 안내하고 거절만 둔다(GAN-123 C1)", () => {
     const { db, ids } = seedDatabase();
     const id = ids.get("ACME-11");
     if (id === undefined) throw new Error("no ACME-11");
@@ -1493,14 +1495,14 @@ describe("Run 상세 화면", () => {
     const html = render(page(db, id));
     const body = text(html);
     expect(body).toContain("Bash: rm -rf node_modules");
-    expect(body).toContain(runJson.permission.body);
+    expect(body).toContain("허용은 runner-a의 터미널에서 해 주세요. 여기서는 거절만 할 수 있어요.");
     expect(body).toContain(runJson.permission.deny);
     expect(body).not.toContain("허용하기");
     expect(html).not.toMatch(/<button[^>]*>[^<]*허용/);
     expect(body.split(runJson.agentMessage.title)[0]).not.toContain(questionJson.send);
   });
 
-  it("답이나 거절을 남긴 뒤에는 입력 칸을 닫고 worker 가 보낸다고 보인다", () => {
+  it("답이나 거절을 남긴 뒤에는 입력 칸을 닫고 에이전트에게 보낸다고 보인다", () => {
     const { db, ids } = seedDatabase();
     const id = ids.get("ACME-11");
     if (id === undefined) throw new Error("no ACME-11");
@@ -1855,20 +1857,20 @@ describe("Run 상세 화면", () => {
     for (const pill of pills) expect(pill.label).toBe(terms.get(pill.status));
   });
 
-  it("질문 카드에 Question 알약과 답을 기다린 시간을 보인다", () => {
+  it("질문 카드 머리는 Question 알약과 「답을 기다려요 · 시간」이다(GAN-123 C4)", () => {
     const { db, ids } = seedDatabase();
     const id = ids.get("ACME-11");
     if (id === undefined) throw new Error("no ACME-11");
     recordRunQuestions(db, id, [
       { id: toQuestionId("q-1"), body: "계속할까요?", options: [], askedAt: minutes(50) },
     ]);
-    expect(text(render(page(db, id)))).toContain("Question 1시간 10분 답을 기다려요");
+    expect(text(render(page(db, id)))).toContain("Question 답을 기다려요 · 1시간 10분");
     recordRunQuestions(db, id, [
       { id: toQuestionId("q-2"), body: "나중 질문", options: [], askedAt: minutes(100) },
     ]);
     const body = text(render(page(db, id)));
-    expect(body).toContain("Question 1시간 10분 답을 기다려요 계속할까요?");
-    expect(body).not.toContain("20분 답을 기다려요");
+    expect(body).toContain("Question 답을 기다려요 · 1시간 10분 계속할까요?");
+    expect(body).not.toContain("답을 기다려요 · 20분");
   });
 
   it("타임라인은 같은 날이면 시각만, 다른 날이면 날짜를 붙인다", () => {
@@ -2364,5 +2366,79 @@ describe("주고받은 말 레인(GAN-46)", () => {
     expect(laneItems(html)).toEqual(["axis"]);
     expect(text(lane)).toContain(domain.agentResult["stopped-waiting-for-input"]);
     expect(lane).toMatch(/<blockquote[^>]*>답을 기다릴게요<\/blockquote>/);
+  });
+});
+
+describe("Run 상세 머리와 버튼 자리(GAN-123)", () => {
+  function waitingQuestion(): { db: Database; id: string } {
+    const { db, ids } = seedDatabase();
+    const id = ids.get("ACME-11");
+    if (id === undefined) throw new Error("no ACME-11");
+    recordRunQuestions(db, id, [
+      { id: toQuestionId("q-1"), body: "계속할까요?", options: [], askedAt: minutes(50) },
+    ]);
+    return { db, id };
+  }
+
+  function headerOf(html: string): string {
+    return html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+  }
+
+  it("처리할 일 종류가 있으면 머리 알약 옆에 덧말로 보인다(C8)", () => {
+    const { db, id } = waitingQuestion();
+    expect(text(headerOf(render(page(db, id))))).toContain("Waiting for Input · Question");
+    submitAnswer(
+      db,
+      answerInput.parse({ runId: id, questionId: "q-1", answer: "네" }),
+      minutes(51),
+    );
+    expect(text(headerOf(render(page(db, id))))).not.toContain("· Question");
+  });
+
+  it("처리할 일이 아닌 런은 알약 옆에 덧말이 없다(C8)", () => {
+    const { db, ids } = seedDatabase();
+    const running = text(headerOf(render(page(db, ids.get("ACME-10")))));
+    expect(running).toContain("Running");
+    expect(running).not.toMatch(/Running · /);
+    const unknownInput = text(headerOf(render(page(db, ids.get("ACME-11")))));
+    expect(unknownInput).toContain("Waiting for Input");
+    expect(unknownInput).not.toMatch(/Waiting for Input · /);
+  });
+
+  it("상태 줄의 경과 시간에는 일한 시간 툴팁과 숨긴 라벨이 있다(C4)", () => {
+    const { db, id } = waitingQuestion();
+    const html = render(page(db, id));
+    expect(html).toMatch(
+      new RegExp(
+        `<span title="${runJson.when.workedLabel}"><span[^>]*>${runJson.when.workedLabel} </span>(<!-- -->)?1시간 50분</span>`,
+      ),
+    );
+  });
+
+  it("런 취소는 상태 줄이 아니라 화면 머리 행동 자리에 있다(C5)", () => {
+    const { db, id } = waitingQuestion();
+    const html = render(page(db, id));
+    expect(labels(headerOf(html))).toContain(runJson.cancel.trigger);
+    expect(labels(html.slice(html.indexOf("</header>")))).not.toContain(runJson.cancel.trigger);
+  });
+
+  it("멈추기·거절·새로 받기는 바쁜 동안 글을 busy 로 바꾼다(C9)", () => {
+    const { db, ids } = seedDatabase();
+    const running = render(page(db, ids.get("ACME-10")));
+    const pause = /<button[^>]*aria-busy="false"[^>]*>(?:(?!<\/button>).)*<\/button>/gs;
+    const busyButtons = [...running.matchAll(pause)].map((m) => text(m[0]).trim());
+    expect(busyButtons).toContainEqual(`${runJson.control.pause} ${runJson.control.pausePending}`);
+    expect(busyButtons).toContainEqual(`${runJson.log.refresh} ${runJson.log.refreshing}`);
+
+    const { db: permissionDb, ids: permissionIds } = seedDatabase();
+    const permissionId = permissionIds.get("ACME-11");
+    if (permissionId === undefined) throw new Error("no ACME-11");
+    recordPermissionWaits(permissionDb, permissionId, [
+      { id: toPermissionRequestId("perm-1"), detail: "Bash: ls", requestedAt: minutes(50) },
+    ]);
+    const denying = [...render(page(permissionDb, permissionId)).matchAll(pause)].map((m) =>
+      text(m[0]).trim(),
+    );
+    expect(denying).toContainEqual(`${runJson.permission.deny} ${runJson.permission.denying}`);
   });
 });

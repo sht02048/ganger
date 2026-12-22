@@ -183,3 +183,69 @@ describe("Run 상세 질문에 답한 뒤 포커스", () => {
     expect(container.contains(document.activeElement)).toBe(true);
   });
 });
+
+describe("Run 상세 Permission 거절(GAN-123 C9)", () => {
+  it("보내는 동안 다시 눌러도 거절은 한 번만 간다", async () => {
+    let finish = () => {};
+    const calls: string[] = [];
+    const permissionRun: RunDetail = {
+      ...waiting,
+      status: {
+        state: "waiting-for-input",
+        inputSince: "2026-11-23T00:05:00.000Z",
+        input: { kind: "permission", promptId: "perm-1", detail: "Bash: ls", denied: false },
+      },
+    };
+    act(() => {
+      root.render(
+        <IntlProvider
+          locale={defaultLocale}
+          messages={{ ...appMessages, ...runMessages }}
+          timeZone={DEFAULT_TIME_ZONE}
+        >
+          <RunDetailScreen
+            page={{ kind: "found", run: permissionRun }}
+            runsHref="/runs"
+            runHref={(id) => `/runs/${id}`}
+            runnerHref={(id) => `/runs?runner=${id}`}
+            onAnswer={resolved}
+            onHumanCheck={resolved}
+            onDeny={(promptId) => {
+              calls.push(promptId);
+              return new Promise<void>((resolve) => {
+                finish = resolve;
+              });
+            }}
+            onCancel={resolved}
+            onRemoveWorktree={resolved}
+            onContinue={resolved}
+            onStopPreviousAgent={resolved}
+            onControl={() => Promise.resolve("requested" as const)}
+            onStartWithoutWaiting={resolved}
+            onSendAgentMessage={() => Promise.resolve("requested" as const)}
+            onRefreshLog={resolved}
+          />
+        </IntlProvider>,
+      );
+    });
+    const deny = [...container.querySelectorAll('button[type="submit"]')].find(
+      (candidate) => candidate.getAttribute("data-variant") === "danger",
+    );
+    if (!(deny instanceof HTMLButtonElement)) throw new Error("no deny button");
+    await act(async () => {
+      deny.click();
+      await Promise.resolve();
+    });
+    expect(deny.getAttribute("aria-busy")).toBe("true");
+    await act(async () => {
+      deny.click();
+      deny.form?.requestSubmit();
+      await Promise.resolve();
+    });
+    expect(calls).toEqual(["perm-1"]);
+    await act(async () => {
+      finish();
+      await Promise.resolve();
+    });
+  });
+});

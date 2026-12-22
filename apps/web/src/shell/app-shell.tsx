@@ -117,6 +117,8 @@ interface RailBadge {
   count: number;
 }
 
+const RAIL_LINK_SELF_ONLY = { exact: true, includeSearch: false } as const;
+
 function RailLink({
   item,
   current,
@@ -148,7 +150,8 @@ function RailLink({
         <Link
           ref={linkRef}
           to={item.path}
-          {...(current ? { "data-rail-current": "" } : {})}
+          activeOptions={RAIL_LINK_SELF_ONLY}
+          {...(current ? { "aria-current": "page", "data-rail-current": "" } : {})}
           {...stylex.props(railLinkStyles(current))}
         />
       }

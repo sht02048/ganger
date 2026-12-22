@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   CircleAlert,
   CircleCheck,
@@ -55,6 +56,10 @@ export function CloseIcon() {
 
 export function InfoIcon() {
   return <ThinIcon icon={Info} size={16} />;
+}
+
+export function ChevronLeftIcon() {
+  return <ThinIcon icon={ChevronLeft} size={16} />;
 }
 
 export function ChevronRightIcon() {

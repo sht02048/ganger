@@ -188,7 +188,6 @@ export const size = stylex.defineVars({
   textareaMinHeight: "72px",
   noticeWidth: "720px",
   formWidth: "640px",
-  detailPageWidth: "1280px",
   detailAsideWidth: "360px",
   statsPageWidth: "1100px",
   failureBarWidth: "160px",

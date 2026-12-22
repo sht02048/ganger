@@ -876,7 +876,11 @@ function DenyBlock({
       }}
     >
       <CodeBlock>{permission.detail}</CodeBlock>
-      <Text variant="body">{t("allowOnRunner")}</Text>
+      <Text variant="body">
+        {run.runner === null
+          ? t("allowOnAnyRunner")
+          : t("allowOnRunner", { runner: run.runner.name })}
+      </Text>
       <Field
         label={t("reasonLabel")}
         description={t("reasonDescription")}
