@@ -11,17 +11,9 @@ import type { ReactNode, RefObject } from "react";
 import { cx } from "../cx";
 import { windowRegion } from "../window-frame";
 import { buttonStyles } from "./button";
+import { focusStyles } from "./focus";
 import { textStyles } from "./text";
-import {
-  colors,
-  fontSize,
-  lineHeight,
-  motion,
-  radius,
-  shadow,
-  size,
-  space,
-} from "../tokens.stylex";
+import { colors, fontSize, lineHeight, motion, shadow, size, space } from "../tokens.stylex";
 
 export interface SheetProps {
   open: boolean;
@@ -67,7 +59,7 @@ export function Sheet({
           <DialogTitle
             tabIndex={-1}
             data-sheet-title=""
-            className={cx(textStyles("panel"), styles.title)}
+            className={cx(textStyles("panel"), focusStyles.ring, styles.title)}
           >
             {title}
           </DialogTitle>
@@ -191,13 +183,7 @@ const styles = stylex.create({
     fontVariantNumeric: "tabular-nums",
   },
   titleBlock: { display: "flex", flexDirection: "column", gap: space.s1, minWidth: 0 },
-  title: {
-    margin: 0,
-    overflowWrap: "anywhere",
-    borderRadius: radius.control,
-    outline: { default: "none", ":focus-visible": `2px solid ${colors.accentText}` },
-    outlineOffset: 2,
-  },
+  title: { margin: 0, overflowWrap: "anywhere" },
   subtitle: {
     margin: 0,
     color: colors.textTertiary,

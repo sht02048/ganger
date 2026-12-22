@@ -1942,6 +1942,29 @@ describe("Dashboard 런 패널 행동(GAN-122)", () => {
     expect(document.activeElement).toBe(dialogButton(homeJson.card.pause));
   });
 
+  it("카드로 열고 닫는 동안 늦게 도착한 주소의 run 으로 패널을 다시 열지 않고, 그 뒤 딥링크는 연다(B12)", async () => {
+    const onOpenRunChange = vi.fn<(runId: string | undefined) => void>();
+    const page = drawWith(runningRun, { onOpenRunChange });
+    await openSummary(runningRun.id);
+    expect(onOpenRunChange).toHaveBeenLastCalledWith(runningRun.id);
+    await press(dialogButton(sheet.close));
+    expect(onOpenRunChange).toHaveBeenLastCalledWith(undefined);
+    const drawUrl = (openRunId: HomeRun["id"] | undefined) =>
+      draw(page, {
+        onLoadTimeline: () => Promise.resolve({ now: PANEL_NOW, events: [started] }),
+        onOpenRunChange,
+        openRunId,
+      });
+    drawUrl(runningRun.id);
+    await settle();
+    expect(dialog()?.hasAttribute("data-open")).not.toBe(true);
+    drawUrl(undefined);
+    await settle();
+    drawUrl(runningRun.id);
+    await settle();
+    expect(dialog()?.hasAttribute("data-open")).toBe(true);
+  });
+
   it("Permission 거절 이유가 비어 있으면 버튼 이름이 이유 없이 거절하기다(B4)", async () => {
     const page = withInput(loadSeededPage(), permissionInput);
     draw(page);

@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import {
+  Actions,
   ArrowUpRightIcon,
   Button,
   ChevronRightIcon,
@@ -591,17 +592,23 @@ function DisconnectedActions({ run, onCancel }: { run: HomeRun; onCancel: Cancel
       <Text variant="ui" as="p" ref={statusRef} role="status" tabIndex={-1} tone="muted">
         {run.cancelling ? t("cancelling") : null}
       </Text>
-      <div {...stylex.props(styles.actionRow, run.cancelling && styles.controlBelowStatus)}>
-        {run.cancelling ? null : (
-          <CancelRun run={run} onCancel={onCancel} focusAfter={() => statusRef.current?.focus()} />
-        )}
-        <a
-          href={href("/runners", { ws: run.workspace.id })}
-          data-variant="secondary"
-          {...stylex.props(...buttonStyles("secondary"), styles.link)}
-        >
-          {t("viewRunners")}
-        </a>
+      <div {...stylex.props(run.cancelling && styles.controlBelowStatus)}>
+        <Actions placement="end">
+          {run.cancelling ? null : (
+            <CancelRun
+              run={run}
+              onCancel={onCancel}
+              focusAfter={() => statusRef.current?.focus()}
+            />
+          )}
+          <a
+            href={href("/runners", { ws: run.workspace.id })}
+            data-variant="secondary"
+            {...stylex.props(...buttonStyles("secondary"), styles.link)}
+          >
+            {t("viewRunners")}
+          </a>
+        </Actions>
       </div>
     </div>
   );
@@ -641,21 +648,23 @@ function FailedActions({
       <Text variant="ui" as="p" ref={statusRef} role="status" tabIndex={-1} tone="problem">
         {failed ? t("clearTodoFailed") : null}
       </Text>
-      <div {...stylex.props(styles.actionRow, failed && styles.controlBelowStatus)}>
-        <a
-          href={ticketHref(run)}
-          data-variant="secondary"
-          {...stylex.props(...buttonStyles("secondary"))}
-        >
-          {t("retry")}
-        </a>
-        <Button
-          variant="secondary"
-          busy={{ active: sending, label: t("clearingTodo") }}
-          onClick={clear}
-        >
-          {t("clearTodo")}
-        </Button>
+      <div {...stylex.props(failed && styles.controlBelowStatus)}>
+        <Actions placement="end">
+          <a
+            href={ticketHref(run)}
+            data-variant="secondary"
+            {...stylex.props(...buttonStyles("secondary"))}
+          >
+            {t("retry")}
+          </a>
+          <Button
+            variant="secondary"
+            busy={{ active: sending, label: t("clearingTodo") }}
+            onClick={clear}
+          >
+            {t("clearTodo")}
+          </Button>
+        </Actions>
       </div>
     </div>
   );
@@ -712,6 +721,9 @@ function ControlBlock({
   const control = run.control;
   const available = availableRunControl(run.state, run.cancelling, control);
   useEffect(() => {
+    if (sent !== null && control?.status === "failed") setSent(null);
+  }, [sent, control?.status]);
+  useEffect(() => {
     if (sent === null || available === null || available === sent) return;
     setSent(null);
     const active = document.activeElement;
@@ -745,42 +757,39 @@ function ControlBlock({
         {failure ?? pending}
       </Text>
       {available === null && !cancelable ? null : (
-        <div
-          {...stylex.props(
-            styles.actionRow,
-            (failure ?? pending) !== null && styles.controlBelowStatus,
-          )}
-        >
-          {cancelable ? (
-            <CancelRun
-              run={run}
-              onCancel={onCancel}
-              focusAfter={() => statusRef.current?.focus()}
-            />
-          ) : null}
-          {available === null ? null : (
-            <Button
-              ref={controlRef}
-              variant={available === "resume" ? "primary" : "secondary"}
-              busy={{
-                active: sending,
-                label: t(available === "resume" ? "card.resuming" : "card.pausing"),
-              }}
-              onClick={() => {
-                if (sending) return;
-                setSending(true);
-                setRejected(false);
-                void onControl(run, available, () => statusRef.current?.focus())
-                  .then((reached) => {
-                    setRejected(!reached);
-                    if (reached) setSent(available);
-                  })
-                  .finally(() => setSending(false));
-              }}
-            >
-              {t(available === "resume" ? "card.resume" : "card.pause")}
-            </Button>
-          )}
+        <div {...stylex.props((failure ?? pending) !== null && styles.controlBelowStatus)}>
+          <Actions placement="end">
+            {cancelable ? (
+              <CancelRun
+                run={run}
+                onCancel={onCancel}
+                focusAfter={() => statusRef.current?.focus()}
+              />
+            ) : null}
+            {available === null ? null : (
+              <Button
+                ref={controlRef}
+                variant={available === "resume" ? "primary" : "secondary"}
+                busy={{
+                  active: sending,
+                  label: t(available === "resume" ? "card.resuming" : "card.pausing"),
+                }}
+                onClick={() => {
+                  if (sending) return;
+                  setSending(true);
+                  setRejected(false);
+                  void onControl(run, available, () => statusRef.current?.focus())
+                    .then((reached) => {
+                      setRejected(!reached);
+                      if (reached) setSent(available);
+                    })
+                    .finally(() => setSending(false));
+                }}
+              >
+                {t(available === "resume" ? "card.resume" : "card.pause")}
+              </Button>
+            )}
+          </Actions>
         </div>
       )}
     </div>
@@ -904,6 +913,7 @@ function HumanCheckBlock({
         <ResultText resultRef={resultRef}>{t("answered")}</ResultText>
       ) : (
         <HumanCheckAnswer
+          placement="panel"
           body={check.body}
           onSend={async (decision, note) => {
             try {
@@ -1001,13 +1011,6 @@ const styles = stylex.create({
   block: { display: "flex", flexDirection: "column", gap: space.s3, minWidth: 0 },
   controlGroup: { display: "flex", flexDirection: "column", minWidth: 0 },
   controlBelowStatus: { paddingTop: space.s2 },
-  actionRow: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "flex-start",
-    justifyContent: "flex-end",
-    gap: space.s2,
-  },
   cancel: { display: "flex", flexDirection: "column", gap: space.s1, marginInlineEnd: "auto" },
   foot: { display: "flex", justifyContent: "flex-end", gap: space.s3 },
   result: { outline: "none" },

@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { createTranslator } from "use-intl";
 import { toRunId } from "@ganger/core";
+import type { RunId } from "@ganger/core";
 import { z } from "zod";
 import { useFreshnessValue } from "../../change-events/subscription";
 import { useAgedHomePage } from "../../home/aged-page";
@@ -47,7 +48,7 @@ function HomeRoute() {
   const navigate = Route.useNavigate();
   const actions = useDashboardActions();
   const changeOpenRun = useCallback(
-    (runId: string | undefined) => {
+    (runId: RunId | undefined) => {
       void navigate({
         search: (prev) => ({ ...prev, run: runId }),
         replace: true,

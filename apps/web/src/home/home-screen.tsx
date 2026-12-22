@@ -158,6 +158,12 @@ export function HomeScreen({
   const [sheetTab, setSheetTab] = useState<SheetTab>("run");
   const [revealedId, setRevealedId] = useState<RunId | null>(null);
   const shownRunId = useRef<RunId | undefined>(undefined);
+  const requestedRunId = useRef<{ runId: RunId | undefined } | null>(null);
+  const changeOpenRun = (runId: RunId | undefined) => {
+    shownRunId.current = runId;
+    requestedRunId.current = { runId };
+    onOpenRunChange(runId);
+  };
   const columnHeads = useRef(new Map<BoardColumn, HTMLElement>());
   const [sheetOpening, setSheetOpening] = useState(0);
   const liveSheetOpening = useRef<number | null>(null);
@@ -202,13 +208,17 @@ export function HomeScreen({
     }
   }, [page, lastTags]);
   useEffect(() => {
+    const requested = requestedRunId.current;
+    if (requested !== null) {
+      if (requested.runId === openRunId) requestedRunId.current = null;
+      return;
+    }
     if (openRunId === undefined || shownRunId.current === openRunId) return;
     if (page.workspace.kind === "none") return;
     shownRunId.current = openRunId;
     const run = boardRuns(dashboardBoard(page)).find((candidate) => candidate.id === openRunId);
     if (run === undefined) {
-      shownRunId.current = undefined;
-      onOpenRunChange(undefined);
+      changeOpenRun(undefined);
       return;
     }
     const tagged = page.attention.some((item) => item.run.id === run.id);
@@ -251,8 +261,7 @@ export function HomeScreen({
       setSheetTab(initialSheetTab(run, mode));
       setSheetOpening((count) => count + 1);
       setOpen(true);
-      shownRunId.current = run.id;
-      onOpenRunChange(run.id);
+      changeOpenRun(run.id);
     },
     onControl: sheetControl,
   };
@@ -262,8 +271,7 @@ export function HomeScreen({
   };
   const closeSheet = () => {
     setOpen(false);
-    shownRunId.current = undefined;
-    onOpenRunChange(undefined);
+    changeOpenRun(undefined);
   };
   const onSheetSent: SheetSentHandler = (run, sent) => {
     const live = liveSheetOpening.current === sheetOpening;

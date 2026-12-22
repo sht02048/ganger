@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { Button, Field, HumanCheckBrief, Text, Textarea, TextLink } from "@ganger/ui";
+import { Actions, Button, Field, HumanCheckBrief, Text, Textarea, TextLink } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import type { HumanCheckDecision } from "@ganger/app/home/actions";
 import {
@@ -126,9 +126,11 @@ export function HumanCheckRequest({
 
 export function HumanCheckAnswer({
   body,
+  placement = "page",
   onSend,
 }: {
   body: string;
+  placement?: "page" | "panel";
   onSend: (decision: HumanCheckDecision, note: string) => Promise<void>;
 }) {
   const t = useTranslations("question.humanCheck");
@@ -150,6 +152,32 @@ export function HumanCheckAnswer({
       },
     );
   };
+  const confirm = (
+    <Button
+      key="confirmed"
+      variant="primary"
+      disabled={blocked}
+      busy={{ active: sending === "confirmed", label: t("sending") }}
+      onClick={() => {
+        send("confirmed");
+      }}
+    >
+      {t("confirm")}
+    </Button>
+  );
+  const requestChanges = (
+    <Button
+      key="changes-requested"
+      variant="secondary"
+      disabled={blocked}
+      busy={{ active: sending === "changes-requested", label: t("sending") }}
+      onClick={() => {
+        send("changes-requested");
+      }}
+    >
+      {t("requestChanges")}
+    </Button>
+  );
   return (
     <div data-human-check {...stylex.props(styles.stack)}>
       <HumanCheckRequest body={body} />
@@ -159,28 +187,9 @@ export function HumanCheckAnswer({
       >
         <Textarea name="note" value={note} onValueChange={setNote} />
       </Field>
-      <div data-human-check-actions="" {...stylex.props(styles.actions)}>
-        <Button
-          variant="secondary"
-          disabled={blocked}
-          busy={{ active: sending === "changes-requested", label: t("sending") }}
-          onClick={() => {
-            send("changes-requested");
-          }}
-        >
-          {t("requestChanges")}
-        </Button>
-        <Button
-          variant="primary"
-          disabled={blocked}
-          busy={{ active: sending === "confirmed", label: t("sending") }}
-          onClick={() => {
-            send("confirmed");
-          }}
-        >
-          {t("confirm")}
-        </Button>
-      </div>
+      <Actions placement={placement === "panel" ? "end" : "start"}>
+        {placement === "panel" ? [requestChanges, confirm] : [confirm, requestChanges]}
+      </Actions>
       {failed ? (
         <Text variant="ui" tone="problem" as="p" role="alert">
           {t("failed")}
@@ -192,5 +201,4 @@ export function HumanCheckAnswer({
 
 const styles = stylex.create({
   stack: { display: "flex", flexDirection: "column", gap: space.s3, minWidth: 0 },
-  actions: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: space.s2 },
 });
