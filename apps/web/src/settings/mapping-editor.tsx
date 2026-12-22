@@ -8,6 +8,7 @@ import {
   SettingsGroup,
   SettingsRow,
   Text,
+  showToast,
 } from "@ganger/ui";
 import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -17,6 +18,7 @@ import type {
   RunnerProjectChoice,
   WorkspaceSettings,
 } from "@ganger/app/settings/model";
+import { isModelName } from "@ganger/app/settings/model";
 import { useAgentName } from "../labels";
 import {
   isCompleteDraft,
@@ -29,6 +31,8 @@ import {
 } from "./mapping-draft";
 import type { MappingDraft } from "./mapping-draft";
 import {
+  forgetKeptDraft,
+  holdsUnsavedRepos,
   isUnsavedDraft,
   keepDraft,
   keptDraftOf,
@@ -46,6 +50,7 @@ export { SaveStatusText };
 const RELOADED_NOTICE_MS = 5000;
 const MAPPING_TARGET = "\u0000mapping";
 const AGENT_TARGET = "\u0000agent";
+const MODEL_TARGET = "\u0000model";
 
 export function autoAssignLabelOf(
   workspace: WorkspaceSettings,
@@ -137,10 +142,15 @@ export function MappingEditor({
     keepDraft(latestBound.current, latestDraft.current);
   }, [draftKey, bound.mapping]);
   const statusTarget =
-    target === AGENT_TARGET || draft.repos.some((repo) => repo.id === target)
+    target === AGENT_TARGET ||
+    target === MODEL_TARGET ||
+    draft.repos.some((repo) => repo.id === target)
       ? target
       : MAPPING_TARGET;
   const [model, setModel] = useState(draft.model);
+  const [modelInvalid, setModelInvalid] = useState(false);
+  const [modelReset, setModelReset] = useState(false);
+  const modelErrorId = useId();
   useEffect(() => setModel(draft.model), [draft.model]);
 
   const editorRef = useRef<HTMLDivElement>(null);
@@ -180,36 +190,77 @@ export function MappingEditor({
       editor.querySelector("button");
     control?.focus();
   }, [failure, statusTarget]);
-  useReportUnsaved(isUnsavedDraft(bound, draft) || model.trim() !== draft.model);
+  const saveNow = async (): Promise<boolean> => {
+    const trimmed = model.trim();
+    if (!isModelName(trimmed)) {
+      setModelInvalid(true);
+      return false;
+    }
+    const next = { ...draft, model: trimmed };
+    if (!isCompleteDraft(next)) return false;
+    const result = await sendMapping(actions, { ws, bound }, next);
+    return result.ok;
+  };
+  useReportUnsaved(
+    isUnsavedDraft(bound, draft) || holdsUnsavedRepos(bound, draft) || model.trim() !== draft.model,
+    saveNow,
+    () => forgetKeptDraft(bound.connection.id, bound.project.id),
+  );
   const missing =
     draft.repos.length === 0 && draft.agent !== null
       ? t("needRepo")
       : draft.repos.length > 0 && draft.agent === null
         ? t("needAgent")
         : null;
+  const failureText =
+    failure === null
+      ? null
+      : failure === "unknown" || failure === "failed"
+        ? ts("revertedRetry")
+        : ts("revertedReason", { reason: mappingReason(failure) });
   const failureLine =
-    failure === null ? null : (
+    failureText === null ? null : (
       <Text variant="ui" as="p" tone="problem" role="alert">
-        {failure === "unknown" || failure === "failed"
-          ? t("revertedRetry")
-          : t("reverted", { reason: mappingReason(failure) })}
+        {failureText}
       </Text>
     );
   const saveModel = () => {
     const trimmed = model.trim();
+    if (!isModelName(trimmed)) {
+      setModelInvalid(true);
+      return;
+    }
+    setModelInvalid(false);
     if (trimmed === draft.model) return;
-    change({ ...draft, model: trimmed }, AGENT_TARGET);
+    setModelReset(false);
+    change({ ...draft, model: trimmed }, MODEL_TARGET);
   };
+  const changeModel = (value: string) => {
+    setModel(value);
+    setModelReset(false);
+    if (modelInvalid) setModelInvalid(!isModelName(value.trim()));
+  };
+  const chooseAgent = (agent: string) => {
+    const reset = draft.model !== "" && agent !== draft.agent;
+    setModelReset(reset);
+    setModelInvalid(false);
+    if (reset) setModel("");
+    change({ ...draft, agent, model: reset ? "" : draft.model }, AGENT_TARGET);
+  };
+  const modelError = modelInvalid
+    ? t("modelInvalid")
+    : statusTarget === MODEL_TARGET
+      ? failureText
+      : null;
 
   const agentOptions = agents.map((a) => ({ value: a, label: agentName(a) }));
-  const agentStatus =
-    statusTarget === AGENT_TARGET && save.status !== "idle" ? t(`status.${save.status}`) : null;
+
   const splitAgent = (
     <SettingsGroup>
       <SettingsRow
         label={t("agent")}
         labelId={agentLabelId}
-        status={agentStatus}
+        status={<SaveStatusText status={statusTarget === AGENT_TARGET ? save.status : "idle"} />}
         wideControl
         control={
           <span {...stylex.props(styles.rowControl)}>
@@ -220,7 +271,7 @@ export function MappingEditor({
                 : {})}
               options={agentOptions}
               value={draft.agent}
-              onValueChange={(value) => change({ ...draft, agent: value }, AGENT_TARGET)}
+              onValueChange={chooseAgent}
               placeholder={t("choose")}
             />
           </span>
@@ -245,6 +296,7 @@ export function MappingEditor({
               content={`${t("modelDescription")} ${t("modelSave")}`}
             />
           }
+          status={<SaveStatusText status={statusTarget === MODEL_TARGET ? save.status : "idle"} />}
           wideControl
           control={
             <form
@@ -259,12 +311,25 @@ export function MappingEditor({
                 name="model"
                 aria-label={t("model")}
                 value={model}
-                onValueChange={setModel}
+                onValueChange={changeModel}
                 placeholder={t("modelPlaceholder")}
                 autoComplete="off"
+                invalid={modelError !== null}
+                {...(modelError === null ? {} : { "aria-describedby": modelErrorId })}
                 mono
               />
             </form>
+          }
+          message={
+            modelError !== null ? (
+              <Text variant="meta" as="p" tone="problem" role="alert" id={modelErrorId}>
+                {modelError}
+              </Text>
+            ) : (
+              <Text variant="meta" as="p" role="status">
+                {modelReset ? t("modelReset") : null}
+              </Text>
+            )
           }
         />
       ) : null}
@@ -286,6 +351,7 @@ export function MappingEditor({
       onPick={(id) => change(withRepoAdded(draft, id), id)}
     />
   );
+  const incomplete = holdsUnsavedRepos(bound, draft);
   const routes = (
     <>
       {statusTarget === MAPPING_TARGET ? failureLine : null}
@@ -315,6 +381,7 @@ export function MappingEditor({
             nameOf={nameOf}
             labelName={labelName}
             status={statusTarget === repo.id ? save.status : "idle"}
+            unsaved={incomplete}
             failureLine={statusTarget === repo.id ? failureLine : null}
             actionRef={(node) => {
               if (node === null) actionRefs.current.delete(repo.id);
@@ -332,6 +399,16 @@ export function MappingEditor({
             onRemove={() => {
               setFocusAfter({ kind: "add" });
               change(withRepoRemoved(draft, repo.id), repo.id);
+              showToast(t("removedRepo", { repo: nameOf(repo.id) }), {
+                action: {
+                  label: t("undo"),
+                  onAction: () => {
+                    const current = latestDraft.current;
+                    if (current.repos.some((r) => r.id === repo.id)) return;
+                    change({ ...current, repos: [...current.repos, repo] }, MAPPING_TARGET);
+                  },
+                },
+              });
             }}
           />
         ))}
@@ -350,7 +427,7 @@ export function MappingEditor({
         <>
           <div {...stylex.props(styles.header)}>
             <span id={headingId}>{heading}</span>
-            <SaveStatusText status={statusTarget === MAPPING_TARGET ? save.status : "idle"} />
+            <SaveStatusText live status={statusTarget === MAPPING_TARGET ? save.status : "idle"} />
           </div>
           <div {...stylex.props(styles.repos)}>
             <div {...stylex.props(styles.header)}>
@@ -367,7 +444,7 @@ export function MappingEditor({
                   : {})}
                 options={agents.map((a) => ({ value: a, label: agentName(a) }))}
                 value={draft.agent}
-                onValueChange={(value) => change({ ...draft, agent: value }, AGENT_TARGET)}
+                onValueChange={chooseAgent}
                 placeholder={t("choose")}
               />
             </Field>
@@ -381,12 +458,15 @@ export function MappingEditor({
               >
                 <Field
                   label={t("model")}
-                  description={`${t("modelDescription")} ${t("modelSave")}`}
+                  description={
+                    modelReset ? t("modelReset") : `${t("modelDescription")} ${t("modelSave")}`
+                  }
+                  error={modelError ?? undefined}
                 >
                   <Input
                     name="model"
                     value={model}
-                    onValueChange={setModel}
+                    onValueChange={changeModel}
                     placeholder={t("modelPlaceholder")}
                     autoComplete="off"
                     mono
@@ -395,7 +475,12 @@ export function MappingEditor({
               </form>
             ) : null}
           </div>
-          <SaveStatusText status={statusTarget === AGENT_TARGET ? save.status : "idle"} />
+          <SaveStatusText
+            live
+            status={
+              statusTarget === AGENT_TARGET || statusTarget === MODEL_TARGET ? save.status : "idle"
+            }
+          />
           {statusTarget === AGENT_TARGET ? failureLine : null}
           {missing === null ? null : (
             <Text variant="ui" id={missingId}>
@@ -410,7 +495,10 @@ export function MappingEditor({
             <>
               <div {...stylex.props(styles.header)}>
                 <span id={headingId}>{heading}</span>
-                <SaveStatusText status={statusTarget === MAPPING_TARGET ? save.status : "idle"} />
+                <SaveStatusText
+                  live
+                  status={statusTarget === MAPPING_TARGET ? save.status : "idle"}
+                />
               </div>
               <div {...stylex.props(styles.repos)}>{routes}</div>
             </>

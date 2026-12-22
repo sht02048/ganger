@@ -323,6 +323,12 @@ export const KNOWN_AGENTS = ["claude", "codex"] as const;
 
 export const MAX_MODEL_LENGTH = 200;
 
+export function isModelName(value: string): boolean {
+  return (
+    value === "" || (value.length <= MAX_MODEL_LENGTH && /^[^\s\p{Cc}-][^\s\p{Cc}]*$/u.test(value))
+  );
+}
+
 export type SaveResult<R extends string = never> = { ok: true } | { ok: false; reason: R };
 
 export type MappingSaveReason =

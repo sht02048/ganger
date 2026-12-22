@@ -1,5 +1,5 @@
 import type { UpdateView } from "@ganger/app/updates/view";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import settings from "../../messages/ko/settings.json" with { type: "json" };
 import { PRODUCT_VERSION } from "../identity/identity";
 import { labeledTimesOf } from "../testing/labeled-times";
@@ -46,24 +46,30 @@ describe("Settings 업데이트 구역(0083)", () => {
   });
 
   it.each([
-    ["idle", { kind: "idle" }, ""],
-    ["latest", { kind: "latest" }, " · 새 버전이 없어요"],
+    ["idle", { kind: "idle" }],
+    ["latest", { kind: "latest" }],
     [
       "manual",
       { kind: "manual", version: "0.3.0", notesUrl: NOTES, reason: "outside-applications" },
-      " · 새 버전 0.3.0이 있어요",
     ],
   ] as const)(
-    "%s 확인 줄은 마지막으로 확인한 때를 시간만 보이고 뜻은 숨긴 글과 툴팁에 둔다(0216)",
-    (_kind, check, rest) => {
-      const at = new Date(Date.now() - 5 * 60_000 - 1000).toISOString();
-      const html = render(view({ lastCheckedAt: at, check }));
-      const label = settings.updates.checkedLabel;
-      expect(labeledTimesOf(html)).toEqual([
-        { dateTime: at, title: label, hidden: label, visible: "5분 전" },
-      ]);
-      expect(text(html)).toContain(`${label} 5분 전${rest}`);
-      expect(text(html)).not.toContain("5분 전 확인");
+    "%s 확인 줄은 렌더 안에서 지금 시각으로 계산하지 않아 서버 렌더가 지금 시각에 따라 달라지지 않는다(F18)",
+    (_kind, check) => {
+      const at = "2026-12-20T08:00:00.000Z";
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date("2026-12-20T08:05:01.000Z"));
+        const first = render(view({ lastCheckedAt: at, check }));
+        vi.setSystemTime(new Date("2026-12-21T09:00:00.000Z"));
+        const later = render(view({ lastCheckedAt: at, check }));
+        expect(later).toBe(first);
+        const label = settings.updates.checkedLabel;
+        expect(labeledTimesOf(first)).toEqual([
+          { dateTime: at, title: label, hidden: label, visible: "" },
+        ]);
+      } finally {
+        vi.useRealTimers();
+      }
     },
   );
 

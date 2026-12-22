@@ -15,7 +15,7 @@ export function openEditorField(): HTMLElement | null {
 }
 
 export interface UnsavedEditsHolder {
-  warnIfUnsaved: () => boolean;
+  warnIfUnsaved: (proceed: () => void) => boolean;
 }
 
 const unsavedEditsHolders = new Set<UnsavedEditsHolder>();
@@ -27,6 +27,6 @@ export function registerUnsavedEditsHolder(holder: UnsavedEditsHolder): () => vo
   };
 }
 
-export function warnAboutUnsavedEdits(): boolean {
-  return [...unsavedEditsHolders].map((holder) => holder.warnIfUnsaved()).some(Boolean);
+export function warnAboutUnsavedEdits(proceed: () => void): boolean {
+  return [...unsavedEditsHolders].map((holder) => holder.warnIfUnsaved(proceed)).some(Boolean);
 }

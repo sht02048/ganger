@@ -40,9 +40,14 @@ function withList(
   return [...others, next];
 }
 
-function freshProjectsQuery(queryClient: QueryClient, connectionId: string, read: ReadProjects) {
+function freshProjectsQuery(
+  queryClient: QueryClient,
+  connectionId: string,
+  read: ReadProjects,
+  session: number,
+) {
   return queryOptions({
-    queryKey: ["tracker-projects-fresh", connectionId],
+    queryKey: ["tracker-projects-fresh", connectionId, session],
     queryFn: async () => {
       const list = await read(connectionId);
       if (list === null) throw new ConnectionNotRead(connectionId);
@@ -61,10 +66,11 @@ function freshProjectsQuery(queryClient: QueryClient, connectionId: string, read
 export function useFreshProjectReads(
   connectionIds: ReadonlyArray<string>,
   read: ReadProjects = readFresh,
+  session = 0,
 ): { readOf: (connectionId: string) => CandidateRead; reread: (connectionId: string) => void } {
   const queryClient = useQueryClient();
   const results = useQueries({
-    queries: connectionIds.map((id) => freshProjectsQuery(queryClient, id, read)),
+    queries: connectionIds.map((id) => freshProjectsQuery(queryClient, id, read, session)),
   });
   return {
     readOf: (connectionId) => {
@@ -84,15 +90,18 @@ export function FreshProjectCandidates({
   actions,
   onAdded,
   readProjects,
+  session = 0,
 }: {
   workspace: WorkspaceSettings;
   actions: AddProjectActions;
   onAdded: (connectionId: string, projectId: string) => void;
   readProjects?: ReadProjects;
+  session?: number;
 }) {
   const reads = useFreshProjectReads(
     workspace.trackerProjects.map((group) => group.connection.id),
     readProjects,
+    session,
   );
   return (
     <ProjectCandidates
@@ -317,7 +326,7 @@ function CandidateItem({
       {meta === "" ? null : <Text variant="meta">{meta}</Text>}
       {owner.kind === "free" ? (
         <Button
-          aria-describedby={nameId}
+          aria-label={t("addLabel", { project: project.name })}
           busy={{ active: submit.sending, label: t("adding") }}
           onClick={() =>
             submit.run(

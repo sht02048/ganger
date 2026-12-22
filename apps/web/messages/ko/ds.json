@@ -60,7 +60,8 @@
     "settingsSteps": "설정 단계",
     "sectionNav": "설정 목차",
     "settingsNav": "설정 페이지 메뉴",
-    "motionPrimitives": "움직임"
+    "motionPrimitives": "움직임",
+    "saveFeedback": "SaveStatus·Expand"
   },
   "motionDemo": {
     "title": "움직임",
@@ -365,7 +366,10 @@
     "pinnedTitle": "새 버전 0.2.0을 받았어요",
     "pinnedBody": "다시 시작하면 앱과 서버가 함께 바뀌어 화면이 몇 초 끊겨요. 돌던 런은 러너에서 이어져요.",
     "pinnedPrimary": "다시 시작",
-    "pinnedSecondary": "나중에"
+    "pinnedSecondary": "나중에",
+    "undoTrigger": "되돌리기가 있는 토스트",
+    "undoMessage": "acme/web 저장소를 뺐어요",
+    "undo": "되돌리기"
   },
   "surfaces": {
     "note": "면은 역할로 골라요. 둥글기와 안쪽 여백이 역할에 묶여 있어요.",
@@ -889,5 +893,22 @@
       "time4": "16:30",
       "time5": "17:02"
     }
+  },
+  "saveFeedback": {
+    "note": "바로 저장하는 줄과 펼친 편집기의 저장 피드백은 SaveStatus 하나예요. 저장했어요는 2초 뒤 150ms 흐려지며 사라져요. 펼친 편집 영역은 Expand로 높이를 펼치고 접어요.",
+    "row": "이름",
+    "value": "Acme",
+    "save": "저장하기",
+    "fail": "실패하기",
+    "saving": "저장하는 중…",
+    "saved": "저장했어요",
+    "reverted": "되돌렸어요",
+    "reason": "저장하지 못해 되돌렸어요. 다시 해 주세요.",
+    "open": "펼치기",
+    "editorRow": "에이전트에게 보내는 지시",
+    "editorBody": "펼친 편집 영역이에요. 행동 줄은 바닥줄 오른쪽에 [닫기][저장] 순서로 둬요.",
+    "close": "닫기",
+    "submit": "저장",
+    "footer": "새 런부터 써요"
   }
 }

@@ -11,6 +11,7 @@ import {
   Text,
   TextLink,
   focusStyles,
+  type SaveState,
 } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -23,6 +24,8 @@ import type {
   TestNotificationResult,
 } from "@ganger/app/notifications/desktop";
 import type { DesktopNotifications } from "../shell/desktop-notifications";
+import { RevertedMessage } from "./row-state";
+import { SaveStatusText } from "./save-status-text";
 import { SettingsFrame } from "./settings-frame";
 
 export type NotificationsBridge = DesktopNotifications | null | undefined;
@@ -82,14 +85,33 @@ export function NotificationSettings({
   useEffect(() => {
     if (reconnected) deviceStatusRef.current?.focus();
   }, [reconnected]);
-  const save = (next: NotificationSettingsView) => {
+  const [saving, setSaving] = useState<{ row: string; state: SaveState }>({
+    row: "",
+    state: "idle",
+  });
+  const attempt = useRef(0);
+  const save = (next: NotificationSettingsView, row: string) => {
+    attempt.current += 1;
+    const mine = attempt.current;
+    const settle = (state: SaveState) => {
+      if (attempt.current === mine) setSaving({ row, state });
+    };
     onChange(next);
-    bridge.save({ enabled: next.enabled, groups: next.groups }).catch(async () => {
-      onChange((await bridge.current()) ?? view);
-    });
+    settle("saving");
+    bridge.save({ enabled: next.enabled, groups: next.groups }).then(
+      () => settle("saved"),
+      async () => {
+        settle("reverted");
+        onChange((await bridge.current()) ?? view);
+      },
+    );
   };
+  const statusOf = (row: string): SaveState => (saving.row === row ? saving.state : "idle");
+  const messageOf = (row: string) => (
+    <RevertedMessage error={statusOf(row) === "reverted" ? "failed" : null} />
+  );
   const setGroup = (group: NotificationGroup, checked: boolean) =>
-    save({ ...view, groups: { ...view.groups, [group]: checked } });
+    save({ ...view, groups: { ...view.groups, [group]: checked } }, group);
   return (
     <>
       <div ref={deviceStatusRef} tabIndex={-1} role="status" {...stylex.props(focusStyles.target)}>
@@ -131,15 +153,22 @@ export function NotificationSettings({
             label={t("enabled.label")}
             labelId={enabledId}
             labelFor={enabledSwitchId}
-            detail={t("enabled.description")}
+            info={
+              <InfoTip
+                label={ts("infoLabel", { label: t("enabled.label") })}
+                content={t("enabled.description")}
+              />
+            }
             control={
               <Switch
                 id={enabledSwitchId}
                 aria-labelledby={enabledId}
                 checked={view.enabled}
-                onCheckedChange={(enabled) => save({ ...view, enabled })}
+                onCheckedChange={(enabled) => save({ ...view, enabled }, "enabled")}
               />
             }
+            status={<SaveStatusText status={statusOf("enabled")} />}
+            message={messageOf("enabled")}
           />
           {NOTIFICATION_GROUPS.map((group) => (
             <GroupRow
@@ -147,6 +176,8 @@ export function NotificationSettings({
               group={group}
               checked={view.groups[group]}
               disabled={!view.enabled}
+              status={statusOf(group)}
+              message={messageOf(group)}
               onChange={(checked) => setGroup(group, checked)}
             />
           ))}
@@ -160,14 +191,19 @@ function GroupRow({
   group,
   checked,
   disabled,
+  status,
+  message,
   onChange,
 }: {
   group: NotificationGroup;
   checked: boolean;
   disabled: boolean;
+  status: SaveState;
+  message: ReactNode;
   onChange: (checked: boolean) => void;
 }) {
   const t = useTranslations("settings.notifications.groups");
+  const ts = useTranslations("settings");
   const labelId = useId();
   const switchId = useId();
   return (
@@ -175,9 +211,16 @@ function GroupRow({
       label={t(`${group}.label`)}
       labelId={labelId}
       labelFor={switchId}
-      detail={t(`${group}.description`)}
+      info={
+        <InfoTip
+          label={ts("infoLabel", { label: t(`${group}.label`) })}
+          content={t(`${group}.description`)}
+        />
+      }
       disabled={disabled}
       inset
+      status={<SaveStatusText status={status} />}
+      message={message}
       control={
         <Switch
           id={switchId}

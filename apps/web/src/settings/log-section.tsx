@@ -11,14 +11,16 @@ import {
   Switch,
   Text,
   showToast,
+  SettingsEditorActions,
 } from "@ganger/ui";
 import { size, space } from "@ganger/ui/tokens.stylex";
 import { useId, useState } from "react";
 import { useTranslations } from "use-intl";
 import { useByteSize } from "../format/size";
 import type { DiagnosticsRunChoice, LogSettingsView } from "@ganger/app/diagnostics/model";
-import { browserClipboard, copyText } from "./clipboard";
-import { AutoSaveStatusText, RevertedMessage, useAutoSave, useInlineEdit } from "./row-state";
+import { CopyButton } from "./copy-button";
+import { RevertedMessage, useAutoSave, useInlineEdit } from "./row-state";
+import { SaveStatusText } from "./save-status-text";
 import type { ActionResult } from "./settings-screen";
 import { ChangeButton, FocusFirst } from "./settings-page";
 
@@ -102,11 +104,6 @@ function FolderRow({
       },
     );
   };
-  const copy = () => {
-    void copyText(folder, browserClipboard()).then((copied) =>
-      showToast(copied ? t("logs.copied") : t("logs.copyFailed")),
-    );
-  };
   return (
     <SettingsRow
       label={label}
@@ -120,9 +117,11 @@ function FolderRow({
       detailMono
       control={
         openFolder === null ? (
-          <Button onClick={copy}>{t("logs.copyPath")}</Button>
+          <CopyButton value={folder} copied={t("logs.copied")} failed={t("logs.copyFailed")}>
+            {t("logs.copyPath")}
+          </CopyButton>
         ) : (
-          <Button aria-busy={opening} onClick={open}>
+          <Button busy={{ active: opening, label: t("logs.opening") }} onClick={open}>
             {t("logs.openFolder")}
           </Button>
         )
@@ -150,9 +149,14 @@ function DebugRow({
       labelId={labelId}
       labelFor={switchId}
       disabled={!available}
-      info={<InfoTip label={t("infoLabel", { label })} content={t("logs.debugInfo")} />}
-      detail={t("logs.debugDetail")}
-      status={<AutoSaveStatusText status={autoSave.status} />}
+      info={
+        <InfoTip
+          label={t("infoLabel", { label })}
+          content={`${t("logs.debugDetail")} ${t("logs.debugInfo")}`}
+        />
+      }
+      {...(available ? {} : { detail: t("logs.debugUnavailable") })}
+      status={<SaveStatusText status={autoSave.status} />}
       control={
         <Switch
           id={switchId}
@@ -191,8 +195,12 @@ function DiagnosticsRow({
   return (
     <SettingsRow
       label={label}
-      info={<InfoTip label={t("infoLabel", { label })} content={t("logs.diagnosticsInfo")} />}
-      detail={t("logs.diagnosticsDetail")}
+      info={
+        <InfoTip
+          label={t("infoLabel", { label })}
+          content={`${t("logs.diagnosticsDetail")} ${t("logs.diagnosticsInfo")}`}
+        />
+      }
       control={
         edit.open ? undefined : <ChangeButton edit={edit} label={label} action={t("logs.make")} />
       }
@@ -277,19 +285,21 @@ function DiagnosticsForm({
             ? t("logs.makeFailed")
             : null}
       </Text>
-      <div {...stylex.props(styles.actions)}>
-        <Button variant="ghost" onClick={onClose}>
-          {t("close")}
+      <SettingsEditorActions>
+        <Button onClick={onClose}>{t("close")}</Button>
+        <Button
+          variant="primary"
+          type="submit"
+          busy={{ active: making, label: t("logs.making") }}
+          aria-describedby={reviewId}
+        >
+          {t("logs.make")}
         </Button>
-        <Button variant="primary" type="submit" aria-busy={making} aria-describedby={reviewId}>
-          {making ? t("logs.making") : t("logs.make")}
-        </Button>
-      </div>
+      </SettingsEditorActions>
     </form>
   );
 }
 
 const styles = stylex.create({
   form: { display: "flex", flexDirection: "column", gap: space.s4, maxWidth: size.formWidth },
-  actions: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: space.s2 },
 });

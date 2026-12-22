@@ -8,17 +8,20 @@ import {
   SettingsGroup,
   NumberedList,
   SettingsRow,
+  Switch,
   Text,
   TextLink,
   VisuallyHidden,
   buttonStyles,
   focusStyles,
+  type SaveState,
 } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslations } from "use-intl";
 import { particlesOf } from "../format/particles";
 import { PhoneList, PhoneQr, type DeviceActions } from "./mobile-phones";
+import { SaveStatusText } from "./save-status-text";
 import { SettingsFrame } from "./settings-frame";
 
 export const TAILSCALE_DOWNLOAD_URL = "https://tailscale.com/download";
@@ -51,10 +54,8 @@ export function MobileScreen({ access, devices, deviceActions, actions, nav }: M
     <SettingsFrame title={t("pages.mobile")} nav={nav}>
       {access.kind === "needs-tailscale" ? (
         <NeedsTailscale actions={actions} report={report} />
-      ) : access.kind === "off" ? (
-        <TurnedOff access={access} actions={actions} report={report} />
       ) : (
-        <TurnedOn
+        <OpenRow
           access={access}
           devices={devices}
           deviceActions={deviceActions}
@@ -113,64 +114,7 @@ function useRefusalText(): (result: Exclude<MobileAccessResult, { ok: true }>) =
   };
 }
 
-function TurnedOff({
-  access,
-  actions,
-  report,
-}: {
-  access: Extract<MobileAccessView, { kind: "off" }>;
-  actions: MobileActions;
-  report: Report;
-}) {
-  const t = useTranslations("settings.mobile");
-  const portText = usePortInUseText();
-  const refusalText = useRefusalText();
-  const [busy, setBusy] = useState(false);
-  const turnOn = async () => {
-    setBusy(true);
-    try {
-      const result = await actions.turnOn();
-      report(
-        result.ok
-          ? { tone: "done", text: t("turnedOn") }
-          : { tone: "problem", text: refusalText(result) },
-      );
-    } catch {
-      report({ tone: "problem", text: t("failed") });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <SettingsGroup>
-      <SettingsRow
-        label={t("open")}
-        info={<OpenLabelInfo content={t("offInfo")} />}
-        detail={t("tailscaleConnected", { host: access.host })}
-        detailTone="pass"
-        control={
-          <Button
-            variant="primary"
-            disabled={busy || access.portInUse !== null}
-            busy={{ active: busy, label: t("turningOn") }}
-            onClick={() => void turnOn()}
-          >
-            {t("turnOn")}
-          </Button>
-        }
-        message={
-          access.portInUse === null ? null : (
-            <Text variant="meta" tone="problem">
-              {portText(access.portInUse)}
-            </Text>
-          )
-        }
-      />
-    </SettingsGroup>
-  );
-}
-
-function TurnedOn({
+function OpenRow({
   access,
   devices,
   deviceActions,
@@ -178,7 +122,7 @@ function TurnedOn({
   report,
   statusRef,
 }: {
-  access: Extract<MobileAccessView, { kind: "on" }>;
+  access: Exclude<MobileAccessView, { kind: "needs-tailscale" }>;
   devices: DevicesView;
   deviceActions: DeviceActions;
   actions: MobileActions;
@@ -186,58 +130,106 @@ function TurnedOn({
   statusRef: RefObject<HTMLDivElement | null>;
 }) {
   const t = useTranslations("settings.mobile");
+  const portText = usePortInUseText();
   const refusalText = useRefusalText();
-  const [busy, setBusy] = useState(false);
-  const turnOff = async () => {
-    setBusy(true);
+  const labelId = useId();
+  const switchId = useId();
+  const [status, setStatus] = useState<SaveState>("idle");
+  const [problem, setProblem] = useState<ReactNode>(null);
+  const [wanted, setWanted] = useState<boolean | null>(null);
+  const on = access.kind === "on";
+  useEffect(() => setWanted(null), [on]);
+  const change = async (next: boolean) => {
+    setWanted(next);
+    setStatus("saving");
+    setProblem(null);
     try {
-      const result = await actions.turnOff();
-      report(
-        result.ok
-          ? { tone: "done", text: t("turnedOff") }
-          : { tone: "problem", text: refusalText(result) },
-      );
+      const result = await (next ? actions.turnOn() : actions.turnOff());
+      if (result.ok) {
+        setStatus("saved");
+        return;
+      }
+      setStatus("reverted");
+      setWanted(null);
+      setProblem(refusalText(result));
     } catch {
-      report({ tone: "problem", text: t("failed") });
-    } finally {
-      setBusy(false);
+      setStatus("reverted");
+      setWanted(null);
+      setProblem(t("failed"));
     }
   };
+  const blockedPort = access.kind === "off" ? access.portInUse : null;
+  const note =
+    blockedPort !== null ? (
+      <Text variant="meta" tone="problem">
+        {portText(blockedPort)}
+      </Text>
+    ) : access.kind === "on" && access.fallbackPort !== null ? (
+      <Text variant="meta">
+        {t("fallbackPort", {
+          port: String(access.fallbackPort),
+          direction: particlesOf(String(access.fallbackPort)).direction,
+        })}
+      </Text>
+    ) : null;
   return (
     <SettingsGroup>
       <SettingsRow
         label={t("open")}
-        info={<OpenLabelInfo content={access.viaTailscale ? t("onInfo") : t("savedInfo")} />}
-        detail={
-          <>
-            <Text variant="meta" mono>
-              {access.address}
-            </Text>
-            {t("onDetail")}
-          </>
+        labelId={labelId}
+        labelFor={switchId}
+        info={
+          <OpenLabelInfo
+            content={
+              access.kind === "off"
+                ? t("offInfo")
+                : access.viaTailscale
+                  ? t("onInfo")
+                  : t("savedInfo")
+            }
+          />
         }
+        {...(access.kind === "off"
+          ? { detail: t("tailscaleConnected", { host: access.host }), detailTone: "pass" as const }
+          : {
+              detail: (
+                <>
+                  <Text variant="meta" mono>
+                    {access.address}
+                  </Text>
+                  {t("onDetail")}
+                </>
+              ),
+            })}
+        status={<SaveStatusText status={status} />}
         control={
-          <Button
-            disabled={busy}
-            busy={{ active: busy, label: t("turningOff") }}
-            onClick={() => void turnOff()}
-          >
-            {t("turnOff")}
-          </Button>
+          <Switch
+            id={switchId}
+            aria-labelledby={labelId}
+            checked={wanted ?? on}
+            disabled={status === "saving" || blockedPort !== null}
+            onCheckedChange={(next) => void change(next)}
+          />
         }
         message={
-          access.fallbackPort === null ? null : (
-            <Text variant="meta">
-              {t("fallbackPort", {
-                port: String(access.fallbackPort),
-                direction: particlesOf(String(access.fallbackPort)).direction,
-              })}
-            </Text>
+          problem === null && note === null ? null : (
+            <>
+              {problem === null ? null : (
+                <Text variant="meta" as="p" tone="problem" role="alert">
+                  {problem}
+                </Text>
+              )}
+              {note}
+            </>
           )
         }
-        expanded={<PhoneQr view={devices} actions={deviceActions} />}
+        {...(access.kind === "on"
+          ? { expanded: <PhoneQr view={devices} actions={deviceActions} /> }
+          : {})}
       />
-      <PhoneList view={devices} actions={deviceActions} report={report} statusRef={statusRef} />
+      {access.kind === "on" ? (
+        <PhoneList view={devices} actions={deviceActions} report={report} statusRef={statusRef} />
+      ) : null}
     </SettingsGroup>
   );
 }
@@ -280,11 +272,7 @@ function NeedsTailscale({ actions, report }: { actions: MobileActions; report: R
             <span aria-hidden="true">{t("externalMark")}</span>
             <VisuallyHidden>{tSettings("externalLink")}</VisuallyHidden>
           </a>
-          <Button
-            disabled={busy}
-            busy={{ active: busy, label: t("rechecking") }}
-            onClick={() => void recheck()}
-          >
+          <Button busy={{ active: busy, label: t("rechecking") }} onClick={() => void recheck()}>
             {t("recheck")}
           </Button>
         </Actions>

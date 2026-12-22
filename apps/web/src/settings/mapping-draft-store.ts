@@ -31,6 +31,11 @@ export function isUnsavedDraft(bound: BoundProject, draft: MappingDraft): boolea
   return mappingDraftKey(draft) !== mappingDraftKey(mappingDraftOf(bound));
 }
 
+export function holdsUnsavedRepos(bound: BoundProject, draft: MappingDraft): boolean {
+  if (isCompleteDraft(draft) || draft.repos.length === 0) return false;
+  return mappingDraftKey(draft) !== mappingDraftKey(mappingDraftOf(bound));
+}
+
 export function markJustAdded(connectionId: string, projectId: string): void {
   justAdded.add(projectDraftKey(connectionId, projectId));
 }

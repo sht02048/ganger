@@ -446,6 +446,14 @@ describe("Settings 저장하고 다시 열기", () => {
     expect(detail).toMatch(
       /role="tooltip"[^>]*hidden=""[^>]*>런이 바뀔 때 트래커 티켓 상태를 같이 바꿔요/,
     );
+    for (const help of [
+      settingsJson.project.stateDetail,
+      settingsJson.project.removeDetail,
+      settingsJson.project.mergedStateInfo,
+    ]) {
+      expect(detail).toMatch(new RegExp(`role="tooltip"[^>]*hidden=""[^>]*>[^<]*${help}`));
+      expect(detail.split(help)).toHaveLength(2);
+    }
     const workspaceSettings = page.workspace;
     if (workspaceSettings === null) throw new Error("no workspace");
     const onLinear = renderProject(
@@ -1513,7 +1521,11 @@ describe("Settings 화면", () => {
     });
     const html = renderPage("projects", await loadSettingsPage(f.context, commerce, now));
     expect(html).toMatch(/<h1[^>]*>프로젝트<\/h1>/);
-    expect(html).toMatch(/<button[^>]*>\+ 트래커 프로젝트 넣기<\/button>/);
+    const add = sectionOf(html, "projects-add");
+    expect(add).toMatch(/<h2[^>]*>트래커 프로젝트<\/h2>/);
+    expect(add).toMatch(
+      /<button[^>]*><svg[^>]*lucide-plus[^>]*>.*<\/svg>트래커 프로젝트 더하기<\/button>/,
+    );
     const group = sectionOf(html, `projects-${connection}`);
     expect(textOf(group)).toContain("Acme 연결");
     expect(group.indexOf(settingsJson.projects.autoLabel)).toBeLessThan(group.indexOf("Web"));
@@ -1728,9 +1740,15 @@ describe("MCP 구역(0088)", () => {
   it("CLI 위치를 모르면 PATH의 ganger를 쓰라고 알린다", async () => {
     const f = fixture();
     const context = { ...f.context, mcpLaunch: serverMcpLaunch({}, "/usr/bin/node") };
-    const shown = textOf(renderMcp(await loadSettingsPage(context, commerce, now)));
+    const html = renderMcp(await loadSettingsPage(context, commerce, now));
+    const shown = textOf(html);
     expect(shown).toContain("CLI 위치를 몰라요");
     expect(shown).toContain('command: "ganger"');
+    const classOf = (needle: string) =>
+      /<p class="([^"]*)"[^>]*>([^<]*)<\/p>/g
+        .exec(html.slice(html.lastIndexOf("<p", html.indexOf(needle))))
+        ?.at(1);
+    expect(classOf("CLI 위치를 몰라요")).toBe(classOf(settingsJson.mcp.hermesWhere));
   });
 
   it("CLI·설치 폴더 경로는 절대 경로일 때만 받는다", () => {
@@ -1820,7 +1838,7 @@ describe("직접 입력 러너 폼(0095 M2b)", () => {
   it("먼저 돌려 볼 ssh 명령과 복사 버튼, 확인하고 등록 버튼을 보인다", () => {
     expect(shown).toContain("이 서버 맥에서 먼저 확인해 볼 수 있어요");
     expect(shown).toContain("ssh -o BatchMode=yes -- user@host true");
-    expect(html).toMatch(/data-variant="ghost"[^>]*disabled=""[^>]*>명령 복사/);
+    expect(html).toMatch(/data-variant="secondary"[^>]*disabled=""[^>]*>명령 복사/);
     expect(html).toMatch(/type="submit"[^>]*>(?:<span[^>]*>)+확인하고 등록/);
   });
 

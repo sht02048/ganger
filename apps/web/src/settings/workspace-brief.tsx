@@ -22,7 +22,8 @@ import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslations } from "use-intl";
 import type { WorkspaceSettings } from "@ganger/app/settings/model";
 import { CredentialFormFrame } from "./credential-forms";
-import { useFocusFirstField, useInlineEdit, type InlineEdit } from "./row-state";
+import { useFocusFirstField, useInlineEdit, useRowSaved, type InlineEdit } from "./row-state";
+import { SaveStatusText } from "./save-status-text";
 import { SubmitError, useReportUnsaved, useSubmit, type SettingsActions } from "./settings-screen";
 
 type BriefField = keyof WorkspaceBrief;
@@ -38,6 +39,7 @@ export function WorkspaceBriefRow({
 }) {
   const t = useTranslations("settings");
   const edit = useInlineEdit("workspace-brief");
+  const saved = useRowSaved();
   const { general } = workspace;
   const label = t("brief.title");
   return (
@@ -45,6 +47,7 @@ export function WorkspaceBriefRow({
       label={label}
       info={<InfoTip label={t("infoLabel", { label })} content={t("brief.info")} />}
       detail={edit.open ? undefined : <BriefSummary brief={general.brief} />}
+      status={<SaveStatusText status={saved.status} />}
       control={edit.open ? undefined : changeButton(edit, label)}
       formOnly
       expanded={
@@ -55,6 +58,10 @@ export function WorkspaceBriefRow({
             protocol={general.agentProtocol}
             save={actions.saveBrief}
             onClose={edit.close}
+            onSaved={() => {
+              saved.show();
+              edit.close();
+            }}
           />
         ) : null
       }
@@ -81,20 +88,25 @@ function BriefEditor({
   protocol,
   save,
   onClose,
+  onSaved,
 }: {
   ws: string;
   initial: WorkspaceBrief;
   protocol: string;
   save: SettingsActions["saveBrief"];
   onClose: () => void;
+  onSaved: () => void;
 }) {
   const t = useTranslations("settings");
   const [draft, setDraft] = useState<WorkspaceBrief>(initial);
   const [tooLong, setTooLong] = useState<ReadonlySet<BriefField>>(new Set());
   const beforeRef = useRef<HTMLTextAreaElement>(null);
   const afterRef = useRef<HTMLTextAreaElement>(null);
-  useReportUnsaved(draft.before !== initial.before || draft.after !== initial.after);
   const submit = useSubmit();
+  useReportUnsaved(draft.before !== initial.before || draft.after !== initial.after, async () => {
+    const result = await save({ ws, before: draft.before, after: draft.after });
+    return result.ok;
+  });
   const focusRef = useFocusFirstField();
   const overLimit = (field: BriefField, value: string) =>
     workspaceBriefLength(value.trim()) > WORKSPACE_BRIEF_MAX_LENGTH ? [field] : [];
@@ -108,6 +120,7 @@ function BriefEditor({
   return (
     <div ref={focusRef} tabIndex={-1} {...stylex.props(focusStyles.target)}>
       <CredentialFormFrame
+        sticky
         onClose={onClose}
         footer={<Text variant="meta">{t("brief.appliesToNewRuns")}</Text>}
         onSubmit={() => {
@@ -124,15 +137,15 @@ function BriefEditor({
             afterRef.current?.focus();
             return;
           }
-          submit.run(
-            () => save({ ws, before: draft.before, after: draft.after }),
-            t("brief.saved"),
-            onClose,
-          );
+          submit.run(() => save({ ws, before: draft.before, after: draft.after }), null, onSaved);
         }}
         submit={
-          <Button variant="primary" type="submit" disabled={submit.sending}>
-            {submit.sending ? t("saving") : t("save")}
+          <Button
+            variant="primary"
+            type="submit"
+            busy={{ active: submit.sending, label: t("saving") }}
+          >
+            {t("save")}
           </Button>
         }
       >

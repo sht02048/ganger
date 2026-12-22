@@ -233,7 +233,7 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
       .poll(() => getMapping(db, connectionId(), trackerProject)?.defaultRepo ?? null)
       .toBe("github:acme/web");
     await card.getByText(settings.mapping.needAgent).waitFor({ state: "detached" });
-    await card.getByRole("status").getByText(settings.mapping.status.saved).waitFor();
+    await card.getByRole("status").getByText(settings.status.saved).waitFor();
   });
 
   it("설정 마치기를 누르면 설정을 마쳤다고 알리고, 첫 Dashboard 에만 한 번 준비됐다는 안내를 보인다(GAN-127)", async () => {
