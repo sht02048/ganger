@@ -4,41 +4,51 @@ import { space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useState } from "react";
 import { useTranslations } from "use-intl";
 
-export const SETUP_FINISHED_KEY = "ganger.setupFinished";
+export const READY_NOTICE_KEY = "ganger.readyNotice";
 
 type FlagStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 export function markSetupFinished(storage: FlagStorage): void {
-  storage.setItem(SETUP_FINISHED_KEY, "1");
+  storage.setItem(READY_NOTICE_KEY, "1");
 }
 
-export function takeSetupFinished(storage: FlagStorage): boolean {
-  const finished = storage.getItem(SETUP_FINISHED_KEY) === "1";
-  storage.removeItem(SETUP_FINISHED_KEY);
-  return finished;
+export function readyNoticeShown(storage: FlagStorage, hasRuns: boolean): boolean {
+  if (storage.getItem(READY_NOTICE_KEY) !== "1") return false;
+  if (!hasRuns) return true;
+  storage.removeItem(READY_NOTICE_KEY);
+  return false;
 }
 
-function sessionFlags(): FlagStorage | null {
+export function dismissReadyNotice(storage: FlagStorage): void {
+  storage.removeItem(READY_NOTICE_KEY);
+}
+
+function savedFlags(): FlagStorage | null {
   try {
-    return window.sessionStorage;
+    return window.localStorage;
   } catch {
     return null;
   }
 }
 
 export function rememberSetupFinished(): void {
-  const storage = sessionFlags();
+  const storage = savedFlags();
   if (storage !== null) markSetupFinished(storage);
 }
 
-export function ReadyNotice({ ticketsHref }: { ticketsHref: string }) {
+export function ReadyNotice({ ticketsHref, hasRuns }: { ticketsHref: string; hasRuns: boolean }) {
   const t = useTranslations("home.ready");
   const titleId = useId();
   const [shown, setShown] = useState(false);
   useEffect(() => {
-    const storage = sessionFlags();
-    if (storage !== null && takeSetupFinished(storage)) setShown(true);
-  }, []);
+    const storage = savedFlags();
+    setShown(storage !== null && readyNoticeShown(storage, hasRuns));
+  }, [hasRuns]);
+  const close = () => {
+    const storage = savedFlags();
+    if (storage !== null) dismissReadyNotice(storage);
+    setShown(false);
+  };
   if (!shown) return null;
   return (
     <div {...stylex.props(styles.frame)}>
@@ -48,7 +58,7 @@ export function ReadyNotice({ ticketsHref }: { ticketsHref: string }) {
             <Text variant="title" as="h2" id={titleId}>
               {t("title")}
             </Text>
-            <Button variant="ghost" onClick={() => setShown(false)}>
+            <Button variant="ghost" onClick={close}>
               {t("close")}
             </Button>
           </div>
