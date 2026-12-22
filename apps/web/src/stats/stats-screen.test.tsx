@@ -156,14 +156,16 @@ describe("Stats 화면(0072)", () => {
     const html = render(seeded());
     const failures = between(html, "왜 실패했나요</h2>", "나눠 보기");
     expect(text(failures)).toContain("왜 실패했나요 4");
-    expect(text(failures)).toContain("에이전트가 실패를 보고했어요 PR 없음 2개 · 열림 1개 3개");
-    expect(text(failures)).toContain("최대 실행 시간을 넘겼어요 PR 열림 1개 1개");
+    expect(text(failures)).toContain(
+      "실패 보고: 에이전트가 실패를 알렸어요 PR 없음 2개 · 열림 1개 3개",
+    );
+    expect(text(failures)).toContain("시간 초과: 최대 실행 시간을 넘겼어요 PR 열림 1개 1개");
     expect(text(failures)).not.toContain("PR이 병합되지 않고 닫혔어요");
     expect(failures.match(/<li/g)).toHaveLength(2);
     expect(failures).not.toContain("완료 보고");
   });
 
-  it("실패 이유에 에이전트가 중간에 멈춤과 런을 시작하지 못함이 말로 보인다", () => {
+  it("실패 이유에 보고 없이 멈춤과 런을 시작하지 못함이 말로 보인다", () => {
     const db = seedStatsDatabase();
     addRunDecisionCases(db);
     const failures = text(
@@ -173,7 +175,9 @@ describe("Stats 화면(0072)", () => {
         "나눠 보기",
       ),
     );
-    expect(failures).toContain("에이전트가 중간에 멈췄어요 PR 없음 1개 1개");
+    expect(failures).toContain(
+      "보고 없이 멈춤: 에이전트가 보고를 남기지 않고 끝났어요 PR 없음 1개 1개",
+    );
     expect(failures).toContain("런을 시작하지 못했어요 PR 없음 1개 1개");
     expect(failures).not.toContain("Canceled");
   });

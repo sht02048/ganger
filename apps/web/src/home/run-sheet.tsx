@@ -56,6 +56,7 @@ import {
 } from "./sheet-input-history";
 import type { InputHistoryLoader, SharedInputHistoryLoader } from "./sheet-input-history";
 import { RunTimeline } from "./sheet-timeline";
+import { RUN_LOG_HASH } from "../navigation/back-target";
 import type { PanelTimelineLoader } from "./sheet-timeline";
 import { hadInput, prTabDot, questionTabDot, sheetTabs } from "./sheet-tabs";
 import type { SheetTab } from "./sheet-tabs";
@@ -328,7 +329,12 @@ function RunTabContent({
         <RunLinks run={run} detailLink={detailLink} />
         <RunSummary run={run} />
       </div>
-      <RunTimeline run={run} active={active} onLoad={onLoadTimeline} />
+      <RunTimeline
+        run={run}
+        active={active}
+        onLoad={onLoadTimeline}
+        logHref={`${detailLink?.href(run) ?? runHref(run)}#${RUN_LOG_HASH}`}
+      />
       <RunAction
         run={run}
         tagged={tagged}

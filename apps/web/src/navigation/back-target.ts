@@ -62,6 +62,7 @@ export function originOfHistoryState(
 }
 
 export const RUN_ANSWER_HASH = "answer";
+export const RUN_LOG_HASH = "log";
 
 export function ticketRunTarget(
   runId: string,

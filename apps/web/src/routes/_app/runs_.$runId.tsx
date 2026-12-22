@@ -11,7 +11,12 @@ import {
   useRunDetailMutations,
 } from "../../run-detail/actions";
 import { runMessages } from "../../run-detail/messages";
-import { RUN_ANSWER_HASH, backTargetOf, originOfHistoryState } from "../../navigation/back-target";
+import {
+  RUN_ANSWER_HASH,
+  RUN_LOG_HASH,
+  backTargetOf,
+  originOfHistoryState,
+} from "../../navigation/back-target";
 import { RunDetailScreen } from "../../run-detail/run-detail-screen";
 import { runDetailRunnerHref } from "../../runs/hrefs";
 import { runDetailQuery } from "../../runs/queries";
@@ -75,6 +80,7 @@ function RunDetail({ runId }: { runId: string }) {
   const router = useRouter();
   const historyOrigin = useLocation({ select: (location) => originOfHistoryState(location.state) });
   const openAtAnswer = useLocation({ select: (location) => location.hash === RUN_ANSWER_HASH });
+  const openAtLog = useLocation({ select: (location) => location.hash === RUN_LOG_HASH });
   const backTarget = backTargetOf(historyOrigin);
   const query = workspaceQuery(workspaceSearch(search));
   return (
@@ -82,6 +88,7 @@ function RunDetail({ runId }: { runId: string }) {
       <RunDetailScreen
         page={page}
         openAtAnswer={openAtAnswer}
+        openAtLog={openAtLog}
         {...(backTarget.kind === "history"
           ? { back: { origin: backTarget.origin, go: () => router.history.back() } }
           : {})}

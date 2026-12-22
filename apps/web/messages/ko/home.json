@@ -266,15 +266,16 @@
       "merged": "PR {pr} 머지됐어요",
       "ended": {
         "reported-success": "완료를 보고했어요",
-        "reported-failure": "실패를 보고했어요",
-        "ended-without-report": "보고 없이 끝났어요",
-        "timed-out": "시간이 초과돼 끝났어요",
+        "reported-failure": "실패 보고",
+        "ended-without-report": "보고 없이 멈춤",
+        "timed-out": "시간 초과",
         "stopped-waiting-for-input": "입력을 기다리다 멈췄어요",
         "runner-disconnected": "러너 연결이 끊겨 끝났어요",
         "worktree-missing": "워크트리가 없어 끝났어요",
         "canceled": "운영자가 취소했어요",
         "could-not-start": "시작하지 못했어요"
       },
+      "logTail": "터미널 끝부분 보기 ›",
       "working": "일하고 있어요",
       "waitingAnswer": "답을 기다려요",
       "notStarted": "시작 전"

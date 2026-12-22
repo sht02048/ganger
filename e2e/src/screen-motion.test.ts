@@ -54,6 +54,7 @@ interface MotionCall {
   key: string | null;
   properties: string[];
   pill: boolean;
+  transformFrom: string | null;
 }
 
 declare global {
@@ -243,6 +244,11 @@ async function newPage(
           ? Object.keys(keyframes[0] ?? {}).filter((name) => name !== "offset")
           : Object.keys(keyframes ?? {}),
         pill: this.hasAttribute("data-status"),
+        transformFrom: Array.isArray(keyframes)
+          ? String(keyframes[0]?.["transform"] ?? "") || null
+          : Array.isArray(keyframes?.["transform"])
+            ? String(keyframes["transform"][0] ?? "") || null
+            : null,
       });
       const animation = original.call(this, keyframes, options);
       animation.playbackRate = globalThis.screenMotionRate;
@@ -651,7 +657,7 @@ describe("Runs 움직임(브라우저, 0153)", () => {
     expect(await motionCalls(page)).toEqual([]);
   });
 
-  it("SSE 로 끝난 런의 행은 끝난 날짜 묶음에 들어온다", async (context) => {
+  it("SSE 로 끝난 런의 행은 도는 중에서 끝난 날짜 묶음으로 옮겨 가며 움직인다(GAN-125 E13)", async (context) => {
     const run = assign();
     start(run.id);
     const page = await newPage(context);
@@ -662,8 +668,26 @@ describe("Runs 움직임(브라우저, 0153)", () => {
     finish(run.id);
 
     await endedRow(page, run.key).waitFor({ timeout: CHANGE_VISIBLE_MS });
-    const entered = await callsFor(page, run.id);
-    expect(entered.some((call) => call.properties.includes("gridTemplateRows"))).toBe(true);
+    const moved = await callsFor(page, run.id);
+    expect(
+      moved.some((call) => !call.pill && call.transformFrom?.startsWith("translate(") === true),
+    ).toBe(true);
+  });
+
+  it("같은 행에서 상태가 바뀌면 상태 알약이 한 번 커진다(GAN-125 E13)", async (context) => {
+    const run = assign();
+    start(run.id);
+    const page = await newPage(context);
+    await open(page, `${runsPath}&view=all`, "/runs");
+    const row = page.locator('[data-run-group="live"]').getByRole("option", { name: run.key });
+    await row.waitFor();
+    await clearCalls(page);
+
+    pause(run.id);
+
+    await row.locator('[data-status="waiting-for-input"]').waitFor({ timeout: CHANGE_VISIBLE_MS });
+    const calls = await callsFor(page, run.id);
+    expect(calls.some((call) => call.pill && call.properties.includes("transform"))).toBe(true);
   });
 
   it("움직임 줄이기에서는 새 행이 흐려지며 들어온다", async (context) => {
