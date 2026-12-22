@@ -50,6 +50,7 @@ import type { ClearTodoHandler, SheetSentHandler, SheetTarget } from "./run-shee
 import { initialSheetTab, opensAnswer } from "./sheet-tabs";
 import type { SheetTab } from "./sheet-tabs";
 import { href } from "./run-text";
+import { ReadyNotice } from "./ready-notice";
 
 export { runHref } from "./run-text";
 
@@ -286,6 +287,12 @@ export function HomeScreen({
       }
     >
       <div {...stylex.props(styles.page)}>
+        <ReadyNotice
+          ticketsHref={href(
+            "/tickets",
+            page.workspace.kind === "one" ? { ws: page.workspace.workspace.id } : {},
+          )}
+        />
         <div {...stylex.props(styles.frame)}>
           <div {...stylex.props(styles.board)}>
             <MotionScope key={workspaceScope} move="card">

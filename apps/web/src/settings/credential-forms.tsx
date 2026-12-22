@@ -17,6 +17,7 @@ import type { TrackerConnectionView } from "@ganger/app/settings/model";
 import {
   SubmitError,
   passwordManagerIgnoredSecretProps,
+  useReason,
   useReportUnsaved,
   useSubmit,
   type SettingsActions,
@@ -180,6 +181,11 @@ export function TrackerKeyForm({
   const isNew = connection === null;
   const ready = apiKey.trim() !== "";
   const [missing, setMissing] = useState(false);
+  const reason = useReason();
+  const failure =
+    submit.state.kind === "failed"
+      ? (describe(submit.state.reason) ?? reason(submit.state.reason))
+      : undefined;
   return (
     <CredentialFormFrame
       onClose={onClose}
@@ -216,7 +222,7 @@ export function TrackerKeyForm({
         label={t("connections.apiKey")}
         hint={isNew ? t("credentials.keyDescription") : t("credentials.keyDescriptionEdit")}
         hints={hints}
-        error={missing ? t("credentials.keyRequired") : undefined}
+        error={missing ? t("credentials.keyRequired") : failure}
         placeholder={t("credentials.keyPlaceholder")}
         value={apiKey}
         onValueChange={(value) => {
@@ -225,7 +231,6 @@ export function TrackerKeyForm({
         }}
       />
       {guide}
-      <SubmitError state={submit.state} describe={describe} />
     </CredentialFormFrame>
   );
 }

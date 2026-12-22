@@ -26,7 +26,6 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslations } from "use-intl";
-import { LabeledTime } from "../format/labeled-time";
 import { useTime } from "../format/time";
 import { isPushCheck, prerequisiteHint, summarizePushChecks } from "@ganger/app/prerequisites";
 import { usePrerequisiteName } from "../labels";
@@ -182,8 +181,15 @@ export type SubmitState =
   | { kind: "sending" }
   | { kind: "failed"; reason: string };
 
+export const SuccessToastContext = createContext<(message: string) => void>(showToast);
+
+export function useSuccessToast(): (message: string) => void {
+  return use(SuccessToastContext);
+}
+
 export function useSubmit() {
   const [state, setState] = useState<SubmitState>({ kind: "idle" });
+  const toast = useSuccessToast();
   const run = (
     action: () => Promise<ActionResult>,
     success: string | null,
@@ -195,7 +201,7 @@ export function useSubmit() {
       (result) => {
         if (result.ok) {
           setState({ kind: "idle" });
-          if (success !== null) showToast(success);
+          if (success !== null) toast(success);
           onSuccess?.();
         } else {
           setState({ kind: "failed", reason: result.reason });
@@ -260,6 +266,7 @@ function useValidateAfterBlur() {
   };
   return {
     isTouched: (inputName: string) => touched.has(inputName),
+    reset: () => setTouched(new Set()),
     touch,
     touchBlurredInput: (event: FocusEvent<HTMLFormElement>) => {
       const target = event.target;
@@ -326,6 +333,8 @@ export function RunnerForm({
     hints === "info"
       ? { info: <InfoTip label={t("infoLabel", { label })} content={text} /> }
       : { description: text };
+  const isNew = runner === null;
+  const findsOrca = direct && isNew;
   const blankOrcaPath = direct ? DEFAULT_ORCA_PATH : "";
   const [name, setName] = useState(runner?.name ?? "");
   const [nameEdited, setNameEdited] = useState(false);
@@ -333,13 +342,12 @@ export function RunnerForm({
   const [orcaPath, setOrcaPath] = useState(runner?.orcaPath ?? blankOrcaPath);
   const [capacity, setCapacity] = useState(String(runner?.capacity ?? 1));
   const submit = useSubmit();
-  const isNew = runner === null;
   const capacityValue = parseWholeNumber(capacity);
   const capacityOk = capacityValue !== null && capacityValue >= 1 && capacityValue <= 100;
   const ready =
     name.trim() !== "" &&
     sshTarget.trim() !== "" &&
-    (direct || orcaPath.trim() !== "") &&
+    (findsOrca || orcaPath.trim() !== "") &&
     capacityOk;
   const validation = useValidateAfterBlur();
   useReportUnsaved(
@@ -411,10 +419,10 @@ export function RunnerForm({
   const orcaPathField = (
     <Field
       label={t("runners.orcaPath")}
-      error={direct ? undefined : required("orcaPath", orcaPath)}
+      error={findsOrca ? undefined : required("orcaPath", orcaPath)}
       {...hint(
         t("runners.orcaPath"),
-        direct ? t("runners.direct.orcaPathDescription") : t("runners.orcaPathDescription"),
+        findsOrca ? t("runners.direct.orcaPathDescription") : t("runners.orcaPathDescription"),
       )}
     >
       <Input name="orcaPath" value={orcaPath} onValueChange={setOrcaPath} autoComplete="off" mono />
@@ -452,6 +460,7 @@ export function RunnerForm({
             setSshTarget("");
             setOrcaPath(blankOrcaPath);
             setCapacity("1");
+            validation.reset();
           },
         );
       }}
@@ -614,9 +623,9 @@ function CheckResult({
             </DividedList>
           )}
           <Text variant="meta">
-            <LabeledTime dateTime={check.completedAt} label={t("checkedLabel")}>
-              {ago(check.completedAt, check.completedAgoMs)}
-            </LabeledTime>
+            <time dateTime={check.completedAt}>
+              {t("lastChecked", { time: ago(check.completedAt, check.completedAgoMs) })}
+            </time>
           </Text>
         </div>
       );
@@ -652,26 +661,29 @@ function Prerequisite({ prerequisite }: { prerequisite: PrerequisiteView }) {
       : null;
   return (
     <DividedItem tight>
-      <span {...stylex.props(styles.inline)}>
-        <Text variant="ui" tone="strong">
-          {prerequisiteName(prerequisite)}
-        </Text>
-        {broken ? (
-          <Text variant="ui" tone="problem">
-            {t("unsatisfied")}
+      {push === null ? (
+        <span {...stylex.props(styles.inline)}>
+          <Text variant="ui" tone="strong">
+            {prerequisiteName(prerequisite)}
           </Text>
-        ) : (
-          <Text variant="meta">
-            {prerequisite.satisfied === null ? t("unknown") : t("satisfied")}
-          </Text>
-        )}
-      </span>
-      {broken && hint !== null ? (
+          {broken ? (
+            <Text variant="ui" tone="problem">
+              {t("unsatisfied")}
+            </Text>
+          ) : (
+            <Text variant="meta">
+              {prerequisite.satisfied === null ? t("unknown") : t("satisfied")}
+            </Text>
+          )}
+        </span>
+      ) : (
+        <PushProblems summary={push} inline />
+      )}
+      {broken && hint !== null && push === null ? (
         <Text variant="meta" mono>
           {hint}
         </Text>
       ) : null}
-      {push === null ? null : <PushProblems summary={push} />}
       {broken && prerequisite.blocksAssignment ? (
         <div {...stylex.props(styles.fix)}>
           <Text variant="ui" as="p" tone="problem">

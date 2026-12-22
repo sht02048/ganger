@@ -284,8 +284,8 @@ function WebAddressForm({
         />
       </Field>
       <Actions>
-        <Button type="submit" disabled={sending}>
-          {sending ? t("saving") : saveLabel}
+        <Button type="submit" busy={{ active: sending, label: t("saving") }}>
+          {saveLabel}
         </Button>
       </Actions>
     </form>

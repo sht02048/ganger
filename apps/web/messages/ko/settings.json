@@ -145,7 +145,7 @@
     "repo": "저장소",
     "toRunners": "Runners에서 더하기",
     "repoInfo": "에이전트가 쓸 권한은 그 저장소의 에이전트 설정에서 미리 허용해 두세요. Ganger 화면에서는 권한 프롬프트를 허용할 수 없어요. PR 제목에 티켓 키를 넣도록 에이전트 지침에 적어 두면 브랜치가 바뀌어도 PR을 찾아요.",
-    "state": "런이 시작되면",
+    "state": "런이 시작되면 옮길 상태",
     "stateChoose": "상태 고르기",
     "statesFailed": "트래커에서 상태를 읽지 못했어요. {reason}",
     "ticketState": "{tracker} 티켓 상태",
@@ -414,7 +414,7 @@
       "fixTitle": "해결 방법",
       "fixToken": "러너에서 gh auth login --insecure-storage로 토큰을 파일에 저장하고, gh auth setup-git으로 git 자격 증명 도우미를 gh로 바꿔요.",
       "fixSsh": "또는 러너에 GitHub용 ssh 키를 둬요.",
-      "checkedLabel": "마지막으로 확인한 때"
+      "lastChecked": "마지막으로 확인 {time}"
     }
   },
   "addresses": {
@@ -586,7 +586,7 @@
     "picked": "{name} 라벨을 골랐어요",
     "gone": "Linear에 없어요. 이 라벨로는 더 할당하지 않아요. 다른 라벨을 고르거나 {name} 라벨을 만들어 주세요.",
     "rejected": "Linear가 라벨 만들기를 거절했어요. 워크스페이스 라벨을 만들 권한이 있는지 확인해 주세요.",
-    "selectFor": "{connection}의 Auto-assign Label",
+    "selectFor": "{connection}의 바로 할당 라벨",
     "createFailedStatus": "만들지 못했어요",
     "createFailed": "{name} 라벨을 만들지 못했어요. {reason}",
     "createFailedRetry": "{name} 라벨을 만들지 못했어요. 연결을 확인하고 다시 해 주세요.",
@@ -831,7 +831,7 @@
   },
   "githubAuth": {
     "loading": "이 서버 기계의 gh 로그인을 확인하는 중…",
-    "connectedTitle": "gh로 연결했어요",
+    "connectedTitle": "GitHub에 연결했어요",
     "connectedBody": "이 서버 기계의 GitHub CLI(gh) 로그인을 써요. 저장소마다 그 저장소를 볼 수 있는 계정을 골라요.",
     "accountsLabel": "gh 계정",
     "active": "활성",
@@ -862,7 +862,8 @@
     "tokenPermissions": "PR을 읽기만 하려면 Pull requests 읽기 권한을 줘요. Dashboard에서 머지까지 하려면 Pull requests와 Contents 쓰기 권한을 줘요.",
     "close": "닫기",
     "diagnosesLabel": "PR을 읽지 못한 러너",
-    "diagnosisRuns": "런 {count}개 · {text}"
+    "diagnosisRuns": "런 {count}개 · {text}",
+    "foundTitle": "gh 로그인을 찾았어요"
   },
   "notifications": {
     "browser": "알림은 Ganger 데스크톱 앱에서 받아요.",

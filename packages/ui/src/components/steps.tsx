@@ -1,6 +1,15 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
-import { colors, fontSize, lineHeight, motion, radius, size, space } from "../tokens.stylex";
+import {
+  breakpoints,
+  colors,
+  fontSize,
+  lineHeight,
+  motion,
+  radius,
+  size,
+  space,
+} from "../tokens.stylex";
 import { focusStyles } from "./focus";
 import { CheckIcon } from "./icons";
 import { textStyles } from "./text";
@@ -17,7 +26,7 @@ export interface StepNavProps {
 export function StepNav({ label, title, children }: StepNavProps) {
   return (
     <nav aria-label={label} {...stylex.props(styles.nav)}>
-      <span {...stylex.props(textStyles("panel"))}>{title}</span>
+      <span {...stylex.props(textStyles("panel"), styles.navTitle)}>{title}</span>
       <ol {...stylex.props(styles.list)}>{children}</ol>
     </nav>
   );
@@ -45,7 +54,7 @@ export function StepNavItem({ number, name, state, doneLabel, onSelect }: StepNa
           number
         )}
       </StepMarker>
-      <span>{name}</span>
+      <span {...stylex.props(state !== "current" && styles.nameNarrowHidden)}>{name}</span>
       {done ? <VisuallyHidden>{doneLabel}</VisuallyHidden> : null}
     </>
   );
@@ -181,9 +190,19 @@ const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } });
 
 const styles = stylex.create({
   nav: { display: "flex", flexDirection: "column", gap: space.s6 },
+  navTitle: { display: { default: null, [breakpoints.stepsStacked]: "none" } },
+  nameNarrowHidden: {
+    position: { default: null, [breakpoints.stepsStacked]: "absolute" },
+    width: { default: null, [breakpoints.stepsStacked]: 1 },
+    height: { default: null, [breakpoints.stepsStacked]: 1 },
+    overflow: { default: null, [breakpoints.stepsStacked]: "hidden" },
+    clipPath: { default: null, [breakpoints.stepsStacked]: "inset(50%)" },
+    whiteSpace: { default: null, [breakpoints.stepsStacked]: "nowrap" },
+  },
   list: {
     display: "flex",
-    flexDirection: "column",
+    flexDirection: { default: "column", [breakpoints.stepsStacked]: "row" },
+    flexWrap: "wrap",
     gap: space.s1,
     margin: 0,
     padding: 0,
@@ -193,7 +212,7 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: space.s3,
-    width: "100%",
+    width: { default: "100%", [breakpoints.stepsStacked]: "auto" },
     paddingBlock: space.s2,
     paddingInline: space.s3,
     borderRadius: radius.control,
@@ -288,7 +307,15 @@ const styles = stylex.create({
   },
   tickRunning: {
     borderColor: colors.accent,
-    borderTopColor: "transparent",
+    borderTopColor: {
+      default: colors.accent,
+      "@media (prefers-reduced-motion: no-preference)": "transparent",
+    },
+    backgroundColor: {
+      default: colors.accent,
+      "@media (prefers-reduced-motion: no-preference)": "transparent",
+    },
+    transform: { default: "scale(0.5)", "@media (prefers-reduced-motion: no-preference)": null },
     animationName: { default: "none", "@media (prefers-reduced-motion: no-preference)": spin },
     animationDuration: motion.durationSpin,
     animationTimingFunction: "linear",

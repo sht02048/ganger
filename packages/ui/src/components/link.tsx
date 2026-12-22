@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import type { KeyboardEvent, MouseEventHandler, ReactNode, Ref, SyntheticEvent } from "react";
 import type { StyleArg } from "../cx";
-import { colors, fontWeight, space } from "../tokens.stylex";
+import { colors, fontWeight, size, space } from "../tokens.stylex";
 import { focusStyles } from "./focus";
 import { useRowControlTabIndex } from "./row-controls";
 
@@ -78,6 +78,10 @@ const styles = stylex.create({
   base: { textUnderlineOffset: 3 },
   accent: { color: colors.accentText },
   quiet: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: space.s1,
+    minHeight: size.control,
     color: { default: colors.textTertiary, ":hover": colors.textSecondary },
     textDecoration: "none",
   },
@@ -95,6 +99,7 @@ const styles = stylex.create({
   action: {
     display: "inline-flex",
     alignItems: "center",
+    minHeight: size.control,
     gap: space.px6,
     color: colors.accentText,
     fontWeight: fontWeight.medium,

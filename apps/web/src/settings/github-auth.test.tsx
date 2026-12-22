@@ -75,7 +75,7 @@ describe("Settings GitHub 구역 (0204)", () => {
       source: "gh",
     });
     const shown = text(html);
-    expect(shown).toContain("gh로 연결했어요");
+    expect(shown).toContain("GitHub에 연결했어요");
     expect(shown).toContain("acme-bot 활성 볼 수 있는 곳 · acme-bot, acme");
     expect(shown).toContain("jane-doe 볼 수 있는 곳 · jane-doe, jane-labs");
     expect(shown).not.toContain("jane-doe 활성");
@@ -231,7 +231,7 @@ describe("만료된 gh 계정과 PR 읽기 진단 (0207)", () => {
   it("만료된 계정은 흐리게 로그인이 만료됐다고 보이고 볼 수 있는 곳을 말하지 않는다", () => {
     const html = panel(withExpired);
     const shown = text(html);
-    expect(shown).toContain("gh로 연결했어요");
+    expect(shown).toContain("GitHub에 연결했어요");
     expect(shown).toContain("jane-doe 볼 수 있는 곳 · jane-doe");
     expect(shown).toContain("acme-old 활성 로그인이 만료됐어요");
     expect(shown).not.toContain("acme-old 활성 볼 수 있는 곳");
@@ -252,7 +252,8 @@ describe("만료된 gh 계정과 PR 읽기 진단 (0207)", () => {
     );
     const shown = text(html);
     expect(shown).toContain("gh 계정의 로그인이 모두 만료됐어요");
-    expect(shown).not.toContain("gh로 연결했어요");
+    expect(shown).not.toContain("GitHub에 연결했어요");
+    expect(shown).not.toContain("gh 로그인을 찾았어요");
     expect(html).toContain(">gh auth login</pre>");
     expect(shown).toContain("acme-old 활성 로그인이 만료됐어요");
     expect(buttonsOf(html).find((b) => b.label === "확인하고 저장")?.variant).toBe("primary");

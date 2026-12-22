@@ -655,7 +655,7 @@ describe("프로젝트 상세의 저장소 여러 개와 즉시 저장(브라우
     expect(await model.inputValue()).toBe("sonnet");
     await pick(page, settings.mapping.agent, "Codex");
     await page.getByText(settings.mapping.modelReset, { exact: true }).waitFor();
-    expect(await model.inputValue()).toBe("");
+    await expect.poll(() => model.inputValue()).toBe("");
     await expect
       .poll(() => getMapping(db, connection, trackerProject))
       .toMatchObject({ agent: "codex", model: null });

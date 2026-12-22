@@ -39,7 +39,7 @@ import {
   mappingProgressOf,
   type MappingProgress,
 } from "./mapping-draft-store";
-import { useReason, useReportUnsaved } from "./settings-screen";
+import { useReason, useReportUnsaved, useSuccessToast } from "./settings-screen";
 import type { ActionResult, SettingsActions } from "./settings-screen";
 import { useSyncedSave } from "./synced-save";
 import { LabeledRouteRow, RepoAdd, RepoRoutes, routeOrder } from "./repo-routes";
@@ -244,6 +244,7 @@ export function MappingEditor({
     const reset = draft.model !== "" && agent !== draft.agent;
     setModelReset(reset);
     setModelInvalid(false);
+    if (reset) setModel("");
     change({ ...draft, agent, model: reset ? "" : draft.model }, AGENT_TARGET);
   };
   const modelError = modelInvalid
@@ -563,8 +564,9 @@ export function ReloadFromTracker({ onReload }: { onReload: () => Promise<void> 
 
 export function useLabelCreatedToast(): (result: { name: string; created: boolean }) => void {
   const t = useTranslations("settings.label");
+  const toast = useSuccessToast();
   return (result) =>
-    showToast(
+    toast(
       result.created ? t("created", { name: result.name }) : t("picked", { name: result.name }),
     );
 }

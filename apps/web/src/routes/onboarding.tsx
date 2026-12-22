@@ -1,4 +1,4 @@
-import { BackLink } from "@ganger/ui";
+import { BackLink, showToast } from "@ganger/ui";
 import { Link, createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
 import type { ChangeKind } from "@ganger/db/change-events-model";
@@ -6,6 +6,7 @@ import { createTranslator } from "use-intl";
 import { z } from "zod";
 import { ScreenMessages, defaultLocale } from "../i18n";
 import { onboardingMessages } from "../onboarding/messages";
+import { rememberSetupFinished } from "../home/ready-notice";
 import { PRELOAD_FRESH_MS } from "../query/query-client";
 import { HOME_PATH, ONBOARDING_PATH, resolveStep, stepToPin } from "../onboarding/model";
 import { OnboardingScreen } from "../onboarding/onboarding-screen";
@@ -114,6 +115,8 @@ function OnboardingRoute() {
             }
           : {})}
         onFinish={() => {
+          rememberSetupFinished();
+          showToast(t("finished"));
           void navigate({ to: HOME_PATH });
         }}
         actions={actions}
