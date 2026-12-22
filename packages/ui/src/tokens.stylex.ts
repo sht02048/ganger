@@ -189,7 +189,6 @@ export const size = stylex.defineVars({
   noticeWidth: "720px",
   formWidth: "640px",
   detailAsideWidth: "360px",
-  statsPageWidth: "1100px",
   failureBarWidth: "160px",
   statsCountColumn: "64px",
   statsDurationColumn: "80px",

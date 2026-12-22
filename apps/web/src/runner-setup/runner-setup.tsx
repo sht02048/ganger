@@ -280,6 +280,7 @@ function DirectEntryView({
     <div {...stylex.props(styles.stack)}>
       <span>
         <TextLink
+          standalone
           href={direct.closeHref}
           tone="quiet"
           onClick={(event) => followLink(event, () => direct.onChange(false))}
