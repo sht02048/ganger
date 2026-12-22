@@ -41,7 +41,7 @@ import {
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import { chromium } from "playwright-core";
-import type { Browser, Page } from "playwright-core";
+import type { Browser, Locator, Page } from "playwright-core";
 import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFailed } from "vitest";
 import domain from "../../apps/web/messages/ko/domain.json" with { type: "json" };
@@ -83,6 +83,8 @@ let failedSendRun: RunId;
 let typingRun: RunId;
 let resentRun: RunId;
 let pausedRun: RunId;
+let failedRun: RunId;
+let denyNameRun: RunId;
 
 const fakeAdapters: Plugin = {
   name: "e2e-fake-adapters",
@@ -390,6 +392,102 @@ describe("Run 상세 버튼 자리와 머리 정렬(브라우저, GAN-123)", () 
   });
 });
 
+describe("Run 상세 띠와 보내기 카드 자리(브라우저, GAN-138)", () => {
+  async function headEnd(): Promise<number> {
+    return (await box(page.locator("header a[aria-label]").last())).right;
+  }
+
+  it.each([1280, 1920])(
+    "보내기는 카드 바닥줄 오른쪽에 있고 카드 오른쪽 끝이 Paused 띠·머리와 같다(J6, 폭 %i)",
+    async (width) => {
+      await page.setViewportSize({ width, height: 900 });
+      await open(pausedRun);
+      const card = page.getByRole("region", { name: run.agentMessage.title, exact: true });
+      const band = page.getByRole("region", { name: domain.runNextStep.body.paused, exact: true });
+      const cardBox = await box(card);
+      expect(Math.abs(cardBox.right - (await box(band)).right)).toBeLessThanOrEqual(1);
+      expect(Math.abs(cardBox.right - (await headEnd()))).toBeLessThanOrEqual(1);
+
+      const send = await box(
+        card.getByRole("button", { name: run.agentMessage.send, exact: true }),
+      );
+      const field = await box(card.getByRole("textbox", { name: run.agentMessage.label }));
+      expect(Math.abs(send.right - field.right)).toBeLessThanOrEqual(1);
+      const lowest = await card.evaluate((node) =>
+        Math.max(
+          ...[...node.querySelectorAll("form *")].map(
+            (child) => child.getBoundingClientRect().bottom,
+          ),
+        ),
+      );
+      expect(Math.abs(send.bottom - lowest)).toBeLessThanOrEqual(1);
+    },
+  );
+
+  it("Failed 띠 오른쪽에 다시 맡기기 주 버튼이 재개하기 자리에 있고 Tickets 패널로 간다(J2)", async () => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open(pausedRun);
+    const pausedBand = page.getByRole("region", {
+      name: domain.runNextStep.body.paused,
+      exact: true,
+    });
+    const resume = await box(page.getByRole("button", { name: run.control.resume, exact: true }));
+    const resumeInset = (await contentRight(pausedBand)) - resume.right;
+
+    await open(failedRun);
+    const title = run.failedBand.title
+      .replace("{cause}", domain.agentResult["reported-failure"])
+      .replace("{next}", domain.runNextStep.body.failed);
+    const band = page.getByRole("region", { name: title, exact: true });
+    const retry = band.getByRole("link", { name: run.failedBand.retry, exact: true });
+    expect(await retry.getAttribute("data-variant")).toBe("primary");
+    const retryBox = await box(retry);
+    const heading = await box(band.getByRole("heading", { name: title }));
+    expect(Math.abs((await contentRight(band)) - retryBox.right - resumeInset)).toBeLessThanOrEqual(
+      1,
+    );
+    expect(retryBox.bottom).toBeGreaterThan(heading.top);
+    expect(retryBox.top).toBeLessThan(heading.bottom + 48);
+
+    await retry.click();
+    await page.waitForURL(/\/tickets\?/);
+    const url = new URL(page.url());
+    expect(url.searchParams.get("ws")).toContain(workspaceId);
+    expect(url.searchParams.get("sel")).toContain("ACME-48");
+  });
+
+  it("Permission 거절 버튼은 이유가 비면 이유 없이 거절하기, 채우면 거절하기다(J4)", async () => {
+    await open(denyNameRun);
+    const withoutReason = page.getByRole("button", {
+      name: run.permission.denyWithoutReason,
+      exact: true,
+    });
+    await withoutReason.waitFor();
+    await page.getByRole("textbox", { name: run.permission.reasonLabel }).fill("ls 대신 cat");
+    await page.getByRole("button", { name: run.permission.deny, exact: true }).waitFor();
+    expect(await withoutReason.count()).toBe(0);
+    const body = (await page.locator("main").textContent()) ?? "";
+    expect(body).not.toContain("러너 화면");
+    expect(body).toContain("터미널");
+  });
+});
+
+async function contentRight(locator: Locator): Promise<number> {
+  return locator.evaluate(
+    (node) =>
+      node.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(node).paddingRight),
+  );
+}
+
+async function box(
+  locator: Locator,
+): Promise<{ top: number; right: number; bottom: number; left: number }> {
+  return locator.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    return { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left };
+  });
+}
+
 async function open(runId: RunId): Promise<void> {
   await page.goto(`/runs/${runId}?ws=${workspaceId}`);
   await waitForScreenQuerySettled(page, ["runs", "detail", runId]);
@@ -505,6 +603,21 @@ function seed(db: Database): void {
   updateRunRecords(db, endedRun, {
     lastLog: Array.from({ length: LOG_LINES }, (_, i) => `line ${i + 1}`),
   });
+
+  failedRun = startRun("ACME-48");
+  ok(
+    changeRunState(db, failedRun, {
+      to: "ended",
+      agentResult: "reported-failure",
+      prState: "none",
+    }),
+  );
+
+  denyNameRun = startRun("ACME-49");
+  ok(changeRunState(db, denyNameRun, { to: "waiting-for-input" }));
+  recordPermissionWaits(db, denyNameRun, [
+    { id: toPermissionRequestId("perm-49"), detail: "Bash: ls", requestedAt: new Date() },
+  ]);
 
   keptRun = startRun("ACME-17");
   ok(
