@@ -18,7 +18,9 @@ import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFailed } from "vitest";
+import onboarding from "../../apps/web/messages/ko/onboarding.json" with { type: "json" };
 import runnerSetup from "../../apps/web/messages/ko/runnerSetup.json" with { type: "json" };
+import settings from "../../apps/web/messages/ko/settings.json" with { type: "json" };
 import { connection, fakeKind } from "./browser/fixtures.js";
 import { resetFakeThisMac } from "./browser/fake-this-mac.js";
 import { resetFakeEnrollment } from "./browser/fake-enrollment.js";
@@ -113,6 +115,16 @@ beforeEach(async (context) => {
   });
 });
 
+async function openRunnerSetup(path: string): Promise<void> {
+  await page.goto(path);
+  await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
+  await page.waitForLoadState("networkidle");
+  const add = page.getByRole("button", { name: onboarding.addRunner });
+  if ((await add.count()) > 0 && (await add.getAttribute("aria-expanded")) !== "true") {
+    await add.click();
+  }
+}
+
 async function focused(): Promise<string | null> {
   const active = page.locator(":focus");
   return (await active.count()) === 0 ? null : active.first().textContent();
@@ -143,20 +155,25 @@ describe("이 맥을 러너로(브라우저, 0095)", () => {
     expect(mac.ran).toEqual([]);
 
     const flow = page.getByRole("region", { name: thisMac.title });
-    const flowTop = await flow.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    const waitingTick = flow
+      .getByRole("list", { name: thisMac.readyLabel })
+      .getByRole("img", { name: thisMac.state.waiting });
+    expect(await waitingTick.evaluate((el) => el.getAnimations().length)).toBe(1);
+    await flow
+      .getByText(new RegExp(`${thisMac.checking} · 마지막으로 확인 \\d+초 전`, "u"))
+      .waitFor();
+    const sharing = flow.getByRole("link", { name: thisMac.openSharing });
+    expect(await sharing.getAttribute("href")).toMatch(/^x-apple\.systempreferences:/u);
 
     mac.remoteLogin = true;
     await expect.poll(focused, { timeout: 15_000 }).toBe("studio-mac 러너");
     expect(mac.ran).toEqual(["key", "hostKey", "service", "github", "register"]);
-    await flow.getByText(thisMac.problem["gh-logged-out"]).waitFor();
-    await page.getByRole("status").filter({ hasText: "studio-mac 러너를 등록했어요" }).waitFor();
 
-    const after = await flow.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
-    expect(after).toBe(flowTop);
-    const result = page.getByRole("region", { name: "studio-mac 러너" });
-    const resultTop = await result.evaluate((el) => el.getBoundingClientRect().top);
-    const flowBottom = await flow.evaluate((el) => el.getBoundingClientRect().bottom);
-    expect(resultTop).toBeGreaterThan(flowBottom);
+    await flow.waitFor({ state: "detached" });
+    await page.getByRole("region", { name: "studio-mac 러너" }).waitFor();
+    expect(await page.getByText(runnerSetup.choose.question).count()).toBe(0);
+    const add = page.getByRole("button", { name: onboarding.addRunner });
+    expect(await add.getAttribute("aria-expanded")).toBe("false");
 
     const [runner] = listRunners(db);
     expect(runner?.capacity).toBe(1);
@@ -168,8 +185,7 @@ describe("이 맥을 러너로(브라우저, 0095)", () => {
 
   it("주소 직접 입력하기는 주소로 화면을 바꾸고, 뒤로 가기·새로 고침·맥 고르기로에 맞게 포커스를 옮긴다", async () => {
     resetFakeThisMac();
-    await page.goto("/onboarding?step=3");
-    await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
+    await openRunnerSetup("/onboarding?step=3");
     await page.getByText(runnerSetup.choose.question).waitFor();
     expect(
       await page.getByRole("radio", { name: /다른 맥 · 그 맥에 Ganger 앱이 있어요/ }).isDisabled(),
@@ -204,7 +220,11 @@ describe("이 맥을 러너로(브라우저, 0095)", () => {
     await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
     await page.getByText(runnerSetup.direct.title).waitFor();
 
-    await page.getByRole("link", { name: runnerSetup.direct.back }).click();
+    const back = page.getByRole("link", { name: runnerSetup.direct.back });
+    expect(await back.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(
+      32,
+    );
+    await back.click();
     await page.waitForURL((url) => !url.search.includes("direct"));
     await expect.poll(focused).toBe(runnerSetup.choose.directLink + "→");
   });
@@ -224,14 +244,49 @@ describe("이 맥을 러너로(브라우저, 0095)", () => {
       orcaPath: "/Applications/Orca.app/Contents/Resources/bin/orca",
     });
     expect(runner?.config).not.toHaveProperty("access");
+
+    await page.getByRole("region", { name: "direct-mac 러너" }).waitFor();
+    await page.getByRole("textbox", { name: "ssh 대상" }).waitFor({ state: "detached" });
+    await page.waitForURL((url) => !url.search.includes("direct"));
+    expect(await page.getByText(settings.runners.required).count()).toBe(0);
+
+    const add = page.getByRole("button", { name: onboarding.addRunner });
+    await add.click();
+    await page.getByText(runnerSetup.choose.question).waitFor();
+    await page.getByRole("button", { name: onboarding.edit }).last().click();
+    await page.getByText(runnerSetup.choose.question).waitFor({ state: "detached" });
+    expect(await page.getByRole("textbox", { name: "ssh 대상" }).count()).toBe(1);
+    expect(
+      await page.getByRole("textbox", { name: settings.runners.direct.capacity }).count(),
+    ).toBe(1);
+    expect(await page.getByText("Capacity", { exact: true }).count()).toBe(0);
+    await add.click();
+    await page.getByText(runnerSetup.choose.question).waitFor();
+    expect(await page.getByRole("textbox", { name: "ssh 대상" }).count()).toBe(0);
+  });
+
+  it("움직임을 줄이면 원격 로그인을 기다리는 항목은 돌지 않는 점과 확인하는 중 글로 보인다(GAN-127)", async () => {
+    resetFakeThisMac();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openRunnerSetup("/onboarding?step=3");
+    await page.getByRole("button", { name: runnerSetup.choose.continue }).click();
+    const flow = page.getByRole("region", { name: thisMac.title });
+    const tick = flow
+      .getByRole("list", { name: thisMac.readyLabel })
+      .getByRole("img", { name: thisMac.state.waiting });
+    await tick.waitFor();
+    expect(await tick.evaluate((el) => el.getAnimations().length)).toBe(0);
+    expect(await tick.evaluate((el) => getComputedStyle(el).transform)).toBe(
+      "matrix(0.5, 0, 0, 0.5, 0, 0)",
+    );
+    await flow.getByText(new RegExp(`^${thisMac.checking} · `, "u")).waitFor();
   });
 
   for (const direct of [false, true]) {
     it(`400px 에서도 ${direct ? "직접 입력" : "고르기"} 화면이 가로로 넘치지 않는다`, async () => {
       resetFakeThisMac();
       await page.setViewportSize({ width: 400, height: 844 });
-      await page.goto(`/onboarding?step=3${direct ? "&direct=true" : ""}`);
-      await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
+      await openRunnerSetup(`/onboarding?step=3${direct ? "&direct=true" : ""}`);
       await page
         .getByText(direct ? runnerSetup.direct.title : runnerSetup.choose.question)
         .waitFor();
@@ -294,8 +349,7 @@ function runCommandOn(
 }
 
 async function openCommandFlow(path: string): Promise<string> {
-  await page.goto(path);
-  await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
+  await openRunnerSetup(path);
   await page.getByText(runnerSetup.choose.question).waitFor();
   await page.getByRole("radio", { name: /다른 맥 · 터미널 명령으로/ }).check();
   const chips = page.getByRole("list", { name: runnerSetup.choose.stepsLabel });
@@ -334,8 +388,8 @@ describe("다른 맥 · 명령으로 등록(브라우저, 0097)", () => {
       expect(readFileSync(join(root, "orca.log"), "utf8")).toContain("serve service install");
 
       await page
-        .getByRole("status")
-        .filter({ hasText: "other-mac 러너를 등록했어요" })
+        .getByRole("region", { name: "other-mac 러너" })
+        .first()
         .waitFor({ timeout: 10_000 });
       await expect.poll(focused, { timeout: 10_000 }).toBe("other-mac 러너");
       const runner = listRunners(db).find((r) => r.name === "other-mac");
@@ -416,8 +470,7 @@ describe("다른 맥 · 명령으로 등록(브라우저, 0097)", () => {
 });
 
 async function openAppFlow(path: string): Promise<void> {
-  await page.goto(path);
-  await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
+  await openRunnerSetup(path);
   await page.getByText(runnerSetup.choose.question).waitFor();
   await page.getByRole("radio", { name: /다른 맥 · 그 맥에 Ganger 앱이 있어요/ }).check();
   const chips = page.getByRole("list", { name: runnerSetup.choose.stepsLabel });
@@ -497,8 +550,8 @@ describe("다른 맥 · Ganger 앱으로 등록(브라우저, 0099)", () => {
         "AAAAC3NzaC1lZDI1NTE5AAAAIGangerKeyForE2e ganger",
       );
       await page
-        .getByRole("status")
-        .filter({ hasText: "other-mac 러너를 등록했어요" })
+        .getByRole("region", { name: "other-mac 러너" })
+        .first()
         .waitFor({ timeout: 10_000 });
       const runner = listRunners(db).find((r) => r.name === "other-mac");
       expect(runner?.config).toMatchObject({ access: { kind: "ganger" } });

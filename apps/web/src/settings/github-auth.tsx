@@ -86,15 +86,15 @@ export function GitHubAuthPanel({
   return (
     <div {...stylex.props(styles.stack)}>
       <PrReadDiagnoses diagnoses={view.prReadDiagnoses ?? []} />
-      <CliState cli={view.cli} />
+      <CliState cli={view.cli} connected={connected} />
       <div {...stylex.props(styles.stackTight)}>
         <span {...stylex.props(styles.buttons)}>
           <Button
             variant={connectNow ? "primary" : "secondary"}
-            disabled={check.sending}
+            busy={{ active: check.sending, label: t("checking") }}
             onClick={() => check.run(() => actions.checkGitHub(), t("checkOk"))}
           >
-            {check.sending ? t("checking") : connectNow ? t("connect") : t("check")}
+            {connectNow ? t("connect") : t("check")}
           </Button>
           {onClose === undefined ? null : (
             <Button variant="ghost" onClick={onClose}>
@@ -143,7 +143,7 @@ function PrReadDiagnoses({ diagnoses }: { diagnoses: ReadonlyArray<RunnerPrReadD
   );
 }
 
-function CliState({ cli }: { cli: GhCliView }) {
+function CliState({ cli, connected }: { cli: GhCliView; connected: boolean }) {
   const t = useTranslations("settings.githubAuth");
   switch (cli.kind) {
     case "logged-in":
@@ -164,7 +164,7 @@ function CliState({ cli }: { cli: GhCliView }) {
       return (
         <div {...stylex.props(styles.stackTight)}>
           <Text variant="title" as="p">
-            {t("connectedTitle")}
+            {connected ? t("connectedTitle") : t("foundTitle")}
           </Text>
           <Text variant="ui" as="p">
             {t("connectedBody")}
