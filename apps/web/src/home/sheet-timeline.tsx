@@ -252,7 +252,10 @@ function useTimelineEntries(
           return {
             body: (
               <span data-log-tail-link="">
-                <TextLink href={logHref}>{t("logTail")}</TextLink>
+                <TextLink standalone href={logHref}>
+                  {t("logTail")}
+                  <span aria-hidden="true">{" ›"}</span>
+                </TextLink>
               </span>
             ),
           };

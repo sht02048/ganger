@@ -1748,7 +1748,9 @@ describe("「런」 탭의 지나온 일(GAN-44)", () => {
     const ended = runPanel().querySelector('[data-event="failed"]');
     expect(ended?.textContent).toContain(timeline.ended["ended-without-report"]);
     const link = ended?.querySelector<HTMLAnchorElement>("[data-log-tail-link] a");
-    expect(link?.textContent).toBe(timeline.logTail);
+    expect(link?.textContent).toBe(`${timeline.logTail} ›`);
+    expect(link?.querySelector('[aria-hidden="true"]')?.textContent).toBe(" ›");
+    expect(link?.hasAttribute("data-standalone")).toBe(true);
     expect(link?.getAttribute("href")).toMatch(/^\/runs\/run-stopped\?ws=ws-commerce#log$/);
   });
 

@@ -136,11 +136,23 @@ describe("도는 런의 상태 이름(GAN-125 E1)", () => {
 });
 
 describe("실패 원인 낱말(GAN-125 E2)", () => {
-  const causes = ["reported-failure", "ended-without-report", "timed-out"] as const;
+  const causes = [
+    "reported-failure",
+    "ended-without-report",
+    "timed-out",
+    "stopped-waiting-for-input",
+    "runner-disconnected",
+    "worktree-missing",
+    "could-not-start",
+  ] as const;
   const words: Record<(typeof causes)[number], string> = {
     "reported-failure": "실패 보고",
     "ended-without-report": "보고 없이 멈춤",
     "timed-out": "시간 초과",
+    "stopped-waiting-for-input": domainJson.agentResult["stopped-waiting-for-input"],
+    "runner-disconnected": domainJson.agentResult["runner-disconnected"],
+    "worktree-missing": domainJson.agentResult["worktree-missing"],
+    "could-not-start": domainJson.agentResult["could-not-start"],
   };
 
   it.each(causes)(

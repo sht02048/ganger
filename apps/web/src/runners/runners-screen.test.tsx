@@ -1113,8 +1113,8 @@ describe("Runners 다듬기(GAN-125)", () => {
     });
     const html = panelHtml(render({ runners: [view] }, view.id));
     const head = html.slice(0, html.indexOf(panel.fix.offline.title));
-    expect(textOf(head)).toContain("3시간 전에 마지막으로 닿았어요");
     expect(head).toContain(`title="${panel.lastReachedLabel}"`);
+    expect(textOf(head)).toContain(`${panel.lastReachedLabel} 3시간 전`);
     expect(head).not.toContain("data-check-attempt");
     const fix = html.slice(html.indexOf(panel.fix.offline.title));
     const attempt = fix.slice(fix.indexOf(`>${panel.recheck}<`));

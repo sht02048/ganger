@@ -49,7 +49,7 @@
     "checkedLabel": "마지막으로 연결을 확인한 때",
     "neverChecked": "아직 확인하지 않았어요",
     "lastReachedLabel": "오케스트레이터가 이 러너에 마지막으로 닿은 때",
-    "lastReached": "{duration} 전에 마지막으로 닿았어요",
+    "lastReached": "{duration} 전",
     "lastReachedUnknown": "마지막으로 닿은 때를 몰라요",
     "fix": {
       "brokenTitle": "{name} 항목이 깨졌어요",

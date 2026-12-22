@@ -44,7 +44,7 @@ import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { useLocale, useTranslations } from "use-intl";
-import { LabeledTime } from "../format/labeled-time";
+import { LabeledDuration, LabeledTime } from "../format/labeled-time";
 import { useTime } from "../format/time";
 import { usePrerequisiteName, useUsageNames } from "../labels";
 import { useCheckingText } from "../push-check";
@@ -450,10 +450,14 @@ function LastReached({ runner }: { runner: RunnerView }) {
   const t = useTranslations("runners.panel");
   const { duration } = useTime();
   return (
-    <span data-last-reached="" title={t("lastReachedLabel")}>
-      {runner.offlineMs === null
-        ? t("lastReachedUnknown")
-        : t("lastReached", { duration: duration(runner.offlineMs) })}
+    <span data-last-reached="">
+      {runner.offlineMs === null ? (
+        t("lastReachedUnknown")
+      ) : (
+        <LabeledDuration label={t("lastReachedLabel")}>
+          {t("lastReached", { duration: duration(runner.offlineMs) })}
+        </LabeledDuration>
+      )}
     </span>
   );
 }

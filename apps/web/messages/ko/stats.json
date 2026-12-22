@@ -42,10 +42,10 @@
       "reported-failure": "실패 보고: 에이전트가 실패를 알렸어요",
       "ended-without-report": "보고 없이 멈춤: 에이전트가 보고를 남기지 않고 끝났어요",
       "timed-out": "시간 초과: 최대 실행 시간을 넘겼어요",
-      "stopped-waiting-for-input": "입력을 기다리다 멈췄어요",
-      "runner-disconnected": "러너와 연결이 끊겼어요",
-      "worktree-missing": "워크트리를 찾지 못했어요",
-      "could-not-start": "런을 시작하지 못했어요"
+      "stopped-waiting-for-input": "입력 기다리다 멈춤: 입력을 기다리다 멈췄어요",
+      "runner-disconnected": "러너 연결 끊김: 러너와 연결이 끊겼어요",
+      "worktree-missing": "워크트리 없음: 워크트리를 찾지 못했어요",
+      "could-not-start": "시작할 수 없음: 런을 시작하지 못했어요"
     },
     "prStates": "PR {states}",
     "prState": "{state} {count}개",
