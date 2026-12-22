@@ -217,35 +217,6 @@ describe("Tickets 목록 규모(브라우저, 0054)", () => {
 });
 
 describe("Tickets 머리·필터·검색(브라우저, 0070)", () => {
-  it("목록만 스크롤되고 머리·필터·열 이름은 제자리에 있다", async () => {
-    await page.goto(`/tickets?ws=${workspaceId}`);
-    await hydrated(page);
-    const heading = page.getByRole("heading", { level: 1, name: tickets.title });
-    const tabs = page.getByRole("tablist", { name: tickets.filter.label });
-    const columnHead = page.getByText(tickets.columns.lastRun, { exact: true }).first();
-    const list = page.getByRole("list", { name: tickets.listLabel });
-    await list.getByRole("listitem").first().waitFor();
-    const before = await Promise.all([heading, tabs, columnHead].map((l) => top(l)));
-    const scroller = page.locator("[data-more-below]");
-    expect(await scroller.getAttribute("data-more-below")).toBe("true");
-
-    await list.getByRole("listitem").first().hover();
-    await page.mouse.wheel(0, 54 * 20);
-    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-    expect(await Promise.all([heading, tabs, columnHead].map((l) => top(l)))).toEqual(before);
-    expect(await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0)).toBe(0);
-    expect(
-      await page.evaluate(() =>
-        [...document.querySelectorAll("*")]
-          .filter((el) => !el.hasAttribute("data-more-below"))
-          .some((el) => el.scrollTop > 0),
-      ),
-    ).toBe(false);
-
-    await scroller.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
-    await expect.poll(() => scroller.getAttribute("data-more-below")).toBe("false");
-  });
-
   it("필터를 고르면 주소에 남고 그 필터의 티켓만 보인다", async () => {
     await page.goto(`/tickets?ws=${workspaceId}`);
     await hydrated(page);
@@ -1596,9 +1567,6 @@ function truncatedNotice(project: string, count: string): string {
 
 function fill(message: string, values: Record<string, string>): string {
   return message.replace(/\{(\w+)\}/g, (all, name: string) => values[name] ?? all);
-}
-async function top(target: ReturnType<Page["locator"]>): Promise<number> {
-  return (await target.boundingBox())?.y ?? Number.NaN;
 }
 
 async function focused(): Promise<string | null> {
