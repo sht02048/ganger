@@ -185,7 +185,7 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
     expect(await documentKept(page)).toBe(true);
   });
 
-  it("Dashboard 시트에서 간 런 상세의 ‹ 는 Dashboard 로 돌아간다", async (context) => {
+  it("Dashboard 시트에서 간 런 상세는 레일에서 Dashboard 를 고르고 ‹ 는 Dashboard 로 돌아간다(GAN-123 C6)", async (context) => {
     const page = await newPage(context, { width: 1280, height: 900 });
     await open(page, `/?ws=${workspaceId}`);
     await markDocument(page);
@@ -197,6 +197,7 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
       .getByRole("link", { name: homeJson.sheet.runDetail, exact: true })
       .click();
     await page.waitForURL((url) => url.pathname === `/runs/${shownRun}`);
+    await expect.poll(() => railCurrentPath(page)).toBe("/");
 
     await backLink(page, runJson.backTo.dashboard).click();
     await page.waitForURL((url) => url.pathname === "/");
@@ -205,9 +206,12 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
     expect(await documentKept(page)).toBe(true);
   });
 
-  it("주소를 바로 연 런 상세의 ‹ 는 Runs 로 간다", async (context) => {
+  it("주소를 바로 연 런 상세는 레일에서 Runs 를 고르고 16px 아이콘 ‹ 는 Runs 로 간다(GAN-123 C6)", async (context) => {
     const page = await newPage(context, { width: 1280, height: 900 });
     await open(page, `/runs/${questionRun}?ws=${workspaceId}`);
+    expect(await railCurrentPath(page)).toBe("/runs");
+    const icon = await backLink(page, runJson.backTo.runs).locator("svg").boundingBox();
+    expect({ width: icon?.width, height: icon?.height }).toEqual({ width: 16, height: 16 });
 
     await backLink(page, runJson.backTo.runs).click();
     await page.waitForURL((url) => url.pathname === "/runs");
@@ -290,6 +294,12 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
 
 function backLink(page: Page, name: string) {
   return page.getByRole("link", { name, exact: true }).first();
+}
+
+function railCurrentPath(page: Page): Promise<string> {
+  return page
+    .locator('nav a[aria-current="page"]')
+    .evaluate((link) => new URL(link.getAttribute("href") ?? "", location.href).pathname);
 }
 
 function ticketSel(key: string): string {

@@ -5,6 +5,7 @@ import {
   backTargetOf,
   originOfHistoryState,
   originOfPath,
+  railPathnameOf,
   ticketRunTarget,
 } from "./back-target";
 import { inAppHref, isPlainLinkClick } from "./in-app-links";
@@ -52,6 +53,22 @@ describe("돌아가기 대상(0181)", () => {
     expect(originOfHistoryState({ backOrigin: "tickets" })).toBeNull();
     expect(originOfHistoryState({ ...backState("tickets"), backOrigin: "elsewhere" })).toBeNull();
     expect(originOfHistoryState(null)).toBeNull();
+  });
+});
+
+describe("런 상세의 레일 자리(GAN-123)", () => {
+  it.each([
+    ["dashboard", "/"],
+    ["tickets", "/tickets"],
+    ["runners", "/runners"],
+    ["run", "/runs"],
+    [null, "/runs/run-1"],
+  ] as const)("%s 에서 들어온 런 상세는 레일에서 %s 를 고른다", (origin, railPath) => {
+    expect(railPathnameOf("/runs/run-1", origin)).toBe(railPath);
+  });
+
+  it("런 상세가 아닌 화면은 들어온 곳과 상관없이 제 주소로 고른다", () => {
+    expect(railPathnameOf("/tickets", "dashboard")).toBe("/tickets");
   });
 });
 

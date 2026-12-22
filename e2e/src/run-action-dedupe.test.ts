@@ -161,8 +161,9 @@ describe("보내는 동안 버튼을 막는다(0156)", () => {
     await pause.click();
     await held.arrived(1);
 
-    await expectBlocked(pause);
-    await pause.click({ force: true });
+    const pausing = page.getByRole("button", { name: run.control.pausePending });
+    await expectBlocked(pausing);
+    await pausing.click({ force: true });
     expect(held.count()).toBe(1);
     await held.release();
   });
