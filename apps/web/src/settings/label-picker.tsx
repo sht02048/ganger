@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Button, Dialog, Select, Text } from "@ganger/ui";
 import type { SelectOption } from "@ganger/ui";
 import { size, space } from "@ganger/ui/tokens.stylex";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { AUTO_ASSIGN_LABEL_NAME, findLabelNamed } from "@ganger/core";
 import type { Choice, ConnectionLabel } from "@ganger/app/settings/model";
@@ -74,6 +74,7 @@ export function AutoAssignLabelPicker({
   showReload = true,
   confirmChange = false,
   fill = false,
+  layout,
 }: {
   ws: string;
   label: ConnectionLabel;
@@ -83,6 +84,7 @@ export function AutoAssignLabelPicker({
   showReload?: boolean;
   confirmChange?: boolean;
   fill?: boolean;
+  layout?: (parts: { picker: ReactNode; status: ReactNode }) => ReactNode;
 }) {
   const t = useTranslations("settings.label");
   const labelReason = useLabelReason();
@@ -91,6 +93,7 @@ export function AutoAssignLabelPicker({
   const [extra, setExtra] = useState<Choice | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [askingName, setAskingName] = useState(AUTO_ASSIGN_LABEL_NAME);
+  const [askingPrevious, setAskingPrevious] = useState<string | null>(null);
   const [creating, setCreating] = useState<
     { kind: "idle" } | { kind: "sending" } | { kind: "failed"; reason: string }
   >({ kind: "idle" });
@@ -168,7 +171,19 @@ export function AutoAssignLabelPicker({
     value === CREATE_LABEL
       ? (existing?.name ?? AUTO_ASSIGN_LABEL_NAME)
       : (known.find((item) => item.id === value)?.name ?? value);
-  return (
+  const statusOf = (live: boolean) =>
+    creating.kind === "idle" ? (
+      <SaveStatusText live={live} status={save.status} />
+    ) : (
+      <Text
+        variant="meta"
+        {...(live ? { role: "status" } : {})}
+        {...(problem ? { tone: "problem" } : {})}
+      >
+        {creating.kind === "sending" ? t("creating") : t("createFailedStatus")}
+      </Text>
+    );
+  const picker = (
     <div {...stylex.props(styles.picker)}>
       <Dialog
         open={asking !== null}
@@ -176,7 +191,11 @@ export function AutoAssignLabelPicker({
           if (!open) setAsking(null);
         }}
         title={t("confirmTitle")}
-        description={t("confirmBody", { name: askingName })}
+        description={
+          askingPrevious === null || askingPrevious === askingName
+            ? t("confirmBody", { name: askingName })
+            : t("confirmReplaceBody", { name: askingName, previous: askingPrevious })
+        }
         actions={
           <>
             <Button onClick={() => setAsking(null)}>{t("confirmKeep")}</Button>
@@ -209,18 +228,13 @@ export function AutoAssignLabelPicker({
                 return;
               }
               setAskingName(nameOf(value));
+              setAskingPrevious(known.find((item) => item.id === save.draft)?.name ?? null);
               setAsking(value);
             }}
             placeholder={t("choose")}
           />
         </span>
-        {creating.kind === "idle" ? (
-          <SaveStatusText live status={save.status} />
-        ) : (
-          <Text variant="meta" role="status" {...(problem ? { tone: "problem" } : {})}>
-            {creating.kind === "sending" ? t("creating") : t("createFailedStatus")}
-          </Text>
-        )}
+        {layout === undefined ? statusOf(true) : null}
         {showReload ? <ReloadFromTracker onReload={actions.reloadFromTracker} /> : null}
       </div>
       {label.labels.ok ? null : (
@@ -240,6 +254,7 @@ export function AutoAssignLabelPicker({
       )}
     </div>
   );
+  return layout === undefined ? picker : layout({ picker, status: statusOf(false) });
 }
 
 const styles = stylex.create({
