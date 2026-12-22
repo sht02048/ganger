@@ -424,6 +424,7 @@ export {
   ChecklistItem,
   DoneMark,
   NumberedList,
+  StepActions,
   StepMarker,
   StepNav,
   StepNavItem,

@@ -17,6 +17,7 @@ import {
   NumberedList,
   PanelBlock,
   Select,
+  StepActions,
   StepNav,
   StepNavItem,
   Text,
@@ -177,28 +178,29 @@ export function OnboardingScreen({
                   github={github}
                 />
               </div>
-              <div {...stylex.props(styles.footer)}>
-                {index > 0 ? (
-                  <Button variant="secondary" onClick={() => onStep(index - 1)}>
-                    {t("back")}
-                  </Button>
-                ) : null}
-                <div {...stylex.props(styles.footerEnd)}>
-                  {passed ? null : (
-                    <Text variant="meta" id={lockedId}>
-                      {t("nextLocked")}
-                    </Text>
-                  )}
-                  <Button
-                    variant={passed ? "primary" : "secondary"}
-                    disabled={!passed}
-                    {...(passed ? {} : { "aria-describedby": lockedId })}
-                    onClick={() => (last ? onFinish() : onStep(index + 1))}
-                  >
-                    {last ? t("finish") : t("next")}
-                  </Button>
-                </div>
-              </div>
+              <StepActions
+                start={
+                  index > 0 ? (
+                    <Button variant="secondary" onClick={() => onStep(index - 1)}>
+                      {t("back")}
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {passed ? null : (
+                  <Text variant="meta" id={lockedId}>
+                    {t("nextLocked")}
+                  </Text>
+                )}
+                <Button
+                  variant={passed ? "primary" : "secondary"}
+                  disabled={!passed}
+                  {...(passed ? {} : { "aria-describedby": lockedId })}
+                  onClick={() => (last ? onFinish() : onStep(index + 1))}
+                >
+                  {last ? t("finish") : t("next")}
+                </Button>
+              </StepActions>
             </main>
           </div>
         </WindowDragFrame>
@@ -343,7 +345,15 @@ function useEditToggle(control?: EditControl) {
   };
 }
 
-function ToggleButton({ edit, label }: { edit: ReturnType<typeof useEditToggle>; label: string }) {
+function ToggleButton({
+  edit,
+  label,
+  keepLabel = false,
+}: {
+  edit: ReturnType<typeof useEditToggle>;
+  label: string;
+  keepLabel?: boolean;
+}) {
   const t = useTranslations("onboarding");
   return (
     <Button
@@ -352,7 +362,7 @@ function ToggleButton({ edit, label }: { edit: ReturnType<typeof useEditToggle>;
       aria-expanded={edit.editing}
       onClick={edit.toggle}
     >
-      {edit.editing ? t("close") : label}
+      {edit.editing && !keepLabel ? t("close") : label}
     </Button>
   );
 }
@@ -718,7 +728,9 @@ function RunnerItem({
     focusAfterRecheck.current = false;
     if (lost) titleRef.current?.focus();
   }, [passed, titleRef, closeEdit]);
-  const editForm = edit.editing ? <RunnerForm runner={runner} actions={actions} direct /> : null;
+  const editForm = edit.editing ? (
+    <RunnerForm runner={runner} actions={actions} direct onClose={edit.done} />
+  ) : null;
 
   if (passed && runner.check?.status === "done") {
     return (
@@ -740,7 +752,7 @@ function RunnerItem({
           >
             {ts("recheck")}
           </Button>
-          <ToggleButton edit={edit} label={t("edit")} />
+          <ToggleButton edit={edit} label={t("edit")} keepLabel />
         </SummaryRow>
         <SubmitError state={recheck.state} />
         {runner.access === "ganger" ? <Text variant="meta">{t("runner.managed")}</Text> : null}
@@ -772,7 +784,7 @@ function RunnerItem({
           {runner.check?.status === "pending" && !workerSilent ? <PendingChecklist /> : null}
           <RunnerGuide runner={runner} />
           <span {...stylex.props(styles.inlineEnd)}>
-            <ToggleButton edit={edit} label={t("edit")} />
+            <ToggleButton edit={edit} label={t("edit")} keepLabel />
           </span>
           {editForm}
         </div>
@@ -1185,10 +1197,12 @@ function MappingStep({
         <Card key={label.connection.id}>
           <div {...stylex.props(styles.stackTight)}>
             <span {...stylex.props(styles.mappingHeading)}>
-              <CheckTick
-                done={label.labelId !== null}
-                label={label.labelId !== null ? t("rowDone") : t("rowEmpty")}
-              />
+              <span {...stylex.props(styles.tickBox)}>
+                <CheckTick
+                  done={label.labelId !== null}
+                  label={label.labelId !== null ? t("rowDone") : t("rowEmpty")}
+                />
+              </span>
               <span {...stylex.props(styles.labelLine)}>
                 <Text variant="ui" tone="strong">
                   {ts("projects.autoLabel")} <Text variant="meta">· {label.connection.name}</Text>
@@ -1205,6 +1219,7 @@ function MappingStep({
               actions={actions}
               selectLabel={ts("label.selectFor", { connection: label.connection.name })}
               showReload={false}
+              fill
             />
           </div>
         </Card>
@@ -1229,17 +1244,19 @@ function MappingHeading({ bound }: { bound: BoundProject }) {
   const done = mappingRowComplete(bound);
   return (
     <span {...stylex.props(styles.mappingHeading)}>
-      <CheckTick done={done} label={done ? t("rowDone") : t("rowEmpty")} />
-      <span {...stylex.props(styles.rowHeaderText)}>
-        <span {...stylex.props(styles.labelLine)}>
-          <Text variant="ui" tone="strong">
-            {bound.project.name}
-          </Text>
-          <InfoTip
-            label={ts("infoLabel", { label: bound.project.name })}
-            content={`${ts("mapping.hint")} ${ts("mapping.permissionHint")}`}
-          />
-        </span>
+      <span {...stylex.props(styles.tickBox)}>
+        <CheckTick done={done} label={done ? t("rowDone") : t("rowEmpty")} />
+      </span>
+      <span {...stylex.props(styles.labelLine)}>
+        <Text variant="ui" tone="strong">
+          {bound.project.name}
+        </Text>
+        <InfoTip
+          label={ts("infoLabel", { label: bound.project.name })}
+          content={`${ts("mapping.hint")} ${ts("mapping.permissionHint")}`}
+        />
+      </span>
+      <span {...stylex.props(styles.headingMeta)}>
         <Text variant="meta">{bound.connection.name}</Text>
       </span>
     </span>
@@ -1319,18 +1336,6 @@ const styles = stylex.create({
   },
   heading: { display: "flex", flexDirection: "column", gap: space.s2 },
   body: { display: "flex", flexDirection: "column", gap: space.s4 },
-  footer: {
-    display: "flex",
-    alignItems: "center",
-    gap: space.s3,
-  },
-  footerEnd: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    gap: space.s3,
-    marginInlineStart: "auto",
-  },
   form: { display: "flex", flexDirection: "column", gap: space.s4 },
   stack: { display: "flex", flexDirection: "column", gap: space.s3, margin: 0 },
   stackTight: { display: "flex", flexDirection: "column", gap: space.s2 },
@@ -1392,8 +1397,21 @@ const styles = stylex.create({
     paddingInline: space.s1,
   },
   groupTitle: { paddingTop: space.s1, paddingInline: space.s3 },
-  rowHeaderText: { display: "flex", flexDirection: "column", gap: space.px2 },
-  mappingHeading: { display: "inline-flex", alignItems: "flex-start", gap: space.s2 },
+  mappingHeading: {
+    display: "inline-grid",
+    gridTemplateColumns: `${size.tick} auto`,
+    alignItems: "center",
+    columnGap: space.s2,
+    rowGap: space.px2,
+  },
+  tickBox: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: size.tick,
+    height: size.tick,
+  },
+  headingMeta: { gridColumn: 2 },
   labelLine: { display: "inline-flex", alignItems: "center", gap: space.s1 },
   word: { whiteSpace: "pre" },
 });
