@@ -508,7 +508,7 @@
       "continue_run": "이어서 맡기기",
       "cancel_run": "런 취소",
       "start_run_without_waiting": "기다리지 않고 시작",
-      "clear_todo": "To do에서 치우기",
+      "clear_todo": "처리할 일에서 치우기",
       "request_run_log": "로그 요청",
       "update_workspace": "Workspace 일반 설정 바꾸기",
       "add_tracker_project": "트래커 프로젝트 추가",

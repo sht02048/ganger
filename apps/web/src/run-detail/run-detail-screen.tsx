@@ -1233,6 +1233,7 @@ function PermissionWait({
             {...stylex.props(styles.stack)}
             onSubmit={(event) => {
               event.preventDefault();
+              if (submit.kind === "sending") return;
               void run(() => onDeny(wait.promptId, reason));
             }}
           >
