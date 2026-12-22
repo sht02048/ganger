@@ -2,6 +2,8 @@ import * as stylex from "@stylexjs/stylex";
 import { Switch as SdkSwitch, SwitchThumb } from "@ui-sdk/react/switch";
 import { cx } from "../cx";
 import { colors, motion, radius, size, space } from "../tokens.stylex";
+import { touch } from "../touch.stylex";
+import { touchTargetStyles } from "./touch-target";
 
 export interface SwitchProps {
   checked: boolean;
@@ -25,6 +27,7 @@ export function Switch({ checked, onCheckedChange, disabled, name, id, ...aria }
       {...(name === undefined ? {} : { name })}
       className={(s) =>
         cx(
+          touchTargetStyles.coarse,
           styles.track,
           !s.checked && !s.disabled && styles.offRing,
           s.checked && styles.on,
@@ -68,9 +71,8 @@ const styles = stylex.create({
     outlineOffset: 2,
     "::before": {
       content: "''",
-      position: "absolute",
-      insetBlock: `calc(-1 * ${space.s1})`,
-      insetInline: `calc(-1 * ${space.s1})`,
+      width: `max(100% + 2 * ${space.s1}, ${touch.targetMin})`,
+      height: `max(100% + 2 * ${space.s1}, ${touch.targetMin})`,
     },
   },
   on: { backgroundColor: colors.accent },

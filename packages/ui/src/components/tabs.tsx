@@ -7,6 +7,7 @@ import { toneDotStyles } from "./status-dot";
 import type { StatusTone } from "./status-pill";
 import { Tooltip } from "./tooltip";
 import { visuallyHiddenStyles } from "./visually-hidden";
+import { touchTargetStyles } from "./touch-target";
 
 export type TabsVariant = "underline" | "chips" | "icons";
 
@@ -129,7 +130,9 @@ function IconTab({ value, icon, dot }: { value: string; icon: TabIcon; dot?: Tab
           value={value}
           aria-label={name}
           {...(icon.dim === true ? { "data-dim": "" } : {})}
-          className={(s) => cx(styles.tab, styles.iconTab, s.selected && styles.selected)}
+          className={(s) =>
+            cx(styles.tab, styles.iconTab, touchTargetStyles.coarse, s.selected && styles.selected)
+          }
         />
       }
     >
@@ -170,7 +173,7 @@ function TextTab({
       value={value}
       className={(s) =>
         variant === "chips"
-          ? cx(styles.tab, styles.chip, s.selected && styles.chipSelected)
+          ? cx(styles.tab, styles.chip, touchTargetStyles.coarse, s.selected && styles.chipSelected)
           : cx(styles.tab, s.selected && styles.selected)
       }
     >
@@ -299,6 +302,7 @@ const styles = stylex.create({
     alignItems: "center",
     justifyContent: "center",
     width: size.iconButton,
+    outlineOffset: -2,
     textDecorationLine: "none",
     cursor: "pointer",
     borderRadius: 0,

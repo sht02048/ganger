@@ -93,6 +93,32 @@ afterAll(async () => {
   if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
 });
 
+describe("본문으로 건너뛰기(브라우저, L15)", () => {
+  it("처음 Tab 이 레일 앞 건너뛰기 링크에 가서 그때만 보이고, Enter 로 본문에 간 뒤 다음 Tab 은 본문 안이다", async (context) => {
+    const page = await newPage(context, { width: 1280, height: 800 });
+    await open(page, "/runs");
+    const skip = page.getByRole("link", { name: shell.skipToMain, exact: true });
+    const onScreen = () =>
+      skip.evaluate((link) => {
+        const box = link.getBoundingClientRect();
+        return box.bottom > 0 && box.right > 0 && box.top < innerHeight;
+      });
+    expect(await onScreen()).toBe(false);
+
+    await page.keyboard.press("Tab");
+    expect(await skip.evaluate((link) => link === document.activeElement)).toBe(true);
+    await expect.poll(onScreen).toBe(true);
+
+    await page.keyboard.press("Enter");
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("MAIN");
+    expect(new URL(page.url()).hash).toBe("");
+    await expect.poll(onScreen).toBe(false);
+
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.activeElement?.closest("main") !== null)).toBe(true);
+  });
+});
+
 describe("화면 이동 단축키(브라우저, 0102)", () => {
   it("웹 브라우저에서는 Mod+1~5, Mod+, 를 등록하지 않아 화면을 옮기지 않고, 보이는 이름을 되풀이하는 툴팁도 없다", async (context) => {
     const page = await newPage(context, { width: 1280, height: 800 });

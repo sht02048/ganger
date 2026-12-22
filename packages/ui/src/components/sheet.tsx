@@ -6,13 +6,14 @@ import {
   DialogContent,
   DialogTitle,
 } from "@ui-sdk/react/dialog";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { cx } from "../cx";
 import { windowRegion } from "../window-frame";
 import { buttonStyles } from "./button";
 import { focusStyles } from "./focus";
 import { textStyles } from "./text";
+import { useToastClearance } from "./toast";
 import { colors, fontSize, lineHeight, motion, shadow, size, space } from "../tokens.stylex";
 
 export interface SheetProps {
@@ -38,8 +39,14 @@ export function Sheet({
   finalFocus,
   children,
 }: SheetProps) {
-  const headRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement | null>(null);
+  const [popup, setPopup] = useState<HTMLElement | null>(null);
+  const attachHead = useCallback((head: HTMLDivElement | null) => {
+    headRef.current = head;
+    setPopup(head?.closest<HTMLElement>('[role="dialog"]') ?? null);
+  }, []);
   useIgnoreRepeatPressWhileClosing(headRef);
+  useToastClearance(popup);
   return (
     <SdkDialog open={open} modal={open} onOpenChange={(next: boolean) => onOpenChange(next)}>
       <DialogBackdrop {...windowRegion("no-drag")} className={cx(styles.backdrop)} />
@@ -49,7 +56,7 @@ export function Sheet({
         {...(finalFocus === undefined ? {} : { finalFocus })}
         className={cx(styles.content)}
       >
-        <div ref={headRef} {...stylex.props(styles.head)}>
+        <div ref={attachHead} {...stylex.props(styles.head)}>
           <div {...stylex.props(styles.status)}>{status}</div>
           <DialogClose data-variant="secondary" className={cx(...buttonStyles("secondary"))}>
             {closeLabel}

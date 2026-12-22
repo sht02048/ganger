@@ -380,7 +380,7 @@
       "targetPlaceholder": "user@host",
       "copy": "명령 복사",
       "copied": "명령을 복사했어요",
-      "copyFailed": "복사하지 못했어요. 명령을 직접 골라 복사해 주세요.",
+      "copyFailed": "복사하지 못했어요. 명령을 직접 골라 복사해 주세요",
       "submit": "확인하고 등록",
       "error": {
         "orca-not-found": "그 맥에서 orca를 찾지 못했어요. Orca 앱을 설치하거나 orca 경로를 직접 넣어요.",
@@ -522,7 +522,7 @@
     "hermes": "Hermes",
     "json": "다른 클라이언트(JSON)",
     "copied": "{name} 설정을 복사했어요",
-    "copyFailed": "복사하지 못했어요. 설정 글을 직접 골라 복사해 주세요.",
+    "copyFailed": "복사하지 못했어요. 설정 글을 직접 골라 복사해 주세요",
     "actor": "MCP · {client}"
   },
   "updates": {
@@ -625,7 +625,7 @@
     },
     "copy": "복사하기",
     "copyLabel": "{label} 복사하기",
-    "copyFailed": "복사하지 못했어요. 직접 골라 복사해 주세요.",
+    "copyFailed": "복사하지 못했어요. 직접 골라 복사해 주세요",
     "address": {
       "label": "webhook 받을 주소",
       "info": "Linear는 인터넷에서 webhook을 보내요. 이 서버는 보통 이 기기나 tailnet 안에서만 열려 있어서, webhook 경로만 인터넷에 여는 주소가 따로 있어야 해요. 서버에 하나라 모든 트래커 연결이 같이 써요.",
@@ -745,7 +745,7 @@
     "folderInfo": "서버가 도는 이 기기의 폴더예요.",
     "folderInfoBrowser": "서버가 도는 기기의 폴더예요. 브라우저에서는 열 수 없어 경로만 복사할 수 있어요. 이 기기에서 서버를 띄운 데스크톱 앱에서는 바로 열 수 있어요.",
     "openFolder": "폴더 열기",
-    "openFailed": "폴더를 열지 못했어요. 위 경로를 Finder에서 직접 열어 주세요.",
+    "openFailed": "폴더를 열지 못했어요. 위 경로를 Finder에서 직접 열어 주세요",
     "copyPath": "경로 복사",
     "copied": "경로를 복사했어요",
     "copyFailed": "경로를 복사하지 못했어요",
@@ -812,8 +812,8 @@
       "expired": "QR을 쓸 수 있는 10분이 지났어요. 새 QR을 만들어 주세요.",
       "renew": "새 QR 만들기",
       "copy": "QR 내용 복사",
-      "copied": "QR 내용을 복사했어요. 휴대폰 Ganger 앱의 붙여 넣기 칸에 넣어 주세요.",
-      "copyFailed": "복사하지 못했어요. 다시 눌러 주세요.",
+      "copied": "QR 내용을 복사했어요. 휴대폰 Ganger 앱의 붙여 넣기 칸에 넣어 주세요",
+      "copyFailed": "복사하지 못했어요. 다시 눌러 주세요",
       "connected": "연결했어요: {name}"
     },
     "phone": {

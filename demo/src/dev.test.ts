@@ -67,6 +67,53 @@ describe("pnpm dev:web", () => {
     await expect(fetch(dev.url + "/")).rejects.toThrow("fetch failed");
   });
 
+  it("tz 쿠키 없이 처음 연 /, /runs, /stats 는 hydration 오류가 없고, 쿠키를 쓴 뒤 한 번만 다시 읽는다(C22)", async () => {
+    const dev = await startDev([]);
+    try {
+      for (const path of ["/", "/runs", "/stats"]) {
+        const context = await browser.newContext({
+          baseURL: dev.url,
+          locale: "ko-KR",
+          timezoneId: "Pacific/Pago_Pago",
+        });
+        context.setDefaultTimeout(60_000);
+        try {
+          const page = await context.newPage();
+          const hydrationErrors: string[] = [];
+          const noteHydration = (message: string) => {
+            if (/hydrat/i.test(message)) hydrationErrors.push(message);
+          };
+          page.on("console", (message) => {
+            if (message.type() === "error") noteHydration(message.text());
+          });
+          page.on("pageerror", (error) => noteHydration(error.message));
+          let documents = 0;
+          page.on("request", (request) => {
+            if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+              documents += 1;
+            }
+          });
+
+          await page.goto(path, { timeout: 120_000 });
+          await hydrated(page);
+          expect([path, hydrationErrors]).toEqual([path, []]);
+          expect(await page.evaluate(() => document.cookie)).toContain("tz=Pacific/Pago_Pago");
+          expect([path, documents]).toEqual([path, 2]);
+
+          documents = 0;
+          await page.goto(path);
+          await hydrated(page);
+          expect([path, documents]).toEqual([path, 1]);
+          expect([path, hydrationErrors]).toEqual([path, []]);
+        } finally {
+          await context.close();
+        }
+      }
+    } finally {
+      await dev.stop();
+    }
+  });
+
   it("Query devtools 는 기본으로 그리지 않고, 개발 도구 페이지에서 켜고 끄며, 열린 앱 탭이 모두 같은 상태다(0139)", async () => {
     const dev = await startDev(["--static"], { NODE_ENV: "development" });
     const context = await browser.newContext({ baseURL: dev.url, locale: "ko-KR" });

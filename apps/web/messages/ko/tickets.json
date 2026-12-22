@@ -4,7 +4,7 @@
   "reread": {
     "action": "Linear에서 다시 읽기",
     "reading": "읽는 중…",
-    "done": "Linear에서 티켓을 다시 읽었어요.",
+    "done": "Linear에서 티켓을 다시 읽었어요",
     "failed": "Linear에서 다시 읽지 못했어요. 잠시 뒤 다시 해 주세요.",
     "partial": "다시 읽었지만 일부 트래커 프로젝트를 읽지 못했어요. 목록 위 안내를 확인해 주세요."
   },
@@ -183,6 +183,7 @@
     },
     "result": {
       "assigned": "{count, number}개 할당했어요.",
+      "assignedToast": "{count, number}개 할당했어요",
       "failedTicket": "{key} 티켓은 할당하지 못했어요. {reason}",
       "retry": "다시 시도해 주세요."
     }

@@ -71,6 +71,7 @@ export function AppShell({
     to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
   return (
     <AppFrame
+      skipLabel={t("skipToMain")}
       pending={{ active: pending.active, label: t(pending.label) }}
       notice={<FreshnessNotice />}
       rail={

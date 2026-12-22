@@ -46,6 +46,24 @@ export function timeZoneCookie(timeZone: string): string {
   return `${TIME_ZONE_COOKIE}=${timeZone}; Path=/; Max-Age=31536000; SameSite=Lax`;
 }
 
+const ZONE_SLOT = "\n";
+
+export function firstVisitTimeZoneScript(): string {
+  const [before = "", after = ""] = timeZoneCookie(ZONE_SLOT).split(ZONE_SLOT);
+  return [
+    "(function(){",
+    `var name=${JSON.stringify(TIME_ZONE_COOKIE)};`,
+    "var has=function(){return document.cookie.split(';').some(function(pair){return pair.trim().split('=')[0]===name;});};",
+    "if(has())return;",
+    "var zone;",
+    "try{zone=Intl.DateTimeFormat().resolvedOptions().timeZone;}catch(error){return;}",
+    "if(!zone)return;",
+    `document.cookie=${JSON.stringify(before)}+zone+${JSON.stringify(after)};`,
+    "if(has())location.replace(location.href);",
+    "})()",
+  ].join("");
+}
+
 export const DAY_MS = 24 * 60 * 60 * 1000;
 const dayParts = new Map<string, Intl.DateTimeFormat>();
 

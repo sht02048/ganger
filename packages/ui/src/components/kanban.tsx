@@ -370,7 +370,7 @@ const styles = stylex.create({
     },
     transform: {
       default: null,
-      ":active": { default: "scale(0.97)", "@media (prefers-reduced-motion: reduce)": null },
+      ":active": { default: "scale(0.985)", "@media (prefers-reduced-motion: reduce)": null },
     },
     transitionProperty: "background-color, box-shadow, transform",
     transitionDuration: motion.durationFast,

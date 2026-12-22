@@ -1,6 +1,7 @@
 {
   "documentTitle": "Ganger",
   "toastRegion": "알림",
+  "skipToMain": "본문으로 건너뛰기",
   "brand": "Ganger",
   "workspace": {
     "switch": "Workspace 바꾸기, 지금 {workspace}",

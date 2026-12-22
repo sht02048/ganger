@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { highestUsage, summarizeRunOutcome } from "@ganger/core";
+import type { RunnerId } from "@ganger/core";
 import {
   SecretBox,
   getAutoAssignLabel,
@@ -116,6 +117,52 @@ describe("seedDemo", () => {
     expect(listRunPermissionWaits(db, seeded.permission)).toHaveLength(1);
     const active = new Set(runs.filter((r) => r.state !== "ended").map((r) => r.ticket.key));
     expect(runs.filter((r) => r.state === "ended" && active.has(r.ticket.key))).toEqual([]);
+  });
+
+  it("예시 데이터가 앞뒤가 맞는다: 보고·PR·시각·제목, 자리를 넘긴 러너는 그대로(D27·D28·L30·L19)", async () => {
+    await seedDemo(db, box, new DemoWorld(() => now), now);
+    const seeded = listRunsWithRecords(db);
+
+    const failedReports = seeded.flatMap(({ run, records }) =>
+      run.state === "ended" && run.agentResult === "reported-failure" ? [records.reportBody] : [],
+    );
+    expect(failedReports.length).toBeGreaterThan(0);
+    for (const body of failedReports) expect(body).toMatch(/^Failed\b/);
+
+    const mentionsPr = /pull request|\bPR\b/i;
+    const prMismatch = seeded.flatMap(({ run, records }) => {
+      const texts = [records.reportBody ?? "", ...listRunQuestions(db, run.id).map((q) => q.body)];
+      const pr = records.pullRequest;
+      return texts.flatMap((text) => {
+        if (pr === null) return mentionsPr.test(text) ? [`${run.ticket.key}: ${text}`] : [];
+        return [...text.matchAll(/#\d+/g)]
+          .filter(([mentioned]) => mentioned !== pr.displayId)
+          .map(([mentioned]) => `${run.ticket.key}: ${mentioned}`);
+      });
+    });
+    expect(prMismatch).toEqual([]);
+
+    const nowMs = now.getTime();
+    const inFuture = seeded.flatMap(({ run }) => {
+      const times: Array<Date | null> = [run.assignedAt];
+      if (run.state !== "queued") times.push(run.startedAt);
+      if (run.state === "ended") times.push(run.endedAt);
+      return times.some((at) => at !== null && at.getTime() > nowMs) ? [run.ticket.key] : [];
+    });
+    expect(inFuture).toEqual([]);
+
+    const untitled = seeded.flatMap(({ run }) =>
+      (run.ticketTitle?.trim() ?? "") === "" ? [run.ticket.key] : [],
+    );
+    expect(untitled).toEqual([]);
+
+    const busy = (runnerId: RunnerId | undefined) =>
+      seeded.filter(
+        ({ run }) => run.state !== "ended" && run.state !== "queued" && run.runnerId === runnerId,
+      ).length;
+    const [runnerA] = listRunners(db);
+    expect(runnerA?.name).toBe("runner-a");
+    expect(busy(runnerA?.id)).toBeGreaterThan(runnerA?.capacity ?? Infinity);
   });
 
   it("지난 2주에 걸친 끝난 런을 만든다", async () => {

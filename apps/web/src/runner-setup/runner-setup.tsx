@@ -29,7 +29,8 @@ import type { RunnerId } from "@ganger/core";
 import { AppFlow } from "./app-flow";
 import type { AppFlowActions } from "./app-flow";
 import { CommandFlow } from "./command-flow";
-import { useNow } from "./enrollment";
+import { useNow } from "../format/use-now";
+import { ENROLLMENT_TICK_MS } from "./enrollment";
 import type { CommandFlowActions } from "./command-flow";
 
 export interface RunnerSetupActions extends CommandFlowActions, AppFlowActions {
@@ -665,8 +666,8 @@ function ThisMacFlow({
 
 function LastChecked({ readAt }: { readAt: number }) {
   const t = useTranslations("runnerSetup.thisMac");
-  const now = useNow(true);
-  const seconds = Math.max(0, Math.floor((now - readAt) / 1000));
+  const now = useNow(true, ENROLLMENT_TICK_MS);
+  const seconds = now === null ? 0 : Math.max(0, Math.floor((now - readAt) / 1000));
   return (
     <Text variant="meta" numeric>
       {t("checking")} · {t("lastChecked", { seconds })}

@@ -4,6 +4,7 @@ import type { ComponentProps, ReactNode, Ref } from "react";
 import { cx, type StyleArg } from "../cx";
 import { useRowControlTabIndex } from "./row-controls";
 import { colors, fontSize, fontWeight, motion, radius, size, space } from "../tokens.stylex";
+import { touchTargetStyles } from "./touch-target";
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost" | "check" | "answer";
 
@@ -97,6 +98,7 @@ export function BusyLabels({
 export function buttonStyles(variant: ButtonVariant, disabled = false): ReadonlyArray<StyleArg> {
   return [
     styles.base,
+    touchTargetStyles.coarse,
     variant === "primary" && styles.primary,
     variant === "danger" && styles.danger,
     variant === "ghost" && styles.ghost,
@@ -143,15 +145,6 @@ const styles = stylex.create({
     transitionTimingFunction: motion.easeOut,
     outline: { default: null, ":focus-visible": `2px solid ${colors.accentText}` },
     outlineOffset: 2,
-    "::before": {
-      content: { default: null, "@media (pointer: coarse)": "''" },
-      position: "absolute",
-      top: "50%",
-      left: "50%",
-      width: "max(100%, 44px)",
-      height: "max(100%, 44px)",
-      transform: "translate(-50%, -50%)",
-    },
   },
   primary: {
     backgroundColor: {
