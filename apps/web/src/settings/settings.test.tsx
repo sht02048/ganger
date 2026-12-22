@@ -1170,7 +1170,7 @@ describe("러너 확인", () => {
       { runnerId, requestedAt: later },
     ]);
     const html = renderRunnerCheck(await loadSettingsPage(f.context, commerce, now));
-    expect(textOf(html)).toContain("worker가 러너를 확인하고 있어요");
+    expect(textOf(html)).toContain("오케스트레이터가 러너를 확인하고 있어요");
     expect(html).toMatch(/aria-busy="true"[^>]*>(?:<span[^>]*>)+다시 확인/);
   });
 

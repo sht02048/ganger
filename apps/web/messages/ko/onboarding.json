@@ -50,11 +50,11 @@
     "question": "webhook은 안 만들어도 되나요?",
     "answer": "네, 지금은 API 키만 있으면 돼요. 바로 할당 라벨을 붙인 티켓은 webhook 없이도 할당해요. webhook은 할당을 앞당기고, 한 가지 경우를 더 맡아요.",
     "withoutTitle": "webhook 없이",
-    "withoutBody": "worker가 1분쯤마다 Linear를 읽어, 바로 할당 라벨이 붙었고 아직 런이 없던 티켓을 할당해요. 라벨을 붙이고 런이 생기기까지 최대 1분쯤 걸려요.",
+    "withoutBody": "오케스트레이터가 1분쯤마다 Linear를 읽어, 바로 할당 라벨이 붙었고 아직 런이 없던 티켓을 할당해요. 라벨을 붙이고 런이 생기기까지 최대 1분쯤 걸려요.",
     "withTitle": "webhook을 켜면",
     "withBody": "라벨을 붙이는 순간 Linear가 바로 알려 줘서 10초쯤 안에 할당해요. 끝난 런이 있던 티켓도 라벨을 뺐다가 다시 붙이면 다시 할당해요.",
     "retry": "webhook이 없으면 끝난 런이 있던 티켓은 라벨로 다시 할당하지 않아요. 그런 티켓은 Tickets에서 직접 할당해요.",
-    "stopped": "webhook 없이 worker가 하루 넘게 멈춰 있었다면 그동안 라벨을 붙인 티켓은 놓칠 수 있어요. 그런 티켓은 Tickets에서 할당해요.",
+    "stopped": "webhook 없이 오케스트레이터가 하루 넘게 멈춰 있었다면 그동안 라벨을 붙인 티켓은 놓칠 수 있어요. 그런 티켓은 Tickets에서 할당해요.",
     "address": "켜려면 Linear가 인터넷에서 이 서버에 닿을 주소가 따로 있어야 해요. 이 서버는 보통 이 기기나 tailnet 안에서만 열려 있어서, Tailscale Funnel이나 Cloudflare Tunnel로 webhook 경로만 밖에 열어야 해요. 설정을 마친 뒤 Settings › 연결에서 트래커 연결을 열어 Webhook 구역에서 차례로 켜요."
   },
   "github": {
