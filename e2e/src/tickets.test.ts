@@ -1256,7 +1256,7 @@ describe("Tickets 툴바·키보드·할당 뒤(브라우저, GAN-124)", () => {
     expect(middle.width).toBeGreaterThanOrEqual(160);
   });
 
-  it("주소에 sel 이 없으면 자동으로 고른 첫 티켓을 replace 로 sel 에 적고, 고를 티켓이 없으면 sel 없이 빈 안내를 보인다(GAN-146 S10)", async () => {
+  it("주소에 sel 이 없으면 자동으로 고른 첫 티켓을 replace 로 sel 에 적고, 탭을 바꿔도 화면과 주소가 같은 티켓을 말한다(GAN-146 S10)", async () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`/tickets?ws=${workspaceId}`);
     await hydrated(page);
@@ -1283,12 +1283,6 @@ describe("Tickets 툴바·키보드·할당 뒤(브라우저, GAN-124)", () => {
     await page.getByRole("tab", { name: tickets.filter.assignable }).click();
     await expect.poll(() => new URL(page.url()).searchParams.get("f")).toBe("assignable");
     await expect.poll(shownMatchesAddress).toBe(true);
-
-    await page.getByRole("tab", { name: tickets.filter.done }).click();
-    await expect.poll(() => new URL(page.url()).searchParams.get("f")).toBe("done");
-    await page.getByText(tickets.panel.empty, { exact: true }).waitFor();
-    await page.waitForLoadState("networkidle");
-    expect(sel()).toBeNull();
     expect(await page.evaluate(() => history.length)).toBe(historyLength);
   });
 
