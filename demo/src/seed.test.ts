@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { highestUsage, summarizeRunOutcome } from "@ganger/core";
+import type { RunnerId } from "@ganger/core";
 import {
   SecretBox,
   getAutoAssignLabel,
@@ -155,13 +156,13 @@ describe("seedDemo", () => {
     );
     expect(untitled).toEqual([]);
 
-    const busy = (runnerId: string) =>
+    const busy = (runnerId: RunnerId | undefined) =>
       seeded.filter(
         ({ run }) => run.state !== "ended" && run.state !== "queued" && run.runnerId === runnerId,
       ).length;
     const [runnerA] = listRunners(db);
     expect(runnerA?.name).toBe("runner-a");
-    expect(busy(runnerA?.id ?? "")).toBeGreaterThan(runnerA?.capacity ?? Infinity);
+    expect(busy(runnerA?.id)).toBeGreaterThan(runnerA?.capacity ?? Infinity);
   });
 
   it("지난 2주에 걸친 끝난 런을 만든다", async () => {

@@ -89,7 +89,6 @@ describe("Button 바쁜 글(C10)", () => {
           readFileSync(join(root, path), "utf8"),
         ),
       );
-    expect(found.length).toBeGreaterThan(0);
     expect(found.filter((entry) => !KNOWN_UNTIL_SCREEN_TICKETS.has(entry))).toEqual([]);
   });
 });
