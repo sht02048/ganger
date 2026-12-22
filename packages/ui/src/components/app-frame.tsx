@@ -21,6 +21,7 @@ import { useTitleBarHidden } from "./window-chrome";
 export interface AppFramePending {
   active: boolean;
   label: string;
+  dimsContent?: boolean;
 }
 
 export interface AppFrameProps {
@@ -54,7 +55,17 @@ export function AppFrame({ rail, fill = true, pending, notice, children }: AppFr
       >
         {pending?.active === true ? <PendingBar /> : null}
         {notice}
-        <div {...stylex.props(styles.content)}>{children}</div>
+        <div
+          {...(pending?.active === true && pending.dimsContent === true
+            ? { "data-pending-dim": "" }
+            : {})}
+          {...stylex.props(
+            styles.content,
+            pending?.active === true && pending.dimsContent === true && styles.contentDimmed,
+          )}
+        >
+          {children}
+        </div>
       </main>
       {pending === undefined ? null : (
         <span role="status" {...stylex.props(visuallyHiddenStyles.hidden)}>
@@ -152,12 +163,15 @@ export function RailLinkContent({ icon, name, issues, badge = "problem" }: RailL
   );
 }
 
-export function WorkspaceBadge({ name, initial }: { name: ReactNode; initial: string | null }) {
+export function WorkspaceBadge({ name, initial }: { name: ReactNode; initial: ReactNode }) {
   return (
     <>
       <span
         aria-hidden="true"
-        {...stylex.props(styles.avatar, initial === null && styles.avatarEmpty)}
+        {...stylex.props(
+          styles.avatar,
+          (initial === null || initial === undefined) && styles.avatarEmpty,
+        )}
       >
         {initial}
       </span>
@@ -306,7 +320,16 @@ const styles = stylex.create({
     overflow: "hidden",
   },
   mainWithPending: { position: "relative" },
-  content: { gridRow: 2, minWidth: 0, minHeight: 0, overflow: "hidden" },
+  content: {
+    gridRow: 2,
+    minWidth: 0,
+    minHeight: 0,
+    overflow: "hidden",
+    transitionProperty: "opacity",
+    transitionDuration: motion.durationFast,
+    transitionTimingFunction: motion.easeOut,
+  },
+  contentDimmed: { opacity: 0.6, pointerEvents: "none" },
   notice: {
     gridRow: 1,
     display: "flex",

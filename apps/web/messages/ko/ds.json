@@ -80,7 +80,9 @@
     "exited": "빠진 항목 {count}개",
     "addLine": "타임라인에 줄 더하기",
     "line": "타임라인 줄 {line}",
-    "nextStatus": "상태 바꾸기"
+    "nextStatus": "상태 바꾸기",
+    "fadeValue": "끝난 런 {count}개",
+    "nextValue": "값 바꾸기"
   },
   "colors": {
     "note": "OKLCH 다크 값이에요. packages/ui 밖에서는 이 토큰만 써요.",

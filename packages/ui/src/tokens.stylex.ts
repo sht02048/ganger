@@ -171,6 +171,7 @@ export const size = stylex.defineVars({
   control: "32px",
   controlCompact: "28px",
   controlLarge: "36px",
+  linkTarget: "24px",
   panelListRow: "40px",
   input: "36px",
   rowMinHeight: "52px",

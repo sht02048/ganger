@@ -55,6 +55,7 @@ export { Checkbox, type CheckboxProps } from "./components/checkbox";
 export { CheckboxDisclosure, type CheckboxDisclosureProps } from "./components/checkbox-disclosure";
 export {
   Chip,
+  ChipSwatch,
   LinkChip,
   RemovableChip,
   type ChipProps,
@@ -198,6 +199,7 @@ export {
   EditIcon,
   ExternalIcon,
   FlatViewIcon,
+  AllWorkspacesIcon,
   GroupedViewIcon,
   HumanCheckIcon,
   InfoIcon,
@@ -380,6 +382,7 @@ export {
   type SummaryStatus,
 } from "./components/status-pill";
 export {
+  ChangeFade,
   MotionList,
   MotionScope,
   useMotionMove,
@@ -390,6 +393,7 @@ export {
   type MotionListProps,
   type MotionMove,
   type MotionScopeProps,
+  type ChangeFadeProps,
 } from "./components/motion";
 export { MOTION_BURST_LIMIT } from "./components/motion-plan";
 export {

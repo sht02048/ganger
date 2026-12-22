@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import type { KeyboardEvent, MouseEventHandler, ReactNode, Ref, SyntheticEvent } from "react";
 import type { StyleArg } from "../cx";
-import { colors, fontWeight, space } from "../tokens.stylex";
+import { colors, fontWeight, size, space } from "../tokens.stylex";
 import { focusStyles } from "./focus";
 
 export type LinkTone = "accent" | "quiet" | "action" | "plain" | "row";
@@ -16,17 +16,27 @@ export interface TextLinkProps {
   external?: boolean;
   onClick?: MouseEventHandler<HTMLAnchorElement>;
   ref?: Ref<HTMLAnchorElement>;
+  standalone?: boolean;
   children: ReactNode;
 }
 
-export function TextLink({ href, tone, external, onClick, ref, children }: TextLinkProps) {
+export function TextLink({
+  href,
+  tone,
+  external,
+  onClick,
+  ref,
+  standalone = false,
+  children,
+}: TextLinkProps) {
   return (
     <a
       {...(ref === undefined ? {} : { ref })}
       href={href}
       {...(external === true ? { target: "_blank", rel: "noreferrer" } : {})}
       {...(onClick === undefined ? {} : { onClick })}
-      {...stylex.props(linkStyles(tone))}
+      {...(standalone ? { "data-standalone": "" } : {})}
+      {...stylex.props(linkStyles(tone), standalone && styles.standalone)}
     >
       {children}
     </a>
@@ -73,6 +83,13 @@ export function RowLink({ href, children }: { href: string; children: ReactNode 
 
 const styles = stylex.create({
   base: { textUnderlineOffset: 3 },
+  standalone: {
+    display: "inline-flex",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    minHeight: size.linkTarget,
+  },
   accent: { color: colors.accentText },
   quiet: {
     color: { default: colors.textTertiary, ":hover": colors.textSecondary },
