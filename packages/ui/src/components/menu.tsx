@@ -14,6 +14,7 @@ import { cx } from "../cx";
 import { colors, fontWeight, motion, radius, size, space } from "../tokens.stylex";
 import { CheckIcon, ChevronDownIcon } from "./icons";
 import { popupStyles } from "./popup-styles";
+import { touchTargetStyles } from "./touch-target";
 
 export interface MenuProps {
   trigger: ReactNode;
@@ -45,6 +46,7 @@ export function Menu({
             styles.trigger,
             rail && styles.railTrigger,
             icon && styles.iconTrigger,
+            icon && touchTargetStyles.coarse,
             s.open && styles.triggerOpen,
             icon && s.open && styles.iconTriggerOpen,
           )

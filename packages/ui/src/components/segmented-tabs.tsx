@@ -3,6 +3,7 @@ import { Tabs as SdkTabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import type { ReactNode } from "react";
 import { cx } from "../cx";
 import { colors, fontSize, fontWeight, motion, radius, space } from "../tokens.stylex";
+import { touchTargetStyles } from "./touch-target";
 
 export interface SegmentedTabsItem<T extends string> {
   value: T;
@@ -38,7 +39,9 @@ export function SegmentedTabs<T extends string>({
           <TabsTab
             key={item.value}
             value={item.value}
-            className={(s) => cx(styles.segment, s.selected && styles.selected)}
+            className={(s) =>
+              cx(styles.segment, touchTargetStyles.coarse, s.selected && styles.selected)
+            }
           >
             {item.label}
             {item.count === undefined ? null : (

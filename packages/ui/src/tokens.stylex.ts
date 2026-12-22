@@ -139,7 +139,7 @@ export const motion = stylex.defineVars({
   easeSheet: "cubic-bezier(0.32, 0.72, 0, 1)",
   durationFast: "150ms",
   durationToast: "180ms",
-  durationSpin: "900ms",
+  durationSpin: "700ms",
   durationSweep: "1100ms",
   durationReducedFade: "150ms",
   durationItemEnter: "220ms",
