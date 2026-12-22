@@ -372,12 +372,23 @@ interface Ending {
   worktreeKept?: WorktreeKeptReason;
 }
 
+function reportBodyOf(ending: Ending): string | null {
+  if (ending.agentResult === "reported-failure") {
+    return "Failed: three API tests still fail after the change, so I stopped before pushing.";
+  }
+  if (ending.agentResult !== "reported-success") return null;
+  return ending.prState === "none"
+    ? "Done. The app already behaves as the ticket asks, so no code change was needed."
+    : "Done. Opened a pull request with the change and tests.";
+}
+
 function end(
   db: Database,
   runId: RunId,
   input: { ending: Ending; at: Date; prNumber: number; repo: string },
 ): void {
   const { ending, at } = input;
+  const reportBody = reportBodyOf(ending);
   ok(
     changeRunState(
       db,
@@ -386,9 +397,7 @@ function end(
         to: "ended",
         agentResult: ending.agentResult,
         prState: ending.prState,
-        ...(ending.agentResult.startsWith("reported")
-          ? { reportBody: "Done. Opened a pull request with the change and tests." }
-          : {}),
+        ...(reportBody === null ? {} : { reportBody }),
       },
       at,
     ),
@@ -404,19 +413,7 @@ function end(
     lastLog: ["$ pnpm test", "✓ 42 tests passed", "$ git push", "done"],
     ...(ending.prState === "none"
       ? {}
-      : {
-          pullRequest: {
-            id: toPullRequestId(`pr-${input.prNumber}`),
-            displayId: `#${input.prNumber}`,
-            url: `https://code.example.com/${input.repo}/pull/${input.prNumber}`,
-            ...demoChecks(ending.prState, input.prNumber, {
-              title: `Demo change for PR ${input.prNumber}`,
-              baseBranch: "main",
-              commits: demoCommits(input),
-            }),
-            checkedAt: at,
-          },
-        }),
+      : { pullRequest: pullRequestRecord({ ...input, prState: ending.prState }) }),
   });
 }
 
@@ -431,6 +428,26 @@ const DEMO_COMMIT_HEADLINES = [
 ];
 
 const MANY_COMMITS_PR = 902;
+const HUMAN_CHECK_PR = 571;
+
+function pullRequestRecord(input: {
+  prState: Exclude<PrState, "none">;
+  prNumber: number;
+  repo: string;
+  at: Date;
+}) {
+  return {
+    id: toPullRequestId(`pr-${input.prNumber}`),
+    displayId: `#${input.prNumber}`,
+    url: `https://code.example.com/${input.repo}/pull/${input.prNumber}`,
+    ...demoChecks(input.prState, input.prNumber, {
+      title: `Demo change for PR ${input.prNumber}`,
+      baseBranch: "main",
+      commits: demoCommits(input),
+    }),
+    checkedAt: input.at,
+  };
+}
 
 function demoCommits(input: { at: Date; prNumber: number; repo: string }) {
   const count = input.prNumber === MANY_COMMITS_PR ? 28 : 2 + (input.prNumber % 4);
@@ -589,13 +606,21 @@ function seedActive(db: Database, now: Date): SeededRuns {
     },
   ]);
 
-  const humanCheck = startedRun(db, ticket("ACME", 27), runnerA.id, ago(45), ago(44));
+  const humanCheckTicket = ticket("ACME", 27);
+  const humanCheckPr = pullRequestRecord({
+    prState: "open",
+    prNumber: HUMAN_CHECK_PR,
+    repo: humanCheckTicket.project.repo,
+    at: ago(10),
+  });
+  const humanCheck = startedRun(db, humanCheckTicket, runnerA.id, ago(45), ago(44));
+  updateRunRecords(db, humanCheck, { pullRequest: humanCheckPr });
   ok(changeRunState(db, humanCheck, { to: "waiting-for-input" }, ago(3)));
   recordRunQuestions(db, humanCheck, [
     {
       id: toQuestionId("demo-human-check-1"),
       kind: "human-check",
-      body: "PR #571 머지를 확인해 주세요\n\n설정 파일 형식을 바꿔 머지 위험이 one-way예요. 독립 리뷰와 CI를 통과했어요.\nhttps://github.com/acme/widgets/pull/571",
+      body: `PR ${humanCheckPr.displayId} 머지를 확인해 주세요\n\n설정 파일 형식을 바꿔 머지 위험이 one-way예요. 독립 리뷰와 CI를 통과했어요.\n${humanCheckPr.url}`,
       options: [],
       askedAt: ago(3),
     },
@@ -641,7 +666,7 @@ function seedActive(db: Database, now: Date): SeededRuns {
     const t = ticket("ACME", n);
     const runId = startedRun(db, t, runnerA.id, ago(200 - n * 20), ago(198 - n * 20));
     prNumber += 1;
-    end(db, runId, { ending, at: ago(120 - n * 15), prNumber, repo: t.project.repo });
+    end(db, runId, { ending, at: ago(120 - n * 12), prNumber, repo: t.project.repo });
   }
   const mergedAfterFailing = ticket("ACME", 28);
   const timedOut = startedRun(db, mergedAfterFailing, runnerB.id, ago(150), ago(148));
