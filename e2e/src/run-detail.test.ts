@@ -82,6 +82,7 @@ let draftRun: RunId;
 let failedSendRun: RunId;
 let typingRun: RunId;
 let resentRun: RunId;
+let pausedRun: RunId;
 
 const fakeAdapters: Plugin = {
   name: "e2e-fake-adapters",
@@ -360,6 +361,35 @@ describe("Run 상세 보내기 뒤 포커스와 안내(브라우저, 0051)", () 
   });
 });
 
+describe("Run 상세 버튼 자리와 머리 정렬(브라우저, GAN-123)", () => {
+  it("런 취소는 주 버튼 재개하기와 같은 세로줄에 붙어 있지 않다(C5)", async () => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open(pausedRun);
+    const cancel = await page
+      .getByRole("button", { name: run.cancel.trigger, exact: true })
+      .boundingBox();
+    const resume = await page
+      .getByRole("button", { name: run.control.resume, exact: true })
+      .boundingBox();
+    if (cancel === null || resume === null) throw new Error("no cancel or resume button");
+    const verticalGap = resume.y - (cancel.y + cancel.height);
+    expect(verticalGap).toBeGreaterThanOrEqual(64);
+  });
+
+  it.each([1280, 1920])("본문 오른쪽 끝과 머리 오른쪽 끝이 같다(C6, 폭 %i)", async (width) => {
+    await page.setViewportSize({ width, height: 900 });
+    await open(pausedRun);
+    const headEnd = await page
+      .locator("header a[aria-label]")
+      .last()
+      .evaluate((link) => link.getBoundingClientRect().right);
+    const bodyEnd = await page
+      .getByRole("tablist")
+      .evaluate((tabs) => tabs.getBoundingClientRect().right);
+    expect(Math.abs(headEnd - bodyEnd)).toBeLessThanOrEqual(1);
+  });
+});
+
 async function open(runId: RunId): Promise<void> {
   await page.goto(`/runs/${runId}?ws=${workspaceId}`);
   await waitForScreenQuerySettled(page, ["runs", "detail", runId]);
@@ -461,6 +491,8 @@ function seed(db: Database): void {
   failedSendRun = startRun("ACME-23");
   typingRun = startRun("ACME-28");
   resentRun = startRun("ACME-29");
+  pausedRun = startRun("ACME-31");
+  ok(changeRunState(db, pausedRun, { to: "paused", source: "operator" }));
 
   endedRun = startRun("ACME-15");
   ok(
