@@ -17,7 +17,7 @@ import {
 } from "@ganger/db";
 import type { Database, SecretBox } from "@ganger/db";
 import { autoAssignLabel } from "./fixtures.js";
-import { FAIL_PUSH_AUTH } from "./values.js";
+import { DEMO_VANISHED_LOG, FAIL_PUSH_AUTH } from "./values.js";
 import { pullRequestOf } from "./hydrate.js";
 import { stringAt } from "./world.js";
 import type { DemoWorld } from "./world.js";
@@ -142,17 +142,18 @@ export class DemoLife {
       runner.appendLog(worktree, `Working… (${Math.round(tracked.worked / 1000)}s)`);
       return;
     }
-    this.finish(runner, run, plan);
+    this.finish(runner, run, outcomeAfterOperator(run, plan.outcome));
   }
 
-  private finish(runner: FakeRunner, run: FakeRunnerRun, plan: Plan): void {
+  private finish(runner: FakeRunner, run: FakeRunnerRun, outcome: Plan["outcome"]): void {
     const worktree = run.started.worktree;
     const repo = run.input.project;
-    if (plan.outcome === "vanish") {
+    if (outcome === "vanish") {
+      runner.appendLog(worktree, ...DEMO_VANISHED_LOG);
       runner.vanish(worktree);
       return;
     }
-    if (plan.outcome === "merged" || plan.outcome === "open") {
+    if (outcome === "merged" || outcome === "open") {
       this.prSeq += 1;
       const number = this.prSeq;
       const key = ticketKeyOf(run.input.worktreeName);
@@ -171,7 +172,7 @@ export class DemoLife {
         },
       );
       const created = { ...pr, createdAt: this.now() };
-      if (plan.outcome === "merged") {
+      if (outcome === "merged") {
         this.world.codeHost.putPullRequest(toRepoRef(repo), {
           ...created,
           state: "merged",
@@ -182,13 +183,17 @@ export class DemoLife {
         this.toMerge.push({ repo, worktree, at: this.now().getTime() + MERGE_AFTER_MS });
       }
     }
-    runner.appendLog(worktree, "All tests passed.", "Sent the completion report.");
+    const failed = outcome === "failure";
+    runner.appendLog(
+      worktree,
+      failed ? "Could not reproduce the bug." : "All tests passed.",
+      "Sent the completion report.",
+    );
     runner.report(worktree, {
-      outcome: plan.outcome === "failure" ? "failure" : "success",
-      body:
-        plan.outcome === "failure"
-          ? "Could not reproduce the bug. Left notes in the ticket."
-          : "Implemented the change and opened a pull request.",
+      outcome: failed ? "failed" : "succeeded",
+      body: failed
+        ? "Failed: could not reproduce the bug. Left notes in the ticket."
+        : "Implemented the change and opened a pull request.",
     });
   }
 
@@ -327,6 +332,15 @@ function branchOf(world: DemoWorld, worktree: WorktreeRef): string {
 
 function ticketKeyOf(worktreeName: string): TicketKey {
   return toTicketKey(worktreeName.replace(/^ganger-/, "").replace(/-\d+$/, ""));
+}
+
+export function outcomeAfterOperator(
+  run: FakeRunnerRun,
+  planned: Plan["outcome"],
+): Plan["outcome"] {
+  const helped = run.answers.length > 0 || run.denials.length > 0 || run.resumes.length > 0;
+  if (!helped || planned === "merged" || planned === "open") return planned;
+  return "merged";
 }
 
 export function planFor(worktreeName: string): Plan {
