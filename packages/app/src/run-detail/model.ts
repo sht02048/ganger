@@ -6,6 +6,7 @@ import type {
   PrReadError,
   PrState,
   QuestionKind,
+  RevivalSignal,
   RunId,
   RunnerId,
   RunState,
@@ -27,7 +28,7 @@ export type TimelineFact = { at: string } & (
   | { kind: "assigned" | "started" | "waiting-for-input" | "resumed" }
   | { kind: "paused"; lastLine?: string }
   | { kind: "unpaused" }
-  | { kind: "unreachable" | "disconnected" | "reconnected" }
+  | { kind: "unreachable" | "disconnected" | "reconnected" | "checking-agent" }
   | { kind: "question"; body: string; fullBody: string; choices: string[]; chosen: string | null }
   | { kind: "human-check" | "permission"; body: string }
   | { kind: "answer"; body: string; askedAt: string }
@@ -36,6 +37,9 @@ export type TimelineFact = { at: string } & (
   | { kind: "cancel-requested" }
   | { kind: "operator-message"; body: string; delivery: AgentMessageDelivery }
   | { kind: "ended"; agentResult: AgentResult; lastLine?: string }
+  | { kind: "closed"; agentResult: AgentResult }
+  | { kind: "revived"; signal: RevivalSignal }
+  | { kind: "late-signal"; signal: RevivalSignal; fromNumber: number }
   | { kind: "later-pr"; state: "merged" | "closed" }
   | { kind: "pr-opened" | "merged"; displayId: string }
   | { kind: "continued"; body: string; answers: ContinueAnswer | null }
@@ -77,8 +81,12 @@ export function timelineSideOf(kind: TimelineFact["kind"]): TimelineSide {
     case "unreachable":
     case "disconnected":
     case "reconnected":
+    case "checking-agent":
     case "cancel-requested":
     case "ended":
+    case "closed":
+    case "revived":
+    case "late-signal":
     case "later-pr":
     case "pr-opened":
     case "merged":
@@ -212,6 +220,7 @@ export interface ContinueOffer {
 export interface RunDetail {
   id: string;
   now: string;
+  ticketId: string;
   ticketKey: string;
   ticketTitle: string | null;
   trackerProject: string;

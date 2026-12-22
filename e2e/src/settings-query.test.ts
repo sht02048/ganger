@@ -241,7 +241,7 @@ async function addApiRepo(page: Page): Promise<void> {
     .getByRole("button", { name: fill(settings.mapping.addLabel, { project: "Web" }) })
     .click();
   await page.getByRole("option", { name: /^acme\/api/u }).click();
-  await page.getByRole("status").getByText(settings.mapping.status.saved).first().waitFor();
+  await page.getByRole("status").getByText(settings.status.saved).first().waitFor();
 }
 
 describe("Settings 의 Query(브라우저, 0128)", () => {
@@ -444,8 +444,14 @@ describe("Settings 의 Query(브라우저, 0128)", () => {
       watch.observe(document.body, { subtree: true, childList: true, characterData: true });
     }, settings.project.notFound);
 
-    await page.getByRole("button", { name: settings.projects.remove }).click();
-    await page.getByRole("dialog").getByRole("button", { name: settings.projects.remove }).click();
+    await page
+      .locator('[data-slot="dialog-trigger"]')
+      .filter({ hasText: settings.projects.remove })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: settings.projects.removeConfirm })
+      .click();
     await page.waitForURL((url) => url.pathname === "/settings/projects");
     const projects = page.getByRole("main");
     await projects.getByRole("link", { name: /^Web/ }).waitFor();

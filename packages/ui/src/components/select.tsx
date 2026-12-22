@@ -8,7 +8,7 @@ import {
   SelectValue,
 } from "@ui-sdk/react/select";
 import { cx } from "../cx";
-import { colors, space } from "../tokens.stylex";
+import { colors, size, space } from "../tokens.stylex";
 import { fieldStyles } from "./field";
 import { CheckIcon, ChevronDownIcon } from "./icons";
 import { popupStyles } from "./popup-styles";
@@ -26,6 +26,7 @@ export interface SelectProps {
   placeholder?: string;
   name?: string;
   disabled?: boolean;
+  toolbar?: boolean;
   "aria-label"?: string;
   "aria-describedby"?: string;
 }
@@ -37,6 +38,7 @@ export function Select({
   placeholder,
   name,
   disabled,
+  toolbar,
   "aria-label": ariaLabel,
   "aria-describedby": ariaDescribedBy,
 }: SelectProps) {
@@ -55,7 +57,12 @@ export function Select({
         {...(ariaLabel === undefined ? {} : { "aria-label": ariaLabel })}
         {...(ariaDescribedBy === undefined ? {} : { "aria-describedby": ariaDescribedBy })}
         className={(s) =>
-          cx(fieldStyles.control, styles.trigger, s.placeholder && styles.placeholder)
+          cx(
+            fieldStyles.control,
+            styles.trigger,
+            toolbar === true && styles.toolbar,
+            s.placeholder && styles.placeholder,
+          )
         }
       >
         <SelectValue className={cx(styles.value)} />
@@ -97,6 +104,7 @@ const styles = stylex.create({
     textAlign: "start",
     cursor: "pointer",
   },
+  toolbar: { height: size.control },
   placeholder: { color: colors.textDisabled },
   disabledItem: { color: colors.textDisabled, cursor: "not-allowed" },
   value: {

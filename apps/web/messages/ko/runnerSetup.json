@@ -67,11 +67,11 @@
     "lookAgain": "다시 살펴보기",
     "remoteLoginTitle": "원격 로그인을 켜요",
     "remoteLoginBody": "Ganger는 같은 맥에도 ssh로 붙어요. macOS 보안 때문에 이 설정만 직접 켜야 해요.",
-    "remoteLoginOpen": "아래 버튼으로 공유 설정을 열어요",
+    "remoteLoginOpen": "아래 링크로 공유 설정을 열어요",
     "remoteLoginOpenHere": "이 맥에서 시스템 설정 > 일반 > 공유를 열어요",
     "remoteLoginTurnOn": "원격 로그인을 켜요",
     "remoteLoginUser": "허용 사용자에 {account} 계정이 있는지 봐요",
-    "openSharing": "공유 설정 열기",
+    "openSharing": "시스템 설정 열기",
     "waiting": "켜지면 자동으로 다음 단계로 가요",
     "remoteLoginOn": "원격 로그인이 켜져 있어요",
     "stepsLabel": "준비 단계",
@@ -116,7 +116,9 @@
     "readyLabel": "준비 조건",
     "stopped": "{step}에서 멈췄어요. 이유를 보고 다시 시도해요.",
     "registeredHere": "{name} 러너를 등록했어요. 러너 보기에서 확인 결과를 봐요.",
-    "openRunner": "{name} 러너 보기"
+    "openRunner": "{name} 러너 보기",
+    "checking": "확인하는 중",
+    "lastChecked": "마지막으로 확인 {seconds}초 전"
   },
   "command": {
     "title": "다른 맥을 명령으로 등록해요",
@@ -129,7 +131,7 @@
     "reviewCommandLabel": "내려받아 확인한 뒤 실행하는 명령",
     "copy": "명령 복사",
     "copied": "명령을 복사했어요",
-    "copyFailed": "복사하지 못했어요. 명령을 직접 골라 복사해 주세요.",
+    "copyFailed": "복사하지 못했어요. 명령을 직접 골라 복사해 주세요",
     "viewScript": "스크립트 내용 보기",
     "reviewFirst": "확인 뒤 실행",
     "oneLine": "바로 실행",

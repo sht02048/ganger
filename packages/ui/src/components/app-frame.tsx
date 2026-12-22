@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
-import type { ReactNode } from "react";
+import { useId } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import type { StyleArg } from "../cx";
 import {
   breakpoints,
@@ -10,6 +11,7 @@ import {
   lineHeight,
   motion,
   radius,
+  shadow,
   size,
   space,
 } from "../tokens.stylex";
@@ -28,13 +30,34 @@ export interface AppFrameProps {
   fill?: boolean;
   pending?: AppFramePending;
   notice?: ReactNode;
+  skipLabel?: string;
   children: ReactNode;
 }
 
-export function AppFrame({ rail, fill = true, pending, notice, children }: AppFrameProps) {
+export function AppFrame({
+  rail,
+  fill = true,
+  pending,
+  notice,
+  skipLabel,
+  children,
+}: AppFrameProps) {
   const titleBarHidden = useTitleBarHidden();
+  const mainId = useId();
+  const skipToMain = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    const main = document.getElementById(mainId);
+    if (main === null) return;
+    if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+    main.focus();
+  };
   return (
     <div {...stylex.props(styles.app, fill ? styles.fill : styles.contained)}>
+      {skipLabel === undefined ? null : (
+        <a href={`#${mainId}`} onClick={skipToMain} {...stylex.props(styles.skipLink)}>
+          {skipLabel}
+        </a>
+      )}
       <aside {...stylex.props(styles.rail)}>
         {titleBarHidden ? (
           <div
@@ -49,8 +72,13 @@ export function AppFrame({ rail, fill = true, pending, notice, children }: AppFr
         </div>
       </aside>
       <main
+        id={mainId}
         {...(pending?.active === true ? { "aria-busy": true } : {})}
-        {...stylex.props(styles.main, pending !== undefined && styles.mainWithPending)}
+        {...stylex.props(
+          styles.main,
+          focusStyles.target,
+          pending !== undefined && styles.mainWithPending,
+        )}
       >
         {pending?.active === true ? <PendingBar /> : null}
         {notice}
@@ -129,11 +157,23 @@ export interface RailLinkContentProps {
   name: ReactNode;
   issues: number;
   badge?: RailBadgeKind;
+  opening?: boolean;
 }
 
-export function RailLinkContent({ icon, name, issues, badge = "problem" }: RailLinkContentProps) {
+export function RailLinkContent({
+  icon,
+  name,
+  issues,
+  badge = "problem",
+  opening = false,
+}: RailLinkContentProps) {
   return (
     <>
+      {opening ? (
+        <span aria-hidden="true" data-rail-opening-bar {...stylex.props(styles.openingTrack)}>
+          <span {...stylex.props(styles.pendingBar)} />
+        </span>
+      ) : null}
       <span {...stylex.props(styles.iconBox)}>
         {icon}
         {issues > 0 ? (
@@ -152,12 +192,15 @@ export function RailLinkContent({ icon, name, issues, badge = "problem" }: RailL
   );
 }
 
-export function WorkspaceBadge({ name, initial }: { name: ReactNode; initial: string | null }) {
+export function WorkspaceBadge({ name, initial }: { name: ReactNode; initial: ReactNode }) {
   return (
     <>
       <span
         aria-hidden="true"
-        {...stylex.props(styles.avatar, initial === null && styles.avatarEmpty)}
+        {...stylex.props(
+          styles.avatar,
+          (initial === null || initial === undefined) && styles.avatarEmpty,
+        )}
       >
         {initial}
       </span>
@@ -182,6 +225,24 @@ const styles = stylex.create({
   },
   fill: { height: "100dvh" },
   contained: { height: "100%" },
+  skipLink: {
+    position: "fixed",
+    top: space.s2,
+    insetInlineStart: space.s2,
+    zIndex: 400,
+    paddingBlock: space.s2,
+    paddingInline: space.s3,
+    borderRadius: radius.control,
+    backgroundColor: colors.bgRaised,
+    boxShadow: shadow.popover,
+    color: colors.textPrimary,
+    fontSize: fontSize.ui,
+    fontWeight: fontWeight.medium,
+    textDecoration: "none",
+    transform: { default: `translateY(calc(-100% - 2 * ${space.s2}))`, ":focus": "none" },
+    outline: { default: "none", ":focus-visible": `2px solid ${colors.accentText}` },
+    outlineOffset: 2,
+  },
   rail: {
     display: "flex",
     flexDirection: "column",
@@ -252,6 +313,7 @@ const styles = stylex.create({
     listStyle: "none",
   },
   navLink: {
+    position: "relative",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
@@ -269,6 +331,15 @@ const styles = stylex.create({
   navLinkCurrent: {
     backgroundColor: { default: colors.bgSelected, ":hover": colors.bgSelected },
     color: { default: colors.accentText, ":hover": colors.accentText },
+  },
+  openingTrack: {
+    position: "absolute",
+    insetInline: space.s2,
+    bottom: 0,
+    height: 2,
+    overflow: "hidden",
+    borderRadius: radius.full,
+    pointerEvents: "none",
   },
   iconBox: {
     position: "relative",
@@ -346,7 +417,7 @@ const styles = stylex.create({
     opacity: { default: 1, "@media (prefers-reduced-motion: reduce)": 0.6 },
     animationName: { default: "none", "@media (prefers-reduced-motion: no-preference)": sweep },
     animationDuration: motion.durationSweep,
-    animationTimingFunction: "ease-in-out",
+    animationTimingFunction: motion.easeMove,
     animationIterationCount: "infinite",
   },
 });

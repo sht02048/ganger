@@ -6,12 +6,17 @@
     "all": "전체",
     "now": "지금",
     "ended": "끝남",
-    "problem": "문제"
+    "problem": "문제",
+    "problemKinds": {
+      "failed": "Failed {count}",
+      "canceled": "Canceled {count}",
+      "ciFailed": "CI 실패 {count}"
+    }
   },
   "summary": {
     "label": "{days, plural, =1 {오늘} other {{days}일}} 요약",
     "ended": "<n>{count}</n> 끝남",
-    "merged": "<n>{count}</n> 머지",
+    "merged": "<n>{count}</n> {name}",
     "problem": "<n>{count}</n> 문제",
     "median": "중앙값 <n>{duration}</n>"
   },
@@ -33,6 +38,11 @@
     "disconnected": "러너와 끊겼어요",
     "queued": "기다려요"
   },
+  "waited": {
+    "question": "답을 기다려요 · {elapsed}",
+    "permission": "허용을 기다려요 · {elapsed}",
+    "human-check": "확인을 기다려요 · {elapsed}"
+  },
   "result": {
     "noPr": "PR 없음",
     "merged": "PR {pr} 머지",
@@ -45,15 +55,13 @@
     "starting": "곧 시작해요",
     "behind": "차례를 기다려요",
     "no-capacity": "자리를 기다려요",
+    "no-capacity-order": "자리를 기다려요 · {position}번째",
     "runner-offline": "러너가 꺼져 있어요",
     "project-missing": "러너를 다시 골라요",
     "assignment-blocked": "러너 인증이 깨졌어요",
     "usage-limit": "사용 한도에 닿았어요"
   },
   "list": {
-    "periodLabel": "기간",
-    "period": "{days, plural, =1 {오늘} other {{days}일}}",
-    "periodOther": "{days}일",
     "runnerLabel": "러너",
     "allRunners": "모든 러너",
     "noRunner": "러너 없음",
@@ -71,8 +79,7 @@
     "agent": "에이전트: {name}",
     "days": "기간: {days, plural, =1 {오늘} other {최근 {days}일}}",
     "remove": "{condition} 조건 지우기",
-    "clearAll": "조건 모두 지우기",
-    "failed": "상태: 실패"
+    "clearAll": "조건 모두 지우기"
   },
   "metaSeparator": " · ",
   "cancelling": "취소 중",

@@ -76,7 +76,6 @@
     "count": "{count, number}/{max, number}자",
     "tooLong": "{max, number}자까지 쓸 수 있어요.",
     "appliesToNewRuns": "새로 시작하는 런부터 적용해요. 도는 런은 그대로예요.",
-    "saved": "에이전트에게 보내는 지시를 저장했어요",
     "preview": {
       "title": "에이전트가 받을 지시서",
       "description": "예시 티켓 {key}로 합친 모습이에요.",
@@ -93,7 +92,7 @@
   },
   "projects": {
     "info": "한 트래커 프로젝트는 Workspace 하나에만 넣을 수 있어요. 목록은 열 때마다 Linear에서 새로 읽어요.",
-    "open": "+ 트래커 프로젝트 넣기",
+    "open": "트래커 프로젝트 더하기",
     "candidates": "넣을 트래커 프로젝트",
     "none": "아직 넣은 트래커 프로젝트가 없어요.",
     "needConnection": "트래커를 먼저 연결해 주세요.",
@@ -105,8 +104,8 @@
     "listFailed": "트래커에서 프로젝트를 읽지 못했어요. {reason}",
     "empty": "이 연결에 트래커 프로젝트가 없어요.",
     "inOther": "{workspace}에 있어요",
-    "add": "넣기",
-    "added": "{project} 트래커 프로젝트를 넣었어요",
+    "add": "더하기",
+    "added": "{project} 트래커 프로젝트를 더했어요",
     "remove": "빼기",
     "removeTitle": "{project} 트래커 프로젝트를 이 Workspace에서 뺄까요?",
     "removeBody": "{mappings, plural, =0 {Mapping은 없어요.} other {Mapping #개도 함께 지워요.}} 지난 런과 통계는 남아요.",
@@ -135,15 +134,18 @@
     "noneToAdd": "넣을 프로젝트가 없어요",
     "createInTracker": "Linear에서 프로젝트를 만들면 여기서 넣을 수 있어요.",
     "noMatch": "찾는 프로젝트가 이 연결에 없어요",
-    "adding": "넣는 중…",
-    "readFailedNetwork": "Linear에 닿지 않았어요."
+    "adding": "더하는 중…",
+    "readFailedNetwork": "Linear에 닿지 않았어요.",
+    "removeConfirm": "프로젝트 빼기",
+    "addLabel": "{project} 더하기",
+    "listTitle": "트래커 프로젝트"
   },
   "project": {
     "breadcrumb": "프로젝트",
     "repo": "저장소",
     "toRunners": "Runners에서 더하기",
     "repoInfo": "에이전트가 쓸 권한은 그 저장소의 에이전트 설정에서 미리 허용해 두세요. Ganger 화면에서는 권한 프롬프트를 허용할 수 없어요. PR 제목에 티켓 키를 넣도록 에이전트 지침에 적어 두면 브랜치가 바뀌어도 PR을 찾아요.",
-    "state": "런이 시작되면",
+    "state": "런이 시작되면 옮길 상태",
     "stateChoose": "상태 고르기",
     "statesFailed": "트래커에서 상태를 읽지 못했어요. {reason}",
     "ticketState": "{tracker} 티켓 상태",
@@ -161,7 +163,7 @@
     "trail": "<projects></projects> › {connection} 연결",
     "noRunnerRepos": "러너에 더한 저장소가 아직 없어요",
     "noRunnerReposDetail": "Runners에서 러너에 저장소를 더하면 여기서 고를 수 있어요. 고른 에이전트는 그대로 둬요.",
-    "progressAdded": "{project} 트래커 프로젝트를 넣었어요.",
+    "progressAdded": "{project} 트래커 프로젝트를 더했어요.",
     "progressNext": "{missing, select, repo {저장소를} agent {에이전트를} other {저장소와 에이전트를}} 고르면 티켓을 맡길 수 있어요",
     "progressReady": "티켓을 맡길 수 있어요",
     "progressAgent": "에이전트 {done, select, true {✓} other {아직}}",
@@ -193,19 +195,13 @@
     "makeDefaultLabel": "{repo} 기본으로 바꾸기",
     "remove": "빼기",
     "removeLabel": "{repo} 빼기",
-    "add": "+ 저장소 더하기",
-    "addFirst": "+ 저장소 고르기",
+    "add": "저장소 더하기",
+    "addFirst": "저장소 더하기",
     "addLabel": "{project}에 저장소 더하기",
     "routeHint": "라벨이 둘 이상 맞거나 맞는 라벨이 없으면 기본 저장소로 가요. 고르는 즉시 저장하고, 저장하지 못하면 원래대로 돌려요.",
     "needAgent": "에이전트를 고르면 저장해요.",
     "needRepo": "기본 저장소를 고르면 저장해요.",
     "modelSave": "모델은 칸을 벗어나거나 Enter를 누르면 저장해요.",
-    "status": {
-      "saving": "저장하는 중…",
-      "saved": "저장했어요",
-      "reverted": "되돌렸어요"
-    },
-    "reverted": "저장하지 못해 원래대로 되돌렸어요. {reason}",
     "error": {
       "label-in-use": "그 라벨은 이미 다른 저장소에 붙어 있어요.",
       "no-repos": "저장소를 하나 이상 골라야 해요.",
@@ -219,7 +215,6 @@
     "reloading": "읽는 중…",
     "reloaded": "Linear에서 다시 읽었어요",
     "reloadFailed": "다시 읽지 못했어요. 잠시 뒤 다시 해 주세요.",
-    "revertedRetry": "저장하지 못해 원래대로 되돌렸어요. 연결을 확인하고 다시 해 주세요.",
     "addFirstLabel": "{project}의 기본 저장소 고르기",
     "labelUnread": "읽지 못한 라벨",
     "labelAutoAssign": "Auto-assign Label",
@@ -245,11 +240,16 @@
     "pickSearch": "저장소 이름으로 찾기",
     "pickEmpty": "찾는 저장소가 없어요",
     "pickMissing": "찾는 저장소가 없어요?",
-    "pickToRunners": "Runners에서 러너에 더하기"
+    "pickToRunners": "Runners에서 러너에 더하기",
+    "modelReset": "모델을 기본값으로 바꿨어요",
+    "modelInvalid": "모델 이름은 공백 없이 쓰고 -로 시작하지 않아야 해요.",
+    "unsavedRow": "저장 전",
+    "removedRepo": "{repo} 저장소를 뺐어요",
+    "undo": "되돌리기"
   },
   "connections": {
     "none": "아직 연결한 트래커가 없어요.",
-    "add": "+ Linear 연결 더하기",
+    "add": "Linear 연결 더하기",
     "addLabel": "Linear 연결 더하기",
     "check": "다시 확인",
     "checking": "확인하는 중…",
@@ -278,10 +278,8 @@
       "unreachable": "닿지 않아요",
       "unchecked": "확인하지 않았어요"
     },
-    "keyValue": "••••{last4} · {date}에 넣었어요",
     "keyValueNoDate": "••••{last4}",
     "keyNone": "넣지 않았어요",
-    "keyHint": "지금 키 ••••{last4}를 바꿔요",
     "keyInfo": "키에 Read와 Write 권한이 필요해요. Ganger는 티켓을 읽고, 런이 시작·머지될 때 상태를 바꾸고, 결과를 코멘트로 남기고, 자동 할당 라벨을 만들어요.",
     "keyInfoLabel": "필요한 권한",
     "webhookOn": "켜기",
@@ -324,7 +322,6 @@
     "tokenAdd": "넣기",
     "tokenChange": "바꾸기",
     "tokenNoneGh": "넣지 않았어요 · gh 로그인을 써요",
-    "tokenHint": "지금 토큰 ••••{last4}를 바꿔요",
     "accounts": "GitHub 계정",
     "tokenSaved": "넣었어요"
   },
@@ -383,7 +380,7 @@
       "targetPlaceholder": "user@host",
       "copy": "명령 복사",
       "copied": "명령을 복사했어요",
-      "copyFailed": "복사하지 못했어요. 명령을 직접 골라 복사해 주세요.",
+      "copyFailed": "복사하지 못했어요. 명령을 직접 골라 복사해 주세요",
       "submit": "확인하고 등록",
       "error": {
         "orca-not-found": "그 맥에서 orca를 찾지 못했어요. Orca 앱을 설치하거나 orca 경로를 직접 넣어요.",
@@ -393,8 +390,8 @@
     "check": {
       "title": "러너 확인",
       "never": "아직 확인하지 않았어요.",
-      "pending": "worker가 러너를 확인하고 있어요. 결과가 오면 여기에 보여요.",
-      "workerSilent": "2분이 지나도 결과가 오지 않았어요. worker가 돌고 있는지 확인하고 다시 확인해 주세요.",
+      "pending": "오케스트레이터가 러너를 확인하고 있어요. 결과가 오면 여기에 보여요.",
+      "workerSilent": "2분이 지나도 결과가 오지 않았어요. 오케스트레이터가 돌고 있는지 본 뒤 다시 확인해 주세요.",
       "errorKind": {
         "unreachable": "ssh로 닿지 않음",
         "not-installed": "orca가 없음",
@@ -417,7 +414,7 @@
       "fixTitle": "해결 방법",
       "fixToken": "러너에서 gh auth login --insecure-storage로 토큰을 파일에 저장하고, gh auth setup-git으로 git 자격 증명 도우미를 gh로 바꿔요.",
       "fixSsh": "또는 러너에 GitHub용 ssh 키를 둬요.",
-      "checkedLabel": "마지막으로 확인한 때"
+      "lastChecked": "마지막으로 확인 {time}"
     }
   },
   "addresses": {
@@ -508,7 +505,7 @@
       "continue_run": "이어서 맡기기",
       "cancel_run": "런 취소",
       "start_run_without_waiting": "기다리지 않고 시작",
-      "clear_todo": "To do에서 치우기",
+      "clear_todo": "처리할 일에서 치우기",
       "request_run_log": "로그 요청",
       "update_workspace": "Workspace 일반 설정 바꾸기",
       "add_tracker_project": "트래커 프로젝트 추가",
@@ -525,7 +522,7 @@
     "hermes": "Hermes",
     "json": "다른 클라이언트(JSON)",
     "copied": "{name} 설정을 복사했어요",
-    "copyFailed": "복사하지 못했어요. 설정 글을 직접 골라 복사해 주세요.",
+    "copyFailed": "복사하지 못했어요. 설정 글을 직접 골라 복사해 주세요",
     "actor": "MCP · {client}"
   },
   "updates": {
@@ -589,16 +586,20 @@
     "picked": "{name} 라벨을 골랐어요",
     "gone": "Linear에 없어요. 이 라벨로는 더 할당하지 않아요. 다른 라벨을 고르거나 {name} 라벨을 만들어 주세요.",
     "rejected": "Linear가 라벨 만들기를 거절했어요. 워크스페이스 라벨을 만들 권한이 있는지 확인해 주세요.",
-    "selectFor": "{connection}의 Auto-assign Label",
+    "selectFor": "{connection}의 바로 할당 라벨",
     "createFailedStatus": "만들지 못했어요",
     "createFailed": "{name} 라벨을 만들지 못했어요. {reason}",
     "createFailedRetry": "{name} 라벨을 만들지 못했어요. 연결을 확인하고 다시 해 주세요.",
     "repoLabelUsed": "{name} · {repo} 저장소를 가르는 라벨이라 고를 수 없어요",
-    "repoLabelRejected": "그 라벨은 Mapping에서 저장소를 가르는 데 쓰고 있어요. 다른 라벨을 고르거나 Mapping에서 라벨을 떼어 주세요."
+    "repoLabelRejected": "그 라벨은 Mapping에서 저장소를 가르는 데 쓰고 있어요. 다른 라벨을 고르거나 Mapping에서 라벨을 떼어 주세요.",
+    "confirmTitle": "바로 할당 라벨을 바꿀까요?",
+    "confirmBody": "{name} 라벨이 붙은 티켓이 바로 할당돼요.",
+    "confirmReplaceBody": "이제 {previous} 대신 {name} 라벨이 붙은 티켓이 바로 할당돼요.",
+    "confirmKeep": "그대로 두기",
+    "confirmChange": "{name}{particle, select, euro {으로} other {로}} 바꾸기"
   },
   "changeLabel": "{label} {action}",
-  "revertedRetry": "저장하지 못해 되돌렸어요. 연결을 확인하고 다시 바꿔 주세요.",
-  "unsavedBlocked": "저장하지 않은 변경이 있어요. 저장하거나 닫아 주세요. 버리고 옮기려면 한 번 더 누르면 돼요.",
+  "revertedRetry": "저장하지 못해 되돌렸어요. 다시 해 주세요.",
   "connection": {
     "breadcrumb": "연결",
     "notFound": "이 서버에 없는 트래커 연결이에요.",
@@ -625,7 +626,7 @@
     },
     "copy": "복사하기",
     "copyLabel": "{label} 복사하기",
-    "copyFailed": "복사하지 못했어요. 직접 골라 복사해 주세요.",
+    "copyFailed": "복사하지 못했어요. 직접 골라 복사해 주세요",
     "address": {
       "label": "webhook 받을 주소",
       "info": "Linear는 인터넷에서 webhook을 보내요. 이 서버는 보통 이 기기나 tailnet 안에서만 열려 있어서, webhook 경로만 인터넷에 여는 주소가 따로 있어야 해요. 서버에 하나라 모든 트래커 연결이 같이 써요.",
@@ -662,7 +663,6 @@
       "placeholder": "https://hooks.example.com",
       "checking": "확인하는 중…",
       "otherWays": "Cloudflare Tunnel로 열기",
-      "saved": "닿는 걸 확인하고 저장했어요",
       "error": {
         "invalid-address": "https://hooks.example.com 처럼 https로 시작하고 경로가 없는 주소를 넣어 주세요. IP 주소와 localhost는 쓸 수 없어요.",
         "name-not-found": "이 이름을 찾지 못했어요. Funnel을 막 켰다면 이름이 퍼지는 데 몇 분 걸려요. 몇 분 뒤에 다시 확인해 주세요.",
@@ -676,7 +676,8 @@
       "shared": "모든 Linear 연결이 같이 쓰는 주소예요. 연결 페이지의 webhook 받을 주소에서 정하고 닿는지 확인해요.",
       "change": "바꾸기",
       "changeOnConnections": "연결 페이지에서 webhook 받을 주소 바꾸기",
-      "setOnConnections": "연결 페이지에서 webhook 받을 주소 정하기"
+      "setOnConnections": "연결 페이지에서 webhook 받을 주소 정하기",
+      "showCommand": "명령 보기"
     },
     "create": {
       "label": "Linear에서 webhook 만들기",
@@ -722,7 +723,6 @@
     "lastReceivedNone": "아직 받지 못했어요",
     "secretRow": "Signing secret",
     "secretSet": "넣어 뒀어요",
-    "secretSaved": "signing secret을 바꿨어요",
     "off": {
       "label": "Webhook 끄기",
       "detail": "signing secret을 지우고 1분마다 읽어요",
@@ -731,7 +731,7 @@
       "confirmTitle": "webhook을 끌까요?",
       "confirmBody": "signing secret을 지우고 1분마다 Linear를 읽어요. 다시 켜려면 signing secret을 다시 넣어야 해요. Linear에 만든 webhook은 Linear에서 지워 주세요.",
       "confirm": "webhook 끄기",
-      "cancel": "닫기",
+      "cancel": "그대로 두기",
       "done": "webhook을 껐어요"
     },
     "copiedUrl": "주소를 복사했어요",
@@ -740,19 +740,19 @@
   "logs": {
     "size": "서버 로그",
     "sizeDetail": "모두 {size}",
-    "sizeInfo": "web·worker·mcp가 프로세스마다 로그 파일을 따로 써요. 파일이 10MB를 넘으면 새 파일로 넘기고 지난 파일은 5개까지만 둬요.",
+    "sizeInfo": "웹 화면·오케스트레이터·MCP가 프로세스마다 로그 파일을 따로 써요. 파일이 10MB를 넘으면 새 파일로 넘기고 지난 파일은 5개까지만 둬요.",
     "unavailable": "이 서버는 ganger start로 띄우지 않아 로그 파일을 쓰지 않아요.",
     "folder": "로그 폴더",
     "folderInfo": "서버가 도는 이 기기의 폴더예요.",
     "folderInfoBrowser": "서버가 도는 기기의 폴더예요. 브라우저에서는 열 수 없어 경로만 복사할 수 있어요. 이 기기에서 서버를 띄운 데스크톱 앱에서는 바로 열 수 있어요.",
     "openFolder": "폴더 열기",
-    "openFailed": "폴더를 열지 못했어요. 위 경로를 Finder에서 직접 열어 주세요.",
+    "openFailed": "폴더를 열지 못했어요. 위 경로를 Finder에서 직접 열어 주세요",
     "copyPath": "경로 복사",
     "copied": "경로를 복사했어요",
     "copyFailed": "경로를 복사하지 못했어요",
     "debug": "자세한 서버 로그",
-    "debugDetail": "모든 러너 호출과 worker 점검 주기 요약까지 남겨요",
-    "debugInfo": "다시 시작하지 않아도 web·worker·mcp가 다음 줄부터 따라요. 서버 로그가 빨리 커지니 원인을 찾으면 꺼 주세요.",
+    "debugDetail": "모든 러너 호출과 오케스트레이터 점검 주기 요약까지 남겨요",
+    "debugInfo": "다시 시작하지 않아도 웹 화면·오케스트레이터·MCP가 다음 줄부터 따라요. 서버 로그가 빨리 커지니 원인을 찾으면 꺼 주세요.",
     "diagnostics": "진단 묶음",
     "diagnosticsDetail": "버전, 설정 요약, 최근 런과 서버 로그를 zip 하나로 내려받아요",
     "diagnosticsInfo": "이슈에 붙일 파일이에요. 비밀 값과 환경 변수는 넣지 않아요.",
@@ -767,7 +767,9 @@
     "review": "공개하기 전에 파일을 직접 열어 확인해 주세요.",
     "made": "{name}을 만들었어요.",
     "makeFailed": "진단 묶음을 만들지 못했어요. 다시 해 주세요.",
-    "title": "로그와 진단"
+    "title": "로그와 진단",
+    "debugUnavailable": "ganger start로 띄운 서버에서만 켤 수 있어요.",
+    "opening": "여는 중…"
   },
   "mobile": {
     "open": "휴대폰에서 이 Mac 열기",
@@ -775,14 +777,8 @@
     "onInfo": "Tailscale Serve로 tailnet 안에서만 열었어요. 같은 tailnet에 로그인한 기기만 열 수 있어요.",
     "savedInfo": "휴대폰과 다른 기기가 이 주소로 이 Mac을 열어요. 끄면 이 주소를 지워요.",
     "tailscaleConnected": "Tailscale 연결됨 · {host}",
-    "turnOn": "켜기",
-    "turningOn": "켜는 중…",
-    "turnOff": "끄기",
-    "turningOff": "끄는 중…",
     "onDetail": " · 켜짐",
     "fallbackPort": "443은 다른 곳이 쓰고 있어 {port}{direction} 열었어요.",
-    "turnedOn": "켰어요. 휴대폰 Ganger 앱으로 QR을 찍어 주세요.",
-    "turnedOff": "껐어요. 이제 휴대폰에서 이 Mac을 열 수 없어요.",
     "portInUse": "이 Mac의 443 포트를 다른 곳에서 쓰고 있어 켤 수 없어요. 쓰는 곳: {uses}",
     "portInUsePublic": "이 Mac의 443 포트를 인터넷에 공개한 Funnel이 쓰고 있어 켤 수 없어요. 쓰는 곳: {uses}",
     "needsHttps": "이 tailnet에서 HTTPS를 먼저 켜야 해요.",
@@ -817,8 +813,8 @@
       "expired": "QR을 쓸 수 있는 10분이 지났어요. 새 QR을 만들어 주세요.",
       "renew": "새 QR 만들기",
       "copy": "QR 내용 복사",
-      "copied": "QR 내용을 복사했어요. 휴대폰 Ganger 앱의 붙여 넣기 칸에 넣어 주세요.",
-      "copyFailed": "복사하지 못했어요. 다시 눌러 주세요.",
+      "copied": "QR 내용을 복사했어요. 휴대폰 Ganger 앱의 붙여 넣기 칸에 넣어 주세요",
+      "copyFailed": "복사하지 못했어요. 다시 눌러 주세요",
       "connected": "연결했어요: {name}"
     },
     "phone": {
@@ -828,15 +824,17 @@
       "removeTrigger": "{name} 연결 끊기",
       "removeTitle": "{name} 연결을 끊을까요?",
       "removeBody": "이 휴대폰의 연결을 바로 끊어요. 다만 웹 화면에는 로그인이 없어서, 이 휴대폰이 서버 주소에 닿는 네트워크에 있으면 브라우저로는 계속 열 수 있어요.",
-      "cancel": "취소",
+      "cancel": "그대로 두기",
       "removed": "{name} 연결을 끊었어요.",
-      "removeFailed": "연결을 끊지 못했어요. 다시 해 주세요."
+      "removeFailed": "연결을 끊지 못했어요. 다시 해 주세요.",
+      "removeConfirm": "휴대폰 연결 끊기"
     }
   },
   "githubAuth": {
     "loading": "이 서버 기계의 gh 로그인을 확인하는 중…",
-    "connectedTitle": "gh로 연결했어요",
-    "connectedBody": "이 서버 기계의 GitHub CLI(gh) 로그인을 써요. 저장소마다 그 저장소를 볼 수 있는 계정을 골라요.",
+    "connectedTitle": "GitHub에 연결했어요",
+    "connectedBody": "이 서버 기계의 GitHub CLI(gh) 로그인을 써요. 저장소마다 그 저장소를 볼 수 있는 계정을 Ganger가 알아서 써요.",
+    "accountsBody": "저장소마다 그 저장소를 볼 수 있는 계정을 Ganger가 알아서 써요.",
     "accountsLabel": "gh 계정",
     "active": "활성",
     "owners": "볼 수 있는 곳 · {owners}",
@@ -866,7 +864,8 @@
     "tokenPermissions": "PR을 읽기만 하려면 Pull requests 읽기 권한을 줘요. Dashboard에서 머지까지 하려면 Pull requests와 Contents 쓰기 권한을 줘요.",
     "close": "닫기",
     "diagnosesLabel": "PR을 읽지 못한 러너",
-    "diagnosisRuns": "런 {count}개 · {text}"
+    "diagnosisRuns": "런 {count}개 · {text}",
+    "foundTitle": "gh 로그인을 찾았어요"
   },
   "notifications": {
     "browser": "알림은 Ganger 데스크톱 앱에서 받아요.",
@@ -947,5 +946,19 @@
   "server": {
     "version": "버전",
     "machine": "서버 기계"
+  },
+  "leave": {
+    "title": "저장하지 않은 변경이 있어요",
+    "body": "고친 값을 저장하고 옮길까요?",
+    "bodyNamed": "{label}{final, select, yes {을} other {를}} 저장하고 옮길까요?",
+    "bodyMany": "고친 값 {count}개를 저장하고 옮길까요?",
+    "blockedBody": "{reason} 지금 옮기면 고친 값은 버려져요.",
+    "save": "저장",
+    "saving": "저장하는 중…",
+    "discard": "버리고 옮기기",
+    "keep": "계속 고치기",
+    "saved": "{label}{final, select, yes {을} other {를}} 저장했어요",
+    "needAgent": "에이전트를 고르면 저장할 수 있어요.",
+    "needRepo": "저장소를 고르면 저장할 수 있어요."
   }
 }

@@ -1,4 +1,3 @@
-import Constants from "expo-constants";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -10,6 +9,9 @@ import { t } from "../i18n";
 import type { BadgeFailure, BadgeSync } from "../notifications/push-port";
 import { openWebLink } from "../runs/open-link";
 import { ScreenHeader } from "../screen-header";
+import { appVersionText } from "./app-version";
+import type { AppVersionSource } from "./app-version";
+import { INSTALLED_APP_VERSION } from "./installed-app-version";
 import { CONFIGURED_PRIVACY_POLICY_URL } from "./privacy-policy";
 
 export const NOTIFICATION_KINDS = [
@@ -331,6 +333,7 @@ export function SettingsScreen({
   demo,
   band = null,
   privacyPolicyUrl = CONFIGURED_PRIVACY_POLICY_URL,
+  appVersion = INSTALLED_APP_VERSION,
   onBack,
 }: {
   connection?: SettingsConnection;
@@ -338,6 +341,7 @@ export function SettingsScreen({
   demo?: SettingsDemo;
   band?: ReactNode;
   privacyPolicyUrl?: string | null;
+  appVersion?: AppVersionSource;
   onBack: () => void;
 }) {
   const bottomInset = useBottomInset();
@@ -349,7 +353,7 @@ export function SettingsScreen({
         {connection === undefined ? null : <ConnectionCard connection={connection} />}
         {notifications === undefined ? null : <NotificationSections {...notifications} />}
         {demo === undefined ? null : <DemoSections demo={demo} />}
-        <InfoRow label={t("settings.version")} value={Constants.expoConfig?.version ?? ""} />
+        <InfoRow label={t("settings.version")} value={appVersionText(appVersion)} />
         {privacyPolicyUrl === null ? null : <PrivacyPolicyLink url={privacyPolicyUrl} />}
       </ScrollView>
     </View>

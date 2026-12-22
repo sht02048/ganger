@@ -18,6 +18,7 @@ export function deviceGroupOfKind(kind: NotificationEventKind): DeviceNotificati
       return "humanCheckRequest";
     case "failed":
     case "disconnected":
+    case "late-signal":
       return "failedDisconnected";
     case "runner-offline":
     case "runner-auth":
@@ -139,6 +140,7 @@ export interface PushDevice extends DeviceNotifications {
   id: string;
   token: string;
   badge: number | null;
+  contractVersion: number | null;
 }
 
 export function listPushDevices(db: Database): PushDevice[] {
@@ -153,12 +155,13 @@ export function listPushDevices(db: Database): PushDevice[] {
       failedDisconnected: devices.notifyFailedDisconnected,
       runnerIssue: devices.notifyRunnerIssue,
       badge: devices.pushBadge,
+      contractVersion: devices.contractVersion,
     })
     .from(devices)
     .where(isNotNull(devices.expoPushToken))
     .all()
-    .flatMap(({ id, token, enabled, badge, ...groups }) =>
-      token === null ? [] : [{ id, token, enabled, groups, badge }],
+    .flatMap(({ id, token, enabled, badge, contractVersion, ...groups }) =>
+      token === null ? [] : [{ id, token, enabled, groups, badge, contractVersion }],
     );
 }
 

@@ -2,13 +2,16 @@ import * as stylex from "@stylexjs/stylex";
 import { Tabs as SdkTabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import type { ReactNode } from "react";
 import { cx } from "../cx";
-import { colors, fontSize, fontWeight, motion, radius, space } from "../tokens.stylex";
+import { colors, fontSize, fontWeight, motion, radius, size, space } from "../tokens.stylex";
+import { touchTargetStyles } from "./touch-target";
+import { Tooltip } from "./tooltip";
 
 export interface SegmentedTabsItem<T extends string> {
   value: T;
   label: ReactNode;
   count?: number;
   attention?: boolean;
+  hint?: string | null;
 }
 
 export interface SegmentedTabsProps<T extends string> {
@@ -34,29 +37,46 @@ export function SegmentedTabs<T extends string>({
       }}
     >
       <TabsList aria-label={label} className={cx(styles.list)}>
-        {items.map((item) => (
-          <TabsTab
-            key={item.value}
-            value={item.value}
-            className={(s) => cx(styles.segment, s.selected && styles.selected)}
-          >
-            {item.label}
-            {item.count === undefined ? null : (
-              <span
-                {...stylex.props(
-                  styles.count,
-                  item.attention === true && item.count > 0 && styles.attention,
-                )}
-              >
-                {item.count}
-              </span>
-            )}
-          </TabsTab>
-        ))}
+        {items.map((item) => {
+          const content = (
+            <>
+              {item.label}
+              {item.count === undefined ? null : (
+                <span
+                  {...stylex.props(
+                    styles.count,
+                    item.attention === true && item.count > 0 && styles.attention,
+                  )}
+                >
+                  {item.count}
+                </span>
+              )}
+            </>
+          );
+          return item.hint === undefined ? (
+            <TabsTab key={item.value} value={item.value} className={segmentClass}>
+              {content}
+            </TabsTab>
+          ) : (
+            <Tooltip
+              key={item.value}
+              content={item.hint ?? ""}
+              disabled={item.hint === null}
+              side="bottom"
+              render={<TabsTab value={item.value} className={segmentClass} />}
+            >
+              {content}
+            </Tooltip>
+          );
+        })}
       </TabsList>
       {panels}
     </SdkTabs>
   );
+}
+
+function segmentClass(state: { selected: boolean }): string {
+  return cx(styles.segment, touchTargetStyles.coarse, state.selected && styles.selected);
 }
 
 const styles = stylex.create({
@@ -65,7 +85,7 @@ const styles = stylex.create({
     flexWrap: "wrap",
     maxWidth: "100%",
     gap: space.px2,
-    padding: space.px2,
+    padding: 0,
     borderRadius: radius.control,
     backgroundColor: colors.bgInset,
   },
@@ -74,10 +94,10 @@ const styles = stylex.create({
     flexShrink: 0,
     alignItems: "center",
     gap: space.px6,
-    height: 28,
+    height: size.control,
     paddingInline: space.s3,
     borderWidth: 0,
-    borderRadius: radius.pill,
+    borderRadius: radius.control,
     backgroundColor: { default: "transparent", ":hover": colors.bgHover },
     color: { default: colors.textTertiary, ":hover": colors.textSecondary },
     font: "inherit",

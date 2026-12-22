@@ -1,14 +1,16 @@
 import * as stylex from "@stylexjs/stylex";
-import { Select, Text } from "@ganger/ui";
+import { Button, Dialog, Select, Text } from "@ganger/ui";
 import type { SelectOption } from "@ganger/ui";
 import { size, space } from "@ganger/ui/tokens.stylex";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { AUTO_ASSIGN_LABEL_NAME, findLabelNamed } from "@ganger/core";
 import type { Choice, ConnectionLabel } from "@ganger/app/settings/model";
+import { directionParticle } from "../home/particle";
 import { ReloadFromTracker, useLabelCreatedToast } from "./mapping-editor";
 import { useReason } from "./settings-screen";
 import type { ActionResult, SettingsActions } from "./settings-screen";
+import { SaveStatusText } from "./save-status-text";
 import { useSyncedSave } from "./synced-save";
 
 export const CREATE_LABEL = "\u0000create";
@@ -70,6 +72,9 @@ export function AutoAssignLabelPicker({
   onSaved,
   selectLabel,
   showReload = true,
+  confirmChange = false,
+  fill = false,
+  layout,
 }: {
   ws: string;
   label: ConnectionLabel;
@@ -77,13 +82,18 @@ export function AutoAssignLabelPicker({
   onSaved?: () => void;
   selectLabel: string;
   showReload?: boolean;
+  confirmChange?: boolean;
+  fill?: boolean;
+  layout?: (parts: { picker: ReactNode; status: ReactNode }) => ReactNode;
 }) {
   const t = useTranslations("settings.label");
-  const ts = useTranslations("settings.mapping.status");
   const labelReason = useLabelReason();
   const toast = useLabelCreatedToast();
   const goneId = useId();
   const [extra, setExtra] = useState<Choice | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [askingName, setAskingName] = useState(AUTO_ASSIGN_LABEL_NAME);
+  const [askingPrevious, setAskingPrevious] = useState<string | null>(null);
   const [creating, setCreating] = useState<
     { kind: "idle" } | { kind: "sending" } | { kind: "failed"; reason: string }
   >({ kind: "idle" });
@@ -136,14 +146,6 @@ export function AutoAssignLabelPicker({
     );
   };
 
-  const statusText =
-    creating.kind === "sending"
-      ? t("creating")
-      : creating.kind === "failed"
-        ? t("createFailedStatus")
-        : save.status === "idle"
-          ? null
-          : ts(save.status);
   const failureText =
     creating.kind === "failed"
       ? creating.reason === "rejected"
@@ -159,26 +161,80 @@ export function AutoAssignLabelPicker({
         : null;
   const problem = creating.kind === "failed" || save.status === "reverted";
 
-  return (
+  const apply = (value: string) => {
+    setCreating({ kind: "idle" });
+    if (value === CREATE_LABEL) createOrPick();
+    else save.choose(value);
+  };
+
+  const nameOf = (value: string) =>
+    value === CREATE_LABEL
+      ? (existing?.name ?? AUTO_ASSIGN_LABEL_NAME)
+      : (known.find((item) => item.id === value)?.name ?? value);
+  const statusOf = (live: boolean) =>
+    creating.kind === "idle" ? (
+      <SaveStatusText live={live} status={save.status} />
+    ) : (
+      <Text
+        variant="meta"
+        {...(live ? { role: "status" } : {})}
+        {...(problem ? { tone: "problem" } : {})}
+      >
+        {creating.kind === "sending" ? t("creating") : t("createFailedStatus")}
+      </Text>
+    );
+  const picker = (
     <div {...stylex.props(styles.picker)}>
+      <Dialog
+        open={asking !== null}
+        onOpenChange={(open) => {
+          if (!open) setAsking(null);
+        }}
+        title={t("confirmTitle")}
+        description={
+          askingPrevious === null || askingPrevious === askingName
+            ? t("confirmBody", { name: askingName })
+            : t("confirmReplaceBody", { name: askingName, previous: askingPrevious })
+        }
+        actions={
+          <>
+            <Button onClick={() => setAsking(null)}>{t("confirmKeep")}</Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                const value = asking;
+                setAsking(null);
+                if (value !== null) apply(value);
+              }}
+            >
+              {t("confirmChange", {
+                name: askingName,
+                particle: directionParticle(askingName),
+              })}
+            </Button>
+          </>
+        }
+      />
       <div {...stylex.props(styles.controls)}>
-        <span {...stylex.props(styles.select)}>
+        <span {...stylex.props(styles.select, fill && styles.selectFill)}>
           <Select
             aria-label={selectLabel}
             {...(gone ? { "aria-describedby": goneId } : {})}
             options={options}
             value={save.draft}
             onValueChange={(value) => {
-              setCreating({ kind: "idle" });
-              if (value === CREATE_LABEL) createOrPick();
-              else save.choose(value);
+              if (!confirmChange) {
+                apply(value);
+                return;
+              }
+              setAskingName(nameOf(value));
+              setAskingPrevious(known.find((item) => item.id === save.draft)?.name ?? null);
+              setAsking(value);
             }}
             placeholder={t("choose")}
           />
         </span>
-        <Text variant="meta" role="status" {...(problem ? { tone: "problem" } : {})}>
-          {statusText}
-        </Text>
+        {layout === undefined ? statusOf(true) : null}
         {showReload ? <ReloadFromTracker onReload={actions.reloadFromTracker} /> : null}
       </div>
       {label.labels.ok ? null : (
@@ -198,6 +254,7 @@ export function AutoAssignLabelPicker({
       )}
     </div>
   );
+  return layout === undefined ? picker : layout({ picker, status: statusOf(false) });
 }
 
 const styles = stylex.create({
@@ -210,4 +267,5 @@ const styles = stylex.create({
     rowGap: space.s2,
   },
   select: { flexGrow: 1, flexBasis: size.labelSelectWidth, maxWidth: size.formWidth, minWidth: 0 },
+  selectFill: { flexBasis: "100%", maxWidth: "none" },
 });

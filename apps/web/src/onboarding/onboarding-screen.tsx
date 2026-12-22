@@ -12,11 +12,12 @@ import {
   Disclosure,
   DoneMark,
   Field,
+  InfoTip,
   Input,
-  Mascot,
   NumberedList,
   PanelBlock,
   Select,
+  StepActions,
   StepNav,
   StepNavItem,
   Text,
@@ -28,7 +29,7 @@ import {
 } from "@ganger/ui";
 import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
 import type { ReactNode, Ref, RefObject } from "react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createContext, use, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import { toTrackerConnectionId, toTrackerProjectId, toTrackerStateId } from "@ganger/core";
 import type { TrackerConnectionId, TrackerProjectId, TrackerStateId } from "@ganger/core";
@@ -41,6 +42,7 @@ import {
   RunnerCheck,
   RunnerForm,
   SubmitError,
+  SuccessToastContext,
   useReason,
   useRunnerCheckPolling,
   useRunnerErrorName,
@@ -63,6 +65,7 @@ import type {
 import {
   GITHUB_TOKEN_URL,
   LINEAR_API_KEY_URL,
+  MAPPING_PARTS,
   ONBOARDING_STEPS,
   mappingRowComplete,
   missingMappingParts,
@@ -73,7 +76,7 @@ import {
   serviceInstallCommand,
   stepPassed,
 } from "./model";
-import type { OnboardingStep } from "./model";
+import type { MappingPart, OnboardingStep } from "./model";
 import { AutoAssignLabelPicker } from "../settings/label-picker";
 import {
   MappingEditor,
@@ -82,6 +85,7 @@ import {
   SaveStatusText,
 } from "../settings/mapping-editor";
 import { useSyncedSave } from "../settings/synced-save";
+import { useTime } from "../format/time";
 import { RunnerSetup } from "../runner-setup/runner-setup";
 import type { DirectEntry, RunnerSetupActions } from "../runner-setup/runner-setup";
 
@@ -140,64 +144,92 @@ export function OnboardingScreen({
   }, [index]);
   const lockedId = useId();
   const titleBarHidden = useTitleBarHidden();
+  const keyboard = useLastInputKeyboard();
 
   return (
-    <WindowDragFrame>
-      <div {...stylex.props(styles.page, titleBarHidden && styles.pageBelowTitleBar)}>
-        <StepList page={page} index={index} onStep={onStep} />
-        <main {...stylex.props(styles.column)}>
-          {settingsBack === undefined ? null : <div>{settingsBack}</div>}
-          <div {...stylex.props(styles.heading)}>
-            {index === 0 ? <Mascot mood="default" size="small" /> : null}
-            <Text variant="label" numeric>
-              {t("eyebrow", {
-                step: index + 1,
-                total: ONBOARDING_STEPS.length,
-                name: t(`steps.${step}.name`),
-              })}
-            </Text>
-            <Text variant="page">
-              <FocusTarget ref={titleRef}>{t(`steps.${step}.title`)}</FocusTarget>
-            </Text>
-            <Text variant="body">{t(`steps.${step}.description`)}</Text>
-          </div>
-          <div key={step} {...stylex.props(styles.body)}>
-            <StepBody
-              step={step}
-              page={page}
-              trackerProjects={trackerProjects}
-              actions={actions}
-              workerSilent={workerSilent}
-              direct={direct}
-              github={github}
-            />
-          </div>
-          <div {...stylex.props(styles.footer)}>
-            {index > 0 ? (
-              <Button variant="secondary" onClick={() => onStep(index - 1)}>
-                {t("back")}
-              </Button>
-            ) : null}
-            <div {...stylex.props(styles.footerEnd)}>
-              {passed ? null : (
-                <Text variant="meta" id={lockedId}>
-                  {t("nextLocked")}
+    <SuccessToastContext value={stepShowsResult}>
+      <KeyboardInputContext value={keyboard}>
+        <WindowDragFrame>
+          <div {...stylex.props(styles.page, titleBarHidden && styles.pageBelowTitleBar)}>
+            <StepList page={page} index={index} onStep={onStep} />
+            <main {...stylex.props(styles.column)}>
+              {settingsBack === undefined ? null : <div>{settingsBack}</div>}
+              <div {...stylex.props(styles.heading)}>
+                <Text variant="label" numeric>
+                  {t("eyebrow", {
+                    step: index + 1,
+                    total: ONBOARDING_STEPS.length,
+                    name: t(`steps.${step}.name`),
+                  })}
                 </Text>
-              )}
-              <Button
-                variant={passed ? "primary" : "secondary"}
-                disabled={!passed}
-                {...(passed ? {} : { "aria-describedby": lockedId })}
-                onClick={() => (last ? onFinish() : onStep(index + 1))}
+                <Text variant="page">
+                  <FocusTarget ref={titleRef}>{t(`steps.${step}.title`)}</FocusTarget>
+                </Text>
+                <Text variant="body">{t(`steps.${step}.description`)}</Text>
+              </div>
+              <div key={step} {...stylex.props(styles.body)}>
+                <StepBody
+                  step={step}
+                  page={page}
+                  trackerProjects={trackerProjects}
+                  actions={actions}
+                  workerSilent={workerSilent}
+                  direct={direct}
+                  github={github}
+                />
+              </div>
+              <StepActions
+                start={
+                  index > 0 ? (
+                    <Button variant="secondary" onClick={() => onStep(index - 1)}>
+                      {t("back")}
+                    </Button>
+                  ) : undefined
+                }
               >
-                {last ? t("finish") : t("next")}
-              </Button>
-            </div>
+                {passed ? null : (
+                  <Text variant="meta" id={lockedId}>
+                    {t("nextLocked")}
+                  </Text>
+                )}
+                <Button
+                  variant={passed ? "primary" : "secondary"}
+                  disabled={!passed}
+                  {...(passed ? {} : { "aria-describedby": lockedId })}
+                  onClick={() => (last ? onFinish() : onStep(index + 1))}
+                >
+                  {last ? t("finish") : t("next")}
+                </Button>
+              </StepActions>
+            </main>
           </div>
-        </main>
-      </div>
-    </WindowDragFrame>
+        </WindowDragFrame>
+      </KeyboardInputContext>
+    </SuccessToastContext>
   );
+}
+
+const stepShowsResult = () => {};
+
+const KeyboardInputContext = createContext<RefObject<boolean>>({ current: false });
+
+function useLastInputKeyboard(): RefObject<boolean> {
+  const keyboard = useRef(false);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.metaKey && !event.ctrlKey && !event.altKey) keyboard.current = true;
+    };
+    const onPointer = () => {
+      keyboard.current = false;
+    };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onPointer, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onPointer, true);
+    };
+  }, []);
+  return keyboard;
 }
 
 function StepList({
@@ -232,8 +264,16 @@ function StepList({
 }
 
 function FocusTarget({ ref, children }: { ref: Ref<HTMLSpanElement>; children: ReactNode }) {
+  const keyboard = use(KeyboardInputContext);
+  const [ring, setRing] = useState(false);
   return (
-    <span ref={ref} tabIndex={-1} {...stylex.props(focusStyles.ring)}>
+    <span
+      ref={ref}
+      tabIndex={-1}
+      onFocus={() => setRing(keyboard.current)}
+      onBlur={() => setRing(false)}
+      {...stylex.props(ring ? focusStyles.ring : focusStyles.target)}
+    >
       {children}
     </span>
   );
@@ -276,20 +316,42 @@ function SummaryRow({
   );
 }
 
-function useEditToggle() {
-  const [editing, setEditing] = useState(false);
+interface EditControl {
+  open: boolean;
+  onChange: (open: boolean) => void;
+}
+
+const FIRST_FIELD =
+  'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), [role="combobox"]';
+
+function useEditToggle(control?: EditControl) {
+  const [own, setOwn] = useState(false);
+  const editing = control?.open ?? own;
+  const setEditing = control?.onChange ?? setOwn;
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
   const refocus = useRef(false);
-  const close = useCallback(() => setEditing(false), []);
+  const focusForm = useRef(false);
+  const close = useCallback(() => setEditing(false), [setEditing]);
   useEffect(() => {
-    if (editing || !refocus.current) return;
+    if (editing) {
+      if (!focusForm.current) return;
+      focusForm.current = false;
+      formRef.current?.querySelector<HTMLElement>(FIRST_FIELD)?.focus();
+      return;
+    }
+    if (!refocus.current) return;
     refocus.current = false;
     toggleRef.current?.focus();
   }, [editing]);
   return {
     editing,
     toggleRef,
-    toggle: () => setEditing((open) => !open),
+    formRef,
+    toggle: () => {
+      focusForm.current = !editing;
+      setEditing(!editing);
+    },
     close,
     done: () => {
       refocus.current = true;
@@ -298,7 +360,15 @@ function useEditToggle() {
   };
 }
 
-function ToggleButton({ edit, label }: { edit: ReturnType<typeof useEditToggle>; label: string }) {
+function ToggleButton({
+  edit,
+  label,
+  keepLabel = false,
+}: {
+  edit: ReturnType<typeof useEditToggle>;
+  label: string;
+  keepLabel?: boolean;
+}) {
   const t = useTranslations("onboarding");
   return (
     <Button
@@ -307,7 +377,7 @@ function ToggleButton({ edit, label }: { edit: ReturnType<typeof useEditToggle>;
       aria-expanded={edit.editing}
       onClick={edit.toggle}
     >
-      {edit.editing ? t("close") : label}
+      {edit.editing && !keepLabel ? t("close") : label}
     </Button>
   );
 }
@@ -419,12 +489,14 @@ function TrackerConnectionItem({
         <ToggleButton edit={edit} label={t("edit")} />
       </SummaryRow>
       {edit.editing ? (
-        <TrackerKeyForm
-          connection={connection}
-          actions={actions}
-          onDone={edit.done}
-          guide={<TrackerKeyGuide />}
-        />
+        <div ref={edit.formRef}>
+          <TrackerKeyForm
+            connection={connection}
+            actions={actions}
+            onDone={edit.done}
+            guide={<TrackerKeyGuide />}
+          />
+        </div>
       ) : null}
     </Card>
   );
@@ -540,6 +612,17 @@ function GitHubGuide() {
   );
 }
 
+export type OpenRunnerForm = { kind: "add" } | { kind: "edit"; id: string } | null;
+
+export function runnerEditChanged(
+  current: OpenRunnerForm,
+  runnerId: string,
+  open: boolean,
+): OpenRunnerForm {
+  if (open) return { kind: "edit", id: runnerId };
+  return current?.kind === "edit" && current.id === runnerId ? null : current;
+}
+
 function RunnerStep({
   runners,
   actions,
@@ -551,6 +634,7 @@ function RunnerStep({
   workerSilent: boolean;
   direct: DirectEntry;
 }) {
+  const t = useTranslations("onboarding");
   const added = useFocusWhenAdded(runners.length);
   const [registeredId, setRegisteredId] = useState<string | null>(null);
   const focusId = registeredId ?? runners.at(-1)?.id;
@@ -563,20 +647,21 @@ function RunnerStep({
     added.current?.focus();
   }, [registeredShown, registeredId, added]);
   const stepPassedHere = runners.some(runnerPassed);
-  const [showSetup] = useState(() => !stepPassedHere);
+  const [open, setOpen] = useState<OpenRunnerForm>(() =>
+    runners.length === 0 || direct.open ? { kind: "add" } : null,
+  );
+  const shownCount = useRef(runners.length);
+  const closeDirect = direct.open ? direct.onChange : null;
+  useEffect(() => {
+    const grew = runners.length > shownCount.current;
+    shownCount.current = runners.length;
+    if (!grew) return;
+    setOpen(null);
+    closeDirect?.(false);
+  }, [runners.length, closeDirect]);
+  const adding = open?.kind === "add";
   return (
     <div {...stylex.props(styles.stack)}>
-      {showSetup ? (
-        <RunnerSetup
-          actions={actions}
-          manualForm={
-            <RunnerForm runner={null} actions={actions} primary={runners.length === 0} direct />
-          }
-          direct={direct}
-          primary={runners.length === 0}
-          onRegistered={setRegisteredId}
-        />
-      ) : null}
       {runners.length === 0 ? null : (
         <ul {...stylex.props(styles.list)}>
           {runners.map((runner) => (
@@ -587,11 +672,48 @@ function RunnerStep({
                 workerSilent={workerSilent}
                 focusRef={runner.id === focusId ? added : undefined}
                 primary={!stepPassedHere && runner.id === newest}
+                edit={{
+                  open: open?.kind === "edit" && open.id === runner.id,
+                  onChange: (next) =>
+                    setOpen((current) => runnerEditChanged(current, runner.id, next)),
+                }}
               />
             </li>
           ))}
         </ul>
       )}
+      {runners.length === 0 ? null : (
+        <span>
+          <Button
+            variant="ghost"
+            aria-expanded={adding}
+            onClick={() => {
+              setOpen(adding ? null : { kind: "add" });
+              if (adding) closeDirect?.(false);
+            }}
+          >
+            {adding ? t("close") : t("addRunner")}
+          </Button>
+        </span>
+      )}
+      {adding ? (
+        <RunnerSetup
+          actions={actions}
+          manualForm={
+            <RunnerForm
+              runner={null}
+              actions={actions}
+              primary={runners.length === 0}
+              direct
+              fill
+            />
+          }
+          direct={direct}
+          primary={runners.length === 0}
+          onRegistered={setRegisteredId}
+          chooserInCard
+        />
+      ) : null}
     </div>
   );
 }
@@ -602,18 +724,20 @@ function RunnerItem({
   workerSilent,
   focusRef,
   primary,
+  edit: editControl,
 }: {
   runner: RunnerSettingsView;
   actions: SettingsActions;
   workerSilent: boolean;
   focusRef: RefObject<HTMLSpanElement | null> | undefined;
   primary: boolean;
+  edit: EditControl;
 }) {
   const t = useTranslations("onboarding");
   const ts = useTranslations("settings.runners");
   const own = useRef<HTMLSpanElement>(null);
   const titleRef = focusRef ?? own;
-  const edit = useEditToggle();
+  const edit = useEditToggle(editControl);
   const recheck = useSubmit();
   const focusAfterRecheck = useRef(false);
   const passed = runnerPassed(runner);
@@ -628,6 +752,11 @@ function RunnerItem({
     focusAfterRecheck.current = false;
     if (lost) titleRef.current?.focus();
   }, [passed, titleRef, closeEdit]);
+  const editForm = edit.editing ? (
+    <div ref={edit.formRef}>
+      <RunnerForm runner={runner} actions={actions} direct fill onClose={edit.done} />
+    </div>
+  ) : null;
 
   if (passed && runner.check?.status === "done") {
     return (
@@ -641,23 +770,25 @@ function RunnerItem({
         >
           <Button
             variant="secondary"
-            disabled={recheck.sending}
+            busy={{ active: recheck.sending, label: ts("checking") }}
             onClick={() => {
               focusAfterRecheck.current = true;
               recheck.run(() => actions.recheckRunner({ id: runner.id }), ts("checkRequested"));
             }}
           >
-            {recheck.sending ? ts("checking") : ts("recheck")}
+            {ts("recheck")}
           </Button>
-          <ToggleButton edit={edit} label={t("edit")} />
+          <ToggleButton edit={edit} label={t("edit")} keepLabel />
         </SummaryRow>
         <SubmitError state={recheck.state} />
         {runner.access === "ganger" ? <Text variant="meta">{t("runner.managed")}</Text> : null}
         <RunnerChecklist
           version={runner.check.version}
           prerequisites={runner.check.prerequisites}
+          completedAt={runner.check.completedAt}
+          completedAgoMs={runner.check.completedAgoMs}
         />
-        {edit.editing ? <RunnerForm runner={runner} actions={actions} /> : null}
+        {editForm}
       </Card>
     );
   }
@@ -679,9 +810,9 @@ function RunnerItem({
           {runner.check?.status === "pending" && !workerSilent ? <PendingChecklist /> : null}
           <RunnerGuide runner={runner} />
           <span {...stylex.props(styles.inlineEnd)}>
-            <ToggleButton edit={edit} label={t("edit")} />
+            <ToggleButton edit={edit} label={t("edit")} keepLabel />
           </span>
-          {edit.editing ? <RunnerForm runner={runner} actions={actions} /> : null}
+          {editForm}
         </div>
       </PanelBlock>
     </Card>
@@ -707,12 +838,17 @@ function PendingChecklist() {
 function RunnerChecklist({
   version,
   prerequisites,
+  completedAt,
+  completedAgoMs,
 }: {
   version: string | null;
   prerequisites: PrerequisiteView[];
+  completedAt: string;
+  completedAgoMs: number;
 }) {
   const t = useTranslations("onboarding.runner");
   const tc = useTranslations("settings.runners.check");
+  const { ago } = useTime();
   const tPush = useTranslations("domain.pushCheck");
   const prerequisiteName = usePrerequisiteName();
   const pushText = usePushSummaryText();
@@ -743,12 +879,17 @@ function RunnerChecklist({
           {tPush("name")} · {pushText(push)}
         </ChecklistItem>
       </Checklist>
-      <RunnerPushWarning push={push} />
+      <Text variant="meta">
+        <time dateTime={completedAt}>
+          {tc("lastChecked", { time: ago(completedAt, completedAgoMs) })}
+        </time>
+      </Text>
+      <RunnerPushWarning push={push} repos />
     </div>
   );
 }
 
-function RunnerPushWarning({ push }: { push: PushSummary | null }) {
+function RunnerPushWarning({ push, repos }: { push: PushSummary | null; repos: boolean }) {
   const t = useTranslations("onboarding.runner");
   if (push === null || !pushNeedsWarning(push)) return null;
   const kind =
@@ -759,7 +900,7 @@ function RunnerPushWarning({ push }: { push: PushSummary | null }) {
         {t(`${kind}Title`)}
       </Text>
       <Text variant="body">{t(`${kind}Body`)}</Text>
-      <PushProblems summary={push} />
+      {repos ? <PushProblems summary={push} inline /> : null}
     </div>
   );
 }
@@ -808,7 +949,7 @@ function RunnerGuide({ runner }: { runner: RunnerSettingsView }) {
           <Text variant="body">{t("errorBody", { reason: runnerError(problems.error) })}</Text>
         </div>
       )}
-      {problems.error === null ? <RunnerPushWarning push={problems.push} /> : null}
+      {problems.error === null ? <RunnerPushWarning push={problems.push} repos={false} /> : null}
       {known ? null : (
         <div {...stylex.props(styles.stack)}>
           <Text variant="ui" as="p" tone="problem">
@@ -871,13 +1012,15 @@ function WorkspaceStep({
         <ToggleButton edit={edit} label={t("edit")} />
       </SummaryRow>
       {edit.editing ? (
-        <WorkspaceForm
-          workspace={workspace}
-          groups={trackerProjects}
-          actions={actions}
-          primary={false}
-          onDone={edit.done}
-        />
+        <div ref={edit.formRef}>
+          <WorkspaceForm
+            workspace={workspace}
+            groups={trackerProjects}
+            actions={actions}
+            primary={false}
+            onDone={edit.done}
+          />
+        </div>
       ) : null}
     </Card>
   );
@@ -1016,19 +1159,17 @@ function WorkspaceForm({
         )}
       </fieldset>
       <SubmitError state={submit.state} />
-      <Actions>
+      <Actions placement="end">
         <Button
           variant={primary ? "primary" : "secondary"}
           type="submit"
-          disabled={submit.sending || !ready}
+          disabled={!ready}
+          busy={{
+            active: submit.sending,
+            label: workspace === null ? t("creating") : ts("saving"),
+          }}
         >
-          {workspace === null
-            ? submit.sending
-              ? t("creating")
-              : t("create")
-            : submit.sending
-              ? ts("saving")
-              : ts("save")}
+          {workspace === null ? t("create") : ts("save")}
         </Button>
       </Actions>
     </form>
@@ -1047,12 +1188,17 @@ function MappingStep({
   const t = useTranslations("onboarding.mapping");
   const ts = useTranslations("settings");
   const missing = missingMappingParts(workspace);
+  const partName = (part: MappingPart) =>
+    part === "mapping"
+      ? t("parts.mapping")
+      : part === "progress"
+        ? ts("project.state")
+        : ts("projects.autoLabel");
   return (
     <>
-      <div {...stylex.props(styles.stackTight)}>
-        <Text variant="ui">{ts("mapping.hint")}</Text>
+      <span>
         <ReloadFromTracker onReload={actions.reloadFromTracker} />
-      </div>
+      </span>
       {page.runnerProjects.length === 0 ? (
         <Text variant="meta">{ts("mapping.noRunnerProjects")}</Text>
       ) : null}
@@ -1075,64 +1221,70 @@ function MappingStep({
           </MappingEditor>
         </Card>
       ))}
-      <Text variant="meta">{ts("mapping.permissionHint")}</Text>
       {workspace.labels.map((label) => (
         <Card key={label.connection.id}>
           <div {...stylex.props(styles.stackTight)}>
             <span {...stylex.props(styles.mappingHeading)}>
-              <CheckTick
-                done={label.labelId !== null}
-                label={label.labelId !== null ? t("rowDone") : t("rowEmpty")}
-              />
-              <span {...stylex.props(styles.rowHeaderText)}>
+              <span {...stylex.props(styles.tickBox)}>
+                <CheckTick
+                  done={label.labelId !== null}
+                  label={label.labelId !== null ? t("rowDone") : t("rowEmpty")}
+                />
+              </span>
+              <span {...stylex.props(styles.labelLine)}>
                 <Text variant="ui" tone="strong">
-                  {t("labelTitle")} <Text variant="meta">· {label.connection.name}</Text>
+                  {ts("projects.autoLabel")} <Text variant="meta">· {label.connection.name}</Text>
                 </Text>
-                <Text variant="meta">{t("labelHint")}</Text>
+                <InfoTip
+                  label={ts("infoLabel", { label: ts("projects.autoLabel") })}
+                  content={ts("label.hint")}
+                />
               </span>
             </span>
             <AutoAssignLabelPicker
               ws={workspace.general.id}
               label={label}
               actions={actions}
-              selectLabel={t("labelSelect", { connection: label.connection.name })}
+              selectLabel={ts("label.selectFor", { connection: label.connection.name })}
               showReload={false}
+              fill
             />
           </div>
         </Card>
       ))}
-      <div {...stylex.props(styles.stack)}>
-        {missing.length === 0 ? (
-          <Text variant="ui" as="p" tone="strong">
-            {t("ready")}
-          </Text>
-        ) : (
-          <>
-            <Text variant="ui" as="p" tone="strong">
-              {t("missingTitle")}
-            </Text>
-            <ul {...stylex.props(textStyles("ui"), styles.bullets)}>
-              {missing.map((part) => (
-                <li key={part}>{t(`missing.${part}`)}</li>
-              ))}
-            </ul>
-          </>
-        )}
-      </div>
+      <Checklist label={t("checklist")}>
+        {MAPPING_PARTS.map((part) => {
+          const done = !missing.includes(part);
+          return (
+            <ChecklistItem key={part} done={done} label={done ? t("rowDone") : t("rowEmpty")}>
+              {partName(part)}
+            </ChecklistItem>
+          );
+        })}
+      </Checklist>
     </>
   );
 }
 
 function MappingHeading({ bound }: { bound: BoundProject }) {
   const t = useTranslations("onboarding.mapping");
+  const ts = useTranslations("settings");
   const done = mappingRowComplete(bound);
   return (
     <span {...stylex.props(styles.mappingHeading)}>
-      <CheckTick done={done} label={done ? t("rowDone") : t("rowEmpty")} />
-      <span {...stylex.props(styles.rowHeaderText)}>
+      <span {...stylex.props(styles.tickBox)}>
+        <CheckTick done={done} label={done ? t("rowDone") : t("rowEmpty")} />
+      </span>
+      <span {...stylex.props(styles.labelLine)}>
         <Text variant="ui" tone="strong">
           {bound.project.name}
         </Text>
+        <InfoTip
+          label={ts("infoLabel", { label: bound.project.name })}
+          content={`${ts("mapping.hint")} ${ts("mapping.permissionHint")}`}
+        />
+      </span>
+      <span {...stylex.props(styles.headingMeta)}>
         <Text variant="meta">{bound.connection.name}</Text>
       </span>
     </span>
@@ -1148,7 +1300,6 @@ function ProgressChoice({
   bound: BoundProject;
   actions: SettingsActions;
 }) {
-  const t = useTranslations("onboarding.mapping");
   const ts = useTranslations("settings");
   const reason = useReason();
   const target = { ws, connectionId: bound.connection.id, projectId: bound.project.id };
@@ -1165,7 +1316,7 @@ function ProgressChoice({
   });
   return (
     <div {...stylex.props(styles.stackTight)}>
-      <Field label={t("inProgress")}>
+      <Field label={ts("project.state")}>
         <Select
           options={withCurrent(
             bound.states.ok ? bound.states.items.map((s) => ({ value: s.id, label: s.name })) : [],
@@ -1195,12 +1346,13 @@ const styles = stylex.create({
       [breakpoints.stepsStacked]: "minmax(0, 1fr)",
     },
     justifyContent: "center",
+    alignContent: "start",
     columnGap: space.s10,
     rowGap: space.s6,
     minHeight: "100dvh",
     paddingTop: space.s10,
     paddingInline: space.s6,
-    paddingBottom: space.s10,
+    paddingBottom: 0,
     boxSizing: "border-box",
   },
   pageBelowTitleBar: { minHeight: `calc(100dvh - ${size.titleBar})`, paddingTop: space.s4 },
@@ -1212,18 +1364,6 @@ const styles = stylex.create({
   },
   heading: { display: "flex", flexDirection: "column", gap: space.s2 },
   body: { display: "flex", flexDirection: "column", gap: space.s4 },
-  footer: {
-    display: "flex",
-    alignItems: "center",
-    gap: space.s3,
-  },
-  footerEnd: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    gap: space.s3,
-    marginInlineStart: "auto",
-  },
   form: { display: "flex", flexDirection: "column", gap: space.s4 },
   stack: { display: "flex", flexDirection: "column", gap: space.s3, margin: 0 },
   stackTight: { display: "flex", flexDirection: "column", gap: space.s2 },
@@ -1285,7 +1425,21 @@ const styles = stylex.create({
     paddingInline: space.s1,
   },
   groupTitle: { paddingTop: space.s1, paddingInline: space.s3 },
-  rowHeaderText: { display: "flex", flexDirection: "column", gap: space.px2 },
-  mappingHeading: { display: "inline-flex", alignItems: "flex-start", gap: space.s2 },
+  mappingHeading: {
+    display: "inline-grid",
+    gridTemplateColumns: `${size.tick} auto`,
+    alignItems: "center",
+    columnGap: space.s2,
+    rowGap: space.px2,
+  },
+  tickBox: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: size.tick,
+    height: size.tick,
+  },
+  headingMeta: { gridColumn: 2 },
+  labelLine: { display: "inline-flex", alignItems: "center", gap: space.s1 },
   word: { whiteSpace: "pre" },
 });

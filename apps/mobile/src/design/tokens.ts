@@ -40,6 +40,22 @@ export const colors = {
   idleSoft: "#262626",
 } as const;
 
+export const glass = {
+  solidFace: colors.bgCard,
+  solidBorder: colors.borderDefault,
+  solidLens: colors.bgSelected,
+  glassLens: "#ffffff1f",
+  edgeFade: [colors.bgCanvas, `${colors.bgCanvas}00`],
+} as const;
+
+export const floatingBar = {
+  height: 60,
+  radius: 30,
+  inset: 6,
+  float: 8,
+  sideMargin: 20,
+} as const;
+
 export const shadow = {
   color: "#000000",
   opacity: 0.5,
@@ -61,8 +77,6 @@ export const brandColors = {
 export const radius = {
   card: 10,
   button: 8,
-  segmentOuter: 8,
-  segmentInner: 6,
   sheet: 16,
   cameraFrame: 10,
   pill: 6,
@@ -113,6 +127,7 @@ export const size = {
   brandMark: 22,
   linkCard: 58,
   checkMark: 20,
+  listNumber: 20,
   checkIcon: 14,
   listRow: 48,
   chevron: 12,
@@ -123,8 +138,6 @@ export const size = {
   answerRow: 60,
   kindIcon: 24,
   kindGlyph: 14,
-  undoBar: 52,
-  undoLine: 2,
   composerMax: 104,
 } as const;
 
@@ -164,4 +177,10 @@ export const maxFontScale = {
 export const motion = {
   pressDelay: 100,
   sheetSwipeOut: 250,
+} as const;
+
+export const topChrome = {
+  height: size.touchTarget + space.s2 * 2,
+  inset: space.s2,
+  fadeExtent: space.s4,
 } as const;

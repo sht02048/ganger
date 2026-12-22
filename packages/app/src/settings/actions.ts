@@ -58,7 +58,7 @@ import { checkWebhookAddress } from "../webhook-address.js";
 import type { PingFetch, WebhookAddressFailure } from "../webhook-address.js";
 import { remoteErrorOf, remoteErrorOfDetail, trackerConnectionView, trackerOf } from "./load.js";
 import type { SettingsContext } from "./load.js";
-import { MAX_MODEL_LENGTH, MAX_NAME_LENGTH, MAX_RUN_MINUTES } from "./model.js";
+import { MAX_MODEL_LENGTH, MAX_NAME_LENGTH, MAX_RUN_MINUTES, isModelName } from "./model.js";
 import type {
   ConnectionSaveReason,
   LabelCreateResult,
@@ -196,12 +196,7 @@ function boundProject(context: SettingsContext, input: z.infer<typeof trackerPro
 export const mappingInput = trackerProjectInput.extend({
   runnerProjectId: id,
   agentId: id,
-  model: z
-    .string()
-    .trim()
-    .max(MAX_MODEL_LENGTH)
-    .refine((value) => value === "" || /^[^\s\p{Cc}-][^\s\p{Cc}]*$/u.test(value))
-    .optional(),
+  model: z.string().trim().max(MAX_MODEL_LENGTH).refine(isModelName).optional(),
 });
 
 export function saveMappingSetting(

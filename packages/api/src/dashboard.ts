@@ -107,6 +107,7 @@ export const runBaseSchema = z.object({
   workspace: workspaceSchema,
   runner: z.object({ name: z.string(), online: z.boolean() }).nullable(),
   agent: z.string(),
+  repo: z.string(),
   waitMs: z.number(),
   executionMs: z.number().nullable(),
   pullRequest: z

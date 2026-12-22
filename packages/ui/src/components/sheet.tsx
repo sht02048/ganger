@@ -6,12 +6,14 @@ import {
   DialogContent,
   DialogTitle,
 } from "@ui-sdk/react/dialog";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { cx } from "../cx";
 import { windowRegion } from "../window-frame";
 import { buttonStyles } from "./button";
+import { focusStyles } from "./focus";
 import { textStyles } from "./text";
+import { useToastClearance } from "./toast";
 import { colors, fontSize, lineHeight, motion, shadow, size, space } from "../tokens.stylex";
 
 export interface SheetProps {
@@ -37,31 +39,75 @@ export function Sheet({
   finalFocus,
   children,
 }: SheetProps) {
-  const headRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement | null>(null);
+  const [popup, setPopup] = useState<HTMLElement | null>(null);
+  const attachHead = useCallback((head: HTMLDivElement | null) => {
+    headRef.current = head;
+    setPopup(head?.closest<HTMLElement>('[role="dialog"]') ?? null);
+  }, []);
   useIgnoreRepeatPressWhileClosing(headRef);
+  useToastClearance(popup);
+  const lastInput = useLastInput();
+  const focusTitleQuietlyAfterPointer = useCallback((): HTMLElement | null => {
+    const title = headRef.current
+      ?.closest('[role="dialog"]')
+      ?.querySelector<HTMLElement>(SHEET_TITLE);
+    if (title === null || title === undefined) return null;
+    if (lastInput.current === "pointer") title.focus({ preventScroll: true, focusVisible: false });
+    return title;
+  }, [lastInput]);
   return (
     <SdkDialog open={open} modal={open} onOpenChange={(next: boolean) => onOpenChange(next)}>
       <DialogBackdrop {...windowRegion("no-drag")} className={cx(styles.backdrop)} />
       <DialogContent
         {...windowRegion("no-drag")}
-        {...(initialFocus === undefined ? {} : { initialFocus })}
+        initialFocus={initialFocus ?? focusTitleQuietlyAfterPointer}
         {...(finalFocus === undefined ? {} : { finalFocus })}
         className={cx(styles.content)}
       >
-        <div ref={headRef} {...stylex.props(styles.head)}>
+        <div ref={attachHead} {...stylex.props(styles.head)}>
           <div {...stylex.props(styles.status)}>{status}</div>
           <DialogClose data-variant="secondary" className={cx(...buttonStyles("secondary"))}>
             {closeLabel}
           </DialogClose>
         </div>
         <div {...stylex.props(styles.titleBlock)}>
-          <DialogTitle className={cx(textStyles("panel"), styles.title)}>{title}</DialogTitle>
+          <DialogTitle
+            tabIndex={-1}
+            data-sheet-title=""
+            className={cx(textStyles("panel"), focusStyles.ring, styles.title)}
+          >
+            {title}
+          </DialogTitle>
           {subtitle === undefined ? null : <p {...stylex.props(styles.subtitle)}>{subtitle}</p>}
         </div>
         {children}
       </DialogContent>
     </SdkDialog>
   );
+}
+
+const SHEET_TITLE = "[data-sheet-title]";
+
+type InputKind = "pointer" | "keyboard";
+
+function useLastInput(): RefObject<InputKind> {
+  const last = useRef<InputKind>("pointer");
+  useEffect(() => {
+    const pointer = () => {
+      last.current = "pointer";
+    };
+    const keyboard = () => {
+      last.current = "keyboard";
+    };
+    document.addEventListener("pointerdown", pointer, true);
+    document.addEventListener("keydown", keyboard, true);
+    return () => {
+      document.removeEventListener("pointerdown", pointer, true);
+      document.removeEventListener("keydown", keyboard, true);
+    };
+  }, []);
+  return last;
 }
 
 type SheetPhase = "closed" | "open" | "closing";

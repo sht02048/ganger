@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import {
+  AllWorkspacesIcon,
   AppFrame,
   GangerMark,
   Menu,
@@ -17,9 +18,9 @@ import {
   WorkspaceBadge,
   railLinkStyles,
 } from "@ganger/ui";
-import { Link } from "@tanstack/react-router";
+import { createLink } from "@tanstack/react-router";
 import { useRef } from "react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import type { RailBadgeKind } from "@ganger/ui";
 import { useTranslations } from "use-intl";
 import { ALL_WORKSPACES, todoCountOf } from "@ganger/app/shell/model";
@@ -33,6 +34,7 @@ import { useDesktopNavigation } from "./desktop-navigation";
 import { useNavigationPending } from "./navigation-pending";
 import { useFreshnessValue } from "../change-events/subscription";
 import { FreshnessNotice, framePending } from "./freshness-notice";
+import { SETTINGS_PAGE_PATHS, settingsHomePage } from "../settings/settings-page";
 
 const mainItems = navShortcuts.filter((item) => item.screen !== "settings");
 const bottomItems = navShortcuts.filter((item) => item.screen === "settings");
@@ -41,6 +43,7 @@ export interface AppShellProps {
   shell: ShellData;
   workspace: WorkspaceChoice;
   pathname: string;
+  openingPathname?: string | null;
   onWorkspaceChange: (ws: string) => void;
   children: ReactNode;
 }
@@ -49,6 +52,7 @@ export function AppShell({
   shell,
   workspace,
   pathname,
+  openingPathname = null,
   onWorkspaceChange,
   children,
 }: AppShellProps) {
@@ -66,10 +70,12 @@ export function AppShell({
     if (screen === "dashboard") return { kind: "todo", count: todoCountOf(shell.todo, workspace) };
     return null;
   };
-  const isCurrent = (to: string) =>
-    to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
+  const isCurrent = (to: string) => isPathOf(pathname, to);
+  const isOpening = (to: string) =>
+    openingPathname !== null && !isCurrent(to) && isPathOf(openingPathname, to);
   return (
     <AppFrame
+      skipLabel={t("skipToMain")}
       pending={{ active: pending.active, label: t(pending.label) }}
       notice={<FreshnessNotice />}
       rail={
@@ -87,7 +93,9 @@ export function AppShell({
                   <li key={item.screen}>
                     <RailLink
                       item={item}
+                      to={railPathOf(item, workspace.kind)}
                       current={isCurrent(item.path)}
+                      opening={isOpening(item.path)}
                       badge={badgeOf(item.screen)}
                       showShortcut={inDesktopApp}
                       linkRef={(element) => {
@@ -116,15 +124,43 @@ interface RailBadge {
   count: number;
 }
 
+function isPathOf(pathname: string, to: string): boolean {
+  return to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
+}
+
+const RailAnchor = createLink(function RailAnchor({
+  "aria-current": _routerCurrent,
+  "data-status": _routerStatus,
+  current,
+  opening,
+  ...anchor
+}: ComponentProps<"a"> & { "data-status"?: string; current: boolean; opening: boolean }) {
+  return (
+    <a
+      {...anchor}
+      {...(current ? { "aria-current": "page", "data-rail-current": "" } : {})}
+      {...(opening ? { "data-rail-opening": "" } : {})}
+    />
+  );
+});
+
+function railPathOf(item: NavShortcut, view: WorkspaceChoice["kind"]): string {
+  return item.screen === "settings" ? SETTINGS_PAGE_PATHS[settingsHomePage(view)] : item.path;
+}
+
 function RailLink({
   item,
+  to,
   current,
+  opening,
   badge,
   showShortcut,
   linkRef,
 }: {
   item: NavShortcut;
+  to: string;
   current: boolean;
+  opening: boolean;
   badge: RailBadge | null;
   showShortcut: boolean;
   linkRef: (element: HTMLAnchorElement | null) => void;
@@ -144,10 +180,11 @@ function RailLink({
       disabled={!showShortcut && count === 0}
       {...(showShortcut ? { shortcut: item.shortcut } : {})}
       render={
-        <Link
+        <RailAnchor
           ref={linkRef}
-          to={item.path}
-          {...(current ? { "aria-current": "page" } : {})}
+          to={to}
+          current={current}
+          opening={opening}
           {...stylex.props(railLinkStyles(current))}
         />
       }
@@ -156,6 +193,7 @@ function RailLink({
         icon={navIcons[item.screen]}
         name={name}
         issues={count}
+        opening={opening}
         {...(badge === null ? {} : { badge: badge.kind })}
       />
     </Tooltip>
@@ -186,7 +224,12 @@ export function WorkspaceSwitcher({
       variant="rail"
       label={t("switch", { workspace: name })}
       triggerRef={triggerRef}
-      trigger={<WorkspaceBadge name={name} initial={initialOf(name)} />}
+      trigger={
+        <WorkspaceBadge
+          name={name}
+          initial={workspace.kind === "all" ? <AllWorkspacesIcon /> : initialOf(name)}
+        />
+      }
     >
       <MenuRadio value={value} onValueChange={onWorkspaceChange}>
         {shell.workspaces.map((w) => (

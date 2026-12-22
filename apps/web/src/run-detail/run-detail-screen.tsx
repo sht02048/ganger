@@ -34,7 +34,6 @@ import {
   Row,
   StatusPill,
   Text,
-  Textarea,
   TextLink,
   focusStyles,
   linkStyles,
@@ -47,11 +46,11 @@ import {
   showToast,
 } from "@ganger/ui";
 import type { EventTone, PillStatus, SignalTone } from "@ganger/ui";
-import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
+import { breakpoints, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode, RefObject } from "react";
 import { useTranslations } from "use-intl";
-import { LabeledTime } from "../format/labeled-time";
+import { LabeledDuration, LabeledTime } from "../format/labeled-time";
 import { useTime } from "../format/time";
 import { usePrReadDiagnosisText } from "../pr-read-diagnosis";
 import { runTicketHref } from "../run-ticket-href";
@@ -59,6 +58,7 @@ import { RUN_ANSWER_HASH } from "../navigation/back-target";
 import type { BackOrigin } from "../navigation/back-target";
 import { isPlainLinkClick } from "../navigation/in-app-links";
 import { answerRejection } from "../home/rejection";
+import { ActionFailed, ConfirmDanger } from "./confirm-danger";
 import type { AnswerRejectReason } from "../home/rejection";
 import { HumanCheckAnswer, HumanCheckRequest } from "../question/human-check-answer";
 import { QuestionAnswer } from "../question/question-answer";
@@ -76,15 +76,17 @@ import type { RunNextStep } from "@ganger/app/run-next-step";
 import { useRunNextStepText } from "../run-next-step";
 import { availableRunControl } from "@ganger/app/run-control-view";
 import type { RunControlOutcome, RunControlView } from "@ganger/app/run-control-view";
-import { CONTINUE_MESSAGE_MAX_LENGTH, toRunId } from "@ganger/core";
+import { toRunId } from "@ganger/core";
 import type { RunControl, RunnerId, SummaryOutcome } from "@ganger/core";
 import type { HumanCheckDecision } from "@ganger/app/home/actions";
+import type { AssignInput, AssignResult } from "@ganger/app/tickets/assign";
+import type { RetryOption } from "@ganger/app/tickets/model";
+import { ContinueRun, FailedRunActions, failedRunPrimary } from "../failed-run/failed-run-actions";
 import type {
   AgentMessageDelivery,
   ChainPullRequest,
   ChainRun,
   CiView,
-  ContinueOffer,
   LogTailView,
   PendingInput,
   RunDetail,
@@ -114,6 +116,15 @@ export interface RunDetailScreenProps extends RunDetailActions {
   logStalled?: boolean;
   back?: RunDetailBack;
   openAtAnswer?: boolean;
+  openAtLog?: boolean;
+  retry?: RetryOption;
+  onAssign?: (input: AssignInput) => Promise<AssignResult>;
+}
+
+const RETRY_LOADING: RetryOption = { kind: "loading" };
+
+function assignUnavailable(): Promise<AssignResult> {
+  return Promise.reject(new Error("assign-unavailable"));
 }
 
 export interface RunDetailBack {
@@ -157,7 +168,13 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
   const statusLine = useStatusLine();
   const statusName = useStatusName();
   const { status, when } = statusLine(run);
-  const nextStep = runNextStep(nextStepInputOfDetail(run));
+  const nextStepInput = nextStepInputOfDetail(run);
+  const nextStep = runNextStep(nextStepInput);
+  const failedRun =
+    nextStepInput.state === "ended" &&
+    nextStepInput.summary === "failed" &&
+    !nextStepInput.superseded;
+  const retry = props.retry ?? RETRY_LOADING;
   const cancelable = canCancel(run) && !run.cancelPending;
   const control = availableRunControl(run.status.state, run.cancelPending, run.control);
   const resumeInBand = nextStep === "paused" && control === "resume";
@@ -170,15 +187,19 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
   const continuationRef = useRef<HTMLSpanElement>(null);
   const continuedById = run.continuedBy?.id ?? null;
   const focusContinuation = useRef(false);
-  const [tab, setTab] = useState<RunDetailTab>("exchange");
+  const [tab, setTab] = useState<RunDetailTab>(props.openAtLog === true ? "log" : "exchange");
+  useEffect(() => {
+    if (props.openAtLog === true) setTab("log");
+  }, [props.openAtLog]);
   useEffect(() => {
     if (continuedById === null || !focusContinuation.current) return;
     focusContinuation.current = false;
     if (tab === "exchange") focusFirst(continuationRef, headRef);
     else focusFirst(headRef);
   }, [continuedById, tab]);
+  const disconnected = run.status.state === "disconnected";
   const pending = [
-    run.cancelPending ? t("cancelPending") : null,
+    run.cancelPending ? t(disconnected ? "cancelPendingDisconnected" : "cancelPending") : null,
     keptWorktree?.removing === true ? t("removeWorktree.pending") : null,
     run.continueOffer?.agentStopRequested === true ? t("continue.stopPending") : null,
     run.control?.status === "pending"
@@ -193,6 +214,7 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
       ? run.status.input
       : null;
   const answerable = waitingInput !== null;
+  const todoKind = waitingInput === null || inputHandled(waitingInput) ? null : waitingInput.kind;
   const openedAtAnswer = useRef(false);
   useEffect(() => {
     if (props.openAtAnswer !== true || !answerable || openedAtAnswer.current) return;
@@ -206,6 +228,27 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
     focusInputAfterTab.current = false;
     focusInputField(inputRef);
   }, [tab]);
+  const onContinue = async (message: string): Promise<void> => {
+    focusContinuation.current = true;
+    try {
+      await props.onContinue(message);
+    } catch (error) {
+      focusContinuation.current = false;
+      throw error;
+    }
+  };
+  const failedActions = failedRun ? (
+    <FailedRunActions
+      secondaryOnly={nextStep !== "failed" && nextStep !== "none"}
+      offer={run.continueOffer}
+      retry={retry}
+      onContinue={onContinue}
+      onAssign={props.onAssign ?? assignUnavailable}
+      focusFallback={() => headRef.current?.focus({ focusVisible: false })}
+      continueBlockedId={CONTINUE_BLOCKED_ID}
+    />
+  ) : null;
+  const headContinue = failedRun ? null : run.continueOffer;
   const goToInput = () => {
     if (tab === "exchange") {
       focusInputField(inputRef);
@@ -234,11 +277,27 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
                 )}
               />
               <StatusPill status={status}>{statusName(status)}</StatusPill>
+              {todoKind === null ? null : (
+                <Text variant="meta">{t("head.todoKind", { kind: statusName(todoKind) })}</Text>
+              )}
             </span>
           }
           title={run.ticketTitle ?? run.ticketKey}
+          titleId={RUN_TITLE_ID}
           subtitle={<RunSummaryLine run={run} />}
-          actions={<HeadLinks run={run} />}
+          actions={
+            <span {...stylex.props(styles.headLinks)}>
+              {cancelable ? (
+                <ConfirmDanger
+                  messages="run.cancel"
+                  {...(disconnected ? { body: t("cancel.bodyDisconnected") } : {})}
+                  onConfirm={props.onCancel}
+                  focusAfter={focusRunTitle}
+                />
+              ) : null}
+              <HeadLinks run={run} />
+            </span>
+          }
         />
       }
     >
@@ -259,10 +318,7 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
                 </Text>
               </span>
             </p>
-            {!cancelable &&
-            headControl === null &&
-            !removable &&
-            run.continueOffer === null ? null : (
+            {headControl === null && !removable && headContinue === null ? null : (
               <Actions>
                 {headControl === null ? null : (
                   <ControlRun
@@ -273,29 +329,15 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
                     focusAfter={() => focusFirst(cancelStatusRef, headRef)}
                   />
                 )}
-                {cancelable ? (
-                  <ConfirmDanger
-                    messages="run.cancel"
-                    onConfirm={props.onCancel}
-                    focusAfter={() => focusFirst(cancelStatusRef, headRef)}
-                  />
-                ) : null}
-                {run.continueOffer === null ? null : run.continueOffer.agent !== "gone" ? (
+                {headContinue === null ? null : headContinue.agent !== "gone" ? (
                   <Button aria-disabled aria-describedby={CONTINUE_BLOCKED_ID}>
                     {t("continue.trigger")}
                   </Button>
                 ) : (
                   <ContinueRun
-                    offer={run.continueOffer}
-                    onContinue={async (message) => {
-                      focusContinuation.current = true;
-                      try {
-                        await props.onContinue(message);
-                      } catch (error) {
-                        focusContinuation.current = false;
-                        throw error;
-                      }
-                    }}
+                    offer={headContinue}
+                    triggerVariant="secondary"
+                    onContinue={onContinue}
                   />
                 )}
                 {removable ? (
@@ -317,6 +359,7 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
             />
           )}
           <ContinuePlace run={run} />
+          {nextStep === "failed" ? null : failedActions}
         </div>
 
         {nextStep === "none" ? (
@@ -336,6 +379,8 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
             run={run}
             step={nextStep}
             onGoToInput={goToInput}
+            failedActions={failedActions}
+            failedNext={failedNextKey(run, retry)}
             resume={
               resumeInBand ? (
                 <ControlRun
@@ -388,6 +433,7 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
                           input={waitingInput}
                           lastAnswer={run.lastAnswer}
                           waitedMs={inputWaitedMs(run)}
+                          runnerName={run.runner?.name ?? null}
                           onAnswer={props.onAnswer}
                           onHumanCheck={props.onHumanCheck}
                           onDeny={props.onDeny}
@@ -581,6 +627,12 @@ function SentBrief({ brief }: { brief: string | null }) {
   );
 }
 
+const RUN_TITLE_ID = "run-detail-title";
+
+function focusRunTitle(): void {
+  document.getElementById(RUN_TITLE_ID)?.focus({ focusVisible: false });
+}
+
 function focusFirst(...targets: ReadonlyArray<RefObject<HTMLElement | null>>): void {
   for (const target of targets) {
     const element = target.current;
@@ -596,15 +648,6 @@ function focusInputField(container: RefObject<HTMLElement | null>): void {
     "textarea:not([disabled]), input:not([disabled])",
   );
   (field ?? container.current)?.focus();
-}
-
-function ActionFailed() {
-  const t = useTranslations("run");
-  return (
-    <Text variant="ui" as="p" tone="problem" role="alert">
-      {t("actionFailed")}
-    </Text>
-  );
 }
 
 function inputWaitedMs(run: RunDetail): number | null {
@@ -625,7 +668,9 @@ function Reason({ run }: { run: RunDetail }) {
     case "running":
       return t("running");
     case "paused":
-      return t("paused", { source: domain(`pauseSource.${status.pauseSource}`) });
+      return status.pauseSource === "operator"
+        ? t("paused")
+        : t("pausedBy", { source: domain(`pauseSource.${status.pauseSource}`) });
     case "waiting-for-input":
       return t(inputKey(status.input));
     case "disconnected":
@@ -638,7 +683,19 @@ function Reason({ run }: { run: RunDetail }) {
         ? t("disconnected")
         : t("disconnectedSince", { time: clock(status.unreachableSince) });
     case "ended":
-      return t(status.summary);
+      return status.summary === "failed" ? t(`failedBy.${status.agentResult}`) : t(status.summary);
+  }
+}
+
+function inputHandled(input: PendingInput): boolean {
+  switch (input.kind) {
+    case "question":
+    case "human-check":
+      return input.answered;
+    case "permission":
+      return input.denied;
+    case "unknown":
+      return false;
   }
 }
 
@@ -675,18 +732,32 @@ function isProblemStep(step: Exclude<RunNextStep, "none">): boolean {
   }
 }
 
+type FailedNextKey = "continue" | "continueOnly" | "retry" | "none";
+
+function failedNextKey(run: RunDetail, retry: RetryOption): FailedNextKey {
+  const canContinue = run.continueOffer?.agent === "gone";
+  const canRetry = retry.kind !== "blocked";
+  if (canContinue) return canRetry ? "continue" : "continueOnly";
+  return failedRunPrimary(run.continueOffer, retry) === "retry" ? "retry" : "none";
+}
+
 function NextStepBand({
   run,
   step,
   onGoToInput,
   resume,
+  failedActions,
+  failedNext,
 }: {
   run: RunDetail;
   step: Exclude<RunNextStep, "none">;
   onGoToInput: () => void;
   resume: ReactNode;
+  failedActions: ReactNode;
+  failedNext: FailedNextKey;
 }) {
   const t = useTranslations("run");
+  const domain = useTranslations("domain");
   const prText = useTranslations("run.pr");
   const nextStepText = useRunNextStepText()(step);
   if (nextStepText === null) return null;
@@ -699,7 +770,9 @@ function NextStepBand({
   const title =
     step === "kept-worktree" && kept !== null
       ? t(`keptWorktree.${kept.reason}`)
-      : nextStepText.body;
+      : step === "failed" && run.status.state === "ended"
+        ? t("failedBand.title", { cause: domain(`agentResult.${run.status.agentResult}`) })
+        : nextStepText.body;
   const stepDetail: ReactNode =
     step === "pr-ci-failed" ? (
       signals === null || signals.checkTotal === null ? null : (
@@ -710,6 +783,10 @@ function NextStepBand({
     ) : step === "pr-conflict" ? null : step === "kept-worktree" && kept !== null ? (
       <Text variant="body" as="p">
         {t(`keptWorktreeNext.${kept.reason}`)}
+      </Text>
+    ) : step === "failed" ? (
+      <Text variant="body" as="p">
+        {t(`failedBand.next.${failedNext}`)}
       </Text>
     ) : (
       <Text variant="body" as="p">
@@ -726,10 +803,16 @@ function NextStepBand({
       )}
     </>
   );
-  const action = bandAction(step, nextStepText.action, pr?.url ?? null, onGoToInput, resume);
+  const action =
+    step === "failed"
+      ? failedActions
+      : bandAction(step, nextStepText.action, pr?.url ?? null, onGoToInput, resume);
   if (isProblemStep(step)) {
     return (
-      <ProblemCallout title={title} {...(action === null ? {} : { actions: action })}>
+      <ProblemCallout
+        title={title}
+        {...(action === null ? {} : { actions: action, actionsPlacement: "end" as const })}
+      >
         {stepDetail === null && (kept === null || step === "kept-worktree") ? undefined : details}
       </ProblemCallout>
     );
@@ -947,6 +1030,7 @@ function InputBlock({
   input,
   lastAnswer,
   waitedMs,
+  runnerName,
   onAnswer,
   onHumanCheck,
   onDeny,
@@ -955,6 +1039,7 @@ function InputBlock({
   input: PendingInput;
   lastAnswer: RunDetail["lastAnswer"];
   waitedMs: number | null;
+  runnerName: string | null;
   onAnswer: RunDetailActions["onAnswer"];
   onHumanCheck: RunDetailActions["onHumanCheck"];
   onDeny: RunDetailActions["onDeny"];
@@ -988,6 +1073,7 @@ function InputBlock({
           key={input.promptId}
           wait={input}
           waitedMs={waitedMs}
+          runnerName={runnerName}
           onDeny={onDeny}
           headRef={headRef}
         />
@@ -1181,11 +1267,13 @@ function HumanCheckForm({
 function PermissionWait({
   wait,
   waitedMs,
+  runnerName,
   onDeny,
   headRef,
 }: {
   wait: Extract<PendingInput, { kind: "permission" }>;
   waitedMs: number | null;
+  runnerName: string | null;
   onDeny: RunDetailActions["onDeny"];
   headRef: RefObject<HTMLElement | null>;
 }) {
@@ -1208,16 +1296,25 @@ function PermissionWait({
             {...stylex.props(styles.stack)}
             onSubmit={(event) => {
               event.preventDefault();
+              if (submit.kind === "sending") return;
               void run(() => onDeny(wait.promptId, reason));
             }}
           >
-            <Text variant="body">{t("permission.body")}</Text>
+            <Text variant="body">
+              {runnerName === null
+                ? t("permission.bodyNoRunner")
+                : t("permission.body", { runner: runnerName })}
+            </Text>
             <Field label={t("permission.reasonLabel")} description={t("permission.reasonHelp")}>
               <Input name="reason" value={reason} onValueChange={setReason} autoComplete="off" />
             </Field>
-            <Actions>
-              <Button type="submit" variant="danger" disabled={submit.kind === "sending"}>
-                {submit.kind === "sending" ? t("permission.denying") : t("permission.deny")}
+            <Actions placement="end">
+              <Button
+                type="submit"
+                variant="danger"
+                busy={{ active: submit.kind === "sending", label: t("permission.denying") }}
+              >
+                {reason.trim() === "" ? t("permission.denyWithoutReason") : t("permission.deny")}
               </Button>
             </Actions>
           </form>
@@ -1225,50 +1322,6 @@ function PermissionWait({
         {submit.kind === "failed" ? <ActionFailed /> : null}
       </div>
     </Card>
-  );
-}
-
-function ConfirmDanger({
-  messages,
-  onConfirm,
-  focusAfter,
-}: {
-  messages: "run.cancel" | "run.removeWorktree";
-  onConfirm: () => Promise<void>;
-  focusAfter: () => void;
-}) {
-  const t = useTranslations(messages);
-  const [failed, setFailed] = useState(false);
-  const [sending, setSending] = useState(false);
-  return (
-    <>
-      <Dialog
-        trigger={t("trigger")}
-        triggerVariant="danger"
-        triggerBusy={{ active: sending, label: t("sending") }}
-        title={t("title")}
-        description={t("body")}
-        actions={
-          <>
-            <DialogClose>{t("dismiss")}</DialogClose>
-            <DialogClose
-              variant="danger"
-              onClick={() => {
-                if (sending) return;
-                setFailed(false);
-                setSending(true);
-                onConfirm()
-                  .then(focusAfter, () => setFailed(true))
-                  .finally(() => setSending(false));
-              }}
-            >
-              {t("confirm")}
-            </DialogClose>
-          </>
-        }
-      />
-      {failed ? <ActionFailed /> : null}
-    </>
   );
 }
 
@@ -1393,101 +1446,6 @@ function ContinueBlocked({
   );
 }
 
-function ContinueRun({
-  offer,
-  onContinue,
-}: {
-  offer: ContinueOffer;
-  onContinue: (message: string) => Promise<void>;
-}) {
-  const t = useTranslations("run.continue");
-  const [open, setOpen] = useState(false);
-  const [message, setMessage] = useState("");
-  const [state, setState] = useState<"idle" | "sending" | "failed">("idle");
-  const [invalid, setInvalid] = useState<string | null>(null);
-  const sending = state === "sending";
-  const submit = (): void => {
-    if (sending) return;
-    const text = message.trim();
-    const length = Array.from(text).length;
-    if (length === 0) {
-      setInvalid(t("messageRequired"));
-      return;
-    }
-    if (length > CONTINUE_MESSAGE_MAX_LENGTH) {
-      setInvalid(t("messageTooLong", { max: CONTINUE_MESSAGE_MAX_LENGTH, count: length }));
-      return;
-    }
-    setInvalid(null);
-    setState("sending");
-    onContinue(text).then(
-      () => {
-        setState("idle");
-        setMessage("");
-        setOpen(false);
-      },
-      () => setState("failed"),
-    );
-  };
-  const sends = [
-    ...(offer.hasReport ? [t("sendsReport", { source: offer.sourceNumber })] : []),
-    ...(offer.hasWorkspaceBrief ? [t("sendsBrief")] : []),
-    t("sendsProtocol"),
-  ];
-  return (
-    <Dialog
-      trigger={t("trigger")}
-      triggerVariant="secondary"
-      title={t("title")}
-      open={open}
-      onOpenChange={(next) => {
-        if (sending) return;
-        setOpen(next);
-        if (!next) {
-          setInvalid(null);
-          setState("idle");
-        }
-      }}
-      scrollBody
-      status={state === "failed" ? <ActionFailedText text={t("failed")} /> : undefined}
-      actions={
-        <>
-          <DialogClose>{t("dismiss")}</DialogClose>
-          <Button
-            variant="primary"
-            busy={{ active: sending, label: t("sending") }}
-            onClick={submit}
-          >
-            {t("confirm")}
-          </Button>
-        </>
-      }
-    >
-      <DefinitionList>
-        <DefinitionItem label={t("where")}>
-          {t(`place.${offer.place}`, { runner: offer.runnerName ?? t("noRunner") })}
-        </DefinitionItem>
-        <DefinitionItem label={t("newRun")}>
-          {t("newRunValue", {
-            next: offer.nextNumber,
-            source: offer.sourceNumber,
-            digit: offer.sourceNumber % 10,
-          })}
-        </DefinitionItem>
-        <DefinitionItem label={t("sendsLabel")}>{sends.join(" · ")}</DefinitionItem>
-      </DefinitionList>
-      {offer.place === "recreated" ? (
-        <Text variant="meta" as="p">
-          {t("branchGoneNote")}
-        </Text>
-      ) : null}
-      <Field label={t("messageLabel")} {...(invalid === null ? {} : { error: invalid })}>
-        <Textarea name="continue-message" rows={4} value={message} onValueChange={setMessage} />
-      </Field>
-    </Dialog>
-  );
-}
-
 function ActionFailedText({ text }: { text: string }) {
   return (
     <Text variant="ui" as="p" tone="problem" role="alert">
@@ -1514,10 +1472,11 @@ function ControlRun({
     <>
       <Button
         variant={variant}
-        aria-disabled={state === "sending"}
-        aria-busy={state === "sending"}
+        busy={{
+          active: state === "sending",
+          label: t(control === "pause" ? "pausePending" : "resumePending"),
+        }}
         onClick={() => {
-          if (state === "sending") return;
           setState("sending");
           onControl(control).then(
             (outcome) => {
@@ -1869,6 +1828,36 @@ function LaneEvent({
           )}
         </LaneAxisEvent>
       );
+    case "closed":
+      return (
+        <LaneAxisEvent
+          as="div"
+          title={timeline("closed")}
+          detail={domain(`agentResult.${event.agentResult}`)}
+          time={time}
+          tone="problem"
+        />
+      );
+    case "revived":
+      return (
+        <LaneAxisEvent
+          as="div"
+          title={timeline("revived")}
+          detail={timeline(`revivedBy.${event.signal}`)}
+          time={time}
+          tone="neutral"
+        />
+      );
+    case "late-signal":
+      return (
+        <LaneAxisEvent
+          as="div"
+          title={timeline("late-signal", { number: event.fromNumber })}
+          detail={timeline(`revivedBy.${event.signal}`)}
+          time={time}
+          tone="problem"
+        />
+      );
     case "paused":
       return (
         <LaneAxisEvent
@@ -1936,6 +1925,7 @@ function LaneEvent({
     case "unreachable":
     case "disconnected":
     case "reconnected":
+    case "checking-agent":
     case "cancel-requested":
       return (
         <LaneAxisEvent
@@ -2021,9 +2011,8 @@ function LogTail({
         live ? (
           <Button
             variant="ghost"
-            aria-disabled={refreshing}
+            busy={{ active: refreshing, label: t("refreshing") }}
             onClick={() => {
-              if (refreshing) return;
               setRefresh("refreshing");
               onRefresh().then(
                 () => setRefresh("idle"),
@@ -2031,7 +2020,7 @@ function LogTail({
               );
             }}
           >
-            {refreshing ? t("refreshing") : t("refresh")}
+            {t("refresh")}
           </Button>
         ) : undefined
       }
@@ -2195,19 +2184,22 @@ function useStatusLine(): (run: RunDetail) => { status: PillStatus; when: ReactN
       case "ended": {
         const endedAt = run.endedAt ?? run.now;
         const separator = root("metaSeparator");
-        const result = domain(`agentResult.${status.agentResult}`);
+        const result =
+          status.summary === "failed" ? [] : [domain(`agentResult.${status.agentResult}`)];
         return {
           status: runStatus(status),
           when:
             run.startedAt === null ? (
-              [t("endedBeforeStart", { duration: duration(run.waitMs) }), result].join(separator)
+              [t("endedBeforeStart", { duration: duration(run.waitMs) }), ...result].join(separator)
             ) : (
               <>
                 <LabeledTime dateTime={endedAt} label={t("endedLabel")}>
                   {ago(endedAt, Date.parse(run.now) - Date.parse(endedAt))}
                 </LabeledTime>
                 {separator}
-                {[t("took", { duration: duration(run.executionMs ?? 0) }), result].join(separator)}
+                {[t("took", { duration: duration(run.executionMs ?? 0) }), ...result].join(
+                  separator,
+                )}
               </>
             ),
         };
@@ -2220,7 +2212,17 @@ function useStatusLine(): (run: RunDetail) => { status: PillStatus; when: ReactN
       case "running":
       case "waiting-for-input":
       case "disconnected":
-        return { status: runStatus(status), when: elapsed(run.executionMs ?? 0) };
+        return {
+          status: runStatus(status),
+          when:
+            !isChained(run) && run.executionMs !== null ? (
+              ""
+            ) : (
+              <LabeledDuration label={t("workedLabel")}>
+                {elapsed(run.executionMs ?? 0)}
+              </LabeledDuration>
+            ),
+        };
       case "paused":
         return {
           status: runStatus(status),
@@ -2244,7 +2246,6 @@ const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     gap: space.s6,
-    maxWidth: size.detailPageWidth,
     paddingTop: space.s6,
     paddingInline: { default: space.s8, [breakpoints.narrowScreen]: space.s4 },
     paddingBottom: space.s10,

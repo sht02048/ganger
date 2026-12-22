@@ -52,6 +52,7 @@ const listed: BoardRun = {
   state: "running",
   runnerId: "runner-a",
   waitingFor: null,
+  waitingMs: null,
   handledInput: null,
 };
 
@@ -64,6 +65,7 @@ const panelRun: HomeRun = {
   workspace,
   runner: { name: "runner-a", online: true },
   agent: "claude",
+  repo: "acme-web",
   waitMs: 0,
   executionMs: 60_000,
   pullRequest: null,
@@ -78,8 +80,7 @@ const page: RunsBoardPage = {
   groups: [{ kind: "live", count: 1, runs: [listed] }],
   counts: { all: 1, now: 1, ended: 0, problem: 0 },
   summary: summarizeEnded([]),
-  failedOnly: false,
-  days: 7,
+  days: 14,
   shownEnded: 0,
   moreEnded: false,
   runners: [{ id: "runner-a", name: "runner-a" }],

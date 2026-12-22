@@ -1,3 +1,4 @@
+import { pickRunner, toAgentId, toRunnerId, toRunnerProjectId } from "@ganger/core";
 import type {
   AgentResult,
   PrState,
@@ -20,6 +21,7 @@ export type TicketRun =
       state: "queued" | "running" | "waiting-for-input" | "paused" | "disconnected";
       elapsedMs: number;
       waitingOn: TicketRunWait | null;
+      awaitsOperator: boolean;
     }
   | {
       id: string;
@@ -101,6 +103,7 @@ export interface RunnerChoice {
   projects: ReadonlyArray<string>;
   blockedProjects: ReadonlyArray<string>;
   usageLimits: ReadonlyArray<RunnerUsageLimit>;
+  free: number;
 }
 
 export interface RunnerUsageLimit {
@@ -224,6 +227,7 @@ export function lastRun(ticket: TicketView): TicketRun | undefined {
 export function isTodo(run: TicketRun): boolean {
   switch (run.state) {
     case "waiting-for-input":
+      return run.awaitsOperator;
     case "disconnected":
       return true;
     case "ended":
@@ -247,8 +251,13 @@ function isDone(run: TicketRun): boolean {
 }
 
 export function matchesFilter(ticket: TicketView, filter: TicketFilter): boolean {
-  if (filter === "assignable" && ticket.isParentIssue) return false;
+  if (filter === "assignable" && (ticket.isParentIssue || isTrackerClosed(ticket))) return false;
   return matchesRunFilter(ticket, filter);
+}
+
+function isTrackerClosed(ticket: TicketView): boolean {
+  const { category } = ticket.trackerState;
+  return category === "completed" || category === "canceled";
 }
 
 export function matchesRunFilter(ticket: TicketView, filter: TicketFilter): boolean {
@@ -264,7 +273,7 @@ export function matchesRunFilter(ticket: TicketView, filter: TicketFilter): bool
     case "todo":
       return run !== undefined && isTodo(run);
     case "in-progress":
-      return run?.state === "queued" || run?.state === "running" || run?.state === "paused";
+      return run !== undefined && run.state !== "ended" && !isTodo(run);
     case "done":
       return run !== undefined && isDone(run);
   }
@@ -312,6 +321,69 @@ export function repoReach(runners: ReadonlyArray<RunnerChoice>, runnerProject: s
     pushBlockedEverywhere:
       having.length > 0 && having.every((runner) => runner.blockedProjects.includes(runnerProject)),
   };
+}
+
+export type AutoRunnerPick =
+  | { kind: "now"; runner: RunnerChoice }
+  | { kind: "wait"; runner: RunnerChoice | null };
+
+export function autoRunnerPick(
+  runners: ReadonlyArray<RunnerChoice>,
+  runnerProject: string,
+  agent: string,
+): AutoRunnerPick {
+  const picked = pickRunner({
+    project: toRunnerProjectId(runnerProject),
+    agent: toAgentId(agent),
+    runners: runners.map((runner) => ({
+      id: toRunnerId(runner.id),
+      online: runner.online,
+      assignmentBlocked: runner.assignmentBlocked,
+      capacity: runner.free,
+      projects: runner.projects.map(toRunnerProjectId),
+      blockedProjects: runner.blockedProjects.map(toRunnerProjectId),
+      usageLimits: runner.usageLimits.map((limit) => ({
+        provider: limit.provider,
+        until: new Date(Date.now() + limit.resetsInMs),
+      })),
+    })),
+    runs: [],
+  });
+  const runner = runners.find((candidate) => candidate.id === picked) ?? null;
+  return runner !== null && runner.free > 0 ? { kind: "now", runner } : { kind: "wait", runner };
+}
+
+export type RetryBlockedReason = "parent-issue" | "no-mapping" | "active-run" | "not-found";
+
+export type RetryOption =
+  | { kind: "loading" }
+  | {
+      kind: "ready";
+      ticket: TicketView;
+      defaults: AssignDefaults;
+      runners: ReadonlyArray<RunnerChoice>;
+      agents: ReadonlyArray<string>;
+    }
+  | { kind: "blocked"; reason: RetryBlockedReason };
+
+export function retryOptionOf(page: TicketsPage, ticketId: string): RetryOption {
+  const ticket = page.tickets.find((candidate) => candidate.id === ticketId);
+  if (ticket === undefined) return { kind: "blocked", reason: "not-found" };
+  if (ticket.isParentIssue) return { kind: "blocked", reason: "parent-issue" };
+  switch (ticket.assignability.kind) {
+    case "ready":
+      return {
+        kind: "ready",
+        ticket,
+        defaults: ticket.assignability.defaults,
+        runners: page.runners,
+        agents: page.agents,
+      };
+    case "active-run":
+      return { kind: "blocked", reason: "active-run" };
+    case "no-mapping":
+      return { kind: "blocked", reason: "no-mapping" };
+  }
 }
 
 export function firstAssignableRepo(

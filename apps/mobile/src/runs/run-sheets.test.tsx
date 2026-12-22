@@ -8,8 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardRun } from "../dashboard/model";
 import { fakeKeyboard } from "../testing/keyboard";
+import { onIos, systemSheet, systemSheets } from "../testing/system-sheet";
 import { demoInputHistory, demoRunDetail, demoRunPort } from "./run-port";
 import type { InputHistoryRead, RunPort, RunWrite, RunWriteOutcome } from "./run-port";
+import { colors } from "../design/tokens";
 import { RunSheets } from "./run-sheets";
 import type { OpenRunSheet } from "./run-sheets";
 
@@ -369,64 +371,37 @@ describe("질문 탭 바로 답하기(GAN-38)", () => {
     }
   });
 
-  it("선택지를 누르면 보낼게요·되돌리기가 뜨고, 5초 전에 되돌리면 보내지 않는다", async () => {
-    const { port, write } = fakePort({ kind: "sent" }, pending);
-    await open({ kind: "run", run: questionRun, tab: "question" }, port);
-    await press(recommendedLabel);
-    expect(undoBar()?.textContent).toContain("보낼게요 — 티켓대로 머지");
-    expect(byLabel("되돌리기")).not.toBeNull();
-    expect(answerRows().every((row) => row.getAttribute("aria-disabled") === "true")).toBe(true);
-    await advance(4_000);
-    await press("되돌리기");
-    expect(undoBar()).toBeNull();
-    await advance(5_000);
-    expect(write).not.toHaveBeenCalled();
-    expect(answerRows().some((row) => row.getAttribute("aria-disabled") === "true")).toBe(false);
-  });
-
-  it("5초가 지나면 답을 한 번 보내고 보낸 답 카드를 맨 위에 둔다", async () => {
+  it("선택지를 누르면 기다리지 않고 바로 한 번 보내고 보낸 답 카드를 맨 위에 둔다", async () => {
     const { port, write } = fakePort({ kind: "sent" }, pending);
     await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press(switchLabel);
-    await advance(4_999);
-    expect(write).not.toHaveBeenCalled();
-    await advance(1);
     expect(write).toHaveBeenCalledExactlyOnceWith(
       questionRun,
       { action: "answer", questionId: "q-1", answer: "스위치 더하기" },
       expect.any(Function),
     );
-    expect(sentStatus()).toBe("보낸 답스위치 더하기러너에 전하는 중");
     expect(undoBar()).toBeNull();
+    expect(byLabel("되돌리기")).toBeNull();
+    expect(sentStatus()).toBe("보낸 답스위치 더하기러너에 전하는 중");
   });
 
-  it("되돌리기 중에 시트를 닫으면 바로 한 번 보낸다", async () => {
+  it("보내는 동안에는 선택지를 끄고 다시 보내지 않는다", async () => {
+    let finish: (outcome: RunWriteOutcome) => void = () => undefined;
     const { port, write } = fakePort({ kind: "sent" }, pending);
-    const { onClose } = await open({ kind: "run", run: questionRun, tab: "question" }, port);
-    await press(recommendedLabel);
-    await press("닫기");
-    expect(onClose).toHaveBeenCalledOnce();
-    expect(write).toHaveBeenCalledOnce();
-    expect(write.mock.calls[0]?.[1]).toEqual({
-      action: "answer",
-      questionId: "q-1",
-      answer: "티켓대로 머지 (추천)",
-    });
-    await advance(10_000);
-    expect(write).toHaveBeenCalledOnce();
-  });
-
-  it("되돌리기 중에 다른 탭으로 가면 바로 한 번 보낸다", async () => {
-    const { port, write } = fakePort({ kind: "sent" }, pending);
+    write.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
     await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press(recommendedLabel);
-    await press("런");
+    expect(answerRows().every((row) => row.getAttribute("aria-disabled") === "true")).toBe(true);
+    await press(switchLabel);
     expect(write).toHaveBeenCalledOnce();
-    await advance(10_000);
+    await act(async () => {
+      finish({ kind: "sent" });
+      await Promise.resolve();
+    });
     expect(write).toHaveBeenCalledOnce();
   });
 
-  it("다르게 답하기를 누르면 그 줄이 사라지고 아래에 입력칸과 취소·보내기가 나오며, 쓴 글을 되돌리기 없이 보낸다", async () => {
+  it("다르게 답하기를 누르면 그 줄이 사라지고 아래에 입력칸과 취소·보내기가 나오며, 쓴 글을 바로 보낸다", async () => {
     const { port, write } = fakePort({ kind: "sent" }, pending);
     await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press("다르게 답하기");
@@ -441,7 +416,6 @@ describe("질문 탭 바로 답하기(GAN-38)", () => {
     await type("직접 쓴 답", "  둘 다 아니에요 ");
     expect(isDisabled("보내기")).toBe(false);
     await press("보내기");
-    expect(undoBar()).toBeNull();
     expect(write).toHaveBeenCalledOnce();
     expect(write.mock.calls[0]?.[1]).toEqual({
       action: "answer",
@@ -492,13 +466,11 @@ describe("질문 탭 바로 답하기(GAN-38)", () => {
     const { port, write } = fakePort({ kind: "refused", reason: "already-answered" }, pending);
     const { onClose } = await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press(recommendedLabel);
-    await advance(5_000);
     const message = "다른 곳에서 이미 답한 질문이에요. 다시 보내지 않아도 돼요.";
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(message);
     expect(announce).toHaveBeenCalledWith(message);
     expect(answerRows().every((row) => row.getAttribute("aria-disabled") === "true")).toBe(true);
     await press(switchLabel);
-    await advance(5_000);
     expect(write).toHaveBeenCalledOnce();
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -508,12 +480,24 @@ describe("질문 탭 바로 답하기(GAN-38)", () => {
     const { port, write } = fakePort({ kind: "failed", cause: "unreachable" }, pending);
     await open({ kind: "run", run: questionRun, tab: "question" }, port);
     await press(recommendedLabel);
-    await advance(5_000);
     expect(announce).toHaveBeenCalledWith("서버에 닿지 않아 보내지 못했어요. 다시 보내 주세요.");
     expect(isDisabled(recommendedLabel)).toBe(false);
     await press(recommendedLabel);
-    await advance(5_000);
     expect(write).toHaveBeenCalledTimes(2);
+  });
+
+  it("직접 쓴 답을 보내지 못하면 입력칸에 그 답을 남기고 오류를 보인다", async () => {
+    const { port, write } = fakePort({ kind: "failed", cause: "unreachable" }, pending);
+    await open({ kind: "run", run: questionRun, tab: "question" }, port);
+    await press("다르게 답하기");
+    await type("직접 쓴 답", "둘 다 아니에요");
+    await press("보내기");
+    expect(write).toHaveBeenCalledOnce();
+    const field = byLabel("직접 쓴 답");
+    expect(field instanceof HTMLTextAreaElement ? field.value : null).toBe("둘 다 아니에요");
+    expect(footer()?.textContent).toContain("서버에 닿지 않아 보내지 못했어요. 다시 보내 주세요.");
+    expect(sentStatus()).toBeNull();
+    expect(isDisabled("보내기")).toBe(false);
   });
 
   it("보내는 동안에는 시트를 닫지 않는다", async () => {
@@ -539,7 +523,6 @@ describe("질문 탭 바로 답하기(GAN-38)", () => {
     await open({ kind: "run", run: questionRun, tab: "question" }, port, true);
     expect(isDisabled(recommendedLabel)).toBe(true);
     await press(recommendedLabel);
-    await advance(5_000);
     expect(write).not.toHaveBeenCalled();
   });
 
@@ -553,7 +536,6 @@ describe("질문 탭 바로 답하기(GAN-38)", () => {
     ]);
     expect(document.body.textContent).toContain("어느 쪽으로 할까요?");
     await press("오른쪽");
-    await advance(5_000);
     expect(write.mock.calls[0]?.[1]).toEqual({
       action: "answer",
       questionId: "q-1",
@@ -602,7 +584,6 @@ describe("보낸 답 전달 상태(GAN-38)", () => {
       .mockResolvedValue({ kind: "ok", value: delivered });
     await open({ kind: "run", run: questionRun, tab: "question" }, { ...fakePort().port, detail });
     await press(recommendedLabel);
-    await advance(5_000);
     expect(sentStatus()).toBe("보낸 답티켓대로 머지러너에 전하는 중");
     await advance(2_000);
     expect(sentStatus()).toBe("보낸 답티켓대로 머지전달됐어요");
@@ -618,7 +599,6 @@ describe("보낸 답 전달 상태(GAN-38)", () => {
       .mockResolvedValue({ kind: "ok", value: answered });
     await open({ kind: "run", run: questionRun, tab: "question" }, { ...fakePort().port, detail });
     await press(recommendedLabel);
-    await advance(5_000);
     await advance(29_000);
     expect(sentStatus()).toBe("보낸 답티켓대로 머지러너에 전하는 중");
     await advance(1_000);
@@ -642,7 +622,6 @@ describe("보낸 답 전달 상태(GAN-38)", () => {
       .mockResolvedValue({ kind: "ok", value: next });
     await open({ kind: "run", run: questionRun, tab: "question" }, { ...fakePort().port, detail });
     await press(recommendedLabel);
-    await advance(5_000);
     expect(sentStatus()).toBeNull();
     expect(answerRows()).toHaveLength(3);
   });
@@ -704,13 +683,11 @@ describe("Human Check 바로 답하기(GAN-38)", () => {
     expect(document.body.textContent).not.toContain("나중에");
   });
 
-  it("확인했어요는 되돌리기를 거쳐 5초 뒤에 메모 없이 confirmed를 보낸다", async () => {
+  it("확인했어요는 누르면 바로 메모 없이 confirmed를 보낸다", async () => {
     const { port, write } = fakePort();
     const { onClose } = await open({ kind: "run", run: checkRun, tab: "question" }, port);
     await press("확인했어요");
-    expect(write).not.toHaveBeenCalled();
-    expect(undoBar()?.textContent).toContain("보낼게요 — 확인했어요");
-    await advance(5_000);
+    expect(undoBar()).toBeNull();
     expect(write).toHaveBeenCalledOnce();
     expect(write.mock.calls[0]?.[1]).toEqual({
       action: "human-check",
@@ -722,17 +699,7 @@ describe("Human Check 바로 답하기(GAN-38)", () => {
     expect(sentStatus()).toContain("보낸 답확인했어요");
   });
 
-  it("확인했어요를 되돌리면 보내지 않고 버튼 둘로 돌아간다", async () => {
-    const { port, write } = fakePort();
-    await open({ kind: "run", run: checkRun, tab: "question" }, port);
-    await press("확인했어요");
-    await press("되돌리기");
-    await advance(5_000);
-    expect(write).not.toHaveBeenCalled();
-    expect(footerLabels()).toEqual(["고쳐 주세요", "확인했어요"]);
-  });
-
-  it("고쳐 주세요는 함께 보낼 말 칸과 취소·보내기를 열고, 메모와 함께 되돌리기 없이 보낸다", async () => {
+  it("고쳐 주세요는 함께 보낼 말 칸과 취소·보내기를 열고, 메모와 함께 바로 보낸다", async () => {
     const { port, write } = fakePort();
     await open({ kind: "run", run: checkRun, tab: "question" }, port);
     await press("고쳐 주세요");
@@ -762,6 +729,135 @@ describe("Human Check 바로 답하기(GAN-38)", () => {
     expect(byLabel("에이전트에게 함께 보낼 말(선택)")).toBeNull();
     expect(footerLabels()).toEqual(["고쳐 주세요", "확인했어요"]);
     expect(write).not.toHaveBeenCalled();
+  });
+
+  const withFields = (
+    fields: Partial<
+      NonNullable<Extract<AppRunDetail["input"], { kind: "human-check" }>["structure"]>
+    >,
+  ): AppRunDetail => ({
+    ...demoRunDetail(checkRun),
+    input: {
+      kind: "human-check",
+      questionId: "q-2",
+      body: "PR #12 머지 확인",
+      answered: false,
+      structure: {
+        headline: "PR #12 머지 확인",
+        rest: ["설정 화면과 알림 연결 이전"],
+        checks: ["설정 화면 캡처 (PR 본문)", "리뷰 지적 2건은 다음 티켓으로"],
+        risk: ["옛 알림 연결 기록을 옮겨요", "revert 뒤 다시 연결"],
+        refs: [
+          {
+            text: "https://github.com/acme/app/pull/12",
+            href: "https://github.com/acme/app/pull/12",
+          },
+          { text: "docs/guide/settings-guide.md", href: null },
+        ],
+        status: ["판정 통과", "필수 CI 5개 통과", "head 1a2b3c4"],
+        effect: ["옛 알림 연결 기록을 옮겨요", "옛 줄을 지워요"],
+        undo: ["revert 뒤 다시 연결"],
+        checkItems: [
+          { text: "설정 화면 캡처", note: "PR 본문" },
+          { text: "리뷰 지적 2건은 다음 티켓으로", note: null },
+        ],
+        ...fields,
+      },
+    },
+  });
+  const testId = (id: string) => document.body.querySelector(`[data-testid="${id}"]`);
+  const PROBLEM_RGB = [colors.problem, colors.problemSoft, colors.problemBorder].map((hex) => {
+    const probe = document.createElement("div");
+    probe.style.color = hex;
+    return probe.style.color;
+  });
+  const usesProblemColor = (element: Element) =>
+    [element, ...element.querySelectorAll("*")].some((node) => {
+      if (!(node instanceof HTMLElement)) return false;
+      const style = getComputedStyle(node);
+      return [style.color, style.backgroundColor, style.borderColor].some((value) =>
+        PROBLEM_RGB.includes(value),
+      );
+    });
+
+  it("새 칸이 있으면 ✓ 줄, 회색 박스, 번호 붙은 확인할 것, 짧은 참고 칩을 차례로 보인다", async () => {
+    await open(
+      { kind: "run", run: checkRun, tab: "question" },
+      fakePort({ kind: "sent" }, withFields({})).port,
+    );
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("PR #12 머지 확인");
+    expect(text).toContain("설정 화면과 알림 연결 이전");
+    const status = byLabel("상태");
+    expect(
+      [...(status?.querySelectorAll('[data-testid="status-result"]') ?? [])].map(
+        (row) => row.textContent,
+      ),
+    ).toEqual(["판정 통과", "필수 CI 5개 통과"]);
+    const commit = status?.querySelector('[data-testid="status-commit"]');
+    expect(commit?.textContent).toBe("#head 1a2b3c4");
+    expect(commit?.querySelector('[aria-hidden="true"]')?.textContent).toBe("#");
+    const notes = testId("human-check-notes");
+    expect(notes?.textContent).toBe(
+      "머지하면옛 알림 연결 기록을 옮겨요 · 옛 줄을 지워요되돌리려면revert 뒤 다시 연결",
+    );
+    if (notes === null) throw new Error("no notes box");
+    expect(usesProblemColor(notes)).toBe(false);
+    expect(testId("human-check-risk")).toBeNull();
+    const checks = byLabel("확인할 것");
+    expect(
+      [...(checks?.querySelectorAll('[role="listitem"]') ?? [])].map((item) =>
+        item.getAttribute("aria-label"),
+      ),
+    ).toEqual(["1. 설정 화면 캡처, PR 본문", "2. 리뷰 지적 2건은 다음 티켓으로"]);
+    expect(checks?.textContent).toBe("1설정 화면 캡처PR 본문2리뷰 지적 2건은 다음 티켓으로");
+    const refs = byLabel("참고");
+    expect(
+      [...(refs?.querySelectorAll('[role="link"]') ?? [])].map((link) => link.textContent),
+    ).toEqual(["PR #12 ↗"]);
+    expect(refs?.textContent).toBe("PR #12 ↗settings-guide.md");
+    expect(text).not.toContain("docs/guide/");
+    expect(text.indexOf("판정 통과")).toBeLessThan(text.indexOf("머지하면"));
+    expect(text.indexOf("되돌리려면")).toBeLessThan(text.indexOf("확인할 것"));
+    expect(text.indexOf("확인할 것")).toBeLessThan(text.indexOf("참고"));
+    expect(footerLabels()).toEqual(["고쳐 주세요", "확인했어요"]);
+  });
+
+  it("참고 칩 링크를 누르면 원래 주소를 연다", async () => {
+    const openURL = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await open(
+      { kind: "run", run: checkRun, tab: "question" },
+      fakePort({ kind: "sent" }, withFields({})).port,
+    );
+    await press("PR #12 ↗");
+    expect(openURL).toHaveBeenCalledWith("https://github.com/acme/app/pull/12");
+  });
+
+  it("새 칸 응답에 옛 Risk만 있으면 회색 박스 안에 한 줄로 보인다", async () => {
+    await open(
+      { kind: "run", run: checkRun, tab: "question" },
+      fakePort(
+        { kind: "sent" },
+        withFields({ risk: ["되돌리기 쉬워요", "PR revert"], effect: [], undo: [], status: [] }),
+      ).port,
+    );
+    const notes = testId("human-check-notes");
+    expect(notes?.textContent).toBe("되돌리기 쉬워요 · PR revert");
+    if (notes === null) throw new Error("no notes box");
+    expect(usesProblemColor(notes)).toBe(false);
+    expect(byLabel("상태")).toBeNull();
+    expect(document.body.textContent).not.toContain("머지하면");
+  });
+
+  it("옛 서버 응답(새 칸 없음)이면 지금처럼 문단과 위험 줄을 보인다", async () => {
+    await open(
+      { kind: "run", run: checkRun, tab: "question" },
+      fakePort({ kind: "sent" }, structured(["하나"])).port,
+    );
+    expect(testId("human-check-risk")?.textContent).toBe("위험 · 되돌리기 쉬워요 · PR revert");
+    expect(testId("human-check-notes")).toBeNull();
+    expect(testId("numbered-list")).toBeNull();
+    expect(byLabel("근거")?.textContent).toContain("docs/plan.md");
   });
 
   it("구조가 없으면 첫 줄을 제목으로, 링크를 눌러 열 수 있게 보인다", async () => {
@@ -829,6 +925,8 @@ describe("Permission 거절(GAN-38)", () => {
     expect(byLabel("취소")).not.toBeNull();
     await type("거절 이유(선택)", "  지금은 안 돼요 ");
     await press("거절 보내기");
+    expect(undoBar()).toBeNull();
+    expect(write).toHaveBeenCalledOnce();
     expect(write.mock.calls[0]?.[1]).toEqual({
       action: "deny",
       promptId: "p-1",
@@ -1000,7 +1098,6 @@ describe("지난 질문(GAN-38)", () => {
         value: [justAnswered, ...demoInputHistory()],
       });
       await press("왼쪽");
-      await advance(5_000);
       await settle();
       expect(world.inputHistory).toHaveBeenCalledTimes(2);
       expect(sentStatus()).toBe("보낸 답왼쪽전달됐어요");
@@ -1075,8 +1172,6 @@ describe("런 시트 세그먼트", () => {
       expect(document.body.querySelector('[data-testid="segment-dot-check"]')).not.toBeNull();
       await press("질문, Human Check를 기다려요");
       await press("확인했어요");
-      expect(document.body.querySelector('[data-testid="segment-dot-check"]')).not.toBeNull();
-      await advance(5_000);
       expect(document.body.querySelector('[data-testid="segment-dot-check"]')).toBeNull();
       expect(tabs()).toEqual(["런", "질문", "PR"]);
     } finally {
@@ -1259,6 +1354,73 @@ describe("시트 높이", () => {
     expect(getComputedStyle(empty).justifyContent).toBe("center");
     expect(getComputedStyle(empty).alignItems).toBe("center");
     expect(getComputedStyle(empty).flexGrow).toBe("1");
+  });
+});
+
+describe("iOS 시스템 시트(GAN-64)", () => {
+  onIos();
+
+  it("런 시트는 중간·큰 높이로 중간에서 열고, 탭을 바꿔도 고른 높이를 지닌다", async () => {
+    await open({ kind: "run", run: failedRun, tab: "run" }, fakePort().port);
+    expect(systemSheet().fitToContents).toBe(false);
+    expect(systemSheet().detents).toEqual(["medium", "large"]);
+    expect(systemSheet().selection).toBe("medium");
+    await act(async () => {
+      systemSheet().selectDetent("large");
+      await Promise.resolve();
+    });
+    for (const tab of ["질문", "PR, PR에 문제가 있어요", "런"]) {
+      await press(tab);
+      expect(systemSheet().selection).toBe("large");
+    }
+  });
+
+  it("런 취소 확인은 내용 높이로 연다", async () => {
+    await open({ kind: "cancel", run: questionRun }, fakePort().port);
+    expect(systemSheet().fitToContents).toBe(true);
+    expect(systemSheet().detents).toBeNull();
+    expect(document.body.textContent).toContain("이 런을 취소할까요?");
+  });
+
+  it("시스템 쪽 닫힘이 onClose를 부른다", async () => {
+    const { onClose } = await open({ kind: "run", run: failedRun, tab: "run" }, fakePort().port);
+    await act(async () => {
+      systemSheet().startSystemClose();
+      await Promise.resolve();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => {
+      systemSheet().finishDismiss();
+      await Promise.resolve();
+    });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("런 시트 위의 취소 확인은 바깥 시트 내용 안에 중첩해 연다", async () => {
+    await open({ kind: "run", run: questionRun, tab: "run" }, fakePort().port);
+    expect(systemSheets()).toBe(1);
+    await press("런 취소");
+    expect(systemSheets()).toBe(2);
+    const [outer, inner] = document.body.querySelectorAll('[data-testid="system-sheet"]');
+    expect(inner !== undefined && outer?.contains(inner)).toBe(true);
+    expect(systemSheet().fitToContents).toBe(true);
+  });
+
+  it("답을 쓰는 중 키보드가 오르면 큰 높이로 올려 보내기 줄을 키보드 위에 둔다", async () => {
+    const keyboard = fakeKeyboard();
+    await open({ kind: "run", run: questionRun, tab: "question" }, fakePort().port);
+    await press("다르게 답하기");
+    await act(async () => {
+      keyboard.emit("keyboardWillShow");
+      await Promise.resolve();
+    });
+    expect(systemSheet().selection).toBe("large");
+    expect(document.body.querySelector('[data-testid="sheet-footer"]')).not.toBeNull();
+    await act(async () => {
+      keyboard.emit("keyboardWillHide");
+      await Promise.resolve();
+    });
+    expect(systemSheet().selection).toBe("medium");
   });
 });
 
@@ -1808,7 +1970,6 @@ describe("응답을 잃은 쓰기", () => {
     const world = confirmingPort();
     await open({ kind: "run", run: checkRun, tab: "question" }, world.port);
     await press("확인했어요");
-    await advance(5_000);
     vi.useRealTimers();
     await world.confirm();
     expect(byLabel("보냈는지 확인 중이에요")).not.toBeNull();

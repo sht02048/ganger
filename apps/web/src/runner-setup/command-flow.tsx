@@ -22,14 +22,15 @@ import { useTranslations } from "use-intl";
 import type { StartEnrollmentResult } from "@ganger/app/runner-setup/enrollment";
 import type { RunnerId } from "@ganger/core";
 import { browserClipboard, copyText } from "../settings/clipboard";
+import { useNow } from "../format/use-now";
 import {
+  ENROLLMENT_TICK_MS,
   Registered,
   UnavailableNotice,
   WaitingRow,
   enrollmentStatus,
   remainingLabel,
   useEnrollment,
-  useNow,
   useRegisteredFocus,
 } from "./enrollment";
 import type { EnrollmentActions } from "./enrollment";
@@ -62,7 +63,7 @@ export function CommandFlow({
   const tp = useTranslations("runnerSetup.command.problem");
   const { state, start, renewed } = useEnrollment(actions, actions.startEnrollment);
   const waiting = state.kind === "issued" && state.view.state === "waiting";
-  const now = useNow(waiting);
+  const now = useNow(waiting, ENROLLMENT_TICK_MS);
   const { left, expired, registered, failed } = enrollmentStatus(state, now);
   const openRunnerRef = useRegisteredFocus(registered, onRegistered);
   const newCommand = () => {

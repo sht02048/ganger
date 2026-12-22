@@ -39,14 +39,23 @@
     "assignmentBlocked": "러너 확인 항목이 깨져 새 할당에서 빠졌어요.",
     "full": "꽉 찼어요.",
     "fullWaiting": "꽉 찼어요. 런 {count}개가 자리를 기다려요.",
+    "fullWaitingHere": "꽉 찼어요. 런 {count}개가 자리를 기다리고, 그중 {here}개가 이 Workspace 런이에요.",
+    "over": "자리보다 {count}개 더 돌아요.",
     "free": "{free}자리가 비어 있어요.",
+    "freeLimited": "{free}자리가 비었지만 {providers} 한도라 {waits} 받아요.",
+    "limitWait": "{provider} 런은 {duration} 뒤",
+    "providerSeparator": "·",
+    "waitSeparator": ", ",
     "withPushBlocked": "저장소 {count}개는 push가 안 돼 맡기지 않아요. {capacity}"
   },
   "panel": {
     "label": "고른 러너",
     "empty": "러너를 고르면 여기에 자세히 보여요.",
-    "checkedLabel": "마지막으로 확인한 때",
+    "checkedLabel": "마지막으로 연결을 확인한 때",
     "neverChecked": "아직 확인하지 않았어요",
+    "lastReachedLabel": "오케스트레이터가 이 러너에 마지막으로 닿은 때",
+    "lastReached": "{duration} 전",
+    "lastReachedUnknown": "마지막으로 닿은 때를 몰라요",
     "fix": {
       "brokenTitle": "{name} 항목이 깨졌어요",
       "pushImpact": "{projects} 티켓은 이 러너에 맡기지 않아요. 다른 저장소 티켓은 그대로 맡겨요.",
@@ -76,7 +85,7 @@
       "requested": "확인을 요청했어요. 결과가 오면 이 패널을 다시 그려요.",
       "done": "다시 확인했어요.",
       "failed": "확인을 요청하지 못했어요. 잠시 뒤 다시 눌러 주세요.",
-      "silent": "2분이 지나도 결과가 오지 않았어요. worker가 돌고 있는지 확인하고 다시 확인해 주세요."
+      "silent": "2분이 지나도 결과가 오지 않았어요. 오케스트레이터가 돌고 있는지 본 뒤 다시 확인해 주세요."
     },
     "capacity": "자리",
     "queuedWaiting": "이 러너를 기다리는 Queued 런 {count} · {keys}",

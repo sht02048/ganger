@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import {
+  Actions,
   ArrowUpRightIcon,
   Button,
   ChevronRightIcon,
@@ -26,7 +27,7 @@ import {
 } from "@ganger/ui";
 import type { PillStatus } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode, RefObject } from "react";
 import { useTranslations } from "use-intl";
 import { LabeledTime } from "../format/labeled-time";
@@ -43,7 +44,9 @@ import { QuestionAnswer } from "../question/question-answer";
 import { isPlainLinkClick } from "../navigation/in-app-links";
 import { runTicketHref } from "../run-ticket-href";
 import type { SheetMode } from "./run-card";
-import { RunKey, cardStatus, runHref, ticketHref, useRunText } from "./run-text";
+import { RunKey, cardStatus, href, runHref, useRunText } from "./run-text";
+import { PanelFailedRunContext } from "../failed-run/panel-failed-run-context";
+import { ConfirmDanger } from "../run-detail/confirm-danger";
 import type { AnswerInput, ControlInput, DenyInput, HumanCheckInput } from "./home-screen";
 import { answerRejection, denyRejection } from "./rejection";
 import { PrTabContent } from "./sheet-pr-tab";
@@ -56,6 +59,7 @@ import {
 } from "./sheet-input-history";
 import type { InputHistoryLoader, SharedInputHistoryLoader } from "./sheet-input-history";
 import { RunTimeline } from "./sheet-timeline";
+import { RUN_LOG_HASH } from "../navigation/back-target";
 import type { PanelTimelineLoader } from "./sheet-timeline";
 import { hadInput, prTabDot, questionTabDot, sheetTabs } from "./sheet-tabs";
 import type { SheetTab } from "./sheet-tabs";
@@ -111,6 +115,8 @@ export type SheetSent = "answered" | "confirmed" | "changes-requested" | "denied
 
 export type ClearTodoHandler = (runId: HomeRun["id"]) => Promise<void>;
 
+export type CancelRunHandler = (runId: HomeRun["id"]) => Promise<void>;
+
 export type SheetSentHandler = (run: HomeRun, sent: SheetSent) => void;
 
 export interface DetailLink {
@@ -135,6 +141,7 @@ export function RunSheet({
   onLoadInputHistory,
   onLoadTimeline,
   onClearTodo,
+  onCancel,
   detailLink,
 }: {
   target: SheetTarget | null;
@@ -153,6 +160,7 @@ export function RunSheet({
   onLoadInputHistory: InputHistoryLoader;
   onLoadTimeline: PanelTimelineLoader;
   onClearTodo: ClearTodoHandler;
+  onCancel: CancelRunHandler;
   detailLink?: DetailLink | undefined;
 }) {
   const t = useTranslations("home.sheet");
@@ -200,6 +208,7 @@ export function RunSheet({
                   onSent={onSent}
                   onControl={onControl}
                   onClearTodo={onClearTodo}
+                  onCancel={onCancel}
                   detailLink={detailLink}
                 />
               </TabPanel>
@@ -237,6 +246,8 @@ function QuestionTab({ run }: { run: HomeRun }) {
   const t = useTranslations("home.sheet");
   const asked = hadInput(run);
   const dot = questionTabDot(run);
+  const permission = run.state === "waiting-for-input" && run.input?.kind === "permission";
+  const dotLabel = dot === "answer" && permission ? "permission" : dot;
   return (
     <Tab
       value="question"
@@ -245,7 +256,9 @@ function QuestionTab({ run }: { run: HomeRun }) {
         label: asked ? t("tabs.question") : t("tabs.questionNone"),
         dim: !asked,
       }}
-      {...(dot === null ? {} : { dot: { state: dot, label: t(`questionDot.${dot}`) } })}
+      {...(dot === null || dotLabel === null
+        ? {}
+        : { dot: { state: dot, label: t(`questionDot.${dotLabel}`) } })}
     />
   );
 }
@@ -286,7 +299,9 @@ export function SheetStatus({ run, status }: { run: HomeRun; status: PillStatus 
           ? null
           : t("since.waiting", { elapsed: elapsed(run.waitingMs) });
       case "disconnected":
-        return null;
+        return run.unreachableMs === null
+          ? null
+          : t("since.unreachable", { elapsed: elapsed(run.unreachableMs) });
       case "ended":
         return (
           <LabeledTime dateTime={run.endedAt} label={t("since.endedLabel")}>
@@ -311,6 +326,7 @@ function RunTabContent({
   onSent,
   onControl,
   onClearTodo,
+  onCancel,
   detailLink,
 }: {
   run: HomeRun;
@@ -320,6 +336,7 @@ function RunTabContent({
   onSent: SheetSentHandler;
   onControl: SheetControl;
   onClearTodo: ClearTodoHandler;
+  onCancel: CancelRunHandler;
   detailLink: DetailLink | undefined;
 }) {
   return (
@@ -328,12 +345,18 @@ function RunTabContent({
         <RunLinks run={run} detailLink={detailLink} />
         <RunSummary run={run} />
       </div>
-      <RunTimeline run={run} active={active} onLoad={onLoadTimeline} />
+      <RunTimeline
+        run={run}
+        active={active}
+        onLoad={onLoadTimeline}
+        logHref={`${detailLink?.href(run) ?? runHref(run)}#${RUN_LOG_HASH}`}
+      />
       <RunAction
         run={run}
         tagged={tagged}
         onControl={onControl}
         onClearTodo={onClearTodo}
+        onCancel={onCancel}
         onSent={onSent}
       />
     </div>
@@ -535,31 +558,113 @@ function RunAction({
   tagged,
   onControl,
   onClearTodo,
+  onCancel,
   onSent,
 }: {
   run: HomeRun;
   tagged: boolean;
   onControl: SheetControl;
   onClearTodo: ClearTodoHandler;
+  onCancel: CancelRunHandler;
   onSent: SheetSentHandler;
 }) {
   if (run.state === "running" || run.state === "paused")
-    return <ControlBlock run={run} onControl={onControl} />;
-  if (run.state === "ended" && tagged && run.summary === "failed")
-    return <FailedActions key={run.id} run={run} onClearTodo={onClearTodo} onSent={onSent} />;
+    return <ControlBlock key={run.id} run={run} onControl={onControl} onCancel={onCancel} />;
+  if (run.state === "disconnected")
+    return <DisconnectedActions key={run.id} run={run} onCancel={onCancel} />;
+  if (run.state === "ended" && run.summary === "failed")
+    return (
+      <FailedActions
+        key={run.id}
+        run={run}
+        tagged={tagged}
+        onClearTodo={onClearTodo}
+        onSent={onSent}
+      />
+    );
   return null;
+}
+
+function CancelRun({
+  run,
+  onCancel,
+  focusAfter,
+}: {
+  run: HomeRun;
+  onCancel: CancelRunHandler;
+  focusAfter: () => void;
+}) {
+  const t = useTranslations("run.cancel");
+  return (
+    <div data-cancel-run="" {...stylex.props(styles.cancel)}>
+      <ConfirmDanger
+        messages="run.cancel"
+        {...(run.state === "disconnected" ? { body: t("bodyDisconnected") } : {})}
+        pending={run.cancelling}
+        onConfirm={() => onCancel(run.id)}
+        focusAfter={focusAfter}
+      />
+    </div>
+  );
+}
+
+function useCancellingText(): (run: HomeRun) => string | null {
+  const t = useTranslations("home.sheet");
+  return (run) => {
+    if (!run.cancelling) return null;
+    return t(run.state === "disconnected" ? "cancellingDisconnected" : "cancelling");
+  };
+}
+
+function focusPanelTitle(inside: HTMLElement | null): void {
+  inside
+    ?.closest('[role="dialog"]')
+    ?.querySelector<HTMLElement>("[data-sheet-title]")
+    ?.focus({ focusVisible: false });
+}
+
+function DisconnectedActions({ run, onCancel }: { run: HomeRun; onCancel: CancelRunHandler }) {
+  const t = useTranslations("home.sheet");
+  const cancellingText = useCancellingText();
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  return (
+    <div data-run-actions="" {...stylex.props(styles.controlGroup)}>
+      <Text variant="ui" as="p" ref={statusRef} role="status" tone="muted" reserveLine>
+        {cancellingText(run)}
+      </Text>
+      <div {...stylex.props(styles.controlBelowStatus)}>
+        <Actions placement="end">
+          <CancelRun
+            run={run}
+            onCancel={onCancel}
+            focusAfter={() => focusPanelTitle(statusRef.current)}
+          />
+          <a
+            href={href("/runners", { ws: run.workspace.id })}
+            data-variant="secondary"
+            {...stylex.props(...buttonStyles("secondary"), styles.link)}
+          >
+            {t("viewRunners")}
+          </a>
+        </Actions>
+      </div>
+    </div>
+  );
 }
 
 function FailedActions({
   run,
+  tagged,
   onClearTodo,
   onSent,
 }: {
   run: HomeRun;
+  tagged: boolean;
   onClearTodo: ClearTodoHandler;
   onSent: SheetSentHandler;
 }) {
   const t = useTranslations("home.sheet");
+  const Retry = useContext(PanelFailedRunContext);
   const statusRef = useRef<HTMLParagraphElement>(null);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -579,26 +684,36 @@ function FailedActions({
       },
     );
   };
+  const clearButton = (
+    <Button
+      variant="secondary"
+      busy={{ active: sending, label: t("clearingTodo") }}
+      onClick={clear}
+    >
+      {t("clearTodo")}
+    </Button>
+  );
   return (
-    <div {...stylex.props(styles.controlGroup)}>
+    <div data-run-actions="" {...stylex.props(styles.controlGroup)}>
       <Text variant="ui" as="p" ref={statusRef} role="status" tabIndex={-1} tone="problem">
         {failed ? t("clearTodoFailed") : null}
       </Text>
-      <div {...stylex.props(styles.actionRow, failed && styles.controlBelowStatus)}>
-        <a
-          href={ticketHref(run)}
-          data-variant="secondary"
-          {...stylex.props(...buttonStyles("secondary"))}
-        >
-          {t("retry")}
-        </a>
-        <Button
-          variant="secondary"
-          busy={{ active: sending, label: t("clearingTodo") }}
-          onClick={clear}
-        >
-          {t("clearTodo")}
-        </Button>
+      <div {...stylex.props(failed && styles.controlBelowStatus)}>
+        {Retry === null ? (
+          tagged ? (
+            <Actions placement="end">{clearButton}</Actions>
+          ) : null
+        ) : (
+          <Retry
+            run={run}
+            leading={tagged ? clearButton : null}
+            focusFallback={() =>
+              focusPanelTitle(
+                statusRef.current ?? document.querySelector<HTMLElement>("[data-sheet-title]"),
+              )
+            }
+          />
+        )}
       </div>
     </div>
   );
@@ -636,18 +751,41 @@ export function useSheetControl(
   };
 }
 
-function ControlBlock({ run, onControl }: { run: HomeRun; onControl: SheetControl }) {
+function ControlBlock({
+  run,
+  onControl,
+  onCancel,
+}: {
+  run: HomeRun;
+  onControl: SheetControl;
+  onCancel: CancelRunHandler;
+}) {
   const t = useTranslations("home");
   const domain = useTranslations("domain");
+  const cancellingText = useCancellingText();
   const statusRef = useRef<HTMLParagraphElement>(null);
+  const controlRef = useRef<HTMLButtonElement>(null);
   const [sending, setSending] = useState(false);
   const [rejected, setRejected] = useState(false);
+  const [sent, setSent] = useState<RunControl | null>(null);
   const control = run.control;
   const available = availableRunControl(run.state, run.cancelling, control);
+  const requested = !run.cancelling && control?.status === "pending" ? control.control : null;
+  const shown = available ?? requested;
+  useEffect(() => {
+    if (sent !== null && control?.status === "failed") setSent(null);
+  }, [sent, control?.status]);
+  useEffect(() => {
+    if (sent === null || available === null || available === sent) return;
+    setSent(null);
+    const active = document.activeElement;
+    if (active === statusRef.current || active === null || active === document.body) {
+      controlRef.current?.focus({ focusVisible: false });
+    }
+  }, [sent, available]);
   const pending =
-    control?.status === "pending"
-      ? t(control.control === "pause" ? "card.pausing" : "card.resuming")
-      : null;
+    cancellingText(run) ??
+    (requested === null ? null : t(requested === "pause" ? "card.pausing" : "card.resuming"));
   const failure = rejected
     ? t("card.requestFailed")
     : control?.status === "failed"
@@ -656,38 +794,57 @@ function ControlBlock({ run, onControl }: { run: HomeRun; onControl: SheetContro
         })
       : null;
   return (
-    <div {...stylex.props(styles.controlGroup)}>
+    <div data-run-actions="" {...stylex.props(styles.controlGroup)}>
       <Text
         variant="ui"
         as="p"
         ref={statusRef}
         role="status"
-        tabIndex={-1}
+        reserveLine
         {...(failure === null ? { tone: "muted" as const } : { tone: "problem" as const })}
       >
         {failure ?? pending}
       </Text>
-      {available === null ? null : (
-        <div {...stylex.props((failure ?? pending) !== null && styles.controlBelowStatus)}>
-          <Button
-            variant={available === "resume" ? "primary" : "secondary"}
-            aria-disabled={sending}
-            aria-busy={sending}
-            onClick={() => {
-              if (sending) return;
-              setSending(true);
-              setRejected(false);
-              void onControl(run, available, () => statusRef.current?.focus())
-                .then((reached) => setRejected(!reached))
-                .finally(() => setSending(false));
-            }}
-          >
-            {t(available === "resume" ? "card.resume" : "card.pause")}
-          </Button>
-        </div>
-      )}
+      <div {...stylex.props(styles.controlBelowStatus)}>
+        <Actions placement="end">
+          <CancelRun
+            run={run}
+            onCancel={onCancel}
+            focusAfter={() => focusPanelTitle(statusRef.current)}
+          />
+          {shown === null ? null : (
+            <Button
+              ref={controlRef}
+              variant={shown === "resume" ? "primary" : "secondary"}
+              busy={{
+                active: sending || requested !== null,
+                label: t(shown === "resume" ? "card.resuming" : "card.pausing"),
+              }}
+              onClick={() => {
+                if (sending || available === null) return;
+                setSending(true);
+                setRejected(false);
+                void onControl(run, available, () => keepFocusOn(controlRef.current))
+                  .then((reached) => {
+                    setRejected(!reached);
+                    if (reached) setSent(available);
+                  })
+                  .finally(() => setSending(false));
+              }}
+            >
+              {t(shown === "resume" ? "card.resume" : "card.pause")}
+            </Button>
+          )}
+        </Actions>
+      </div>
     </div>
   );
+}
+
+function keepFocusOn(button: HTMLButtonElement | null): void {
+  const active = document.activeElement;
+  if (active !== null && active !== document.body && active.isConnected) return;
+  button?.focus({ focusVisible: false });
 }
 
 function useRejectionFocus(rejected: boolean) {
@@ -807,6 +964,7 @@ function HumanCheckBlock({
         <ResultText resultRef={resultRef}>{t("answered")}</ResultText>
       ) : (
         <HumanCheckAnswer
+          placement="panel"
           body={check.body}
           onSend={async (decision, note) => {
             try {
@@ -870,7 +1028,11 @@ function DenyBlock({
       }}
     >
       <CodeBlock>{permission.detail}</CodeBlock>
-      <Text variant="body">{t("allowOnRunner")}</Text>
+      <Text variant="body">
+        {run.runner === null
+          ? t("allowOnAnyRunner")
+          : t("allowOnRunner", { runner: run.runner.name })}
+      </Text>
       <Field
         label={t("reasonLabel")}
         description={t("reasonDescription")}
@@ -879,8 +1041,8 @@ function DenyBlock({
         <Input name="reason" value={reason} onValueChange={setReason} autoComplete="off" />
       </Field>
       <div {...stylex.props(styles.foot)}>
-        <Button variant="danger" type="submit" disabled={sending}>
-          {sending ? t("denying") : t("send")}
+        <Button variant="danger" type="submit" busy={{ active: sending, label: t("denying") }}>
+          {reason.trim() === "" ? t("sendWithoutReason") : t("send")}
         </Button>
       </div>
     </form>
@@ -898,9 +1060,9 @@ const styles = stylex.create({
   },
   empty: { display: "flex", flexDirection: "column", gap: space.s1 },
   block: { display: "flex", flexDirection: "column", gap: space.s3, minWidth: 0 },
-  controlGroup: { display: "flex", flexDirection: "column", alignItems: "flex-start", minWidth: 0 },
+  controlGroup: { display: "flex", flexDirection: "column", minWidth: 0 },
   controlBelowStatus: { paddingTop: space.s2 },
-  actionRow: { display: "flex", flexWrap: "wrap", gap: space.s2 },
+  cancel: { display: "flex", flexDirection: "column", gap: space.s1, marginInlineEnd: "auto" },
   foot: { display: "flex", justifyContent: "flex-end", gap: space.s3 },
   result: { outline: "none" },
   top: { display: "flex", flexDirection: "column", gap: space.s3, minWidth: 0 },

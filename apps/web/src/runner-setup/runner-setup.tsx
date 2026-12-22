@@ -6,6 +6,7 @@ import {
   Checklist,
   ChecklistItem,
   Chip,
+  ChipSwatch,
   DefinitionItem,
   DefinitionList,
   NumberedList,
@@ -15,7 +16,6 @@ import {
   Text,
   TextLink,
   VisuallyHidden,
-  buttonStyles,
   focusStyles,
 } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
@@ -29,6 +29,8 @@ import type { RunnerId } from "@ganger/core";
 import { AppFlow } from "./app-flow";
 import type { AppFlowActions } from "./app-flow";
 import { CommandFlow } from "./command-flow";
+import { useNow } from "../format/use-now";
+import { ENROLLMENT_TICK_MS } from "./enrollment";
 import type { CommandFlowActions } from "./command-flow";
 
 export interface RunnerSetupActions extends CommandFlowActions, AppFlowActions {
@@ -122,15 +124,14 @@ function useFocusOnSwitch(open: boolean) {
   return { titleRef, linkRef };
 }
 
-export function canOpenSharingSettings(userAgent: string, hostname: string): boolean {
-  const loopback = hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
-  return loopback && /\bElectron\//.test(userAgent);
+export function canOpenSharingSettings(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
 }
 
 function useCanOpenSharing(): boolean {
   const [can, setCan] = useState(false);
   useEffect(() => {
-    setCan(canOpenSharingSettings(navigator.userAgent, window.location.hostname));
+    setCan(canOpenSharingSettings(window.location.hostname));
   }, []);
   return can;
 }
@@ -138,7 +139,7 @@ function useCanOpenSharing(): boolean {
 type StatusState =
   | { kind: "loading" }
   | { kind: "failed" }
-  | { kind: "ready"; status: ThisMacStatus };
+  | { kind: "ready"; status: ThisMacStatus; readAt: number };
 
 function useThisMacStatus(
   read: RunnerSetupActions["thisMacStatus"],
@@ -155,7 +156,7 @@ function useThisMacStatus(
       read().then(
         (status) => {
           if (!alive) return;
-          setState({ kind: "ready", status });
+          setState({ kind: "ready", status, readAt: Date.now() });
           if (pollRef.current(status)) timer = setTimeout(load, STATUS_POLL_MS);
         },
         () => {
@@ -179,6 +180,7 @@ export function RunnerSetup({
   onOpenRunner,
   onRegistered,
   primary,
+  chooserInCard = false,
 }: {
   actions: RunnerSetupActions;
   manualForm: ReactNode;
@@ -186,6 +188,7 @@ export function RunnerSetup({
   onOpenRunner?: (runnerId: RunnerId) => void;
   onRegistered?: (runnerId: RunnerId) => void;
   primary: boolean;
+  chooserInCard?: boolean;
 }) {
   const [choice, setChoice] = useState<SetupChoice>("thisMac");
   const [flow, setFlow] = useState<SetupChoice | null>(null);
@@ -240,6 +243,7 @@ export function RunnerSetup({
       ) : flow === "thisMac" && status.kind === "ready" ? (
         <ThisMacFlow
           status={status.status}
+          readAt={status.readAt}
           actions={actions}
           titleRef={flowTitle}
           onBack={() => setFlow(null)}
@@ -249,20 +253,26 @@ export function RunnerSetup({
           {...(onRegistered === undefined ? {} : { onRegistered })}
         />
       ) : (
-        <Chooser
-          name={status.kind === "ready" ? status.status.name : null}
-          ready={status.kind === "ready" || choice !== "thisMac"}
-          choice={choice}
-          onChoose={setChoice}
-          continueRef={continueRef}
-          primary={primary}
-          onContinue={() => setFlow(choice)}
-          direct={direct}
-          directLinkRef={directFocus.linkRef}
-        />
+        <ChooserFrame inCard={chooserInCard}>
+          <Chooser
+            name={status.kind === "ready" ? status.status.name : null}
+            ready={status.kind === "ready" || choice !== "thisMac"}
+            choice={choice}
+            onChoose={setChoice}
+            continueRef={continueRef}
+            primary={primary}
+            onContinue={() => setFlow(choice)}
+            direct={direct}
+            directLinkRef={directFocus.linkRef}
+          />
+        </ChooserFrame>
       )}
     </div>
   );
+}
+
+function ChooserFrame({ inCard, children }: { inCard: boolean; children: ReactNode }) {
+  return inCard ? <Card>{children}</Card> : children;
 }
 
 function DirectEntryView({
@@ -279,6 +289,7 @@ function DirectEntryView({
     <div {...stylex.props(styles.stack)}>
       <span>
         <TextLink
+          standalone
           href={direct.closeHref}
           tone="quiet"
           onClick={(event) => followLink(event, () => direct.onChange(false))}
@@ -384,9 +395,15 @@ function Chooser({
         <Text variant="title" id={questionId}>
           {t("choose.question")}
         </Text>
-        <span aria-hidden {...stylex.props(styles.inline)}>
-          <Chip tone="accent">{t("choose.you")}</Chip>
-          <Chip>{t("choose.ganger")}</Chip>
+        <span aria-hidden data-step-legend="" {...stylex.props(styles.inline)}>
+          <span {...stylex.props(styles.legendItem)}>
+            <ChipSwatch tone="accent" />
+            <Text variant="meta">{t("choose.you")}</Text>
+          </span>
+          <span {...stylex.props(styles.legendItem)}>
+            <ChipSwatch />
+            <Text variant="meta">{t("choose.ganger")}</Text>
+          </span>
         </span>
       </div>
       <RadioGroup labelledBy={questionId}>
@@ -421,25 +438,27 @@ function Chooser({
         })}
       </RadioGroup>
       <div {...stylex.props(styles.actionRow)}>
-        <Button
-          ref={continueRef}
-          variant={primary ? "primary" : "secondary"}
-          disabled={!ready}
-          onClick={onContinue}
-        >
-          {t("choose.continue")}
-        </Button>
         <span {...stylex.props(styles.inline)}>
           <Text variant="meta">{t("choose.directHint")}</Text>
           <TextLink
             ref={directLinkRef}
             href={direct.openHref}
-            tone="action"
+            tone="quiet"
             onClick={(event) => followLink(event, () => direct.onChange(true))}
           >
             {t("choose.directLink")}
             <span aria-hidden>→</span>
           </TextLink>
+        </span>
+        <span {...stylex.props(styles.actionEnd)}>
+          <Button
+            ref={continueRef}
+            variant={primary ? "primary" : "secondary"}
+            disabled={!ready}
+            onClick={onContinue}
+          >
+            {t("choose.continue")}
+          </Button>
         </span>
       </div>
     </div>
@@ -486,6 +505,7 @@ function initialRows(): Record<FlowStep, StepRow> {
 
 function ThisMacFlow({
   status,
+  readAt,
   actions,
   titleRef,
   onBack,
@@ -495,6 +515,7 @@ function ThisMacFlow({
   onRegistered,
 }: {
   status: ThisMacStatus;
+  readAt: number;
   actions: RunnerSetupActions;
   titleRef: RefObject<HTMLSpanElement | null>;
   onBack: () => void;
@@ -514,6 +535,7 @@ function ThisMacFlow({
   }, [registeredId]);
   const running = useRef(false);
   const ready = status.remoteLogin && status.orcaPath !== null;
+  const waitingForRemoteLogin = !status.remoteLogin && status.orcaPath !== null;
 
   const runFrom = useCallback(
     async (start: number) => {
@@ -582,9 +604,11 @@ function ThisMacFlow({
           </ChecklistItem>
           <ChecklistItem
             done={status.remoteLogin}
+            running={waitingForRemoteLogin}
             label={status.remoteLogin ? t("state.done") : t("state.waiting")}
           >
             {status.remoteLogin ? t("remoteLoginOn") : t("remoteLoginTitle")}
+            {waitingForRemoteLogin ? <LastChecked readAt={readAt} /> : null}
           </ChecklistItem>
         </Checklist>
         {status.orcaPath === null ? (
@@ -595,11 +619,11 @@ function ThisMacFlow({
             </Actions>
           </div>
         ) : status.remoteLogin ? null : (
-          <RemoteLoginGuide account={status.account} primary={primary} />
+          <RemoteLoginGuide account={status.account} />
         )}
         <StepRows rows={rows} />
         {failedAt === -1 ? null : (
-          <Actions>
+          <Actions placement="end">
             <Button
               variant={primary ? "primary" : "secondary"}
               onClick={() => {
@@ -631,7 +655,10 @@ function ThisMacFlow({
               ? ""
               : t("stopped", { step: t(`step.${FLOW_STEPS[failedAt] ?? "key"}`) })}
         </Text>
-        <Actions>
+        <Actions placement="end">
+          <Button onClick={onBack} disabled={started && !registered && failedAt === -1}>
+            {t("back")}
+          </Button>
           {registeredId !== null && onOpenRunner !== undefined ? (
             <Button
               ref={openRunnerRef}
@@ -641,16 +668,24 @@ function ThisMacFlow({
               {t("openRunner", { name: status.name })}
             </Button>
           ) : null}
-          <Button onClick={onBack} disabled={started && !registered && failedAt === -1}>
-            {t("back")}
-          </Button>
         </Actions>
       </div>
     </Card>
   );
 }
 
-function RemoteLoginGuide({ account, primary }: { account: string; primary: boolean }) {
+function LastChecked({ readAt }: { readAt: number }) {
+  const t = useTranslations("runnerSetup.thisMac");
+  const now = useNow(true, ENROLLMENT_TICK_MS);
+  const seconds = now === null ? 0 : Math.max(0, Math.floor((now - readAt) / 1000));
+  return (
+    <Text variant="meta" numeric>
+      {t("checking")} · {t("lastChecked", { seconds })}
+    </Text>
+  );
+}
+
+function RemoteLoginGuide({ account }: { account: string }) {
   const t = useTranslations("runnerSetup.thisMac");
   const canOpen = useCanOpenSharing();
   return (
@@ -664,17 +699,12 @@ function RemoteLoginGuide({ account, primary }: { account: string; primary: bool
         ]}
       />
       {canOpen ? (
-        <Actions>
-          <a
-            href={SHARING_SETTINGS_URL}
-            target="_blank"
-            rel="noreferrer"
-            data-variant={primary ? "primary" : "secondary"}
-            {...stylex.props(...buttonStyles(primary ? "primary" : "secondary"))}
-          >
+        <span>
+          <TextLink href={SHARING_SETTINGS_URL} tone="action">
             {t("openSharing")}
-          </a>
-        </Actions>
+            <span aria-hidden>→</span>
+          </TextLink>
+        </span>
       ) : null}
       <Text variant="meta" role="status">
         {t("waiting")}
@@ -749,6 +779,7 @@ const styles = stylex.create({
     gap: space.s3,
   },
   inline: { display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: space.s2 },
+  legendItem: { display: "inline-flex", alignItems: "center", gap: space.px6 },
   optionBody: { display: "flex", flexDirection: "column", gap: space.s1, minWidth: 0 },
   chipRow: {
     display: "flex",
@@ -776,4 +807,5 @@ const styles = stylex.create({
     gap: space.s3,
   },
   rowText: { display: "flex", flexDirection: "column", gap: space.px2, minWidth: 0 },
+  actionEnd: { marginInlineStart: "auto" },
 });

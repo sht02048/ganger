@@ -1,4 +1,4 @@
-import { bundlePushId, eventPushId } from "@ganger/api";
+import { bundlePushId, eventPushId, notificationKindReaches } from "@ganger/api";
 import type { PushData } from "@ganger/api";
 import {
   deviceGroupOfKind,
@@ -72,7 +72,11 @@ export interface PlannedPush {
 }
 
 function allows(device: PushDevice, kind: NotificationEventKind): boolean {
-  return device.enabled && device.groups[deviceGroupOfKind(kind)];
+  return (
+    device.enabled &&
+    device.groups[deviceGroupOfKind(kind)] &&
+    notificationKindReaches(kind, device.contractVersion)
+  );
 }
 
 function reminds(kind: NotificationEventKind): boolean {

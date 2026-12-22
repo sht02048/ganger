@@ -1,3 +1,4 @@
+import type { RevivalSignal } from "@ganger/core";
 import type { HomeRun, InputWait } from "../home/model.js";
 import { questionSummary } from "../question.js";
 import { calendarDay } from "../time-zone.js";
@@ -99,6 +100,19 @@ export function humanCheckContent(
 
 export function failedContent(run: EndedRun, report: string | null): NotificationContent {
   return content(run, failedBody(run, report));
+}
+
+export function lateSignalContent(input: {
+  ticketTitle: string | null;
+  fromNumber: number;
+  signal: RevivalSignal;
+}): NotificationContent {
+  return {
+    ticketTitle: present(input.ticketTitle),
+    body: clampNotificationBody(
+      `${m.lateSignal.title(input.fromNumber)}${m.separator}${m.lateSignal.signals[input.signal]}\n${m.lateSignal.advice}`,
+    ),
+  };
 }
 
 export function disconnectedContent(run: HomeRun): NotificationContent {

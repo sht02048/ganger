@@ -26,6 +26,7 @@
     "waiting-for-input": "Waiting for Input",
     "failed": "Failed",
     "disconnected": "Disconnected",
+    "late-signal": "늦은 신호",
     "runner-issue": "Runner Issue",
     "offline": "Offline",
     "running": "Running",
@@ -224,6 +225,7 @@
       "waiting-for-input": "Waiting for Input",
       "failed": "Failed",
       "disconnected": "Disconnected",
+      "late-signal": "늦은 신호",
       "runner-offline": "Offline",
       "runner-auth": "Runner Issue",
       "runner-usage-limit": "Runner Issue",
@@ -275,6 +277,7 @@
     "demo": "데모",
     "emptyPreview": "빈 화면 미리 보기",
     "version": "앱 버전",
+    "versionWithInstalled": "{running} (설치 빌드 {installed})",
     "privacyPolicy": "개인정보 처리방침",
     "privacyPolicyFailed": "처리방침을 열지 못했어요. 잠시 뒤 다시 해 주세요.",
     "connectionLive": "연결했어요",
@@ -446,13 +449,8 @@
         "withNote": "{answer} — {note}"
       },
       "otherPlaceholder": "에이전트에게 보낼 답",
-      "rowHint": "누르면 5초 뒤에 보내요",
-      "cancel": "취소",
-      "undo": {
-        "label": "보낼게요 — {answer}",
-        "action": "되돌리기",
-        "seconds": "{seconds}초"
-      }
+      "rowHint": "누르면 바로 보내요",
+      "cancel": "취소"
     },
     "humanCheck": {
       "noteLabel": "에이전트에게 함께 보낼 말(선택)",
@@ -593,7 +591,18 @@
     "humanCheck": {
       "checks": "확인할 것",
       "refs": "근거",
-      "riskLine": "위험 · {risk}"
+      "riskLine": "위험 · {risk}",
+      "status": "상태",
+      "effect": "머지하면",
+      "undo": "되돌리려면",
+      "notes": "참고",
+      "linkRef": "{name} ↗",
+      "refName": {
+        "pullRequest": "PR #{number}",
+        "issue": "Issue #{number}",
+        "ciRun": "CI 실행 기록",
+        "commit": "커밋 {sha}"
+      }
     },
     "prDot": "PR에 문제가 있어요",
     "ticketCard": {

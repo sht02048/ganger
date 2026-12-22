@@ -1,8 +1,9 @@
 import type { RunId, RunnerId, TicketKey } from "@ganger/core";
-import { and, asc, desc, eq, gt, gte, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import { inTransaction } from "./database.js";
 import type { Database } from "./database.js";
 import type { WorkspaceId } from "./ids.js";
+import { NOTIFICATION_EVENT_KINDS } from "./notification-events-model.js";
 import type { NotificationEventKind } from "./notification-events-model.js";
 import { notificationEvents, notificationSequence } from "./schema.js";
 
@@ -203,11 +204,18 @@ export function listResolvedNotificationEvents(
   db: Database,
   since: Date,
   limit: number,
+  kinds: ReadonlyArray<NotificationEventKind> = NOTIFICATION_EVENT_KINDS,
 ): StoredNotificationEvent[] {
   return db
     .select()
     .from(notificationEvents)
-    .where(and(isNotNull(notificationEvents.resolvedAt), gte(notificationEvents.resolvedAt, since)))
+    .where(
+      and(
+        isNotNull(notificationEvents.resolvedAt),
+        gte(notificationEvents.resolvedAt, since),
+        inArray(notificationEvents.kind, [...kinds]),
+      ),
+    )
     .orderBy(desc(notificationEvents.resolvedAt), desc(notificationEvents.id))
     .limit(limit)
     .all()

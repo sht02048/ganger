@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import {
   Button,
   Card,
+  ChangeFade,
   MotionList,
   MotionScope,
   PILL_STATUSES,
@@ -56,6 +57,7 @@ export function MotionSection() {
         </MotionScope>
         <TimelineDemo />
         <PillDemo />
+        <ChangeFadeDemo />
       </Section>
     </div>
   );
@@ -71,11 +73,17 @@ function BoardDemo() {
   const [filterKey, setFilterKey] = useState(0);
   const [boardShown, setBoardShown] = useState(true);
   const [highlight, setHighlight] = useState(true);
+  const [grownId, setGrownId] = useState<number | null>(null);
 
   const renderCard = (id: number) => (
     <div data-motion-card={id}>
       <Card padding="compact">
         <Text variant="ui">{t("card", { id })}</Text>
+        {grownId === id ? (
+          <Text variant="ui" as="p" tone="muted">
+            {t("grownDetail")}
+          </Text>
+        ) : null}
       </Card>
     </div>
   );
@@ -140,6 +148,13 @@ function BoardDemo() {
           {t("reorder")}
         </Button>
         <Button onClick={() => setBoard(moveBurst)}>{t("burst")}</Button>
+        <Button
+          onClick={() =>
+            setGrownId((current) => (current === null ? (board.queued[0] ?? null) : null))
+          }
+        >
+          {t("grow")}
+        </Button>
         <Button onClick={() => setFilterKey((current) => current + 1)}>{t("resetList")}</Button>
         <Button onClick={() => setBoardShown((current) => !current)}>{t("toggleBoard")}</Button>
         <Button onClick={() => setHighlight((current) => !current)}>{t("toggleHighlight")}</Button>
@@ -188,6 +203,23 @@ function PillDemo() {
           {statusName(status)}
         </StatusPill>
         <Button onClick={() => setIndex((current) => current + 1)}>{t("nextStatus")}</Button>
+      </div>
+    </div>
+  );
+}
+
+function ChangeFadeDemo() {
+  const t = useTranslations("ds.motionDemo");
+  const [count, setCount] = useState(0);
+  return (
+    <div {...stylex.props(styles.demo)}>
+      <div {...stylex.props(styles.actions)}>
+        <ChangeFade changeKey={String(count)}>
+          <Text variant="ui" numeric>
+            {t("fadeValue", { count })}
+          </Text>
+        </ChangeFade>
+        <Button onClick={() => setCount((current) => current + 1)}>{t("nextValue")}</Button>
       </div>
     </div>
   );

@@ -18,6 +18,7 @@ const base = {
   workspace: { id: "ws-1", name: "Payments" },
   runner: { name: "acme-runner", online: true },
   agent: "claude",
+  repo: "acme-web",
   waitMs: 0,
   executionMs: null,
   pullRequest: null,
@@ -158,18 +159,25 @@ describe("v1 알림 모아보기", () => {
     });
   });
 
-  it("답한 질문도 처리할 일이면 세고, 입력을 모르는 기다림은 기본 문장을 싣는다", () => {
+  it("입력을 모르는 기다림은 기본 문장을 싣는다", () => {
+    const result = overview({ page: page([waiting("acme-2", null, 2)]) });
+    expect(result.todoCount).toBe(1);
+    expect(result.todo.map(({ kind, line }) => [kind, line])).toEqual([
+      ["waiting-for-input", "에이전트가 입력을 기다려요"],
+    ]);
+  });
+
+  it("답했거나 거절해 전달만 남은 런은 처리할 일 수와 목록에서 뺀다(GAN-68)", () => {
     const result = overview({
       page: page([
         waiting("acme-1", { ...question, answered: true }, 1),
-        waiting("acme-2", null, 2),
+        waiting("acme-2", { kind: "human-check", questionId: "hc", body: "", answered: true }, 2),
+        waiting("acme-3", { kind: "permission", promptId: "p", detail: "rm", denied: true }, 3),
+        waiting("acme-4", question, 4),
       ]),
     });
-    expect(result.todoCount).toBe(2);
-    expect(result.todo.map(({ kind, line }) => [kind, line])).toEqual([
-      ["question", "같은 이벤트 ID가 두 번 오면 무시할까요?"],
-      ["waiting-for-input", "에이전트가 입력을 기다려요"],
-    ]);
+    expect(result.todoCount).toBe(1);
+    expect(result.todo.map(({ run }) => run.ticketKey)).toEqual(["ACME-4"]);
   });
 
   it("러너에는 열린 러너 알림 사건만 최신순으로 내용과 함께 싣는다", () => {

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { SaveStatus } from "./components/save-status";
 import { sectionScrollTop } from "./components/settings-layout";
 
 import {
@@ -22,6 +23,8 @@ import {
   InfoTip,
   SectionNav,
   SettingsGroup,
+  ChoiceList,
+  ChoiceRow,
   SettingsLayout,
   SettingsLinkRow,
   SettingsNav,
@@ -160,6 +163,7 @@ describe("아이콘(GAN-33)", () => {
     ["PermissionIcon", icons.PermissionIcon, "shield"],
     ["GroupedViewIcon", icons.GroupedViewIcon, "list-tree"],
     ["FlatViewIcon", icons.FlatViewIcon, "align-justify"],
+    ["AllWorkspacesIcon", icons.AllWorkspacesIcon, "layers"],
     ["AlertIcon", icons.AlertIcon, "circle-alert"],
     ["ArrowUpRightIcon", icons.ArrowUpRightIcon, "arrow-up-right"],
   ] as const)("%s 은 화면 읽기에서 숨은 Lucide 아이콘을 그린다", (_, Icon, name) => {
@@ -169,7 +173,7 @@ describe("아이콘(GAN-33)", () => {
   });
 
   it("공용 아이콘을 빠짐없이 확인한다", () => {
-    expect(Object.keys(icons)).toHaveLength(20);
+    expect(Object.keys(icons)).toHaveLength(22);
   });
 
   it("16px 격자였던 아이콘은 화면에서 1.5px 선이고 24px 격자였던 아이콘은 선 2 다", () => {
@@ -795,6 +799,30 @@ describe("서버 렌더", () => {
     expect(html).not.toContain("지울까요?");
   });
 
+  it("Tooltip 은 silent 이면 트리거에 툴팁 내용을 설명(aria-describedby)으로 잇지 않는다(GAN-148)", () => {
+    const linked = renderToString(
+      <Tooltip content="Tracker" render={<button type="button" />}>
+        Tracker
+      </Tooltip>,
+    );
+    expect(linked).toMatch(/<button [^>]*aria-describedby="[^"]+-content"/);
+    for (const html of [
+      renderToString(
+        <Tooltip content="Tracker" silent render={<button type="button" />}>
+          Tracker
+        </Tooltip>,
+      ),
+      renderToString(
+        <Tooltip content="Tracker" silent>
+          Tracker
+        </Tooltip>,
+      ),
+    ]) {
+      expect(html).toMatch(/<button [^>]*aria-describedby=""/);
+      expect(html).toContain('role="tooltip"');
+    }
+  });
+
   it("Tooltip 의 render 는 링크를 트리거로 쓰고, shortcut 은 aria-keyshortcuts 와 키 표시를 더한다(0102)", () => {
     const html = renderToString(
       <Tooltip content="Runs" labelsTrigger shortcut="Mod+3" render={<a href="/runs" />}>
@@ -858,7 +886,7 @@ describe("서버 렌더", () => {
     expect(html).toMatch(/<p[^>]*>확인해 주세요<\/p>/);
   });
 
-  it("KanbanColumn headLink 는 제목과 개수를 접근 이름 있는 링크로 감싸고 없으면 링크가 없다(티켓 0186)", () => {
+  it("KanbanColumn headLink 는 제목·개수·숨긴 › 를 접근 이름 있는 링크로 감싸고 없으면 링크가 없다(티켓 0186, GAN-122)", () => {
     const linked = renderToString(
       <KanbanColumn
         title="Done"
@@ -870,7 +898,7 @@ describe("서버 렌더", () => {
       </KanbanColumn>,
     );
     expect(linked).toMatch(
-      /<a href="\/runs\?view=all" aria-label="Done 18, Runs에서 보기"[^>]*><h2[^>]*>Done<\/h2><span[^>]*>18<\/span><\/a>/,
+      /<a href="\/runs\?view=all" aria-label="Done 18, Runs에서 보기"[^>]*><h2[^>]*>Done<\/h2><span[^>]*>18<\/span><span aria-hidden="true" data-head-chevron=""[^>]*><svg[^>]*lucide-chevron-right[\s\S]*?<\/span><\/a>/,
     );
     expect(linked.indexOf("메모")).toBeGreaterThan(linked.indexOf("</a>"));
     const plain = renderToString(
@@ -879,6 +907,7 @@ describe("서버 렌더", () => {
       </KanbanColumn>,
     );
     expect(plain).not.toContain("<a ");
+    expect(plain).not.toContain("data-head-chevron");
   });
 
   it("KanbanColumn focusRef 를 주면 링크 없는 제목만 코드로 포커스를 받을 수 있다(티켓 0193)", () => {
@@ -1739,6 +1768,18 @@ describe("새 컴포넌트(티켓 0073)", () => {
     expect(plain).not.toContain("<button");
   });
 
+  it("ProblemCallout 의 actionsPlacement end 는 행동을 글 묶음 다음 같은 줄 끝에 둔다", () => {
+    const html = renderToString(
+      <ProblemCallout title="실패" actions={<Button>다시 맡기기</Button>} actionsPlacement="end">
+        다시 맡길 수 있어요.
+      </ProblemCallout>,
+    );
+    expect(html).toContain('data-callout-actions="end"');
+    expect(html.indexOf("다시 맡길 수 있어요.")).toBeLessThan(html.indexOf("data-callout-actions"));
+    const below = renderToString(<ProblemCallout title="실패" actions={<Button>확인</Button>} />);
+    expect(below).toContain('data-callout-actions="below"');
+  });
+
   it("StatTile 은 뜻으로 이름 붙은 묶음이고, 비교 줄은 좋아짐·나빠짐에 따라 색이 다르다", () => {
     const tile = (trend?: "better" | "worse") =>
       renderToString(
@@ -1856,7 +1897,7 @@ describe("설정 한 페이지 부품(티켓 0119)", () => {
     expect(html.match(/>Acme</g)).toHaveLength(2);
   });
 
-  it("SettingsFieldRow 는 보기에서 라벨·값·동작과 상태 칸을 그리고, 바꾸는 중에는 같은 줄을 폼으로 바꿔 라벨을 입력칸에 잇는다", () => {
+  it("SettingsFieldRow 는 보기에서 라벨·값·동작과 상태 칸을 그리고, 바꿀 수 있는 줄은 펼치고 접어도 같은 폼으로 남아 라벨을 입력칸에 잇는다(GAN-141 N1)", () => {
     const closed = renderToString(
       <SettingsFieldRow
         id="name-row"
@@ -1871,6 +1912,18 @@ describe("설정 한 페이지 부품(티켓 0119)", () => {
     expect(closed).not.toContain("data-editing");
     expect(closed).toMatch(/role="status"[^>]*>저장했어요</);
     expect(closed).toContain(">Acme<");
+
+    const closedEditable = renderToString(
+      <SettingsFieldRow
+        id="name-row"
+        label="이름"
+        value="Acme"
+        action={<Button>바꾸기</Button>}
+        onSubmit={() => {}}
+      />,
+    );
+    expect(closedEditable).toMatch(/^<form noValidate="" id="name-row" class=/);
+    expect(closedEditable).not.toContain("data-editing");
 
     const open = renderToString(
       <SettingsFieldRow
@@ -2307,5 +2360,73 @@ describe("지나온 일 부품(GAN-44)", () => {
   it("LinearMark 와 ArrowUpRightIcon 은 읽지 않는 그림이다", () => {
     expect(renderToString(<LinearMark />)).toContain('aria-hidden="true"');
     expect(renderToString(<ArrowUpRightIcon />)).toContain("lucide-arrow-up-right");
+  });
+});
+
+describe("ChoiceList(GAN-66)", () => {
+  const choices = (selected: string) =>
+    renderToString(
+      <ChoiceList>
+        <ChoiceRow
+          label="저장소"
+          value="acme/web"
+          aside="기본"
+          warning="지금 시작할 수 있는 러너가 없어요"
+          options={[
+            { value: "web", label: "acme/web" },
+            { value: "api", label: "acme/api", aside: "라벨 api" },
+            { value: "auth", label: "acme/auth", aside: "push가 막혔어요", disabled: true },
+          ]}
+          selected={selected}
+          onSelect={() => {}}
+        />
+      </ChoiceList>,
+    );
+
+  it("줄은 펼침 영역을 가리키는 button 이고, 펼침 영역은 줄 라벨로 이름 붙은 radiogroup 이다", () => {
+    const html = choices("web");
+    const row = /<button[^>]*aria-expanded="false"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(row).toContain('type="button"');
+    const panelId = /aria-controls="([^"]+)"/.exec(row)?.[1] ?? "";
+    const panel = new RegExp(`<div[^>]*id="${panelId}"[^>]*>`).exec(html)?.[0] ?? "";
+    expect(panel).toContain('role="radiogroup"');
+    expect(panel).toContain("inert");
+    const labelId = /aria-labelledby="([^"]+)"/.exec(panel)?.[1] ?? "";
+    expect(new RegExp(`id="${labelId}"[^>]*>저장소<`).test(html)).toBe(true);
+    expect(html).toContain("지금 시작할 수 있는 러너가 없어요");
+  });
+
+  it("골라진 항목만 aria-checked=true 이고 고를 수 없는 항목은 disabled 다", () => {
+    const radios = [...choices("api").matchAll(/<button[^>]*role="radio"[^>]*>/g)].map((m) => m[0]);
+    expect(radios).toHaveLength(3);
+    expect(radios.map((radio) => radio.includes('aria-checked="true"'))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect(radios.map((radio) => /\sdisabled=""/.test(radio))).toEqual([false, false, true]);
+    expect(radios.map((radio) => /tabindex="0"/.test(radio))).toEqual([false, true, false]);
+  });
+});
+
+describe("SaveStatus 자리 잡기(GAN-141 N4)", () => {
+  const labels = { saving: "저장하는 중…", saved: "저장했어요", reverted: "되돌렸어요" };
+
+  it("reserveWidth 면 모든 상태 글과 note 만큼 자리를 잡고, 글은 의사 요소에만 둬 화면 글로 읽히지 않는다", () => {
+    const html = renderToString(
+      <SaveStatus state="idle" labels={labels} live reserveWidth note="저장 전" />,
+    );
+    for (const text of [...Object.values(labels), "저장 전"]) {
+      expect(html).toContain(`data-reserve="${text}"`);
+    }
+    expect(html.match(/aria-hidden="true"/g)).toHaveLength(4);
+    expect(html).toMatch(/role="status"[^>]*>저장 전</);
+    expect(html.replace(/data-reserve="[^"]*"/g, "").match(/저장했어요/g)).toBeNull();
+  });
+
+  it("note 가 없으면 지금 상태 글을 보이고, reserveWidth 가 없으면 자리 칸을 그리지 않는다", () => {
+    const html = renderToString(<SaveStatus state="saving" labels={labels} live />);
+    expect(html).not.toContain("data-reserve");
+    expect(html).toMatch(/role="status"[^>]*>저장하는 중…</);
   });
 });

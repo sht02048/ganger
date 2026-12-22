@@ -9,11 +9,11 @@ import {
   DEFAULT_ENDED_DAYS,
   DEFAULT_RUN_LIST_VIEW,
   pickBoardConditions,
-  runBoardDaysSchema,
   runListViewOf,
   runListViewSearchSchema,
 } from "@ganger/app/runs/board";
-import type { RunBoardDays, RunListView } from "@ganger/app/runs/board";
+import type { RunListView } from "@ganger/app/runs/board";
+import type { StatsPeriodDays } from "@ganger/app/stats/model";
 import { runConditionsSearch } from "@ganger/app/runs/conditions";
 import { homeMessages } from "../../home/messages";
 import { useDashboardActions } from "../../home/mutations";
@@ -43,12 +43,10 @@ const screenMessages = { ...homeMessages, ...runsMessages };
 export const Route = createFileRoute("/_app/runs")({
   errorComponent: ScreenError,
   validateSearch: z.object({
-    f: z.literal("failed").optional().catch(undefined),
     view: runListViewSearchSchema.optional().catch(undefined),
     sel: z.string().optional(),
     ended: z.number().int().min(1).max(MAX_ENDED_RUNS).optional().catch(undefined),
     ...runConditionsSearch,
-    days: runBoardDaysSchema.optional().catch(undefined),
   }),
   beforeLoad: ({ search, context }) => {
     const target = allViewRedirect(
@@ -70,7 +68,6 @@ export const Route = createFileRoute("/_app/runs")({
     list: {
       ended: search.ended,
       view: runListViewOf(search.view),
-      ...(search.f === undefined ? {} : { failedOnly: true }),
       ...pickBoardConditions(search),
     },
   }),
@@ -123,7 +120,7 @@ function RunsRoute() {
   const panelActions = useDashboardActions();
   const narrow = (change: {
     view?: RunListView | undefined;
-    days?: RunBoardDays | undefined;
+    days?: StatsPeriodDays | undefined;
     runner?: string | undefined;
   }) => {
     void navigate({
@@ -151,7 +148,6 @@ function RunsRoute() {
                       sel: undefined,
                       ended: undefined,
                       view: undefined,
-                      f: undefined,
                       project: undefined,
                       agent: undefined,
                     }),

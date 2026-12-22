@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import {
   Card,
+  ChangeFade,
   FailureBar,
   NoticeLayout,
   OutcomeSwatch,
@@ -24,7 +25,6 @@ import type { WorkspacePick } from "../shell/workspace-picker";
 import {
   PR_STATE_ORDER,
   STATS_DIMENSIONS,
-  STATS_PERIOD_DAYS,
   successRate,
   successRateChange,
 } from "@ganger/app/stats/model";
@@ -37,6 +37,7 @@ import type {
   StatsSummary,
 } from "@ganger/app/stats/model";
 import { BreakdownTable, isPlainClick } from "./breakdown-table";
+import { PeriodPicker } from "./period-picker";
 import { ThroughputChart } from "./throughput-chart";
 
 export interface StatsScreenProps {
@@ -108,61 +109,53 @@ function StatsView({
                 to: dayLabel(page.period.lastDay).long,
               })}
             </Text>
-            <SegmentedTabs<`${StatsPeriodDays}`>
-              value={`${days}`}
-              onValueChange={(next) => {
-                const picked = STATS_PERIOD_DAYS.find((d) => `${d}` === next);
-                if (picked !== undefined) onPeriodChange(picked);
-              }}
-              label={t("period.label")}
-              items={STATS_PERIOD_DAYS.map((d) => ({
-                value: `${d}` as const,
-                label: t("period.option", { days: d }),
-              }))}
-            />
+            <PeriodPicker days={days} onChange={onPeriodChange} />
           </div>
-          <Figures total={page.total} previous={page.previous} days={days} />
-          <div {...stylex.props(styles.charts)}>
-            <Card label={t("throughput.title")}>
-              <div {...stylex.props(styles.chartFrame)}>
+          <ChangeFade changeKey={`${days}`}>
+            <Figures total={page.total} previous={page.previous} days={days} />
+            <div {...stylex.props(styles.charts)}>
+              <Card label={t("throughput.title")}>
+                <div {...stylex.props(styles.chartFrame)}>
+                  <Section
+                    title={t("throughput.title")}
+                    titleRole="heading"
+                    note={page.total.runs === 0 ? undefined : <Legend placement="head" />}
+                  >
+                    {page.total.runs === 0 ? null : <Legend placement="body" />}
+                    <ThroughputChart daily={page.daily} days={days} />
+                  </Section>
+                </div>
+              </Card>
+              <Card label={t("failures.title")}>
                 <Section
-                  title={t("throughput.title")}
+                  title={t("failures.title")}
                   titleRole="heading"
-                  note={page.total.runs === 0 ? undefined : <Legend placement="head" />}
+                  count={page.total.outcomes.failed}
                 >
-                  {page.total.runs === 0 ? null : <Legend placement="body" />}
-                  <ThroughputChart daily={page.daily} days={days} />
+                  {page.total.failureReasons.length === 0 ? (
+                    <Text variant="meta">{t("failures.empty")}</Text>
+                  ) : (
+                    <FailureReasons reasons={page.total.failureReasons} />
+                  )}
+                  {page.total.outcomes.failed === 0 || failedRunsHref === undefined ? null : (
+                    <div {...stylex.props(styles.failedRuns)}>
+                      <TextLink
+                        standalone
+                        href={failedRunsHref(days)}
+                        onClick={(event) => {
+                          if (onOpenFailedRuns === undefined || !isPlainClick(event)) return;
+                          event.preventDefault();
+                          onOpenFailedRuns(days);
+                        }}
+                      >
+                        {t("failures.openRuns")}
+                      </TextLink>
+                    </div>
+                  )}
                 </Section>
-              </div>
-            </Card>
-            <Card label={t("failures.title")}>
-              <Section
-                title={t("failures.title")}
-                titleRole="heading"
-                count={page.total.outcomes.failed}
-              >
-                {page.total.failureReasons.length === 0 ? (
-                  <Text variant="meta">{t("failures.empty")}</Text>
-                ) : (
-                  <FailureReasons reasons={page.total.failureReasons} />
-                )}
-                {page.total.outcomes.failed === 0 || failedRunsHref === undefined ? null : (
-                  <div {...stylex.props(styles.failedRuns)}>
-                    <TextLink
-                      href={failedRunsHref(days)}
-                      onClick={(event) => {
-                        if (onOpenFailedRuns === undefined || !isPlainClick(event)) return;
-                        event.preventDefault();
-                        onOpenFailedRuns(days);
-                      }}
-                    >
-                      {t("failures.openRuns")}
-                    </TextLink>
-                  </div>
-                )}
-              </Section>
-            </Card>
-          </div>
+              </Card>
+            </div>
+          </ChangeFade>
           <div {...stylex.props(styles.breakdownSection)}>
             <Section title={t("dimension.title")} titleRole="heading">
               <Breakdown
@@ -225,6 +218,7 @@ function Figures({
   days: number;
 }) {
   const t = useTranslations("stats");
+  const domain = useTranslations("domain");
   const { duration } = useTime();
   const percentText = usePercentText();
   const change = successRateChange(total, previous);
@@ -253,7 +247,7 @@ function Figures({
         {...(trend === undefined ? {} : { trend })}
       />
       <StatTile
-        label={t("figures.prMerged")}
+        label={domain("prMerged")}
         value={total.prMerged}
         detail={t("figures.prMergedDetail")}
       />
@@ -383,7 +377,7 @@ const styles = stylex.create({
     paddingInline: { default: space.s8, [breakpoints.narrowScreen]: space.s4 },
     paddingBottom: space.s10,
   },
-  frame: { containerType: "inline-size", maxWidth: size.statsPageWidth },
+  frame: { containerType: "inline-size" },
   period: {
     display: "flex",
     flexWrap: "wrap",

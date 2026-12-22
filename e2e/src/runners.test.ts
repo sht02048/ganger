@@ -31,7 +31,9 @@ import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
+import runnerSetup from "../../apps/web/messages/ko/runnerSetup.json" with { type: "json" };
 import runners from "../../apps/web/messages/ko/runners.json" with { type: "json" };
+import runsJson from "../../apps/web/messages/ko/runs.json" with { type: "json" };
 import { connection, fakeKind, trackerProject, workspaceId } from "./browser/fixtures.js";
 import { startWebServer } from "./web-server.js";
 
@@ -201,6 +203,138 @@ describe("Runners 목록 + 패널(브라우저, 0057·0071)", () => {
     expect(await panel.getByRole("button", { name: runners.panel.checking }).isDisabled()).toBe(
       true,
     );
+  });
+});
+
+describe("Runners 다듬기(브라우저, GAN-125)", () => {
+  it("패널의 'Runs에서 보기'는 누르는 영역이 글자 폭이고 높이 24px 이상이다(E5)", async (context) => {
+    const page = await openPage(context.task.name, { width: 1280, height: 800 });
+    await page.goto(`/runners?ws=${workspaceId}&sel=${longRunner}`);
+    await hydrated(page);
+
+    const panel = page.getByRole("region", { name: runners.panel.label });
+    const box = await panel.getByRole("link", { name: runners.panel.viewRuns }).evaluate((link) => {
+      const range = document.createRange();
+      range.selectNodeContents(link);
+      return {
+        link: link.getBoundingClientRect().width,
+        text: range.getBoundingClientRect().width,
+        height: link.getBoundingClientRect().height,
+        parent: link.parentElement?.getBoundingClientRect().width ?? 0,
+      };
+    });
+    expect(box.link).toBeCloseTo(box.text, 0);
+    expect(box.link).toBeLessThan(box.parent);
+    expect(box.height).toBeGreaterThanOrEqual(24);
+  });
+
+  it("'Runs에서 보기'로 연 Runs 는 러너 조건 칩 줄 없이 러너 고르기 칸 하나로 조건을 보이고, 툴바 y가 다른 진입과 같다(GAN-146 S5)", async (context) => {
+    const page = await openPage(context.task.name, { width: 1280, height: 800 });
+    const toolbarTop = async () =>
+      (await page.getByRole("tablist", { name: runsJson.views.label }).boundingBox())?.y ??
+      Number.NaN;
+    await page.goto(`/runs?ws=${workspaceId}`);
+    await hydrated(page);
+    const plainTop = await toolbarTop();
+
+    await page.goto(`/runners?ws=${workspaceId}&sel=${longRunner}`);
+    await hydrated(page);
+    await page
+      .getByRole("region", { name: runners.panel.label })
+      .getByRole("link", { name: runners.panel.viewRuns })
+      .click();
+    await page.waitForURL(/\/runs\?/);
+    await hydrated(page);
+    expect(new URL(page.url()).searchParams.get("runner")).toBe(longRunner);
+    await expect
+      .poll(() => page.getByRole("combobox", { name: runsJson.list.runnerLabel }).textContent())
+      .toContain(longRunnerName);
+    expect(await page.getByRole("group", { name: runsJson.conditions.label }).count()).toBe(0);
+    expect(Math.abs((await toolbarTop()) - plainTop)).toBeLessThanOrEqual(1);
+  });
+
+  it("900px에서 행의 문제 문장이 말줄임 없이 보인다(E9)", async (context) => {
+    const page = await openPage(context.task.name, { width: 900, height: 800 });
+    await page.goto(`/runners?ws=${workspaceId}&sel=${selectedRunner}`);
+    await hydrated(page);
+
+    const row = page.getByRole("option").filter({ has: page.locator(`#runner-${selectedRunner}`) });
+    const sentence = row.locator("[data-runner-sentence] > *");
+    expect(await sentence.textContent()).toBe(runners.row.offline);
+    const layout = await sentence.evaluate((node) => ({
+      textOverflow: getComputedStyle(node).textOverflow,
+      clipped: node.scrollWidth > node.clientWidth + 1,
+    }));
+    expect(layout).toEqual({ textOverflow: "clip", clipped: false });
+  });
+
+  it("900px에서 행의 문제 문장이 자리·사용량 열과 겹치지 않는다(GAN-140 M3)", async (context) => {
+    const page = await openPage(context.task.name, { width: 900, height: 800 });
+    await page.goto(`/runners?ws=${workspaceId}&sel=${selectedRunner}`);
+    await hydrated(page);
+
+    const row = page.getByRole("option").filter({ has: page.locator(`#runner-${selectedRunner}`) });
+    const boxes = await row.locator('[data-columns="responsive"]').evaluate((grid) => {
+      const sentence = grid.querySelector("[data-runner-sentence] > *");
+      if (sentence === null) throw new Error("runner sentence not found");
+      const range = document.createRange();
+      range.selectNodeContents(sentence);
+      const text = [...range.getClientRects()].map((rect) => ({
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+      }));
+      const cells = [...grid.children].slice(1, 3).map((cell) => {
+        const rect = cell.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+      });
+      return { text, cells };
+    });
+    expect(boxes.text.length).toBeGreaterThan(0);
+    const overlaps = boxes.text.flatMap((line) =>
+      boxes.cells.filter(
+        (cell) =>
+          line.left < cell.right - 1 &&
+          cell.left < line.right - 1 &&
+          line.top < cell.bottom - 1 &&
+          cell.top < line.bottom - 1,
+      ),
+    );
+    expect({ overlaps, boxes }).toMatchObject({ overlaps: [] });
+  });
+
+  it("러너 추가 패널은 열면 제목에 포커스하고, 이 방법으로 계속이 주 버튼, 주소 직접 입력은 보조 링크, 범례는 누를 수 없는 글이다(E8)", async (context) => {
+    const page = await openPage(context.task.name, { width: 1280, height: 900 });
+    await page.goto(`/runners?ws=${workspaceId}`);
+    await hydrated(page);
+
+    await page.getByRole("link", { name: runners.add, exact: true }).click();
+    const title = page.locator("[data-add-runner-title]");
+    await expect.poll(() => title.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(await title.textContent()).toBe(runners.add);
+
+    const panel = page.getByRole("region", { name: runners.add });
+    const proceed = panel.getByRole("button", { name: runnerSetup.choose.continue });
+    expect(await proceed.getAttribute("data-variant")).toBe("primary");
+    expect(
+      await page.getByRole("link", { name: runners.add, exact: true }).getAttribute("data-variant"),
+    ).toBe("secondary");
+    const direct = panel.getByRole("link", { name: runnerSetup.choose.directLink });
+    const look = await direct.evaluate((link) => ({
+      weight: getComputedStyle(link).fontWeight,
+      underline: getComputedStyle(link).textDecorationLine,
+    }));
+    expect(look).toEqual({ weight: "400", underline: "none" });
+    const legend = panel.locator("[data-step-legend]");
+    expect(await legend.locator("[data-chip-swatch]").count()).toBe(2);
+    expect(
+      await legend.evaluate((node) =>
+        [...node.querySelectorAll("*")].some(
+          (child) => getComputedStyle(child).borderRadius !== "0px" && child.textContent !== "",
+        ),
+      ),
+    ).toBe(false);
   });
 });
 

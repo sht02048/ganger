@@ -27,6 +27,8 @@ import { okOrThrow, rejectionReasonOf, toMutationError } from "../../query/mutat
 import { loadRouteQuery } from "../../query/route-query";
 import { requestRunnerCheckNow } from "../../server/settings-functions";
 import { ScreenError } from "../../shell/screen-error";
+import { useShell } from "../../shell/shell-query";
+import { resolveWorkspace } from "@ganger/app/shell/model";
 
 const t = createTranslator({
   locale: defaultLocale,
@@ -57,6 +59,7 @@ function RunnersRoute() {
   const { data: page } = useSuspenseQuery(runnersQuery);
   const search = Route.useSearch();
   const { sel, ws } = search;
+  const shownWorkspace = resolveWorkspace(useShell().workspaces, ws);
   const navigate = Route.useNavigate();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -124,6 +127,7 @@ function RunnersRoute() {
         page={page}
         selectedId={sel}
         ws={ws}
+        workspaceId={shownWorkspace.kind === "one" ? shownWorkspace.workspace.id : undefined}
         onSelect={select}
         actions={actions}
         setup={
@@ -132,7 +136,7 @@ function RunnersRoute() {
             manualForm={<RunnerForm runner={null} actions={addActions} primary={false} direct />}
             direct={direct}
             onOpenRunner={select}
-            primary={false}
+            primary
           />
         }
         renderGuard={(guard) => <NavigationGuard {...guard} />}

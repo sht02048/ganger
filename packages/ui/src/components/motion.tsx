@@ -302,8 +302,15 @@ class MotionEngine {
     const quiet = reduced || changes.count > MOTION_BURST_LIMIT;
     this.hideCrossedLeavers(settled, changes);
     for (const list of settled) this.playPresence(list, changes, quiet);
-    const moving = settled.filter((list) => changedLists.has(list.id));
-    return this.playMoves(moving, changes, first, firstListBoxes, reduced, insideViewTransition);
+    return this.playMoves(
+      settled,
+      changedLists,
+      changes,
+      first,
+      firstListBoxes,
+      reduced,
+      insideViewTransition,
+    );
   }
 
   private releaseReturnedRows(): void {
@@ -485,6 +492,7 @@ class MotionEngine {
 
   private playMoves(
     lists: readonly ListHandle[],
+    reordered: ReadonlySet<string>,
     changes: MotionChanges,
     first: ReadonlyMap<string, DOMRect>,
     firstListBoxes: ReadonlyMap<string, DOMRect>,
@@ -508,11 +516,13 @@ class MotionEngine {
       const listDx =
         listFrom !== undefined && listTo !== undefined ? listFrom.left - listTo.left : 0;
       const listDy = listFrom !== undefined && listTo !== undefined ? listFrom.top - listTo.top : 0;
+      const resizedOnly = !reordered.has(list.id);
       for (const row of list.rows) {
         if (row.leaving) continue;
         const parts = list.parts.get(row.key);
         const from = first.get(row.key);
         if (parts === undefined || from === undefined) continue;
+        if (resizedOnly && this.moves.has(row.key)) continue;
         this.moves.get(row.key)?.cancel();
         this.moves.delete(row.key);
         const to = parts.inner.getBoundingClientRect();
@@ -521,6 +531,7 @@ class MotionEngine {
         const dx = from.left - to.left - (crossed ? 0 : listDx);
         const dy = from.top - to.top - (crossed ? 0 : listDy);
         const shifted = Math.abs(dx) > MOVE_THRESHOLD || Math.abs(dy) > MOVE_THRESHOLD;
+        if (resizedOnly && Math.abs(dx) > MOVE_THRESHOLD) continue;
         if (!shifted && !crossed) continue;
         const style = chooseMoveStyle({
           changeCount: changes.count,
@@ -554,6 +565,7 @@ class MotionEngine {
       return true;
     }
 
+    const quiet = reduced || changes.count > MOTION_BURST_LIMIT;
     const duration = motionTokenMs(this.moveToken());
     const easing = motionTokenEasing(motion.easeMove);
     for (const move of planned) {
@@ -566,6 +578,7 @@ class MotionEngine {
             easing: motionTokenEasing(motion.easeOut),
           },
         );
+        if (move.crossed && move.highlight && !quiet) this.playArrival(move.parts);
         continue;
       }
       const animation = move.parts.inner.animate(
@@ -619,6 +632,36 @@ export function useMotionMove(): (update: () => void) => void {
       else engine.runMove(update);
     },
     [engine],
+  );
+}
+
+export const CHANGE_FADE_FROM_OPACITY = 0.4;
+
+export interface ChangeFadeProps {
+  changeKey: string;
+  children: ReactNode;
+}
+
+export function ChangeFade({ changeKey, children }: ChangeFadeProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const shownKey = useRef(changeKey);
+  useLayoutEffect(() => {
+    if (shownKey.current === changeKey) return;
+    shownKey.current = changeKey;
+    const element = ref.current;
+    if (element === null || typeof element.animate !== "function") return;
+    element.animate(
+      { opacity: [CHANGE_FADE_FROM_OPACITY, 1] },
+      {
+        duration: motionTokenMs(motion.durationReducedFade),
+        easing: motionTokenEasing(motion.easeOut),
+      },
+    );
+  }, [changeKey]);
+  return (
+    <div ref={ref} data-change-fade="">
+      {children}
+    </div>
   );
 }
 

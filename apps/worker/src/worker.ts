@@ -163,6 +163,7 @@ export function createWorker(options: WorkerOptions): Worker {
     prPolledAt: new Map(),
     prReadRetries: new Map(),
     agentCheckedAt: new Map(),
+    revivalCheckedAt: new Map(),
     unrecordedComments: new Map(),
     ticketsGone: new Set(),
     confirmedMerges: new Set(),
@@ -193,6 +194,7 @@ export function createWorker(options: WorkerOptions): Worker {
   const timedTick = async (): Promise<void> => {
     const startedAt = performance.now();
     try {
+      await pushes.run();
       try {
         await tick(context);
       } finally {

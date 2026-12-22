@@ -2,10 +2,6 @@
   "documentTitle": "Stats · Ganger",
   "title": "Stats",
   "meta": "{workspace} · {from}–{to}",
-  "period": {
-    "label": "기간",
-    "option": "{days}일"
-  },
   "noWorkspace": "아직 Workspace가 없어요. Workspace를 만들면 통계가 보여요.",
   "notApplicable": "—",
   "percent": "{percent}%",
@@ -16,7 +12,6 @@
     "down": "앞 {days}일보다 {points}%p 내렸어요",
     "same": "앞 {days}일과 같아요",
     "noPrevious": "앞 {days}일에는 비교할 런이 없어요",
-    "prMerged": "PR 병합",
     "prMergedDetail": "이 기간에 끝난 런 중 PR이 병합된 런 수예요",
     "leadTime": "리드 타임 중앙값",
     "leadTimeP90": "느린 10%는 {p90} 넘게 걸렸어요",
@@ -43,20 +38,20 @@
     "title": "왜 실패했나요",
     "listLabel": "실패 이유",
     "reasons": {
-      "reported-failure": "에이전트가 실패를 보고했어요",
-      "ended-without-report": "에이전트가 중간에 멈췄어요",
-      "timed-out": "최대 실행 시간을 넘겼어요",
-      "stopped-waiting-for-input": "입력을 기다리다 멈췄어요",
-      "runner-disconnected": "러너와 연결이 끊겼어요",
-      "worktree-missing": "워크트리를 찾지 못했어요",
-      "could-not-start": "런을 시작하지 못했어요"
+      "reported-failure": "실패 보고: 에이전트가 실패를 알렸어요",
+      "ended-without-report": "보고 없이 멈춤: 에이전트가 보고를 남기지 않고 끝났어요",
+      "timed-out": "시간 초과: 최대 실행 시간을 넘겼어요",
+      "stopped-waiting-for-input": "입력 기다리다 멈춤: 입력을 기다리다 멈췄어요",
+      "runner-disconnected": "러너 연결 끊김: 러너와 연결이 끊겼어요",
+      "worktree-missing": "워크트리 없음: 워크트리를 찾지 못했어요",
+      "could-not-start": "시작할 수 없음: 런을 시작하지 못했어요"
     },
     "prStates": "PR {states}",
     "prState": "{state} {count}개",
     "separator": " · ",
     "count": "{runs}개",
     "empty": "이 기간에 Failed 런이 없어요.",
-    "openRuns": "Failed 런 보기"
+    "openRuns": "문제 런 보기"
   },
   "dimension": {
     "title": "나눠 보기",

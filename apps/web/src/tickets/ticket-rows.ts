@@ -37,17 +37,16 @@ export function issueStateKind(category: string): IssueStateKind {
   }
 }
 
+export function isClosedInTracker(ticket: TicketView): boolean {
+  const { category } = ticket.trackerState;
+  return category === "completed" || category === "canceled";
+}
+
 export function rowActionOf(ticket: TicketView): TicketRowAction | null {
   const run = lastRun(ticket);
   if (run?.state === "waiting-for-input") return "answer";
   if (run?.state === "disconnected") return "open-run";
-  const { category } = ticket.trackerState;
-  if (
-    ticket.isParentIssue ||
-    ticket.assignability.kind !== "ready" ||
-    category === "completed" ||
-    category === "canceled"
-  )
+  if (ticket.isParentIssue || ticket.assignability.kind !== "ready" || isClosedInTracker(ticket))
     return null;
   if (run === undefined) return "assign";
   return run.state === "ended" && run.summary !== "succeeded" ? "new-run" : null;
@@ -288,9 +287,12 @@ export function filterCounts(
   view: TicketListView,
   tickets: ReadonlyArray<TicketView>,
   grouping: TicketGrouping,
+  query = "",
 ): Record<TicketFilter, number> {
-  const counts = countByFilter(tickets);
+  const counts = countByFilter(tickets.filter((ticket) => matchesSearch(ticket, query)));
   if (view === "flat") return counts;
-  for (const filter of TICKET_FILTERS) counts[filter] = groupedFilterCount(grouping, filter);
+  for (const filter of TICKET_FILTERS) {
+    counts[filter] = groupedFilterCount(grouping, filter, query);
+  }
   return counts;
 }

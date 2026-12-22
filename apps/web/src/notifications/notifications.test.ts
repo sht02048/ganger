@@ -2,11 +2,13 @@ import { toPermissionRequestId, toQuestionId } from "@ganger/core";
 import type { RunId } from "@ganger/core";
 import {
   answerRunQuestion,
+  getRun,
   listOpenNotificationEvents,
+  syncNotificationEvents,
   recordPermissionWaits,
   recordRunQuestions,
 } from "@ganger/db";
-import type { Database } from "@ganger/db";
+import type { Database, NotificationCause } from "@ganger/db";
 import { describe, expect, it } from "vitest";
 import { minutes, now, seedDatabase } from "../testing/seed";
 import { readNotificationFeed, syncNotifications, throttledSync } from "./notifications";
@@ -138,6 +140,51 @@ describe("알림 사건 읽기", () => {
     expect(resolved.map((event) => [event.kind, event.ticketTitle, event.body])).toEqual([
       ["question", null, null],
     ]);
+  });
+
+  it("늦은 신호 사건을 받지 못하는 클라이언트에는 그 사건과 열린 번호를 빼고 번호만 앞으로 옮긴다(D5)", () => {
+    const { db, ids } = seedDatabase();
+    syncNotifications(db, now);
+    const before = readNotificationFeed(db, null);
+    const run = getRun(db, runOf(ids, "ACME-11"));
+    if (run === null) throw new Error("ACME-11 missing");
+    const lateSignal: NotificationCause = {
+      kind: "late-signal",
+      cause: `late-signal:${run.id}`,
+      target: {
+        kind: "run",
+        runId: run.id,
+        workspaceId: run.workspaceId,
+        ticketKey: run.ticket.key,
+      },
+      subject: run.ticket.key,
+      detail: "report",
+    };
+    syncNotificationEvents(
+      db,
+      [
+        ...listOpenNotificationEvents(db).map(({ kind, cause, target, subject, detail }) => ({
+          kind,
+          cause,
+          target,
+          subject,
+          detail,
+        })),
+        lateSignal,
+      ],
+      minutes(121),
+    );
+    const old = (kind: string) => kind !== "late-signal";
+
+    const all = readNotificationFeed(db, before.cursor, minutes(121));
+    const filtered = readNotificationFeed(db, before.cursor, minutes(121), old);
+    expect(all.events.map((event) => event.kind)).toEqual(["late-signal"]);
+    expect(filtered.events).toEqual([]);
+    expect(filtered.cursor).toBe(all.cursor);
+    expect(filtered.open).toEqual(before.open);
+    expect(readNotificationFeed(db, null, minutes(121), old).events).toHaveLength(
+      before.events.length,
+    );
   });
 
   it("서버의 지금 번호보다 큰 번호를 주면 처음부터 열린 사건을 준다", () => {

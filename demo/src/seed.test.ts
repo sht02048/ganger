@@ -2,8 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { highestUsage, summarizeRunOutcome } from "@ganger/core";
+import type { RunnerId } from "@ganger/core";
 import {
   SecretBox,
+  answerRunQuestion,
   getAutoAssignLabel,
   getInstallSettings,
   getMapping,
@@ -19,6 +21,7 @@ import {
   listRunsWithRecords,
   migrate,
   openDatabase,
+  requestRunControl,
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import { ASK_GUIDE } from "@ganger/runner-orca/agent-brief";
@@ -27,12 +30,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RUNNER_PROJECTS } from "./fixtures.js";
 import { hydrateWorld } from "./hydrate.js";
 import { readQuestion } from "@ganger/app/question";
-import { DEMO_AGENT_QUESTIONS } from "./life.js";
+import { DemoLife, DEMO_AGENT_QUESTIONS } from "./life.js";
 import { DEMO_STRUCTURED_QUESTION, HISTORY_DAYS, seedDemo } from "./seed.js";
 import { DEMO_WORKSPACE_BRIEF } from "./values.js";
 import { DemoWorld } from "./world.js";
 
 const now = new Date();
+const SIMULATED_STEP_MS = 5_000;
+const SIMULATED_STEPS = 120;
 const box = new SecretBox(new Uint8Array(32).fill(5));
 
 let dir: string;
@@ -118,6 +123,52 @@ describe("seedDemo", () => {
     expect(runs.filter((r) => r.state === "ended" && active.has(r.ticket.key))).toEqual([]);
   });
 
+  it("예시 데이터가 앞뒤가 맞는다: 보고·PR·시각·제목, 자리를 넘긴 러너는 그대로(D27·D28·L30·L19)", async () => {
+    await seedDemo(db, box, new DemoWorld(() => now), now);
+    const seeded = listRunsWithRecords(db);
+
+    const failedReports = seeded.flatMap(({ run, records }) =>
+      run.state === "ended" && run.agentResult === "reported-failure" ? [records.reportBody] : [],
+    );
+    expect(failedReports.length).toBeGreaterThan(0);
+    for (const body of failedReports) expect(body).toMatch(/^Failed\b/);
+
+    const mentionsPr = /pull request|\bPR\b/i;
+    const prMismatch = seeded.flatMap(({ run, records }) => {
+      const texts = [records.reportBody ?? "", ...listRunQuestions(db, run.id).map((q) => q.body)];
+      const pr = records.pullRequest;
+      return texts.flatMap((text) => {
+        if (pr === null) return mentionsPr.test(text) ? [`${run.ticket.key}: ${text}`] : [];
+        return [...text.matchAll(/#\d+/g)]
+          .filter(([mentioned]) => mentioned !== pr.displayId)
+          .map(([mentioned]) => `${run.ticket.key}: ${mentioned}`);
+      });
+    });
+    expect(prMismatch).toEqual([]);
+
+    const nowMs = now.getTime();
+    const inFuture = seeded.flatMap(({ run }) => {
+      const times: Array<Date | null> = [run.assignedAt];
+      if (run.state !== "queued") times.push(run.startedAt);
+      if (run.state === "ended") times.push(run.endedAt);
+      return times.some((at) => at !== null && at.getTime() > nowMs) ? [run.ticket.key] : [];
+    });
+    expect(inFuture).toEqual([]);
+
+    const untitled = seeded.flatMap(({ run }) =>
+      (run.ticketTitle?.trim() ?? "") === "" ? [run.ticket.key] : [],
+    );
+    expect(untitled).toEqual([]);
+
+    const busy = (runnerId: RunnerId | undefined) =>
+      seeded.filter(
+        ({ run }) => run.state !== "ended" && run.state !== "queued" && run.runnerId === runnerId,
+      ).length;
+    const [runnerA] = listRunners(db);
+    expect(runnerA?.name).toBe("runner-a");
+    expect(busy(runnerA?.id)).toBeGreaterThan(runnerA?.capacity ?? Infinity);
+  });
+
   it("지난 2주에 걸친 끝난 런을 만든다", async () => {
     await seedDemo(db, box, new DemoWorld(() => now), now);
     const ended = listRuns(db, { states: ["ended"] });
@@ -183,6 +234,98 @@ describe("seedDemo", () => {
       .map((run) => [run.ticket.key, run.state]);
     expect(after).toEqual(before);
   });
+});
+
+describe("데모 끝난 런의 앞뒤(GAN-140 M8)", () => {
+  it("Failed 런은 PR이 합쳐졌다고 보이지 않는다", async () => {
+    await seedDemo(db, box, new DemoWorld(() => now), now);
+    const failedMerged = listRunsWithRecords(db, { states: ["ended"] }).flatMap(
+      ({ run, records }) =>
+        run.state === "ended" &&
+        summarizeRunOutcome(run).outcome === "failed" &&
+        (run.prState === "merged" || records.laterPrState?.state === "merged")
+          ? [run.ticket.key]
+          : [],
+    );
+    expect(failedMerged).toEqual([]);
+  });
+
+  it("보고 없이 멈춤 런의 터미널 끝부분은 실패 원인이 보이는 줄이다", async () => {
+    await seedDemo(db, box, new DemoWorld(() => now), now);
+    const tails = listRunsWithRecords(db, { states: ["ended"] }).flatMap(({ run, records }) =>
+      run.state === "ended" && run.agentResult === "ended-without-report"
+        ? [records.lastLog ?? []]
+        : [],
+    );
+    expect(tails.length).toBeGreaterThan(0);
+    for (const tail of tails) {
+      expect(tail.at(-1)).toMatch(/error|exited|failed/i);
+      expect(tail.filter((line) => /passed|^done$/i.test(line))).toEqual([]);
+    }
+  });
+
+  it("시뮬레이터에서 답·확인·재개를 받은 런은 Succeeded로 끝나고 PR이 있다", async () => {
+    let clock = now.getTime();
+    const tick = () => new Date(clock);
+    await seedDemo(db, box, new DemoWorld(tick), tick());
+    const world = new DemoWorld(tick);
+    hydrateWorld(db, world);
+    const life = new DemoLife({ db, secretBox: box, world, now: tick });
+    const runOf = (key: string) => {
+      const run = listRuns(db).findLast((candidate) => candidate.ticket.key === key);
+      if (run === undefined) throw new Error(`no run for ${key}`);
+      return run;
+    };
+    const questionOf = (key: string) => {
+      const question = listRunQuestions(db, runOf(key).id)[0];
+      if (question === undefined) throw new Error(`no question for ${key}`);
+      return question;
+    };
+    const answered = [
+      answerRunQuestion(
+        db,
+        { runId: runOf("ACME-2").id, questionId: questionOf("ACME-2").id, answer: "SQLite (추천)" },
+        tick(),
+      ),
+      answerRunQuestion(
+        db,
+        {
+          runId: runOf("ACME-27").id,
+          questionId: questionOf("ACME-27").id,
+          answer: "확인했어요",
+          kind: "human-check",
+        },
+        tick(),
+      ),
+      requestRunControl(db, runOf("ACME-24").id, "resume", tick()),
+    ];
+    expect(answered.map((result) => result.ok)).toEqual([true, true, true]);
+
+    const worker = createWorker({ dbPath, registry: world.registry(), secretBox: box, now: tick });
+    try {
+      for (let step = 0; step < SIMULATED_STEPS; step += 1) {
+        clock += SIMULATED_STEP_MS;
+        await worker.tick();
+        life.tick();
+      }
+    } finally {
+      await worker.close();
+    }
+
+    const endings = ["ACME-2", "ACME-27", "ACME-24"].map((key) => {
+      const run = runOf(key);
+      return [
+        key,
+        run.state === "ended" ? summarizeRunOutcome(run).outcome : run.state,
+        run.state === "ended" ? run.prState !== "none" : false,
+      ];
+    });
+    expect(endings).toEqual([
+      ["ACME-2", "succeeded", true],
+      ["ACME-27", "succeeded", true],
+      ["ACME-24", "succeeded", true],
+    ]);
+  }, 60_000);
 });
 
 describe("데모 가짜 에이전트 질문", () => {

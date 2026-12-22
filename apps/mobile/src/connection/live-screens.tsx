@@ -14,6 +14,7 @@ import type { PushDevicePort, PushMemory, PushResponse } from "../notifications/
 import { useDeviceNotifications } from "../notifications/use-device-notifications";
 import type { PushNotice } from "../notifications/use-device-notifications";
 import { RunnersScreen } from "../runners/runners-screen";
+import { InputHandled, snapshotWithHandled, useHandledInputs } from "../runs/handled-inputs";
 import { createLiveRunPort } from "../runs/run-port";
 import type { MobileSnapshot } from "../screen-model";
 import { SettingsScreen } from "../settings/settings-screen";
@@ -223,13 +224,31 @@ export function LiveScreens({
     foreground,
   });
   const clearOpenRun = useCallback(() => setOpenRun(null), []);
+  const handled = useHandledInputs({
+    dashboards: state.dashboards,
+    notifications: state.notifications,
+  });
+  const snapshot = useMemo<MobileSnapshot>(
+    () =>
+      snapshotWithHandled(
+        {
+          workspaces: state.workspaces,
+          runners: state.runners,
+          dashboardFor: (workspaceId) => state.dashboards.get(workspaceId)?.data ?? null,
+          notifications: state.notifications,
+        },
+        handled,
+      ),
+    [state.workspaces, state.runners, state.dashboards, state.notifications, handled],
+  );
+  const allWorkspaces = useMemo(() => snapshot.dashboardFor(ALL_WORKSPACES), [snapshot]);
   const badgeSync = useAppBadge({
     device: pushDevice,
     client,
     deviceId: state.device?.id ?? null,
     pushEnabled: notifications.preferences?.enabled ?? null,
-    allWorkspaces: state.dashboards.get(ALL_WORKSPACES)?.data ?? null,
-    notifications: state.notifications,
+    allWorkspaces,
+    notifications: snapshot.notifications ?? null,
     foreground,
   });
 
@@ -307,15 +326,6 @@ export function LiveScreens({
 
   useEffect(() => session.setWorkspace(view.workspaceId), [session, view.workspaceId]);
 
-  const snapshot = useMemo<MobileSnapshot>(
-    () => ({
-      workspaces: state.workspaces,
-      runners: state.runners,
-      dashboardFor: (workspaceId) => state.dashboards.get(workspaceId)?.data ?? null,
-      notifications: state.notifications,
-    }),
-    [state.workspaces, state.runners, state.dashboards, state.notifications],
-  );
   const findRun = useCallback(
     (runId: string) => {
       for (const { data } of state.dashboards.values()) {
@@ -437,7 +447,7 @@ export function LiveScreens({
     </Sheet>
   );
   return (
-    <>
+    <InputHandled.Provider value={handled.mark}>
       <KeptScreen testID="dashboard-screen" shown={screen === "dashboard"}>
         <DashboardScreen
           openRun={openRun}
@@ -469,7 +479,7 @@ export function LiveScreens({
       {screen === "notifications" ? (
         <NotificationsScreen
           band={band}
-          overview={state.notifications?.supported === true ? state.notifications : null}
+          overview={snapshot.notifications?.supported === true ? snapshot.notifications : null}
           workspaces={state.workspaces}
           findRun={findRun}
           port={port}
@@ -489,7 +499,7 @@ export function LiveScreens({
         />
       ) : null}
       {screen === "settings" ? settings : null}
-    </>
+    </InputHandled.Provider>
   );
 }
 

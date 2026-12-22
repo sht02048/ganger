@@ -1,0 +1,1 @@
+ALTER TABLE `run_state_changes` ADD `detail` text;

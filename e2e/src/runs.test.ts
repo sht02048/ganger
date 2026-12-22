@@ -48,7 +48,15 @@ import questionJson from "../../apps/web/messages/ko/question.json" with { type:
 import runsJson from "../../apps/web/messages/ko/runs.json" with { type: "json" };
 import runJson from "../../apps/web/messages/ko/run.json" with { type: "json" };
 import shellJson from "../../apps/web/messages/ko/shell.json" with { type: "json" };
-import { connection, fakeKind, trackerProject, workspaceId } from "./browser/fixtures.js";
+import ticketsJson from "../../apps/web/messages/ko/tickets.json" with { type: "json" };
+import {
+  EXTRA_TRACKER_TICKETS,
+  connection,
+  extraTrackerTicketsEnv,
+  fakeKind,
+  trackerProject,
+  workspaceId,
+} from "./browser/fixtures.js";
 import { waitForScreenQuerySettled } from "./query-settled.js";
 import { startWebServer } from "./web-server.js";
 
@@ -56,6 +64,7 @@ const webRoot = fileURLToPath(new URL("../../apps/web", import.meta.url));
 const adaptersModule = join(webRoot, "src/server/adapters.ts");
 const fakeAdaptersModule = fileURLToPath(new URL("./browser/fake-adapters.ts", import.meta.url));
 const resultsDir = fileURLToPath(new URL("../test-results", import.meta.url));
+const LIST_REFRESH_MS = 15_000;
 
 const onlineRunner = toRunnerId("runner-a");
 const offlineRunner = toRunnerId("runner-b");
@@ -97,6 +106,9 @@ beforeAll(async () => {
 
   process.env["DATABASE_PATH"] = dbPath;
   process.env["ENCRYPTION_KEY"] = Buffer.from(encryptionKey).toString("base64");
+  process.env[EXTRA_TRACKER_TICKETS] = extraTrackerTicketsEnv([
+    { key: opsEndedKey, project: opsProject },
+  ]);
   ({ server: web, baseUrl } = await startWebServer({
     plugins: [fakeAdapters],
     cacheDir: join(dir, "vite-cache"),
@@ -116,6 +128,7 @@ afterAll(async () => {
   db?.$client.close();
   delete process.env["DATABASE_PATH"];
   delete process.env["ENCRYPTION_KEY"];
+  delete process.env[EXTRA_TRACKER_TICKETS];
   if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -209,6 +222,29 @@ describe("Runs 화면(브라우저, 0056)", () => {
     await page.getByRole("dialog").waitFor({ state: "detached" });
   });
 
+  it("Runs 에서 연 Failed 런 패널 행동 줄은 확인했어요(보조) 다음 맨 오른쪽 처음부터 다시 맡기기(주) 하나다(GAN-137 H6, GAN-144 Q1·Q2)", async (context) => {
+    const page = await newPage(context, { width: 1280, height: 900 });
+    await page.goto(`/runs?ws=${opsWorkspace}`);
+    await waitForScreenQuerySettled(page, runsListKey);
+    await page.getByRole("option", { name: new RegExp(`${opsEndedKey}(\\D|$)`) }).click();
+    const dialog = page.getByRole("dialog");
+    const retry = dialog.getByRole("button", { name: runJson.failedRun.retry, exact: true });
+    const clear = dialog.getByRole("button", { name: homeJson.sheet.clearTodo, exact: true });
+    await expect.poll(() => retry.getAttribute("aria-busy")).toBe(null);
+    expect(await dialog.getByRole("link", { name: /다시 맡기기/ }).count()).toBe(0);
+    expect(await retry.getAttribute("data-variant")).toBe("primary");
+    expect(await clear.getAttribute("data-variant")).toBe("secondary");
+    expect(await dialog.locator('[data-variant="primary"]').count()).toBe(1);
+    const [retryBox, clearBox, rowBox] = await Promise.all([
+      retry.boundingBox(),
+      clear.boundingBox(),
+      dialog.locator("[data-run-actions]").boundingBox(),
+    ]);
+    if (retryBox === null || clearBox === null || rowBox === null) throw new Error("no box");
+    expect(clearBox.x).toBeLessThan(retryBox.x);
+    expect(retryBox.x + retryBox.width).toBeCloseTo(rowBox.x + rowBox.width, 0);
+  });
+
   it("Runs 에서 연 패널의 질문 탭에서 답을 보내면 목록 줄 상태가 바뀐다(GAN-45)", async (context) => {
     const page = await newPage(context, { width: 1280, height: 900 });
     await openRuns(page);
@@ -221,7 +257,9 @@ describe("Runs 화면(브라우저, 0056)", () => {
       .click();
     await dialog.getByRole("textbox").fill("왼쪽으로 가 주세요");
     await dialog.getByRole("button", { name: questionJson.send, exact: true }).click();
-    await expect.poll(() => line.innerText()).toContain(runsJson.word["answer-sent"]);
+    await expect
+      .poll(() => line.innerText(), { timeout: LIST_REFRESH_MS })
+      .toContain(runsJson.word["answer-sent"]);
     expect(await line.innerText()).not.toContain(runsJson.word.question);
   });
 
@@ -456,23 +494,10 @@ describe("Runs 전체 보기의 Workspace 탭(브라우저, GAN-31)", () => {
 
   it("조건 칩을 지워도, 런 패널을 열고 닫아도, Run 상세에 갔다가 뒤로 와도 같은 탭이다", async (context) => {
     const page = await newPage(context, { width: 1280, height: 900 });
-    await openAll(page, `/runs?ws=all&in=${opsWorkspace}&runner=${onlineRunner}&f=failed`);
+    await openAll(page, `/runs?ws=all&in=${opsWorkspace}&agent=${agent}`);
     const conditions = page.getByRole("group", { name: runsJson.conditions.label });
-    await conditions
-      .getByRole("button", {
-        name: fill(runsJson.conditions.remove, {
-          condition: fill(runsJson.conditions.runner, { name: onlineRunner }),
-        }),
-      })
-      .click();
-    await expect.poll(() => new URL(page.url()).searchParams.get("runner")).toBeNull();
-    expect(inParam(page)()).toBe(opsWorkspace);
-    await conditions
-      .getByRole("button", {
-        name: fill(runsJson.conditions.remove, { condition: runsJson.conditions.failed }),
-      })
-      .click();
-    await expect.poll(() => new URL(page.url()).searchParams.get("f")).toBeNull();
+    await conditions.locator('[data-condition="agent"]').getByRole("button").click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("agent")).toBeNull();
     expect(inParam(page)()).toBe(opsWorkspace);
     await expect.poll(() => selectedTab(page)).toMatch(/^Ops/);
 
@@ -539,6 +564,51 @@ describe("Runs 전체 보기의 Workspace 탭(브라우저, GAN-31)", () => {
     expect(Math.abs(tablist.x - (heading.x + heading.width) - 12)).toBeLessThanOrEqual(1);
   });
 });
+
+describe("Runs 패널에서 그 자리에서 다시 맡기기(브라우저, GAN-144)", () => {
+  it("처음부터 다시 맡기기는 화면을 옮기지 않고 할당 대화상자를 열고, 할당하기 한 번으로 새 런을 만든 뒤 포커스가 패널 제목으로 간다(Q3, Q4, Q5)", async (context) => {
+    const page = await newPage(context, { width: 1280, height: 900 });
+    await page.goto(`/runs?ws=${opsWorkspace}`);
+    await waitForScreenQuerySettled(page, runsListKey);
+    await page.getByRole("option", { name: new RegExp(`${opsEndedKey}(\\D|$)`) }).click();
+    const panel = page.getByRole("dialog", { name: new RegExp(opsEndedKey) });
+    const retry = panel.getByRole("button", { name: runJson.failedRun.retry, exact: true });
+    await expect.poll(() => retry.getAttribute("aria-busy")).toBe(null);
+    const shown = page.url();
+
+    await retry.click();
+    const assign = page.getByRole("dialog", {
+      name: fill(ticketsJson.assign.title, { key: opsEndedKey }),
+    });
+    await assign.waitFor();
+    expect(page.url()).toBe(shown);
+    await page.keyboard.press("Escape");
+    await assign.waitFor({ state: "detached" });
+    await expect.poll(() => retry.evaluate((node) => node === document.activeElement)).toBe(true);
+    expect(await panel.isVisible()).toBe(true);
+
+    const before = runsOfTicket(opsEndedKey);
+    await retry.click();
+    await assign.getByRole("button", { name: ticketsJson.assign.submit, exact: true }).click();
+    await assign.waitFor({ state: "detached" });
+    await expect.poll(() => runsOfTicket(opsEndedKey)).toBe(before + 1);
+    expect(new URL(page.url()).pathname).toBe("/runs");
+    await panel.getByText(runJson.failedRun.blocked["active-run"], { exact: true }).waitFor();
+    expect(await retry.count()).toBe(0);
+    await expect
+      .poll(() =>
+        page.evaluate(() => ({
+          title: document.activeElement?.hasAttribute("data-sheet-title") ?? false,
+          ring: document.activeElement?.matches(":focus-visible") ?? true,
+        })),
+      )
+      .toEqual({ title: true, ring: false });
+  });
+});
+
+function runsOfTicket(key: string): number {
+  return listRuns(db, { ticket: { connection, key: toTicketKey(key) } }).length;
+}
 
 function fill(message: string, values: Record<string, string>): string {
   return message.replace(/\{(\w+)\}/g, (all, name: string) => values[name] ?? all);

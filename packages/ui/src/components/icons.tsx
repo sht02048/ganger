@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   CircleAlert,
   CircleCheck,
@@ -11,6 +12,7 @@ import {
   ExternalLink,
   GitPullRequest,
   Info,
+  Layers,
   ListTree,
   MessageCircleQuestionMark,
   Minus,
@@ -56,6 +58,10 @@ export function InfoIcon() {
   return <ThinIcon icon={Info} size={16} />;
 }
 
+export function ChevronLeftIcon() {
+  return <ThinIcon icon={ChevronLeft} size={16} />;
+}
+
 export function ChevronRightIcon() {
   return <ThinIcon icon={ChevronRight} size={16} />;
 }
@@ -78,6 +84,10 @@ export function PlusIcon() {
 
 export function MoreIcon() {
   return <ThinIcon icon={Ellipsis} />;
+}
+
+export function AllWorkspacesIcon() {
+  return <GlyphIcon icon={Layers} size={18} />;
 }
 
 export function GroupedViewIcon() {

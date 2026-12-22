@@ -94,13 +94,13 @@ describe("러너 고르기 화면(0095)", () => {
     expect(body.replace(/<li[^>]*>.*?<\/li>/g, "")).toBe("");
   });
 
-  it("고르기 화면에는 접는 칸 없이 계속 버튼 옆 링크로 직접 입력 화면을 연다", () => {
+  it("고르기 화면에는 접는 칸 없이 계속 버튼 옆 링크로 직접 입력 화면을 열고, 계속 버튼은 줄 끝에 둔다(GAN-142)", () => {
     const html = render();
     expect(html).not.toContain("<details");
     expect(html).not.toContain('aria-label="manual-form"');
     const shown = text(html);
-    expect(shown.indexOf("이 방법으로 계속")).toBeLessThan(
-      shown.indexOf("ssh 설정을 이미 해 뒀나요?"),
+    expect(shown.indexOf("ssh 설정을 이미 해 뒀나요?")).toBeLessThan(
+      shown.indexOf("이 방법으로 계속"),
     );
     expect(html).toMatch(/<a href="\/onboarding\?step=3&amp;direct=true"[^>]*>주소 직접 입력하기/);
   });
@@ -183,13 +183,11 @@ describe("Ganger 앱으로 등록(0099)", () => {
   });
 });
 
-describe("공유 설정 열기 버튼", () => {
-  it("이 맥에서 도는 데스크톱 앱에서만 연다", () => {
-    const electron = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Electron/38.0.0 Safari/537.36";
-    const chrome = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/140.0 Safari/537.36";
-    expect(canOpenSharingSettings(electron, "127.0.0.1")).toBe(true);
-    expect(canOpenSharingSettings(electron, "localhost")).toBe(true);
-    expect(canOpenSharingSettings(electron, "server.example.ts.net")).toBe(false);
-    expect(canOpenSharingSettings(chrome, "127.0.0.1")).toBe(false);
+describe("시스템 설정 열기 링크", () => {
+  it("이 맥에서 연 화면(loopback 주소)에서만 보인다(GAN-127)", () => {
+    expect(canOpenSharingSettings("127.0.0.1")).toBe(true);
+    expect(canOpenSharingSettings("localhost")).toBe(true);
+    expect(canOpenSharingSettings("[::1]")).toBe(true);
+    expect(canOpenSharingSettings("server.example.ts.net")).toBe(false);
   });
 });

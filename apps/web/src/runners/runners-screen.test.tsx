@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import domain from "../../messages/ko/domain.json" with { type: "json" };
+import ticketsJson from "../../messages/ko/tickets.json" with { type: "json" };
 import runnersJson from "../../messages/ko/runners.json" with { type: "json" };
 import { labeledTimesOf } from "../testing/labeled-times";
 import { pillsOf } from "../testing/pills";
@@ -33,12 +34,13 @@ const noActions: RunnerActions = {
   pollChecks: () => Promise.resolve(false),
 };
 
-function render(page: RunnersPage, selectedId?: string, ws?: string) {
+function render(page: RunnersPage, selectedId?: string, ws?: string, workspaceId?: string) {
   return renderWithMessages(
     <RunnersScreen
       page={page}
       selectedId={selectedId}
       ws={ws}
+      workspaceId={workspaceId}
       onSelect={() => undefined}
       actions={noActions}
     />,
@@ -265,6 +267,64 @@ describe("Runners 목록", () => {
     expect(rows[0]?.html).toContain("dev@runner.example.com");
     expect(rows[0]?.html).toContain('data-tone="progress"');
     expect(textOf(rows[1]?.html ?? "")).toContain("2자리가 비어 있어요.");
+  });
+
+  it("꽉 찬 러너를 다른 Workspace 런도 기다리면 이 Workspace 몫을 나눠 쓴다(GAN-146 S6)", () => {
+    const queued = [
+      { id: "q1", ticketKey: "ACME-2", workspace: { id: "ws", name: "Acme" }, waitMs: 1000 },
+      { id: "q2", ticketKey: "OPS-3", workspace: { id: "ops", name: "Ops" }, waitMs: 1000 },
+      { id: "q3", ticketKey: "OPS-4", workspace: { id: "ops", name: "Ops" }, waitMs: 1000 },
+    ];
+    const full = runner({
+      id: "full",
+      capacity: 1,
+      occupying: [occupyingRun({ id: "r1" })],
+      queued,
+    });
+    const mixed = rowsOf(render({ runners: [full] }, undefined, "ws", "ws"));
+    expect(textOf(mixed[0]?.html ?? "")).toContain(
+      "꽉 찼어요. 런 3개가 자리를 기다리고, 그중 1개가 이 Workspace 런이에요.",
+    );
+    const own = rowsOf(
+      render({ runners: [{ ...full, queued: queued.slice(0, 1) }] }, undefined, "ws", "ws"),
+    );
+    expect(textOf(own[0]?.html ?? "")).toContain("꽉 찼어요. 런 1개가 자리를 기다려요.");
+    const all = rowsOf(render({ runners: [full] }, undefined, "all"));
+    expect(textOf(all[0]?.html ?? "")).toContain("꽉 찼어요. 런 3개가 자리를 기다려요.");
+  });
+
+  it("모델 한도에 닿은 러너는 빈자리와 한도·풀리는 시간을 한 문장으로 말한다(GAN-146 S9)", () => {
+    const limited = runner({
+      id: "limited",
+      capacity: 2,
+      occupying: [occupyingRun({ id: "r1" })],
+      usageLimits: [{ provider: "claude", resetsInMs: 70 * 60_000 }],
+    });
+    const rows = rowsOf(render({ runners: [limited] }));
+    expect(textOf(rows[0]?.html ?? "")).toContain(
+      "1자리가 비었지만 Claude 한도라 Claude 런은 1시간 10분 뒤 받아요.",
+    );
+    const both = rowsOf(
+      render({
+        runners: [
+          {
+            ...limited,
+            usageLimits: [
+              { provider: "claude", resetsInMs: 70 * 60_000 },
+              { provider: "codex", resetsInMs: 3 * 60 * 60_000 },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(textOf(both[0]?.html ?? "")).toContain(
+      "1자리가 비었지만 Claude·Codex 한도라 Claude 런은 1시간 10분 뒤, Codex 런은 3시간 뒤 받아요.",
+    );
+    expect(textOf(rows[0]?.html ?? "")).not.toContain("1자리가 비어 있어요.");
+    expect(runnersJson.row.freeLimited).toContain("한도라");
+    expect(ticketsJson.assign.runnerLimited).toContain("{provider} 한도");
+    expect(runnersJson.row.limitWait).toContain("{duration} 뒤");
+    expect(ticketsJson.assign.runnerLimited).toContain("{duration} 뒤");
   });
 
   it("문제 있는 러너가 있어도 머리는 제목과 러너 추가뿐이고 요약 문장이 없다(GAN-29)", () => {
@@ -1085,5 +1145,71 @@ describe("러너의 gh 계정(0205)", () => {
     expect(JSON.stringify(page)).not.toContain("gho_");
     expect(render(page, "runner-a")).not.toContain("gho_");
     expect(loadRunnersPage(db, now).runners[0]).not.toHaveProperty("ghAccounts");
+  });
+});
+
+describe("Runners 다듬기(GAN-125)", () => {
+  const busy = (count: number) =>
+    Array.from({ length: count }, (_, index) => occupyingRun({ id: `run-${String(index)}` }));
+
+  it("패널 자리 막대는 러너 상태 색을 따라 Offline·Runner Issue면 초록이 아니다(E6)", () => {
+    const toneOf = (view: RunnerView) =>
+      /data-tone="([a-z]+)"[^>]*>(?:<span aria-hidden="true" data-cell)/.exec(
+        panelHtml(render({ runners: [view] }, view.id)),
+      )?.[1];
+    expect(toneOf(runner({ id: "on", occupying: busy(1) }))).toBe("progress");
+    expect(toneOf(runner({ id: "off", online: false, occupying: busy(1) }))).toBe("problem");
+    expect(toneOf(runner({ id: "issue", assignmentBlocked: true, occupying: busy(1) }))).toBe(
+      "problem",
+    );
+  });
+
+  it("Offline 패널 머리 시간은 마지막으로 닿은 때이고, 확인 시도 시각은 다시 확인 옆에서 툴팁으로 무엇의 시간인지 말한다(E7)", () => {
+    const view = runner({
+      id: "off",
+      online: false,
+      offlineMs: 3 * 60 * 60_000,
+      checked: { at: "2026-11-23T00:00:00.000Z", agoMs: 5 * 60_000 },
+    });
+    const html = panelHtml(render({ runners: [view] }, view.id));
+    const head = html.slice(0, html.indexOf(panel.fix.offline.title));
+    expect(head).toContain(`title="${panel.lastReachedLabel}"`);
+    expect(textOf(head)).toContain(`${panel.lastReachedLabel} 3시간 전`);
+    expect(head).not.toContain("data-check-attempt");
+    const fix = html.slice(html.indexOf(panel.fix.offline.title));
+    const attempt = fix.slice(fix.indexOf(`>${panel.recheck}<`));
+    expect(attempt).toContain("data-check-attempt");
+    expect(labeledTimesOf(attempt)[0]).toEqual(
+      expect.objectContaining({ title: panel.checkedLabel, visible: "5분 전" }),
+    );
+  });
+
+  it("Online 패널 머리 시간은 그대로 마지막으로 확인한 때다(E7)", () => {
+    const view = runner({
+      id: "on",
+      checked: { at: "2026-11-23T00:00:00.000Z", agoMs: 5 * 60_000 },
+    });
+    const html = panelHtml(render({ runners: [view] }, view.id));
+    expect(html).not.toContain("data-last-reached");
+    expect(labeledTimesOf(html)[0]).toEqual(expect.objectContaining({ title: panel.checkedLabel }));
+  });
+
+  it("자리를 넘긴 러너(4/3)는 넘친 칸이 보이고 문장이 '자리보다 1개 더 돌아요'다(E14)", () => {
+    const view = runner({ id: "over", capacity: 3, occupying: busy(4) });
+    const html = render({ runners: [view] }, view.id);
+    const row = rowsOf(html)[0]?.html ?? "";
+    expect(textOf(row)).toContain("자리보다 1개 더 돌아요");
+    expect(row.match(/data-cell="used"/g)?.length).toBe(3);
+    expect(row.match(/data-cell="over"/g)?.length).toBe(1);
+    expect(textOf(row)).toContain("4/3");
+    const track = panelHtml(html);
+    expect(track.match(/data-cell="over"/g)?.length).toBe(1);
+  });
+
+  it("'Runs에서 보기'는 글자 폭 링크다(E5)", () => {
+    const view = runner({ id: "on" });
+    expect(panelHtml(render({ runners: [view] }, view.id))).toMatch(
+      new RegExp(`data-standalone=""[^>]*>${runnersJson.panel.viewRuns}<`),
+    );
   });
 });

@@ -11,3 +11,7 @@ export function githubRepoOfRunnerProject(projectId: string): GitHubRepoName | n
   const name = match?.[2];
   return owner === undefined || name === undefined ? null : { owner, name };
 }
+
+export function repoNameOfRunnerProject(projectId: string, displayName: string | null): string {
+  return githubRepoOfRunnerProject(projectId)?.name ?? displayName ?? projectId;
+}

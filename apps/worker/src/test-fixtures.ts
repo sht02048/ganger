@@ -35,7 +35,7 @@ import {
 } from "@ganger/db";
 import type { Database, StoredRun } from "@ganger/db";
 import { createWorker } from "./worker.js";
-import type { Worker, WorkerLogger } from "./worker.js";
+import type { Worker, WorkerLogger, WorkerOptions } from "./worker.js";
 import { memoryLogger } from "@ganger/log/testing";
 
 export const connection = toTrackerConnectionId("conn-1");
@@ -229,7 +229,7 @@ export class Harness {
     });
   }
 
-  worker(): Worker {
+  worker(options: Pick<WorkerOptions, "push"> = {}): Worker {
     const logger: WorkerLogger = this.log;
     const worker = createWorker({
       dbPath: this.dbPath,
@@ -237,6 +237,7 @@ export class Harness {
       secretBox: this.secretBox,
       now: () => this.now,
       logger,
+      ...options,
     });
     this.workers.push(worker);
     return worker;

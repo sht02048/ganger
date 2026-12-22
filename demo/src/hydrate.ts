@@ -71,6 +71,7 @@ export function hydrateWorld(db: Database, world: DemoWorld): void {
       log: ["$ claude", "Reading the ticket…", "Running the tests…"],
       activity: { kind: "unknown" },
       unreportedStop: null,
+      liveness: null,
     });
   }
 }

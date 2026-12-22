@@ -24,6 +24,7 @@ const base = {
   workspace: { id: "ws", name: "Payments" },
   runner: null,
   agent: "claude",
+  repo: "acme-web",
   waitMs: 0,
   executionMs: null,
   pullRequest: null,
@@ -91,6 +92,13 @@ describe("앱의 응답 검사", () => {
     const run = { ...base, state: "queued", queuedReason: { kind: "starting" } };
     expect(appDashboardRunSchema.parse(run)).toEqual(dashboardRunSchema.parse(run));
     expect(appRunDetailSchema.parse(detail)).toEqual(runDetailSchema.parse(detail));
+  });
+
+  it("레포가 있는 런과 레포가 없는 예전 서버의 런을 모두 읽는다(GAN-73)", () => {
+    const run = { ...base, state: "running" };
+    expect(appDashboardRunSchema.parse(run)).toMatchObject({ repo: "acme-web" });
+    const { repo: _repo, ...olderServer } = run;
+    expect(appDashboardRunSchema.parse(olderServer)).not.toHaveProperty("repo");
   });
 
   it("모르는 필드를 버린다", () => {
@@ -249,6 +257,50 @@ describe("앱의 응답 검사", () => {
     const { todoCleared: _cleared, ...contractThree } = ended;
     expect(appDashboardRunSchema.parse(contractThree)).not.toHaveProperty("todoCleared");
     expect(dashboardRunSchema.safeParse(contractThree).success).toBe(false);
+  });
+
+  it("Status·Effect·Undo·checkItems가 없는 옛 Human Check 구조를 그대로 읽는다", () => {
+    const structure = {
+      headline: "확인해 주세요",
+      rest: [],
+      checks: ["화면"],
+      risk: ["되돌리기 쉬워요"],
+      refs: [{ text: "AGENTS.md", href: null }],
+    };
+    const input = {
+      kind: "human-check",
+      questionId: "q",
+      body: "본문",
+      answered: false,
+      structure,
+    };
+    const old = { ...detail, state: "waiting-for-input", input };
+    expect(appRunDetailSchema.parse(old).input).toEqual(input);
+    expect(runDetailSchema.parse(old).input).toEqual(input);
+  });
+
+  it("Human Check 구조의 새 칸을 서버 스키마와 같게 읽는다", () => {
+    const structure = {
+      headline: "PR #12 설정 화면 확인",
+      rest: [],
+      checks: ["설정 화면 캡처 (PR 본문)"],
+      risk: ["옛 기록을 옮겨요", "revert"],
+      refs: [],
+      status: ["판정 통과", "head 1a2b3c4"],
+      effect: ["옛 기록을 옮겨요"],
+      undo: ["revert"],
+      checkItems: [{ text: "설정 화면 캡처", note: "PR 본문" }],
+    };
+    const input = {
+      kind: "human-check",
+      questionId: "q",
+      body: "본문",
+      answered: false,
+      structure,
+    };
+    const withNew = { ...detail, state: "waiting-for-input", input };
+    expect(appRunDetailSchema.parse(withNew)).toEqual(runDetailSchema.parse(withNew));
+    expect(appRunDetailSchema.parse(withNew).input).toEqual(input);
   });
 
   it("열린 PR 의 머지 정보를 서버 스키마와 같게 읽는다", () => {

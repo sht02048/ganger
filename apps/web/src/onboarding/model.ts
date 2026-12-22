@@ -31,6 +31,16 @@ export function isOpenPath(pathname: string): boolean {
   return OPEN_PATHS.some((base) => isUnder(pathname, base));
 }
 
+export const SETUP_FINISHED_COOKIE = "ganger-setup-finished";
+
+export function setupFinishedCookie(): string {
+  return `${SETUP_FINISHED_COOKIE}=1; Path=/; Max-Age=315360000; SameSite=Lax`;
+}
+
+export function leavesOnboarding(complete: boolean, finishedCookie: string | undefined): boolean {
+  return complete && finishedCookie === "1";
+}
+
 export function onboardingRedirect(pathname: string, complete: boolean): string | null {
   return complete || isOpenPath(pathname) ? null : ONBOARDING_PATH;
 }

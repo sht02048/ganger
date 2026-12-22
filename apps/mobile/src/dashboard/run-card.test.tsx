@@ -7,7 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DashboardRun, EndedRun } from "./model";
-import { RunCard, SettledRow, canClearTodo, prProblemTone } from "./run-card";
+import { RunCard, SettledRow, canClearTodo, prProblemTone, runCardLabel } from "./run-card";
 import type { RunCardAction } from "./run-card";
 import { colors } from "../design/tokens";
 
@@ -51,6 +51,7 @@ const base = {
   workspace: { id: "ws", name: "Payments" },
   runner: { name: "acme-runner", online: true },
   agent: "Claude",
+  repo: "acme-web",
   waitMs: 0,
   executionMs: null,
   pullRequest: null,
@@ -291,7 +292,7 @@ describe("카드 머리(GAN-37)", () => {
       "25분",
     ]);
     const footer = host.querySelector('[data-testid="card-footer"]');
-    expect(footer?.textContent).toBe("acme-runner · Claude");
+    expect(footer?.textContent).toBe("acme-runner · acme-web");
   });
 
   it("버튼이 둘인 Failed 카드에서도 시간이 위 줄에 보인다", () => {
@@ -299,11 +300,11 @@ describe("카드 머리(GAN-37)", () => {
     expect(host.querySelectorAll('[data-testid="card-actions"] [role="button"]')).toHaveLength(2);
     expect(host.querySelector('[data-testid="card-time"]')?.textContent).toBe("2시간 전");
     expect(host.querySelector('[data-testid="card-footer"]')?.textContent).toContain(
-      "acme-runner · Claude · Payments",
+      "acme-runner · acme-web · Payments",
     );
   });
 
-  it("아랫줄에는 러너·에이전트·Workspace·PR 번호만 두고 한 줄로 줄인다", () => {
+  it("아랫줄에는 러너·레포·Workspace·PR 번호만 두고 한 줄로 줄인다", () => {
     const run: DashboardRun = {
       ...base,
       state: "running",
@@ -312,7 +313,39 @@ describe("카드 머리(GAN-37)", () => {
     };
     const host = mount(<RunCard run={run} showWorkspace onAction={noAction} />);
     const meta = host.querySelector('[data-testid="card-footer"]');
-    expect(meta?.textContent).toBe("acme-runner · Claude · Payments · PR #97");
+    expect(meta?.textContent).toBe("acme-runner · acme-web · Payments · PR #97");
+  });
+
+  it("레포가 없는 예전 서버의 런은 아랫줄과 접근 이름에 에이전트를 둔다(GAN-73)", () => {
+    const { repo: _repo, ...olderServer } = base;
+    const run: DashboardRun = { ...olderServer, state: "running" };
+    const host = mount(<RunCard run={run} onAction={noAction} onOpen={noAction} />);
+    expect(host.querySelector('[data-testid="card-footer"]')?.textContent).toBe(
+      "acme-runner · Claude",
+    );
+    expect(runCardLabel(run)).toContain("acme-runner · Claude");
+  });
+
+  it("접근 이름에는 에이전트 대신 레포를 담는다(GAN-73)", () => {
+    const label = runCardLabel({ ...base, state: "running" });
+    expect(label).toContain("acme-runner · acme-web");
+    expect(label).not.toContain("Claude");
+  });
+
+  it("선행 티켓을 기다리는 Queued 카드는 러너를 숨기고 레포를 보인다(GAN-73)", () => {
+    const run: DashboardRun = {
+      ...base,
+      state: "queued",
+      queuedReason: {
+        kind: "blockers-waiting",
+        blockers: [
+          { key: "ACME-9", title: "선행", stateName: "In Progress", stateCategory: "started" },
+        ],
+        finished: [],
+      },
+    };
+    const host = mount(<RunCard run={run} onAction={noAction} onOpen={noAction} />);
+    expect(host.querySelector('[data-testid="card-footer"]')?.textContent).toBe("acme-web");
   });
 
   it("접근 이름은 상태·번호·제목·시간·PR 문제 순이다", () => {
@@ -328,7 +361,7 @@ describe("카드 머리(GAN-37)", () => {
     };
     const host = mount(<RunCard run={run} onAction={noAction} onOpen={noAction} />);
     expect(host.querySelector('[data-testid="card-press"]')?.getAttribute("aria-label")).toBe(
-      "Running, ACME-1, 제목, 25분, CI 실패, acme-runner · Claude · PR #97",
+      "Running, ACME-1, 제목, 25분, CI 실패, acme-runner · acme-web · PR #97",
     );
   });
 
@@ -365,13 +398,13 @@ describe("카드 행동 버튼 배치", () => {
     },
   };
 
-  it("주 버튼은 카드 맨 아래 줄 오른쪽에, 같은 줄 왼쪽에 러너와 에이전트를 둔다", () => {
+  it("주 버튼은 카드 맨 아래 줄 오른쪽에, 같은 줄 왼쪽에 러너와 레포를 둔다", () => {
     const host = mount(<RunCard run={question} onAction={noAction} onOpen={noAction} />);
     const footer = host.querySelector('[data-testid="card-footer"]');
     if (!(footer instanceof HTMLElement)) throw new Error("card-footer not found");
     expect(getComputedStyle(footer).flexDirection).toBe("row");
     const [meta, actions] = [...footer.children];
-    expect(meta?.textContent).toBe("acme-runner · Claude");
+    expect(meta?.textContent).toBe("acme-runner · acme-web");
     expect(actions?.getAttribute("data-testid")).toBe("card-actions");
     expect(actions?.querySelector('[role="button"]')?.getAttribute("aria-label")).toBe("답하기");
   });
@@ -583,7 +616,7 @@ describe("카드 누르기", () => {
     expect(host.querySelector('[aria-label$="메뉴"]')).toBeNull();
     const card = host.querySelector('[data-testid="card-press"]');
     expect(card?.getAttribute("role")).toBe("button");
-    expect(card?.getAttribute("aria-label")).toBe("Running, ACME-1, 제목, acme-runner · Claude");
+    expect(card?.getAttribute("aria-label")).toBe("Running, ACME-1, 제목, acme-runner · acme-web");
     act(() => {
       card?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -599,7 +632,7 @@ describe("카드 누르기", () => {
     };
     const host = mount(<RunCard run={paused} onAction={noAction} onOpen={noAction} />);
     expect(host.querySelector('[data-testid="card-press"]')?.getAttribute("aria-label")).toBe(
-      "Paused, ACME-1, 제목, Ganger에서 멈춤, acme-runner · Claude",
+      "Paused, ACME-1, 제목, Ganger에서 멈춤, acme-runner · acme-web",
     );
   });
 

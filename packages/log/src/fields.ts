@@ -54,6 +54,7 @@ export const DETAIL_KEYS = [
   "migrated",
   "followUpRef",
   "deviceId",
+  "detail",
 ] as const;
 
 export type ContextKey = (typeof CONTEXT_KEYS)[number];

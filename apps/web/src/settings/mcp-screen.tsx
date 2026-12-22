@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
 import {
-  Button,
   Card,
   CodeBlock,
   InfoTip,
@@ -10,7 +9,6 @@ import {
   SettingsSection,
   Switch,
   Text,
-  showToast,
   textStyles,
 } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
@@ -21,8 +19,9 @@ import type { McpActionView } from "@ganger/app/mcp/actions";
 import { hermesConfig, jsonConfig } from "@ganger/app/settings/mcp-launch";
 import type { McpView } from "@ganger/app/settings/model";
 import { useTime } from "../format/time";
-import { browserClipboard, copyText } from "./clipboard";
-import { AutoSaveStatusText, RevertedMessage, useAutoSave } from "./row-state";
+import { CopyButton } from "./copy-button";
+import { RevertedMessage, useAutoSave } from "./row-state";
+import { SaveStatusText } from "./save-status-text";
 import { SettingsFrame } from "./settings-frame";
 import type { SettingsActions } from "./settings-screen";
 
@@ -76,11 +75,6 @@ function ClientConfig({ mcp }: { mcp: McpView }) {
   const [client, setClient] = useState<McpClient>("hermes");
   const name = client === "hermes" ? t("hermes") : t("json");
   const text = client === "hermes" ? hermesConfig(mcp.launch) : jsonConfig(mcp.launch);
-  const copy = () => {
-    void copyText(text, browserClipboard()).then((copied) =>
-      showToast(copied ? t("copied", { name }) : t("copyFailed")),
-    );
-  };
   return (
     <Card>
       <div {...stylex.props(styles.tabs)}>
@@ -93,7 +87,9 @@ function ClientConfig({ mcp }: { mcp: McpView }) {
             { value: "json", label: t("json") },
           ]}
         />
-        <Button onClick={copy}>{t("copy")}</Button>
+        <CopyButton value={text} copied={t("copied", { name })} failed={t("copyFailed")}>
+          {t("copy")}
+        </CopyButton>
       </div>
       <CodeBlock tone="command" label={name}>
         {text}
@@ -102,7 +98,7 @@ function ClientConfig({ mcp }: { mcp: McpView }) {
         {client === "hermes" ? t("hermesWhere") : t("jsonWhere")}
       </Text>
       {mcp.launch.located ? null : (
-        <Text variant="meta" as="p" tone="problem">
+        <Text variant="meta" as="p">
           {t("notLocated")}
         </Text>
       )}
@@ -120,9 +116,10 @@ function WriteRow({ allowed, actions }: { allowed: boolean; actions: SettingsAct
       label={t("writeToggle")}
       labelId={labelId}
       labelFor={switchId}
-      info={<InfoTip label={t("writeRiskLabel")} content={t("writeRisk")} />}
-      detail={t("writeDetail")}
-      status={<AutoSaveStatusText status={autoSave.status} />}
+      info={
+        <InfoTip label={t("writeRiskLabel")} content={`${t("writeRisk")} ${t("writeDetail")}`} />
+      }
+      status={<SaveStatusText status={autoSave.status} />}
       control={
         <Switch
           id={switchId}

@@ -25,6 +25,7 @@
     "tooltip": "Tooltip",
     "issueList": "IssueList",
     "dialog": "Dialog",
+    "choiceList": "ChoiceList",
     "dependencyGraph": "DependencyGraph",
     "toast": "Toast",
     "surfaces": "면 역할",
@@ -59,7 +60,8 @@
     "settingsSteps": "설정 단계",
     "sectionNav": "설정 목차",
     "settingsNav": "설정 페이지 메뉴",
-    "motionPrimitives": "움직임"
+    "motionPrimitives": "움직임",
+    "saveFeedback": "SaveStatus·Expand"
   },
   "motionDemo": {
     "title": "움직임",
@@ -76,10 +78,14 @@
     "move": "칸 옮기기",
     "reorder": "맨 아래를 맨 위로",
     "burst": "한꺼번에 4장 옮기기",
+    "grow": "맨 위 카드 늘리기·줄이기",
+    "grownDetail": "내용이 늘어 카드가 높아졌어요. 아래 카드는 미끄러져 내려가요.",
     "exited": "빠진 항목 {count}개",
     "addLine": "타임라인에 줄 더하기",
     "line": "타임라인 줄 {line}",
-    "nextStatus": "상태 바꾸기"
+    "nextStatus": "상태 바꾸기",
+    "fadeValue": "끝난 런 {count}개",
+    "nextValue": "값 바꾸기"
   },
   "colors": {
     "note": "OKLCH 다크 값이에요. packages/ui 밖에서는 이 토큰만 써요.",
@@ -337,6 +343,23 @@
     "confirm": "지우기",
     "done": "Mapping을 지웠어요"
   },
+  "choiceList": {
+    "note": "기본값을 한 줄씩 보이고, 바꿀 줄만 그 자리에서 펼쳐 골라요. 한 번에 한 줄만 펼쳐요.",
+    "repo": "저장소",
+    "runner": "러너",
+    "agent": "에이전트",
+    "default": "기본",
+    "label": "라벨 {label}",
+    "pushBlocked": "push가 막혀 맡길 러너가 없어요",
+    "auto": "자동",
+    "autoNote": "여유가 가장 많은 러너",
+    "offline": "Offline",
+    "limited": "Claude 한도 · 2시간 뒤 풀려요",
+    "authBroken": "GitHub 인증이 깨졌어요",
+    "limitedWarning": "Claude 한도에 닿아 2시간 뒤 시작해요",
+    "offlineWarning": "Offline이라 러너가 켜지면 시작해요",
+    "blockedWarning": "이 저장소는 지금 맡길 수 있는 러너가 없어요."
+  },
   "toast": {
     "note": "끝난 행동을 짧게 알려요. 스스로 사라져요.",
     "trigger": "토스트 띄우기",
@@ -345,7 +368,10 @@
     "pinnedTitle": "새 버전 0.2.0을 받았어요",
     "pinnedBody": "다시 시작하면 앱과 서버가 함께 바뀌어 화면이 몇 초 끊겨요. 돌던 런은 러너에서 이어져요.",
     "pinnedPrimary": "다시 시작",
-    "pinnedSecondary": "나중에"
+    "pinnedSecondary": "나중에",
+    "undoTrigger": "되돌리기가 있는 토스트",
+    "undoMessage": "acme/web 저장소를 뺐어요",
+    "undo": "되돌리기"
   },
   "surfaces": {
     "note": "면은 역할로 골라요. 둥글기와 안쪽 여백이 역할에 묶여 있어요.",
@@ -578,12 +604,18 @@
       "refLinkName": "example.com/…/412",
       "refPath": "packages/db/src/cache.ts",
       "checkHeadline": "PR #412 화면을 확인해 주세요",
-      "checkRest": "판정 통과 · 필수 CI 통과",
+      "checkRest": "설정 화면과 알림 연결 이전",
+      "checkStatusGates": "판정 통과",
+      "checkStatusCi": "필수 CI 5개 통과",
+      "checkStatusHead": "head 1a2b3c4",
       "checkChecks": "확인할 것",
-      "checkSearch": "검색 결과",
-      "checkLoading": "탭 이동 로딩",
-      "checkRiskLabel": "위험",
-      "checkRisk": "되돌리기 쉬워요 · 설정 화면만 · PR revert",
+      "checkSearch": "설정 화면 캡처",
+      "checkSearchNote": "PR 본문",
+      "checkLoading": "막지 않는 리뷰 지적 2건은 다음 티켓으로 넘김",
+      "checkEffectLabel": "머지하면",
+      "checkEffect": "앱이 시작할 때 옛 알림 연결 기록을 새 자리로 옮기고 옛 줄을 지워요",
+      "checkUndoLabel": "되돌리려면",
+      "checkUndo": "revert 뒤 기존 사용자는 설정 › 알림에서 다시 연결",
       "reasons": "이유",
       "effects": "선택지별 영향",
       "refs": "근거",
@@ -660,7 +692,9 @@
       "done": "완료",
       "notDone": "아직이에요",
       "running": "진행 중",
-      "checklist": "러너 확인"
+      "checklist": "러너 확인",
+      "back": "이전",
+      "next": "다음"
     },
     "disclosure": {
       "note": "읽을거리를 접어 두는 카드예요. defaultOpen 이면 처음부터 펼쳐 둬요.",
@@ -733,7 +767,9 @@
     "sheet": {
       "note": "카드를 누르면 오른쪽에 덮여 열리는 패널이에요. 닫기·Esc·바깥 누르기로 닫고 포커스는 연 자리로 돌아가요.",
       "open": "패널 열기",
-      "close": "닫기"
+      "close": "닫기",
+      "toast": "저장하기",
+      "toastDone": "저장했어요"
     },
     "icons": {
       "note": "버튼과 표시에 쓰는 아이콘이에요. Lucide(ISC 라이선스)에서만 골라 써요. 이름이 필요하면 VisuallyHidden으로 줘요.",
@@ -863,5 +899,22 @@
       "time4": "16:30",
       "time5": "17:02"
     }
+  },
+  "saveFeedback": {
+    "note": "바로 저장하는 줄과 펼친 편집기의 저장 피드백은 SaveStatus 하나예요. 저장했어요는 2초 뒤 150ms 흐려지며 사라져요. 펼친 편집 영역은 Expand로 높이를 펼치고 접어요.",
+    "row": "이름",
+    "value": "Acme",
+    "save": "저장하기",
+    "fail": "실패하기",
+    "saving": "저장하는 중…",
+    "saved": "저장했어요",
+    "reverted": "되돌렸어요",
+    "reason": "저장하지 못해 되돌렸어요. 다시 해 주세요.",
+    "open": "펼치기",
+    "editorRow": "에이전트에게 보내는 지시",
+    "editorBody": "펼친 편집 영역이에요. 행동 줄은 바닥줄 오른쪽에 [닫기][저장] 순서로 둬요.",
+    "close": "닫기",
+    "submit": "저장",
+    "footer": "새 런부터 써요"
   }
 }

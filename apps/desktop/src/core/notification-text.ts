@@ -49,6 +49,8 @@ export function notificationText(content: NotificationContent): { title: string;
       return { title: t("failed.title"), body: t("failed.body", { ticket }) };
     case "disconnected":
       return { title: t("disconnected.title"), body: t("disconnected.body", { ticket }) };
+    case "late-signal":
+      return { title: t("lateSignal.title"), body: t("lateSignal.body", { ticket }) };
     case "runner-offline":
       return { title: t("runnerOffline.title"), body: t("runnerOffline.body", { runner }) };
     case "runner-auth":

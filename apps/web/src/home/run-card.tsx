@@ -168,7 +168,12 @@ function useCardParts(
   const tDomain = useTranslations("domain");
   const text = useRunText();
   const { ago, elapsed } = useTime();
-  const controlFlag = controlPendingKey(run.control);
+  const resumePending =
+    run.state === "paused" &&
+    !run.cancelling &&
+    run.control?.status === "pending" &&
+    run.control.control === "resume";
+  const controlFlag = resumePending ? null : controlPendingKey(run.control);
   const withFlags = (line: string) =>
     [line, run.cancelling ? t("cancelling") : null, controlFlag === null ? null : t(controlFlag)]
       .filter((part) => part !== null)
@@ -240,7 +245,7 @@ function useCardParts(
         ...(run.pausedMs === null
           ? {}
           : { time: t("pausedFor", { elapsed: elapsed(run.pausedMs) }) }),
-        ...(available === "resume"
+        ...(available === "resume" || resumePending
           ? {
               actionFullWidth: true,
               action: (
@@ -248,8 +253,7 @@ function useCardParts(
                   variant="secondary"
                   block
                   aria-describedby={titleId}
-                  aria-disabled={sending}
-                  aria-busy={sending}
+                  busy={{ active: sending || resumePending, label: t("resuming") }}
                   onClick={() => onControl("resume")}
                 >
                   {t("resume")}
@@ -304,12 +308,27 @@ function useCardParts(
             detail: t("permission", { command: input.detail }),
             meta: input.denied ? t("denied") : runner,
             ...time,
+            ...(input.denied
+              ? {}
+              : {
+                  actionFullWidth: true,
+                  action: (
+                    <Button
+                      variant="secondary"
+                      block
+                      aria-describedby={titleId}
+                      onClick={() => onOpen("answer")}
+                    >
+                      {t("deny")}
+                    </Button>
+                  ),
+                }),
           };
       }
       return {};
     }
     case "disconnected":
-      return { detail: text.unreachable(run), meta: withFlags(text.agentName(run.agent)) };
+      return { detail: text.unreachable(run), meta: withFlags(run.repo) };
     case "ended": {
       const time = ago(run.endedAt, run.endedAgoMs);
       const pr = run.pullRequest;

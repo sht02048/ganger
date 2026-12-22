@@ -10,6 +10,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
+import { Expand } from "./expand";
 import { focusStyles } from "./focus";
 import { CheckIcon, ChevronRightIcon } from "./icons";
 import { StepMarker } from "./steps";
@@ -316,6 +317,7 @@ export interface SettingsSectionProps {
   info?: ReactNode;
   detail?: ReactNode;
   detailTone?: SettingsDetailTone;
+  status?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
 }
@@ -326,6 +328,7 @@ export function SettingsSection({
   info,
   detail,
   detailTone = "default",
+  status,
   actions,
   children,
 }: SettingsSectionProps) {
@@ -357,8 +360,11 @@ export function SettingsSection({
             {detail}
           </span>
         )}
-        {actions === undefined ? null : (
-          <div {...stylex.props(styles.sectionActions)}>{actions}</div>
+        {actions === undefined && status === undefined ? null : (
+          <div {...stylex.props(styles.sectionActions)}>
+            {status}
+            {actions}
+          </div>
         )}
       </div>
       {children}
@@ -429,25 +435,8 @@ export function SettingsRow({
   ref,
 }: SettingsRowProps) {
   const open = expanded !== undefined && expanded !== null && expanded !== false;
-  if (open && formOnly) {
-    return (
-      <div
-        ref={ref}
-        data-editing=""
-        {...(id === undefined ? {} : { id })}
-        {...stylex.props(styles.row, styles.rowOpen)}
-      >
-        <div {...stylex.props(styles.editor, styles.editorOnly)}>{expanded}</div>
-      </div>
-    );
-  }
-  return (
-    <div
-      ref={ref}
-      {...(open ? { "data-editing": "" } : {})}
-      {...(id === undefined ? {} : { id })}
-      {...stylex.props(styles.row, open && styles.rowOpen)}
-    >
+  const head = (
+    <>
       <div
         {...stylex.props(
           styles.rowMain,
@@ -479,7 +468,19 @@ export function SettingsRow({
       {message === undefined || message === null ? null : (
         <div {...stylex.props(styles.message)}>{message}</div>
       )}
-      {open ? <div {...stylex.props(styles.editor)}>{expanded}</div> : null}
+    </>
+  );
+  return (
+    <div
+      ref={ref}
+      {...(open ? { "data-editing": "" } : {})}
+      {...(id === undefined ? {} : { id })}
+      {...stylex.props(styles.row, open && styles.rowOpen)}
+    >
+      {formOnly ? <Expand open={!open}>{head}</Expand> : head}
+      <Expand open={open}>
+        <div {...stylex.props(styles.editor, formOnly && styles.editorOnly)}>{expanded}</div>
+      </Expand>
     </div>
   );
 }
@@ -563,7 +564,9 @@ export function SettingsFieldRow({
               )}
             </span>
           )}
-          {hasBelow ? <span {...stylex.props(styles.fieldBelow)}>{below}</span> : null}
+          <Expand open={hasBelow}>
+            <span {...stylex.props(styles.fieldBelow)}>{below}</span>
+          </Expand>
         </span>
       )}
       <span {...stylex.props(styles.fieldAction)}>
@@ -580,19 +583,19 @@ export function SettingsFieldRow({
     ...(editing ? { "data-editing": "" } : {}),
     ...rowStyles,
   };
-  if (editing && onSubmit !== undefined) {
+  if (onSubmit !== undefined) {
     return (
       <form
         noValidate
         {...common}
         onKeyDown={(event: KeyboardEvent<HTMLFormElement>) => {
-          if (event.key !== "Escape" || onEscape === undefined) return;
+          if (!editing || event.key !== "Escape" || onEscape === undefined) return;
           event.preventDefault();
           onEscape();
         }}
         onSubmit={(event) => {
           event.preventDefault();
-          onSubmit();
+          if (editing) onSubmit();
         }}
       >
         {content}
@@ -600,6 +603,29 @@ export function SettingsFieldRow({
     );
   }
   return <div {...common}>{content}</div>;
+}
+
+export interface SettingsEditorActionsProps {
+  footer?: ReactNode;
+  sticky?: boolean;
+  children: ReactNode;
+}
+
+export function SettingsEditorActions({
+  footer,
+  sticky = false,
+  children,
+}: SettingsEditorActionsProps) {
+  const hasFooter = footer !== undefined && footer !== null;
+  return (
+    <div
+      data-editor-actions=""
+      {...stylex.props(styles.editorActions, sticky && styles.editorActionsSticky)}
+    >
+      {hasFooter ? <span {...stylex.props(styles.editorActionsFooter)}>{footer}</span> : null}
+      <span {...stylex.props(styles.editorActionsButtons)}>{children}</span>
+    </div>
+  );
 }
 
 export function SettingsSteps({ label, children }: { label: string; children: ReactNode }) {
@@ -977,7 +1003,12 @@ const styles = stylex.create({
     minWidth: 0,
     gridColumn: { default: "2", [breakpoints.settingsRowStacked]: "1 / -1" },
   },
-  sectionActions: { display: "flex", gap: space.s2, marginInlineStart: "auto" },
+  sectionActions: {
+    display: "flex",
+    alignItems: "center",
+    gap: space.s2,
+    marginInlineStart: "auto",
+  },
   group: {
     display: "flex",
     flexDirection: "column",
@@ -998,6 +1029,23 @@ const styles = stylex.create({
     paddingBlock: space.s4,
     paddingInline: { default: space.s5, [breakpoints.settingsRowStacked]: space.s4 },
   },
+  editorActions: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    columnGap: space.s3,
+    rowGap: space.s2,
+  },
+  editorActionsSticky: {
+    position: "sticky",
+    bottom: 0,
+    zIndex: 1,
+    paddingBlock: space.s3,
+    backgroundColor: colors.bgCardHover,
+  },
+  editorActionsFooter: { display: "inline-flex", alignItems: "center", gap: space.s1, minWidth: 0 },
+  editorActionsButtons: { display: "flex", gap: space.s2, marginInlineStart: "auto" },
   rowOpen: {
     backgroundColor: colors.bgCardHover,
     scrollMarginTop: { default: space.s8, [breakpoints.settingsNavTop]: NAV_TOP_HEIGHT },

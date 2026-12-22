@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useId } from "react";
 import type { ReactNode, Ref } from "react";
 import { focusStyles } from "./focus";
+import { ChevronRightIcon } from "./icons";
 import { linkStyles } from "./link";
 import { textStyles } from "./text";
 import { breakpoints, colors, fontSize, motion, radius, size, space } from "../tokens.stylex";
@@ -38,11 +39,17 @@ export function KanbanColumn({
           textStyles("subheading"),
           styles.columnTitle,
           focusRef !== undefined && headLink === undefined && focusStyles.target,
+          headLink !== undefined && styles.linkedTitle,
         )}
       >
         {title}
       </h2>
       <span {...stylex.props(styles.count)}>{count}</span>
+      {headLink === undefined ? null : (
+        <span aria-hidden="true" data-head-chevron="" {...stylex.props(styles.headChevron)}>
+          <ChevronRightIcon />
+        </span>
+      )}
     </>
   );
   return (
@@ -251,6 +258,7 @@ export function KanbanCard({
               </span>
               {time === undefined ? null : (
                 <span
+                  data-card-time=""
                   {...(timeStale ? { "data-time-stale": "" } : {})}
                   {...stylex.props(textStyles("meta"), styles.time, timeStale && styles.timeStale)}
                 >
@@ -291,6 +299,19 @@ const styles = stylex.create({
   },
   columnTitle: { margin: 0 },
   headLink: { display: "inline-flex", alignItems: "baseline", gap: space.s2, minWidth: 0 },
+  linkedTitle: {
+    textDecoration: {
+      default: "none",
+      ":is(a:hover > *)": { default: null, "@media (hover: hover)": "underline" },
+    },
+    textUnderlineOffset: space.px2,
+  },
+  headChevron: {
+    display: "inline-flex",
+    alignSelf: "center",
+    marginInlineStart: `calc(${space.s1} * -1)`,
+    color: colors.textTertiary,
+  },
   count: { color: colors.textTertiary, fontVariantNumeric: "tabular-nums" },
   note: {
     marginInlineStart: "auto",
@@ -349,7 +370,7 @@ const styles = stylex.create({
     },
     transform: {
       default: null,
-      ":active": { default: "scale(0.97)", "@media (prefers-reduced-motion: reduce)": null },
+      ":active": { default: "scale(0.985)", "@media (prefers-reduced-motion: reduce)": null },
     },
     transitionProperty: "background-color, box-shadow, transform",
     transitionDuration: motion.durationFast,

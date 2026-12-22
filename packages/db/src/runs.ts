@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import {
   NOT_STARTED_AGENT_RESULTS,
+  REVIVE_WINDOW_MS,
   checkAssignment,
   checkManualRunnerChoice,
   pickRunner,
   summarizeRunOutcome,
+  withinReviveWindow,
   toRunId,
   transitionRun,
 } from "@ganger/core";
@@ -24,6 +26,7 @@ import type {
   PullRequestId,
   PullRequestSignals,
   ReadPrState,
+  RevivalSignal,
   Run,
   RunId,
   RunPlacement,
@@ -109,6 +112,7 @@ export interface RunRecords {
   mergedStateSetAt: Date | null;
   trackerComment: { id: CommentId; at: Date } | null;
   unreachableSince: Date | null;
+  endingSignalSince: Date | null;
   pausedSince: Date | null;
   pausedMs: number;
   pauseSource: PauseSource | null;
@@ -240,6 +244,7 @@ function toRunRecords(row: RunRow): RunRecords {
         ? null
         : { id: row.trackerCommentId, at: row.trackerCommentedAt },
     unreachableSince: row.unreachableSince,
+    endingSignalSince: row.endingSignalSince,
     pausedSince: row.pausedSince,
     pausedMs: row.pausedMs,
     pauseSource: row.pauseSource,
@@ -725,6 +730,7 @@ export type RunStateChange =
       prReadError?: PrReadError;
       runnerUnreached?: boolean;
       reportBody?: string;
+      detail?: string;
     };
 
 export type ChangeRunStateResult =
@@ -755,6 +761,7 @@ export function changeRunState(
     const pauseClock = {
       ...pauseClockAfter(db, runId, change.to, now),
       ...pauseSourceAfter(db, runId, change),
+      ...endingSignalAfter(change.to),
     };
     if (change.to === "ended") {
       const notStarted = current.state === "queued";
@@ -797,7 +804,14 @@ export function changeRunState(
         .where(where)
         .run();
     }
-    recordStateChange(db, runId, current.state, change.to, now);
+    recordStateChange(
+      db,
+      runId,
+      current.state,
+      change.to,
+      now,
+      change.to === "ended" ? change.agentResult : null,
+    );
     recordRunChange(db, runId, { now });
     onCommit(db, () =>
       log().info("run.state_changed", {
@@ -807,6 +821,7 @@ export function changeRunState(
         from: current.state,
         to: change.to,
         ...(change.to === "ended" ? { outcome: change.agentResult } : {}),
+        ...(change.to === "ended" && change.detail !== undefined ? { detail: change.detail } : {}),
       }),
     );
 
@@ -835,6 +850,10 @@ function pauseClockAfter(
       ? {}
       : { pausedMs: (row?.pausedMs ?? 0) + Math.max(0, now.getTime() - since.getTime()) };
   return { pausedSince: null, ...counted };
+}
+
+function endingSignalAfter(to: RunState): { endingSignalSince: null } | Record<string, never> {
+  return to === "running" || to === "waiting-for-input" ? {} : { endingSignalSince: null };
 }
 
 function pauseSourceAfter(
@@ -973,14 +992,221 @@ function recordStateChange(
   from: RunState | null,
   to: RunState,
   now: Date,
+  detail: string | null = null,
 ): void {
-  db.insert(runStateChanges).values({ runId, fromState: from, toState: to, changedAt: now }).run();
+  db.insert(runStateChanges)
+    .values({ runId, fromState: from, toState: to, changedAt: now, detail })
+    .run();
 }
 
 export interface RunStateChangeRecord {
   from: RunState | null;
   to: RunState;
   at: Date;
+  detail: string | null;
+}
+
+export type ReviveRunResult =
+  | { ok: true; run: StoredRun }
+  | {
+      ok: false;
+      reason:
+        | "not-found"
+        | "not-ended-without-report"
+        | "window-over"
+        | "worktree-removed"
+        | "operator-requested"
+        | "newer-run";
+    };
+
+export function reviveRun(
+  db: Database,
+  runId: RunId,
+  input: { signal: RevivalSignal; now: Date },
+): ReviveRunResult {
+  return inTransaction(db, (): ReviveRunResult => {
+    const row = db.select().from(runs).where(eq(runs.id, runId)).get();
+    if (row === undefined) return { ok: false, reason: "not-found" };
+    if (
+      row.state !== "ended" ||
+      row.agentResult !== "ended-without-report" ||
+      row.startedAt === null ||
+      row.endedAt === null
+    ) {
+      return { ok: false, reason: "not-ended-without-report" };
+    }
+    if (
+      !withinReviveWindow({ agentResult: row.agentResult, endedAt: row.endedAt, now: input.now })
+    ) {
+      return { ok: false, reason: "window-over" };
+    }
+    if (row.worktreeRemovedAt !== null) return { ok: false, reason: "worktree-removed" };
+    if (row.worktreeRemoveRequestedAt !== null || row.agentStopRequestedAt !== null) {
+      return { ok: false, reason: "operator-requested" };
+    }
+    if (hasNewerRun(db, row)) return { ok: false, reason: "newer-run" };
+    db.update(runs)
+      .set({
+        state: "running",
+        endedAt: null,
+        agentResult: null,
+        prState: null,
+        prReadError: null,
+        laterPrState: null,
+        laterPrStateAt: null,
+        worktreeKept: null,
+        worktreeRemoveRequestedAt: null,
+        reportBody: null,
+        todoSettledAt: null,
+        agentCheck: null,
+        agentStopRequestedAt: null,
+      })
+      .where(and(eq(runs.id, runId), eq(runs.state, "ended")))
+      .run();
+    recordStateChange(db, runId, "ended", "running", input.now, input.signal);
+    recordRunChange(db, runId, { now: input.now });
+    const run = getRun(db, runId);
+    if (run === null) throw new RunRowError(runId, "missing right after update");
+    return { ok: true, run };
+  });
+}
+
+export function hasNewerRunOfTicket(db: Database, runId: RunId): boolean {
+  const row = db.select().from(runs).where(eq(runs.id, runId)).get();
+  return row !== undefined && hasNewerRun(db, row);
+}
+
+function hasNewerRun(
+  db: Database,
+  run: Pick<RunRow, "id" | "trackerConnectionId" | "ticketKey" | "assignedAt">,
+): boolean {
+  return (
+    db
+      .select({ id: runs.id })
+      .from(runs)
+      .where(
+        and(
+          eq(runs.trackerConnectionId, run.trackerConnectionId),
+          eq(runs.ticketKey, run.ticketKey),
+          or(
+            gt(runs.assignedAt, run.assignedAt),
+            and(eq(runs.assignedAt, run.assignedAt), gt(runs.id, run.id)),
+          ),
+        ),
+      )
+      .limit(1)
+      .get() !== undefined
+  );
+}
+
+export type RecordLateSignalResult =
+  | { ok: true; target: StoredRun }
+  | {
+      ok: false;
+      reason: "not-found" | "not-ended-without-report" | "already-recorded" | "no-newer-run";
+    };
+
+export function recordLateSignal(
+  db: Database,
+  runId: RunId,
+  input: { signal: RevivalSignal; now: Date },
+): RecordLateSignalResult {
+  return inTransaction(db, (): RecordLateSignalResult => {
+    const row = getRunRow(db, runId);
+    if (row === undefined) return { ok: false, reason: "not-found" };
+    if (row.state !== "ended" || row.agentResult !== "ended-without-report") {
+      return { ok: false, reason: "not-ended-without-report" };
+    }
+    if (row.lateSignal !== null) return { ok: false, reason: "already-recorded" };
+    const target = lateSignalTargetOf(
+      listRuns(db, { ticket: { connection: row.trackerConnectionId, key: row.ticketKey } }),
+      row.id,
+      input.now,
+    );
+    if (target === null) return { ok: false, reason: "no-newer-run" };
+    db.update(runs)
+      .set({ lateSignal: input.signal, lateSignalAt: input.now })
+      .where(and(eq(runs.id, runId), isNull(runs.lateSignal)))
+      .run();
+    recordRunChange(db, runId, { now: input.now });
+    recordRunChange(db, target.id, { now: input.now });
+    return { ok: true, target };
+  });
+}
+
+export interface LateSignal {
+  from: StoredRun;
+  fromNumber: number;
+  to: StoredRun;
+  signal: RevivalSignal;
+  at: Date;
+}
+
+function lateSignalTargetOf(
+  ticketRuns: ReadonlyArray<StoredRun>,
+  fromId: RunId,
+  at: Date,
+): StoredRun | null {
+  const index = ticketRuns.findIndex((run) => run.id === fromId);
+  if (index === -1) return null;
+  const later = ticketRuns
+    .slice(index + 1)
+    .filter((run) => run.assignedAt.getTime() <= at.getTime());
+  return later.at(-1) ?? null;
+}
+
+function lateSignalsOf(db: Database, rows: ReadonlyArray<RunRow>): LateSignal[] {
+  const ticketRuns = new Map<string, StoredRun[]>();
+  return rows.flatMap((row) => {
+    if (row.lateSignal === null || row.lateSignalAt === null) return [];
+    const key = `${row.trackerConnectionId}\u0000${row.ticketKey}`;
+    let siblings = ticketRuns.get(key);
+    if (siblings === undefined) {
+      siblings = listRuns(db, {
+        ticket: { connection: row.trackerConnectionId, key: row.ticketKey },
+      });
+      ticketRuns.set(key, siblings);
+    }
+    const to = lateSignalTargetOf(siblings, row.id, row.lateSignalAt);
+    if (to === null) return [];
+    return [
+      {
+        from: toStoredRun(row),
+        fromNumber: siblings.findIndex((run) => run.id === row.id) + 1,
+        to,
+        signal: row.lateSignal,
+        at: row.lateSignalAt,
+      },
+    ];
+  });
+}
+
+export function listLateSignalsTo(db: Database, runId: RunId): LateSignal[] {
+  const target = getRunRow(db, runId);
+  if (target === undefined) return [];
+  const rows = db
+    .select()
+    .from(runs)
+    .where(
+      and(
+        eq(runs.trackerConnectionId, target.trackerConnectionId),
+        eq(runs.ticketKey, target.ticketKey),
+        isNotNull(runs.lateSignal),
+      ),
+    )
+    .all();
+  return lateSignalsOf(db, rows).filter((signal) => signal.to.id === runId);
+}
+
+export function listOpenLateSignals(db: Database, now: Date): LateSignal[] {
+  const rows = db
+    .select()
+    .from(runs)
+    .where(
+      and(isNotNull(runs.lateSignal), gt(runs.endedAt, new Date(now.getTime() - REVIVE_WINDOW_MS))),
+    )
+    .all();
+  return lateSignalsOf(db, rows);
 }
 
 export function listRunStateChanges(db: Database, runId: RunId): RunStateChangeRecord[] {
@@ -989,6 +1215,7 @@ export function listRunStateChanges(db: Database, runId: RunId): RunStateChangeR
       from: runStateChanges.fromState,
       to: runStateChanges.toState,
       at: runStateChanges.changedAt,
+      detail: runStateChanges.detail,
     })
     .from(runStateChanges)
     .where(eq(runStateChanges.runId, runId))
@@ -1051,6 +1278,7 @@ export function updateRunRecords(
     set.trackerCommentedAt = patch.trackerComment?.at ?? null;
   }
   if (patch.unreachableSince !== undefined) set.unreachableSince = patch.unreachableSince;
+  if (patch.endingSignalSince !== undefined) set.endingSignalSince = patch.endingSignalSince;
   if (patch.lastLog !== undefined) {
     set.lastLog = patch.lastLog === null ? null : patch.lastLog.slice(-LAST_LOG_LINES);
   }

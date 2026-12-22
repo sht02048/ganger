@@ -11,11 +11,7 @@
     },
     "ios": {
       "supportsTablet": false,
-      "icon": {
-        "light": "./assets/icon.png",
-        "dark": "./assets/icon-dark.png",
-        "tinted": "./assets/icon-tinted.png"
-      },
+      "icon": "./assets/AppIcon.icon",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }

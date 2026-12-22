@@ -3,6 +3,7 @@ import {
   Button,
   ExternalIcon,
   Field,
+  SettingsEditorActions,
   InfoTip,
   Input,
   VisuallyHidden,
@@ -13,10 +14,10 @@ import { space } from "@ganger/ui/tokens.stylex";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import type { TrackerConnectionView } from "@ganger/app/settings/model";
-import { EditorBlockedNotice } from "./row-state";
 import {
   SubmitError,
   passwordManagerIgnoredSecretProps,
+  useReason,
   useReportUnsaved,
   useSubmit,
   type SettingsActions,
@@ -53,6 +54,7 @@ export interface CredentialFormFrameProps {
   children: ReactNode;
   footer: ReactNode;
   submit: ReactNode;
+  sticky?: boolean;
 }
 
 export function CredentialFormFrame({
@@ -61,9 +63,9 @@ export function CredentialFormFrame({
   children,
   footer,
   submit,
+  sticky = false,
 }: CredentialFormFrameProps) {
   const t = useTranslations("settings");
-  const hasFooter = footer !== undefined && footer !== null;
   return (
     <form
       noValidate
@@ -80,20 +82,10 @@ export function CredentialFormFrame({
       }}
     >
       {children}
-      {onClose === undefined ? null : <EditorBlockedNotice />}
-      <div {...stylex.props(styles.actions)}>
-        {hasFooter ? <span {...stylex.props(styles.footer)}>{footer}</span> : null}
-        <span
-          {...stylex.props(styles.buttons, (hasFooter || onClose !== undefined) && styles.pushEnd)}
-        >
-          {onClose === undefined ? null : (
-            <Button variant="ghost" onClick={onClose}>
-              {t("close")}
-            </Button>
-          )}
-          {submit}
-        </span>
-      </div>
+      <SettingsEditorActions footer={footer} sticky={sticky}>
+        {onClose === undefined ? null : <Button onClick={onClose}>{t("close")}</Button>}
+        {submit}
+      </SettingsEditorActions>
     </form>
   );
 }
@@ -189,6 +181,11 @@ export function TrackerKeyForm({
   const isNew = connection === null;
   const ready = apiKey.trim() !== "";
   const [missing, setMissing] = useState(false);
+  const reason = useReason();
+  const failure =
+    submit.state.kind === "failed"
+      ? (describe(submit.state.reason) ?? reason(submit.state.reason))
+      : undefined;
   return (
     <CredentialFormFrame
       onClose={onClose}
@@ -211,8 +208,12 @@ export function TrackerKeyForm({
         );
       }}
       submit={
-        <Button variant={primary ? "primary" : "secondary"} type="submit" disabled={submit.sending}>
-          {submit.sending ? t("connections.checking") : t("credentials.keyCheck")}
+        <Button
+          variant={primary ? "primary" : "secondary"}
+          type="submit"
+          busy={{ active: submit.sending, label: t("connections.checking") }}
+        >
+          {t("credentials.keyCheck")}
         </Button>
       }
     >
@@ -221,7 +222,7 @@ export function TrackerKeyForm({
         label={t("connections.apiKey")}
         hint={isNew ? t("credentials.keyDescription") : t("credentials.keyDescriptionEdit")}
         hints={hints}
-        error={missing ? t("credentials.keyRequired") : undefined}
+        error={missing ? t("credentials.keyRequired") : failure}
         placeholder={t("credentials.keyPlaceholder")}
         value={apiKey}
         onValueChange={(value) => {
@@ -230,7 +231,6 @@ export function TrackerKeyForm({
         }}
       />
       {guide}
-      <SubmitError state={submit.state} describe={describe} />
     </CredentialFormFrame>
   );
 }
@@ -274,8 +274,12 @@ export function GitHubTokenForm({
         );
       }}
       submit={
-        <Button variant={primary ? "primary" : "secondary"} type="submit" disabled={submit.sending}>
-          {submit.sending ? t("saving") : t("github.save")}
+        <Button
+          variant={primary ? "primary" : "secondary"}
+          type="submit"
+          busy={{ active: submit.sending, label: t("saving") }}
+        >
+          {t("github.save")}
         </Button>
       }
     >
@@ -299,15 +303,4 @@ export function GitHubTokenForm({
 
 const styles = stylex.create({
   form: { display: "flex", flexDirection: "column", gap: space.s4, minWidth: 0 },
-  actions: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    columnGap: space.s3,
-    rowGap: space.s2,
-  },
-  footer: { display: "inline-flex", alignItems: "center", gap: space.s1, minWidth: 0 },
-  buttons: { display: "flex", gap: space.s2 },
-  pushEnd: { marginInlineStart: "auto" },
 });

@@ -9,8 +9,8 @@
   },
   "agentResult": {
     "reported-success": "완료 보고(성공)",
-    "reported-failure": "완료 보고(실패)",
-    "ended-without-report": "비정상 종료",
+    "reported-failure": "실패 보고",
+    "ended-without-report": "보고 없이 멈춤",
     "timed-out": "시간 초과",
     "stopped-waiting-for-input": "입력 기다리다 멈춤",
     "runner-disconnected": "러너 연결 끊김",
@@ -25,6 +25,7 @@
     "closed": "닫힘",
     "unknown": "못 읽음"
   },
+  "prMerged": "PR 병합",
   "summary": {
     "succeeded": "Succeeded",
     "failed": "Failed",
@@ -136,11 +137,11 @@
     "checking": "확인하는 중이에요 · {duration}"
   },
   "runControlFailure": {
-    "runner-unreachable": "러너에 닿지 않아요. 러너가 켜져 있는지 확인해 주세요.",
-    "agent-not-running": "러너에서 에이전트를 찾지 못했어요. 이어 갈 수 없으면 런을 취소하고 티켓을 다시 맡겨 주세요.",
-    "runner-error": "러너가 요청을 처리하지 못했어요. 잠시 뒤 다시 해 주세요.",
-    "state-changed": "그사이 런 상태가 바뀌었어요. 지금 상태를 확인하고 다시 해 주세요.",
-    "unknown": "잠시 뒤 다시 해 주세요."
+    "runner-unreachable": "러너에 닿지 않아요. 러너가 켜져 있는지 확인해 주세요",
+    "agent-not-running": "러너에서 에이전트를 찾지 못했어요. 이어 갈 수 없으면 런을 취소하고 티켓을 다시 맡겨 주세요",
+    "runner-error": "러너가 요청을 처리하지 못했어요. 잠시 뒤 다시 해 주세요",
+    "state-changed": "그사이 런 상태가 바뀌었어요. 지금 상태를 확인하고 다시 해 주세요",
+    "unknown": "잠시 뒤 다시 해 주세요"
   },
   "pauseSource": {
     "operator": "멈췄어요",
@@ -152,7 +153,7 @@
       "pr-ci-failed": "PR의 CI가 실패해서 확인이 필요해요.",
       "pr-conflict": "PR이 base와 충돌해요. 충돌을 풀어 주세요.",
       "question": "에이전트가 질문했어요. 답해 주세요.",
-      "permission": "에이전트가 권한 허용을 기다려요. 러너 화면에서 허용해 주세요.",
+      "permission": "에이전트가 권한 허용을 기다려요.",
       "human-check": "에이전트가 확인을 요청했어요. 내용을 보고 답해 주세요.",
       "waiting-input": "에이전트가 사람 입력을 기다리고 있어요.",
       "paused": "멈춰 둔 런이에요. 재개하면 같은 러너와 워크트리에서 이어서 해요.",
@@ -172,5 +173,9 @@
   "prReadDiagnosis": {
     "different": "러너({runner})는 {runnerLogin}{server, select, token { 계정} other {}}, 서버는 {server, select, token {붙여 넣은 토큰} other {{serverLogins} 계정}}으로 읽어요. {server, select, token {붙여 넣은 토큰이} other {서버 계정이}} {where, select, run {이 저장소를} other {그 저장소를}} 볼 수 없어요.",
     "runnerUnknown": "서버는 {server, select, token {붙여 넣은 토큰} other {{serverLogins} 계정}}으로 읽어요. 러너({runner})의 gh 계정을 아직 몰라 {server, select, token {토큰} other {서버 계정}}과 견줘 보지 못했어요."
+  },
+  "period": {
+    "label": "기간",
+    "option": "{days}일"
   }
 }

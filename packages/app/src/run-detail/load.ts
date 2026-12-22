@@ -12,6 +12,7 @@ import {
   getRunCancelRequest,
   continueRunBlock,
   listRunAgentMessages,
+  listLateSignalsTo,
   listRunMcpActions,
   listRunPermissionWaits,
   listRunQuestions,
@@ -24,6 +25,7 @@ import {
 } from "@ganger/db";
 import type { Database, RunRecords, StoredRun, StoredRunQuestion } from "@ganger/db";
 import { pendingInput } from "../home/load.js";
+import { ticketId } from "../tickets/merge.js";
 import type { HomeLastAnswer } from "../home/model.js";
 import { todoClearedOf } from "../todo-cleared.js";
 import { runControlOf, withoutPauses } from "../run-control.js";
@@ -101,11 +103,13 @@ export function loadRunDetail(
     cancelRequestedAt: cancelRequest?.requestedAt ?? null,
     mcpActions: listRunMcpActions(db, run.id),
     agentMessages,
+    lateSignals: listLateSignalsTo(db, run.id),
   });
 
   const detail: RunDetail = {
     id: run.id,
     now: now.toISOString(),
+    ticketId: ticketId(run.ticket.connection, run.ticket.key),
     ticketKey: run.ticket.key,
     ticketTitle: run.ticketTitle,
     trackerProject:
@@ -426,6 +430,7 @@ function chainOf(
         message,
         delivery: deliveryOf(message, run, records),
       })),
+      lateSignals: listLateSignalsTo(db, run.id),
       continuation:
         previous === null || records.continueMessage === null
           ? []

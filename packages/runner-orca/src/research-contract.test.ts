@@ -183,6 +183,7 @@ describe("research 0008 contract", () => {
       kind: "active",
       activity: { kind: "unknown" },
       unreportedStop: null,
+      liveness: "live",
       questions: [
         {
           id: toQuestionId("msg_000000000001"),
@@ -239,6 +240,7 @@ describe("research 0008 contract", () => {
       kind: "active",
       activity: { kind: "unknown" },
       unreportedStop: null,
+      liveness: "live",
       questions: [],
       permissionWaits: [
         {
@@ -273,6 +275,7 @@ describe("research 0008 contract", () => {
     expect(await runner.pollRun(runOf(2))).toEqual({
       kind: "ended-without-report",
       detail: "agent exited: process_stopped",
+      signal: "liveness-exited",
     });
   });
 

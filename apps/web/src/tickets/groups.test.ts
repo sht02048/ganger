@@ -55,6 +55,7 @@ const active = (runState: "running" | "waiting-for-input"): TicketRun => ({
   state: runState,
   elapsedMs: 0,
   waitingOn: null,
+  awaitsOperator: runState === "waiting-for-input",
 });
 const parentIssue = { isParentIssue: true } as const;
 

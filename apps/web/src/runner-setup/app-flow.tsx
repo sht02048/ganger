@@ -16,14 +16,15 @@ import type { RefObject } from "react";
 import { useTranslations } from "use-intl";
 import type { StartAppEnrollmentResult } from "@ganger/app/runner-setup/enrollment";
 import type { RunnerId } from "@ganger/core";
+import { useNow } from "../format/use-now";
 import {
+  ENROLLMENT_TICK_MS,
   Registered,
   UnavailableNotice,
   WaitingRow,
   enrollmentStatus,
   remainingLabel,
   useEnrollment,
-  useNow,
   useRegisteredFocus,
 } from "./enrollment";
 import type { EnrollmentActions } from "./enrollment";
@@ -55,7 +56,7 @@ export function AppFlow({
   const { state, start, renewed } = useEnrollment(actions, actions.startAppEnrollment);
   const live =
     state.kind === "issued" && (state.view.state === "waiting" || state.view.state === "preparing");
-  const now = useNow(live);
+  const now = useNow(live, ENROLLMENT_TICK_MS);
   const { left, expired, preparing, registered, failed } = enrollmentStatus(state, now);
   const openRunnerRef = useRegisteredFocus(registered, onRegistered);
   const askAgain = () => {

@@ -1,6 +1,11 @@
 import { notificationReadySchema, notificationRecordSchema } from "@ganger/app/notifications/feed";
 import type { NotificationRecord } from "@ganger/app/notifications/feed";
-import { V1_NOTIFICATION_PATHS, notificationFeedResponseSchema, v1ErrorSchema } from "@ganger/api";
+import {
+  V1_NOTIFICATION_PATHS,
+  clientContractHeaders,
+  notificationFeedResponseSchema,
+  v1ErrorSchema,
+} from "@ganger/api";
 import type { FeedConnection } from "./device-link.js";
 
 export interface FeedBatch {
@@ -79,7 +84,7 @@ export class SseParser {
 }
 
 function authorization(token: string): Record<string, string> {
-  return { authorization: `Bearer ${token}` };
+  return { authorization: `Bearer ${token}`, ...clientContractHeaders() };
 }
 
 async function isTokenRefused(response: Response): Promise<boolean> {

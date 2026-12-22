@@ -92,6 +92,17 @@ export function PanelListRow({
   after,
 }: PanelListRowProps) {
   const hasMeta = meta !== undefined && meta !== null;
+  const hasAfter = after !== undefined && after !== null;
+  const trailingSlot =
+    trailing === undefined ? null : (
+      <span
+        {...(typeof trailing === "string" ? { title: trailing } : {})}
+        {...stylex.props(textStyles("meta"), styles.trailing)}
+      >
+        {trailing}
+      </span>
+    );
+  const trailingAtEnd = hasAfter && !hasMeta;
   const firstLine = (
     <>
       <span {...stylex.props(styles.marker)}>{marker}</span>
@@ -104,14 +115,7 @@ export function PanelListRow({
       >
         {title}
       </span>
-      {trailing === undefined ? null : (
-        <span
-          {...(typeof trailing === "string" ? { title: trailing } : {})}
-          {...stylex.props(textStyles("meta"), styles.trailing)}
-        >
-          {trailing}
-        </span>
-      )}
+      {trailingAtEnd ? null : trailingSlot}
     </>
   );
   const content = hasMeta ? (
@@ -142,7 +146,7 @@ export function PanelListRow({
         >
           {content}
         </a>
-      ) : after !== undefined && after !== null ? (
+      ) : hasAfter ? (
         <div
           {...stylex.props(
             styles.row,
@@ -157,12 +161,15 @@ export function PanelListRow({
             <button
               type="button"
               onClick={onClick}
-              {...stylex.props(styles.rowMain, styles.rowMainButton, focusStyles.ringInset)}
+              {...stylex.props(styles.rowMain, styles.rowMainButton)}
             >
               {content}
             </button>
           )}
-          <span {...stylex.props(textStyles("meta"), styles.after)}>{after}</span>
+          <span data-row-after="" {...stylex.props(textStyles("meta"), styles.after)}>
+            {after}
+          </span>
+          {trailingAtEnd ? trailingSlot : null}
         </div>
       ) : onClick === undefined ? (
         <div {...stylex.props(styles.row, hasMeta && styles.rowTwoLines)}>{content}</div>
@@ -274,7 +281,7 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
   },
   rowLink: { textDecorationLine: "none" },
-  rowWithAfter: { position: "relative", gap: space.s1 },
+  rowWithAfter: { position: "relative" },
   rowMain: {
     display: "flex",
     flexGrow: 1,
@@ -292,7 +299,15 @@ const styles = stylex.create({
   },
   rowMainButton: {
     cursor: "pointer",
-    "::after": { content: '""', position: "absolute", inset: 0 },
+    outline: "none",
+    "::after": {
+      content: '""',
+      position: "absolute",
+      inset: 0,
+      borderRadius: radius.control,
+      outline: { default: "none", ":focus-visible": `2px solid ${colors.accentText}` },
+      outlineOffset: -2,
+    },
   },
   after: { flexShrink: 0, whiteSpace: "nowrap" },
   marker: {

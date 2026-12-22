@@ -4,6 +4,7 @@ import type {
   PermissionRequestId,
   PrState,
   QuestionId,
+  RevivalSignal,
   RunControl,
   RunId,
   RunnerId,
@@ -49,11 +50,27 @@ export type RunTimelineEntry =
       at: Date;
       source: "run";
       runId: RunId;
-      event: "assigned" | "start-requested" | "started" | "unreachable" | "paused" | "ended";
+      event:
+        | "assigned"
+        | "start-requested"
+        | "started"
+        | "unreachable"
+        | "checking-agent"
+        | "paused"
+        | "late-signal"
+        | "ended";
       agentResult?: AgentResult;
       prState?: PrState;
+      signal?: RevivalSignal;
     }
-  | { at: Date; source: "state"; runId: RunId; from: RunState | null; to: RunState }
+  | {
+      at: Date;
+      source: "state";
+      runId: RunId;
+      from: RunState | null;
+      to: RunState;
+      detail?: string;
+    }
   | {
       at: Date;
       source: "tracker";
@@ -154,6 +171,9 @@ function selectRuns(db: Database, where: SQL): Array<TimelineRun & RunTimes> {
       startRequestedAt: runs.startRequestedAt,
       startedAt: runs.startedAt,
       unreachableSince: runs.unreachableSince,
+      endingSignalSince: runs.endingSignalSince,
+      lateSignal: runs.lateSignal,
+      lateSignalAt: runs.lateSignalAt,
       pausedSince: runs.pausedSince,
       endedAt: runs.endedAt,
     })
@@ -169,6 +189,9 @@ interface RunTimes {
   startRequestedAt: Date | null;
   startedAt: Date | null;
   unreachableSince: Date | null;
+  endingSignalSince: Date | null;
+  lateSignal: RevivalSignal | null;
+  lateSignalAt: Date | null;
   pausedSince: Date | null;
   endedAt: Date | null;
 }
@@ -194,6 +217,7 @@ function timelineOf(
         runId: change.runId,
         from: change.fromState,
         to: change.toState,
+        ...(change.detail === null ? {} : { detail: change.detail }),
       });
     }
   }
@@ -241,14 +265,24 @@ function runEntries(run: TimelineRun & RunTimes): RunTimelineEntry[] {
   ];
   const moment = (
     at: Date | null,
-    event: "start-requested" | "started" | "unreachable" | "paused",
+    event: "start-requested" | "started" | "unreachable" | "checking-agent" | "paused",
   ) => {
     if (at !== null) entries.push({ at, source: "run", runId: run.id, event });
   };
   moment(run.startRequestedAt, "start-requested");
   moment(run.startedAt, "started");
   moment(run.unreachableSince, "unreachable");
+  moment(run.endingSignalSince, "checking-agent");
   moment(run.pausedSince, "paused");
+  if (run.lateSignal !== null && run.lateSignalAt !== null) {
+    entries.push({
+      at: run.lateSignalAt,
+      source: "run",
+      runId: run.id,
+      event: "late-signal",
+      signal: run.lateSignal,
+    });
+  }
   if (run.endedAt !== null) {
     entries.push({
       at: run.endedAt,

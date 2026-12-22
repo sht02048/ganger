@@ -3,17 +3,20 @@ import { toRunId, toRunnerId, toRunnerKind, toTicketKey } from "@ganger/core";
 import {
   addDevice,
   changeRunState,
+  getRun,
   getDevicePushSettings,
   listPushDeliveries,
   removeDevice,
   saveDevicePushSettings,
   saveRunner,
+  seeDeviceByTokenHash,
   settleRunTodo,
   syncNotificationEvents,
 } from "@ganger/db";
 import type { NotificationCause, NotificationEventKind } from "@ganger/db";
+import { submitAnswer } from "@ganger/app/home/actions";
 import { loadShell } from "@ganger/app/shell/load";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   PUSH_BADGE_INTERVAL_MS,
@@ -26,6 +29,7 @@ import {
   withBadge,
 } from "./push.js";
 import type { ExpoMessage } from "./push.js";
+import { RUNNER_CHECK_INTERVAL_MS } from "./runner-check.js";
 import { Harness, projectA, workspaceId } from "./test-fixtures.js";
 
 const ALL_GROUPS = {
@@ -175,6 +179,23 @@ describe("worker 의 Expo 푸시(M10~M16, M23, M33, M40)", () => {
 
     const sent = expo.take();
     expect(sent.map((message) => message.to)).toEqual(["ExponentPushToken[no-question]"]);
+  });
+
+  it("늦은 신호 사건은 계약 11 이상으로 접속한 기기에만 보내고, 헤더 없는 요청은 기록한 계약을 낮추지 않는다(D5)", async () => {
+    addPushDevice("ExponentPushToken[old]");
+    addPushDevice("ExponentPushToken[new]");
+    seeDeviceByTokenHash(h.db, "hash-ExponentPushToken[old]", clock, 10);
+    seeDeviceByTokenHash(h.db, "hash-ExponentPushToken[new]", clock, 11);
+    seeDeviceByTokenHash(h.db, "hash-ExponentPushToken[new]", clock, null);
+    sync([runCause(1, "late-signal"), runCause(2, "failed")]);
+    await delivery().run();
+
+    const sent = expo.take().map((message) => [message.to, message.data]);
+    expect(sent).toEqual([
+      ["ExponentPushToken[old]", expect.objectContaining({ eventId: 2 })],
+      ["ExponentPushToken[new]", expect.objectContaining({ eventId: 1 })],
+      ["ExponentPushToken[new]", expect.objectContaining({ eventId: 2 })],
+    ]);
   });
 
   it("지운 기기로는 보내지 않는다", async () => {
@@ -333,6 +354,57 @@ describe("worker 의 Expo 푸시(M10~M16, M23, M33, M40)", () => {
 
     await push.run();
     expect(expo.take()).toEqual([]);
+  });
+
+  it("답으로 해결된 사건의 지우기와 숫자 푸시는 느린 러너 단계를 기다리지 않고 나간다(GAN-68)", async () => {
+    clock = h.now;
+    const id = addPushDevice();
+    const runnerId = h.addRunner({ id: "runner-a", capacity: 1, projects: [projectA] });
+    const run = h.assign("ACME-68", projectA);
+    const worker = h.worker({
+      push: { url: "https://push.example.com/v2", fetch: expo.fetch },
+    });
+    await worker.tick();
+    const started = getRun(h.db, run.id);
+    if (started === null || started.state === "queued" || started.worktree === null) {
+      throw new Error("run has not started");
+    }
+    const fake = h.runner(runnerId);
+    const questionId = fake.ask(started.worktree, { body: "어느 쪽?", options: [], at: h.now });
+    await worker.tick();
+    expect(getRun(h.db, run.id)?.state).toBe("waiting-for-input");
+    const [questionAlert] = withData(expo.take());
+    expect(questionAlert).toMatchObject({ badge: 1, data: { device: id } });
+
+    submitAnswer(h.db, { runId: run.id, questionId, answer: "A" }, h.now);
+    h.advance(RUNNER_CHECK_INTERVAL_MS);
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let checking = false;
+    const checkHealth = fake.checkHealth.bind(fake);
+    fake.checkHealth = async () => {
+      checking = true;
+      await held;
+      return checkHealth();
+    };
+
+    const ticking = worker.tick();
+    await vi.waitFor(() => {
+      expect(checking).toBe(true);
+    });
+    expect(expo.take()).toEqual([
+      {
+        to: TOKEN,
+        contentAvailable: true,
+        priority: "normal",
+        data: { device: id, clear: [expect.stringMatching(/^event-/u)] },
+      },
+      { to: TOKEN, badge: 0 },
+    ]);
+    release();
+    await ticking;
   });
 
   it("묶음은 사건이 모두 해결돼야 묶음까지 지운다", async () => {
@@ -842,6 +914,7 @@ describe("withBadge", () => {
     enabled,
     groups: ALL_GROUPS,
     badge,
+    contractVersion: null,
   });
 
   it("알림에는 badge 를 싣고, 알림이 없는 기기는 마지막 숫자와 다를 때만 숫자만 담은 푸시를 더한다", () => {

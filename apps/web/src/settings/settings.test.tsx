@@ -36,7 +36,6 @@ import { describe, expect, it } from "vitest";
 import { GANGER_YELLOW_HEX } from "@ganger/ui/brand-color";
 import { serverMcpLaunch } from "../server/mcp-launch";
 import { installPowerSettings } from "../server/power-settings";
-import { labeledTimesOf } from "../testing/labeled-times";
 import { renderWithMessages } from "../testing/render";
 import {
   addTrackerProject,
@@ -81,6 +80,7 @@ import {
   plainSettingsLink,
   projectRowId,
   settingsHref,
+  settingsHomePage,
   settingsTargetOf,
   type SettingsPageId,
 } from "./settings-page";
@@ -447,6 +447,14 @@ describe("Settings 저장하고 다시 열기", () => {
     expect(detail).toMatch(
       /role="tooltip"[^>]*hidden=""[^>]*>런이 바뀔 때 트래커 티켓 상태를 같이 바꿔요/,
     );
+    for (const help of [
+      settingsJson.project.stateDetail,
+      settingsJson.project.removeDetail,
+      settingsJson.project.mergedStateInfo,
+    ]) {
+      expect(detail).toMatch(new RegExp(`role="tooltip"[^>]*hidden=""[^>]*>[^<]*${help}`));
+      expect(detail.split(help)).toHaveLength(2);
+    }
     const workspaceSettings = page.workspace;
     if (workspaceSettings === null) throw new Error("no workspace");
     const onLinear = renderProject(
@@ -852,6 +860,18 @@ describe("Settings 페이지 주소(0214)", () => {
     );
   });
 
+  it("트래커 프로젝트를 넣은 뒤 상세 맨 위 안내도 버튼·토스트와 같은 동사 '더했어요'를 쓴다(GAN-141 N8)", () => {
+    expect(settingsJson.project.progressAdded).toContain("더했어요");
+    expect(settingsJson.projects.added).toContain("더했어요");
+    expect(settingsJson.project.progressAdded).not.toContain("넣었어요");
+  });
+
+  it("레일이 바로 거는 Settings 첫 페이지는 /settings 가 보내는 페이지와 같다(GAN-141 N11)", () => {
+    for (const view of ["one", "all", "none"] as const) {
+      expect(settingsTargetOf("", view)).toEqual({ kind: "page", page: settingsHomePage(view) });
+    }
+  });
+
   it("/settings 는 일반으로, Workspace 가 없거나 전체 보기면 연결로 보낸다", () => {
     expect(settingsTargetOf("", "one")).toEqual({ kind: "page", page: "general" });
     expect(settingsTargetOf("", "all")).toEqual({ kind: "page", page: "connections" });
@@ -1162,10 +1182,9 @@ describe("러너 확인", () => {
     expect(listPendingRunnerCheckRequests(f.context.db)).toEqual([
       { runnerId, requestedAt: later },
     ]);
-    const text = textOf(renderRunnerCheck(await loadSettingsPage(f.context, commerce, now)));
-    expect(text).toContain("worker가 러너를 확인하고 있어요");
-    expect(text).toContain("확인하는 중");
-    expect(text).not.toContain("다시 확인");
+    const html = renderRunnerCheck(await loadSettingsPage(f.context, commerce, now));
+    expect(textOf(html)).toContain("오케스트레이터가 러너를 확인하고 있어요");
+    expect(html).toMatch(/aria-busy="true"[^>]*>(?:<span[^>]*>)+다시 확인/);
   });
 
   it("기다리는 동안 읽는 요청 상태는 결과가 오면 거짓이 되고 트래커를 부르지 않는다", async () => {
@@ -1250,10 +1269,7 @@ describe("러너 확인", () => {
     const check = later.install.runners[0]?.check;
     expect(check).toMatchObject({ status: "done", completedAgoMs: 25 * 60_000 - 5000 });
     const html = renderRunnerCheck(later);
-    const checkedLabel = settingsJson.runners.check.checkedLabel;
-    expect(labeledTimesOf(html)).toContainEqual(
-      expect.objectContaining({ title: checkedLabel, hidden: checkedLabel, visible: "24분 전" }),
-    );
+    expect(textOf(html)).toContain("마지막으로 확인 24분 전");
     expect(textOf(html)).not.toContain("24분 전 확인");
   });
 
@@ -1338,7 +1354,8 @@ describe("러너 확인", () => {
     const text = textOf(renderRunnerCheck(page));
     expect(text).toContain("Orca 상시 서비스 갖추지 못했어요");
     expect(text).toContain("/usr/local/bin/orca serve service install");
-    expect(text).toContain("GitHub push 권한: acme/web 갖추지 못했어요");
+    expect(text).toContain("acme/web · 기타");
+    expect(text).not.toContain("GitHub push 권한: acme/web");
     expect(text).toContain("GitHub push 권한: github:acme/gone 갖췄어요");
     expect(text).toContain("Disk space 갖췄어요");
     expect(text).not.toContain("Orca background service");
@@ -1374,8 +1391,8 @@ describe("러너 확인", () => {
       }),
     });
     const text = textOf(renderRunnerCheck(page));
-    expect(text).toContain("GitHub push 권한: acme/web 갖추지 못했어요");
-    expect(text).toContain("acme/web 인증 실패 · Permission to acme/web.git denied to someone.");
+    expect(text).not.toContain("GitHub push 권한: acme/web");
+    expect(text).toContain("acme/web · 인증 실패 · Permission to acme/web.git denied to someone.");
     expect(text).toContain("gh auth setup-git");
     expect(text).toContain("push가 안 되는 저장소의 티켓만 이 러너에 맡기지 않아요.");
     expect(text).not.toContain("이 조건이 깨져 이 러너를 할당에서 뺐어요");
@@ -1517,7 +1534,11 @@ describe("Settings 화면", () => {
     });
     const html = renderPage("projects", await loadSettingsPage(f.context, commerce, now));
     expect(html).toMatch(/<h1[^>]*>프로젝트<\/h1>/);
-    expect(html).toMatch(/<button[^>]*>\+ 트래커 프로젝트 넣기<\/button>/);
+    const add = sectionOf(html, "projects-add");
+    expect(add).toMatch(/<h2[^>]*>트래커 프로젝트<\/h2>/);
+    expect(add).toMatch(
+      /<button[^>]*><svg[^>]*lucide-plus[^>]*>.*<\/svg>트래커 프로젝트 더하기<\/button>/,
+    );
     const group = sectionOf(html, `projects-${connection}`);
     expect(textOf(group)).toContain("Acme 연결");
     expect(group.indexOf(settingsJson.projects.autoLabel)).toBeLessThan(group.indexOf("Web"));
@@ -1732,9 +1753,15 @@ describe("MCP 구역(0088)", () => {
   it("CLI 위치를 모르면 PATH의 ganger를 쓰라고 알린다", async () => {
     const f = fixture();
     const context = { ...f.context, mcpLaunch: serverMcpLaunch({}, "/usr/bin/node") };
-    const shown = textOf(renderMcp(await loadSettingsPage(context, commerce, now)));
+    const html = renderMcp(await loadSettingsPage(context, commerce, now));
+    const shown = textOf(html);
     expect(shown).toContain("CLI 위치를 몰라요");
     expect(shown).toContain('command: "ganger"');
+    const classOf = (needle: string) =>
+      /<p class="([^"]*)"[^>]*>([^<]*)<\/p>/g
+        .exec(html.slice(html.lastIndexOf("<p", html.indexOf(needle))))
+        ?.at(1);
+    expect(classOf("CLI 위치를 몰라요")).toBe(classOf(settingsJson.mcp.hermesWhere));
   });
 
   it("CLI·설치 폴더 경로는 절대 경로일 때만 받는다", () => {
@@ -1824,8 +1851,8 @@ describe("직접 입력 러너 폼(0095 M2b)", () => {
   it("먼저 돌려 볼 ssh 명령과 복사 버튼, 확인하고 등록 버튼을 보인다", () => {
     expect(shown).toContain("이 서버 맥에서 먼저 확인해 볼 수 있어요");
     expect(shown).toContain("ssh -o BatchMode=yes -- user@host true");
-    expect(html).toMatch(/data-variant="ghost"[^>]*disabled=""[^>]*>명령 복사/);
-    expect(html).toMatch(/type="submit"[^>]*>확인하고 등록/);
+    expect(html).toMatch(/data-variant="secondary"[^>]*disabled=""[^>]*>명령 복사/);
+    expect(html).toMatch(/type="submit"[^>]*>(?:<span[^>]*>)+확인하고 등록/);
   });
 
   it("ssh 대상의 호스트 첫 부분으로 이름을 미리 정한다", () => {
@@ -1855,7 +1882,28 @@ describe("직접 입력 러너 폼(0095 M2b)", () => {
     );
     expect(plain).toMatch(/name="orcaPath"[^>]*value=""/);
     expect(plain).not.toContain("BatchMode");
-    expect(plain).toMatch(/type="submit"[^>]*>등록하고 확인/);
+    expect(plain).toMatch(/type="submit"[^>]*>(?:<span[^>]*>)+등록하고 확인/);
+  });
+
+  it("직접 입력 모양의 수정 폼은 같은 라벨(자리)을 쓰지만 orca 경로를 비우면 찾아 준다고 하지 않는다(GAN-127)", () => {
+    const html = renderWithMessages(
+      <RunnerForm
+        runner={{
+          id: "runner-a",
+          name: "runner-a",
+          sshTarget: "dev@runner-a.example.com",
+          orcaPath: "/opt/orca/bin/orca",
+          capacity: 2,
+        }}
+        actions={noopActions}
+        direct
+      />,
+      settingsMessages,
+    );
+    const shown = textOf(html);
+    expect(shown).toContain(settingsJson.runners.direct.capacity);
+    expect(shown).toContain(settingsJson.runners.orcaPathDescription);
+    expect(shown).not.toContain(settingsJson.runners.direct.orcaPathDescription);
   });
 });
 

@@ -68,6 +68,10 @@
       "title": "Disconnected",
       "body": "{ticket} 런의 러너에 5분 넘게 닿지 않아요."
     },
+    "lateSignal": {
+      "title": "이전 에이전트가 늦게 보고함",
+      "body": "{ticket}의 이전 회차 에이전트가 늦게 보고했어요. 같은 브랜치를 건드렸는지 확인해 주세요."
+    },
     "runnerOffline": {
       "title": "Runner Issue",
       "body": "{runner} 러너가 Offline이에요."

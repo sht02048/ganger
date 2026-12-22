@@ -41,6 +41,7 @@ function render(page: HomePage, stale = false) {
       onLoadInputHistory={reject}
       onLoadTimeline={reject}
       onClearTodo={reject}
+      onCancel={reject}
     />,
     homeMessages,
   );
@@ -60,6 +61,7 @@ function renderView(page: HomePage, view: DashboardView) {
       onLoadInputHistory={reject}
       onLoadTimeline={reject}
       onClearTodo={reject}
+      onCancel={reject}
     />,
     homeMessages,
   );
@@ -254,7 +256,8 @@ describe("Dashboard 칸반(티켓 0100)", () => {
       "Disconnected",
       "Permission",
     ]);
-    expect(text(row(running, "ACME-10"))).toContain("runner-a · Claude Code");
+    expect(text(row(running, "ACME-10"))).toContain("runner-a · web");
+    expect(text(row(running, "ACME-10"))).not.toContain("Claude Code");
   });
 
   it("Question 카드는 질문 문구 없이 기다린 경과와 answer 색 답하기를 보이고 선택지는 패널 전까지 그리지 않는다(0198)", () => {
@@ -288,10 +291,16 @@ describe("Dashboard 칸반(티켓 0100)", () => {
     );
   });
 
-  it("Permission 카드는 명령을 보이고 카드에 거절 버튼을 두지 않는다", () => {
+  it("Permission 카드는 명령을 보이고 Question 카드 답하기와 같은 자리·크기의 보조 버튼 거절하기를 단다(GAN-122)", () => {
     const card = row(section(render(withPermission(seededPage())), "Running"), "ACME-22");
     expect(text(card)).toContain("git push --force");
-    expect(actionsOf(card)).toEqual([]);
+    expect(actionsOf(card)).toEqual([{ variant: "secondary", label: homeJson.card.deny }]);
+    const questionCard = row(render(withInput(seededPage(), question)), "ACME-11");
+    expect(actionClasses(card, "secondary").slot).toBe(actionClasses(questionCard, "answer").slot);
+    expect(actionClasses(card, "secondary").slot).not.toBe("");
+    expect(/<button[^>]*data-variant="secondary"[^>]*>/.exec(card)?.[0]).toContain(
+      "aria-describedby=",
+    );
   });
 
   it("Disconnected 카드는 닿지 않은 러너와 경과를 보인다", () => {
@@ -325,7 +334,7 @@ describe("Dashboard 칸반(티켓 0100)", () => {
   it("끝난 카드는 소제목 없이 꼬리표 카드 뒤에 모으고, 결과를 아래 줄 상태 알약으로 보인다", () => {
     const done = section(render(seededPage()), "Done");
     expect(done).not.toContain("처리할 일 없이 끝났어요");
-    expect(done).not.toContain("<p");
+    expect(done).not.toMatch(/<p[\s>]/);
     const settled = done.indexOf("data-settled");
     expect(settled).toBeGreaterThan(0);
     const merged = row(done, "ACME-1");
@@ -805,7 +814,9 @@ describe("모든 Workspace 보기(0066)", () => {
     for (const name of ["Queued", "Running", "Done", "Runners"])
       expect(section(html, name)).not.toBe("");
     expect(text(row(section(html, "Done"), "ACME-6"))).toContain("Acme Commerce");
-    expect(text(row(section(html, "Running"), "ACME-10"))).toContain("Acme Commerce");
+    expect(text(row(section(html, "Running"), "ACME-10"))).toContain(
+      "runner-a · web · Acme Commerce",
+    );
     expect(text(row(section(html, "Done"), "ACME-1"))).toContain("Acme Commerce");
   });
 });
@@ -1407,7 +1418,7 @@ describe("Dashboard 멈추기·재개(0118)", () => {
     const paused = row(section(render(page), homeJson.column.running), "ACME-10");
     expect(pillsOf(paused)).toEqual([{ status: "paused", label: domain.runState.paused }]);
     expect(buttonsOf(paused).map((button) => button.label)).toContain(homeJson.card.resume);
-    expect(paused).toMatch(/data-variant="secondary"[^>]*>재개하기</);
+    expect(actionsOf(paused)).toEqual([{ variant: "secondary", label: homeJson.card.resume }]);
     const fullWidthCard = renderToString(
       <KanbanCard
         ticketKey="ACME-10"
@@ -1468,6 +1479,28 @@ describe("Dashboard 멈추기·재개(0118)", () => {
     );
     expect(text(failed)).toContain(
       homeJson.card.pauseFailed.replace("{reason}", domain.runControlFailure["agent-not-running"]),
+    );
+  });
+
+  it("재개를 요청한 동안 Paused 카드는 같은 자리의 재개하기 버튼을 바쁜 상태로 두고 아래 줄에 글을 더하지 않는다(GAN-137 H4)", () => {
+    const { db, id } = pausedPage();
+    const before = row(
+      section(render(loadHomePage(db, "ws-commerce", now, "UTC")), homeJson.column.running),
+      "ACME-10",
+    );
+    requestRunControl(db, id, "resume", minutes(110));
+    const pending = row(
+      section(render(loadHomePage(db, "ws-commerce", now, "UTC")), homeJson.column.running),
+      "ACME-10",
+    );
+    expect(actionsOf(before)).toEqual([{ variant: "secondary", label: homeJson.card.resume }]);
+    expect(actionsOf(pending)).toEqual([{ variant: "secondary", label: homeJson.card.resuming }]);
+    expect(pending).toMatch(/<button[^>]*aria-busy="true"/);
+    expect(before).not.toMatch(/<button[^>]*aria-busy="true"/);
+    const shown = (html: string) =>
+      text(html.replace(/<span[^>]*aria-hidden="true"[^>]*>[^<]*<\/span>/g, ""));
+    expect(shown(pending)).toBe(
+      shown(before).replace(homeJson.card.resume, homeJson.card.resuming),
     );
   });
 });

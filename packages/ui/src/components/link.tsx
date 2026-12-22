@@ -1,8 +1,9 @@
 import * as stylex from "@stylexjs/stylex";
 import type { KeyboardEvent, MouseEventHandler, ReactNode, Ref, SyntheticEvent } from "react";
 import type { StyleArg } from "../cx";
-import { colors, fontWeight, space } from "../tokens.stylex";
+import { colors, fontWeight, size, space } from "../tokens.stylex";
 import { focusStyles } from "./focus";
+import { useRowControlTabIndex } from "./row-controls";
 
 export type LinkTone = "accent" | "quiet" | "action" | "plain" | "row";
 
@@ -16,17 +17,27 @@ export interface TextLinkProps {
   external?: boolean;
   onClick?: MouseEventHandler<HTMLAnchorElement>;
   ref?: Ref<HTMLAnchorElement>;
+  standalone?: boolean;
   children: ReactNode;
 }
 
-export function TextLink({ href, tone, external, onClick, ref, children }: TextLinkProps) {
+export function TextLink({
+  href,
+  tone,
+  external,
+  onClick,
+  ref,
+  standalone = false,
+  children,
+}: TextLinkProps) {
   return (
     <a
       {...(ref === undefined ? {} : { ref })}
       href={href}
       {...(external === true ? { target: "_blank", rel: "noreferrer" } : {})}
       {...(onClick === undefined ? {} : { onClick })}
-      {...stylex.props(linkStyles(tone))}
+      {...(standalone ? { "data-standalone": "" } : {})}
+      {...stylex.props(standalone && styles.standalone, linkStyles(tone))}
     >
       {children}
     </a>
@@ -56,9 +67,11 @@ function keepKeyFromRow(event: KeyboardEvent<HTMLAnchorElement>) {
 }
 
 export function RowLink({ href, children }: { href: string; children: ReactNode }) {
+  const rowControl = useRowControlTabIndex();
   return (
     <a
       href={href}
+      {...rowControl}
       target="_blank"
       rel="noreferrer"
       onClick={keepFromRow}
@@ -73,8 +86,19 @@ export function RowLink({ href, children }: { href: string; children: ReactNode 
 
 const styles = stylex.create({
   base: { textUnderlineOffset: 3 },
+  standalone: {
+    display: "inline-flex",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    minHeight: size.linkTarget,
+  },
   accent: { color: colors.accentText },
   quiet: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: space.s1,
+    minHeight: size.control,
     color: { default: colors.textTertiary, ":hover": colors.textSecondary },
     textDecoration: "none",
   },
@@ -92,6 +116,7 @@ const styles = stylex.create({
   action: {
     display: "inline-flex",
     alignItems: "center",
+    minHeight: size.control,
     gap: space.px6,
     color: colors.accentText,
     fontWeight: fontWeight.medium,

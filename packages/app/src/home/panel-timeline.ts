@@ -28,6 +28,7 @@ export type PanelTimelineEvent = { at: string } & (
   | { kind: "answer"; text: string }
   | { kind: "denied"; reason: string }
   | { kind: "pr-opened" | "merged"; displayId: string }
+  | { kind: "paused" | "unpaused" }
   | {
       kind: "ended";
       agentResult: AgentResult;
@@ -136,6 +137,9 @@ function panelEventOf(entry: TimelineEntry, context: PanelContext): PanelTimelin
     case "pr-opened":
     case "merged":
       return { kind: event.kind, displayId: event.displayId, at };
+    case "paused":
+    case "unpaused":
+      return { kind: event.kind, at };
     case "ended":
       return run.state === "ended"
         ? {
@@ -148,11 +152,13 @@ function panelEventOf(entry: TimelineEntry, context: PanelContext): PanelTimelin
         : null;
     case "waiting-for-input":
     case "resumed":
-    case "paused":
-    case "unpaused":
     case "unreachable":
     case "disconnected":
     case "reconnected":
+    case "checking-agent":
+    case "closed":
+    case "revived":
+    case "late-signal":
     case "cancel-requested":
     case "operator-message":
     case "later-pr":

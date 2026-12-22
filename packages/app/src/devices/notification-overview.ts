@@ -1,6 +1,7 @@
 import {
   NOTIFICATION_HISTORY_DAYS,
   NOTIFICATION_HISTORY_LIMIT,
+  notificationKindReaches,
   notificationOverviewSchema,
 } from "@ganger/api";
 import type {
@@ -14,6 +15,7 @@ import {
   getRunWithRecords,
   listOpenNotificationEvents,
   listResolvedNotificationEvents,
+  NOTIFICATION_EVENT_KINDS,
 } from "@ganger/db";
 import type { Database, StoredNotificationEvent } from "@ganger/db";
 import { loadHomePage } from "../home/load.js";
@@ -87,10 +89,13 @@ function toHistoryItem(
 }
 
 export function toV1NotificationOverview(input: NotificationOverviewInput): V1NotificationOverview {
-  const runs = input.page.attention.map(({ run }) => run);
+  const todo = input.page.attention
+    .map(({ run }) => run)
+    .toSorted(newestFirst)
+    .flatMap((run) => toTodo(run, input.reportOf));
   return notificationOverviewSchema.parse({
-    todoCount: runs.length,
-    todo: runs.toSorted(newestFirst).flatMap((run) => toTodo(run, input.reportOf)),
+    todoCount: todo.length,
+    todo,
     runners: input.openEvents
       .filter((event) => event.target.kind === "runner")
       .toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
@@ -99,8 +104,14 @@ export function toV1NotificationOverview(input: NotificationOverviewInput): V1No
   });
 }
 
-export function loadV1NotificationOverview(db: Database, now: Date): V1NotificationOverview {
-  const openEvents = listOpenNotificationEvents(db);
+export function loadV1NotificationOverview(
+  db: Database,
+  now: Date,
+  clientContractVersion: number | null = null,
+): V1NotificationOverview {
+  const reaches = (event: StoredNotificationEvent) =>
+    notificationKindReaches(event.kind, clientContractVersion);
+  const openEvents = listOpenNotificationEvents(db).filter(reaches);
   return toV1NotificationOverview({
     page: loadHomePage(db, ALL_WORKSPACES, now, localTimeZone()),
     reportOf: (runId) => getRunWithRecords(db, runId)?.records.reportBody ?? null,
@@ -112,6 +123,9 @@ export function loadV1NotificationOverview(db: Database, now: Date): V1Notificat
       db,
       new Date(now.getTime() - NOTIFICATION_HISTORY_DAYS * DAY_MS),
       NOTIFICATION_HISTORY_LIMIT,
+      NOTIFICATION_EVENT_KINDS.filter((kind) =>
+        notificationKindReaches(kind, clientContractVersion),
+      ),
     ),
     ticketTitleOf: (runId) => getRun(db, runId)?.ticketTitle ?? null,
   });

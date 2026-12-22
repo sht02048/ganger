@@ -118,7 +118,6 @@ export const getRunsPage = createServerFn({ method: "GET" })
       ended: z.number().int().min(1).max(MAX_ENDED_RUNS).optional(),
       days: runBoardDaysSchema.optional(),
       view: z.enum(RUN_LIST_VIEWS).optional(),
-      failedOnly: z.boolean().optional(),
     }),
   )
   .handler(async ({ data }) => {
@@ -127,7 +126,6 @@ export const getRunsPage = createServerFn({ method: "GET" })
       ...(data.ended === undefined ? {} : { endedLimit: data.ended }),
       conditions: pickBoardConditions(data),
       ...(data.view === undefined ? {} : { view: data.view }),
-      failedOnly: data.failedOnly === true,
       timeZone: parseTimeZone(getCookie(TIME_ZONE_COOKIE)),
       serverGitHub: await serverGitHubForDiagnosis(db),
     });

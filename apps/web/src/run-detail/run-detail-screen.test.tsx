@@ -35,8 +35,13 @@ import type { RunId } from "@ganger/core";
 import type { Database } from "@ganger/db";
 import { describe, expect, it } from "vitest";
 import domain from "../../messages/ko/domain.json" with { type: "json" };
+import homeJson from "../../messages/ko/home.json" with { type: "json" };
 import runJson from "../../messages/ko/run.json" with { type: "json" };
 import { buttonsOf } from "../testing/buttons";
+import { loadTicketsPage } from "@ganger/app/tickets/load";
+import { retryOptionOf } from "@ganger/app/tickets/model";
+import type { RetryOption } from "@ganger/app/tickets/model";
+import { now as ticketsNow, setupTickets } from "../tickets/test-fixtures";
 import { labeledTimesOf } from "../testing/labeled-times";
 import { pillsOf } from "../testing/pills";
 import { renderWithMessages } from "../testing/render";
@@ -61,10 +66,16 @@ const resolved = () => Promise.resolve();
 
 const labels = (html: string): string[] => buttonsOf(html).map((button) => button.label);
 
-function render(page: RunDetailPage, timeZone?: string, back?: RunDetailBack): string {
+function render(
+  page: RunDetailPage,
+  timeZone?: string,
+  back?: RunDetailBack,
+  retry?: RetryOption,
+): string {
   return renderWithMessages(
     <RunDetailScreen
       page={page}
+      {...(retry === undefined ? {} : { retry })}
       runsHref="/runs"
       runHref={(id) => `/runs/${id}`}
       runnerHref={(id) => `/runs?runner=${id}`}
@@ -96,7 +107,12 @@ function text(html: string): string {
 function problemCalloutBlocks(html: string, title: string): string[] {
   const titleAt = html.indexOf(`>${title}</h3>`);
   if (titleAt === -1) throw new Error(`no problem callout titled ${title}`);
-  const section = html.slice(html.lastIndexOf("<section", titleAt));
+  return childBlocks(html.slice(html.lastIndexOf("<section", titleAt))).flatMap((block) =>
+    block.startsWith("<div data-callout-text") ? childBlocks(block) : [block],
+  );
+}
+
+function childBlocks(section: string): string[] {
   const blocks: string[] = [];
   let depth = 0;
   let blockStart = 0;
@@ -447,13 +463,18 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     {
       checkTotal = 4,
       keptWorktree = false,
-    }: { checkTotal?: number | null; keptWorktree?: boolean } = {},
+      failed = false,
+    }: { checkTotal?: number | null; keptWorktree?: boolean; failed?: boolean } = {},
   ) => {
     const { db } = seedDatabase();
     const id = assign(db, "ACME-70", 400);
     walk(db, id, 400, [
       startedOn("ACME-70"),
-      { to: "ended", agentResult: "reported-success", prState: "open" },
+      {
+        to: "ended",
+        agentResult: failed ? "reported-failure" : "reported-success",
+        prState: "open",
+      },
     ]);
     updateRunRecords(db, id, {
       pullRequest: {
@@ -495,6 +516,16 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     [...html.matchAll(/<a [^>]*data-variant="primary"[^>]*>/g)].map(
       (match) => /href="([^"]+)"/.exec(match[0])?.[1] ?? "",
     );
+
+  it("PR CI 가 실패한 Failed 런은 띠의 PR 버튼만 주이고, 이어서·처음부터 다시 맡기기는 보조다(GAN-144 Q2)", () => {
+    const html = endedWithPr(true, false, { failed: true });
+    expect(primaryLinks(html)).toHaveLength(1);
+    expect(buttonsOf(html).filter((b) => b.variant === "primary")).toEqual([]);
+    expect(buttonsOf(html)).toContainEqual({
+      label: runJson.failedRun.retry,
+      variant: "secondary",
+    });
+  });
 
   it("PR CI 가 실패한 끝난 런은 띠의 노란 버튼이 실패한 검사로 가고 할 일이 없다고 하지 않는다", () => {
     const html = endedWithPr(true, false);
@@ -539,6 +570,83 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     },
   );
 
+  it("Human Check 카드는 새 칸 본문을 Status ✓ 줄, 머지하면·되돌리려면 박스, 확인할 것 순서로 보인다(GAN-55)", () => {
+    const { db, ids } = seedDatabase();
+    const id = ids.get("ACME-11");
+    if (id === undefined) throw new Error("no ACME-11");
+    const body = [
+      "PR #12 머지 확인",
+      "설정 화면과 알림 연결 이전",
+      "",
+      "Status: 판정 통과, 필수 CI 5개 통과, head 1a2b3c4",
+      "",
+      "Check:",
+      "- 설정 화면 캡처 (PR 본문)",
+      "",
+      "Effect: 옛 알림 연결 기록을 옮겨요",
+      "",
+      "Undo: revert 뒤 다시 연결",
+      "",
+      "Refs: https://github.com/acme/app/pull/12, docs/guide/settings-guide.md",
+    ].join("\n");
+    recordRunQuestions(db, id, [
+      { id: toQuestionId("q-55"), kind: "human-check", body, options: [], askedAt: minutes(50) },
+    ]);
+    const html = render(page(db, id));
+    const start = html.indexOf("data-human-check-brief");
+    expect(start).toBeGreaterThan(-1);
+    const brief = html.slice(start);
+    const statuses = [...brief.matchAll(/data-status-look="(\w+)"/g)].map((match) => match[1]);
+    expect(statuses).toEqual(["result", "result", "commit"]);
+    const order = [
+      "PR #12 머지 확인",
+      "설정 화면과 알림 연결 이전",
+      "✓",
+      "판정 통과",
+      "head 1a2b3c4",
+      "data-human-check-effect",
+      questionJson.humanCheck.effect,
+      "옛 알림 연결 기록을 옮겨요",
+      questionJson.humanCheck.undo,
+      "revert 뒤 다시 연결",
+      questionJson.humanCheck.checks,
+      "설정 화면 캡처",
+      "data-check-note",
+      "PR 본문",
+      "settings-guide.md",
+    ].map((part) => brief.indexOf(part));
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    const shown = text(brief);
+    for (const label of ["Status:", "Check:", "Effect:", "Undo:", "Refs:"])
+      expect(shown).not.toContain(label);
+    expect(shown).not.toContain("docs/guide/");
+  });
+
+  it("Effect·Undo 가 있으면 옛 Risk 줄은 박스에 붙이지 않는다(GAN-55)", () => {
+    const { db, ids } = seedDatabase();
+    const id = ids.get("ACME-11");
+    if (id === undefined) throw new Error("no ACME-11");
+    const body = [
+      "PR #12 머지 확인",
+      "",
+      "Effect: 옛 기록을 옮겨요",
+      "",
+      "Risk: 되돌리기 쉬워요",
+      "",
+      "Refs: N/A, docs/guide/settings-guide.md",
+    ].join("\n");
+    recordRunQuestions(db, id, [
+      { id: toQuestionId("q-56"), kind: "human-check", body, options: [], askedAt: minutes(50) },
+    ]);
+    const brief = text(render(page(db, id)).split("data-human-check-brief")[1] ?? "");
+    expect(brief).toContain("옛 기록을 옮겨요");
+    expect(brief).not.toContain("되돌리기 쉬워요");
+    expect(brief).toContain("N/A");
+    expect(brief).toContain("settings-guide.md");
+    expect(brief).not.toContain("docs/guide/");
+  });
+
   it("Question 은 띠의 답하기가 보조 버튼이고 노란 버튼은 보내기 하나다", () => {
     const { db, ids } = seedDatabase();
     const id = ids.get("ACME-11");
@@ -578,15 +686,18 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     expect(resumes).toEqual([{ variant: "primary", label: runJson.control.resume }]);
   });
 
-  it("Disconnected 와 Failed 는 띠에 문장을 보이고 노란 버튼이 없다", () => {
+  it("Disconnected 와 Failed 는 띠에 문장을 보이고 노란 button 이 없다", () => {
     const { db, ids } = seedDatabase();
     const disconnected = render(page(db, ids.get("ACME-12")));
     expect(text(disconnected)).toContain(domain.runNextStep.body.disconnected);
     expect(buttonsOf(disconnected).filter((b) => b.variant === "primary")).toEqual([]);
     const extra = addExtraEnded(db);
     const failed = render(page(db, extra.get("ACME-24")));
-    expect(text(failed)).toContain(domain.runNextStep.body.failed);
-    expect(buttonsOf(failed).filter((b) => b.variant === "primary")).toEqual([]);
+    expect(text(failed)).toContain(runJson.failedBand.next.retry);
+    expect(buttonsOf(failed).filter((b) => b.variant === "primary")).toEqual([
+      { variant: "primary", label: runJson.failedRun.retry },
+    ]);
+    expect(buttonsOf(failed).filter((b) => b.variant === "answer")).toEqual([]);
   });
 
   it("처리할 일이 없는 Running 런은 띠 없이 조용한 한 줄만 둔다", () => {
@@ -1367,8 +1478,10 @@ describe("Run 상세 화면", () => {
     expect(labels(html)).not.toContain(runJson.control.pause);
     expect(text(html)).toContain(domain.runNextStep.body.paused);
     expect(text(html)).toContain(
-      runJson.reason.paused.replace("{source}", domain.pauseSource.operator),
+      `${domain.runNextStep.body.paused} ${runJson.reason.paused} ${runJson.control.resume}`,
     );
+    expect(runJson.reason.paused).toBe("최대 실행 시간도 멈춰 있어요.");
+    expect(text(html)).not.toContain(domain.pauseSource.operator);
     expect(text(html)).toContain(runJson.timeline.paused);
     expect(detail.executionMs).toBe(before - 30 * 60_000);
 
@@ -1402,7 +1515,7 @@ describe("Run 상세 화면", () => {
     expect(body).not.toContain(runJson.permission.deny);
   });
 
-  it("권한 대기 런은 러너 화면에서 허용하라고 안내하고 거절만 둔다", () => {
+  it("권한 대기 런은 러너 이름과 그 터미널을 말하며 허용을 안내하고 거절만 둔다(GAN-123 C1)", () => {
     const { db, ids } = seedDatabase();
     const id = ids.get("ACME-11");
     if (id === undefined) throw new Error("no ACME-11");
@@ -1416,14 +1529,14 @@ describe("Run 상세 화면", () => {
     const html = render(page(db, id));
     const body = text(html);
     expect(body).toContain("Bash: rm -rf node_modules");
-    expect(body).toContain(runJson.permission.body);
+    expect(body).toContain("허용은 runner-a의 터미널에서 해 주세요. 여기서는 거절만 할 수 있어요.");
     expect(body).toContain(runJson.permission.deny);
     expect(body).not.toContain("허용하기");
     expect(html).not.toMatch(/<button[^>]*>[^<]*허용/);
     expect(body.split(runJson.agentMessage.title)[0]).not.toContain(questionJson.send);
   });
 
-  it("답이나 거절을 남긴 뒤에는 입력 칸을 닫고 worker 가 보낸다고 보인다", () => {
+  it("답이나 거절을 남긴 뒤에는 입력 칸을 닫고 에이전트에게 보낸다고 보인다", () => {
     const { db, ids } = seedDatabase();
     const id = ids.get("ACME-11");
     if (id === undefined) throw new Error("no ACME-11");
@@ -1720,7 +1833,9 @@ describe("Run 상세 화면", () => {
       { id: toPermissionRequestId("perm-1"), detail: "Bash: ls", requestedAt: minutes(50) },
     ]);
     const buttons = buttonsOf(render(page(db, id)));
-    expect(buttons.find((b) => b.label === runJson.permission.deny)?.variant).toBe("danger");
+    expect(buttons.find((b) => b.label === runJson.permission.denyWithoutReason)?.variant).toBe(
+      "danger",
+    );
     expect(buttons.filter((b) => b.variant === "primary")).toEqual([]);
   });
 
@@ -1778,20 +1893,20 @@ describe("Run 상세 화면", () => {
     for (const pill of pills) expect(pill.label).toBe(terms.get(pill.status));
   });
 
-  it("질문 카드에 Question 알약과 답을 기다린 시간을 보인다", () => {
+  it("질문 카드 머리는 Question 알약과 「답을 기다려요 · 시간」이다(GAN-123 C4)", () => {
     const { db, ids } = seedDatabase();
     const id = ids.get("ACME-11");
     if (id === undefined) throw new Error("no ACME-11");
     recordRunQuestions(db, id, [
       { id: toQuestionId("q-1"), body: "계속할까요?", options: [], askedAt: minutes(50) },
     ]);
-    expect(text(render(page(db, id)))).toContain("Question 1시간 10분 답을 기다려요");
+    expect(text(render(page(db, id)))).toContain("Question 답을 기다려요 · 1시간 10분");
     recordRunQuestions(db, id, [
       { id: toQuestionId("q-2"), body: "나중 질문", options: [], askedAt: minutes(100) },
     ]);
     const body = text(render(page(db, id)));
-    expect(body).toContain("Question 1시간 10분 답을 기다려요 계속할까요?");
-    expect(body).not.toContain("20분 답을 기다려요");
+    expect(body).toContain("Question 답을 기다려요 · 1시간 10분 계속할까요?");
+    expect(body).not.toContain("답을 기다려요 · 20분");
   });
 
   it("타임라인은 같은 날이면 시각만, 다른 날이면 날짜를 붙인다", () => {
@@ -2289,3 +2404,283 @@ describe("주고받은 말 레인(GAN-46)", () => {
     expect(lane).toMatch(/<blockquote[^>]*>답을 기다릴게요<\/blockquote>/);
   });
 });
+
+describe("Run 상세 머리와 버튼 자리(GAN-123)", () => {
+  function waitingQuestion(): { db: Database; id: string } {
+    const { db, ids } = seedDatabase();
+    const id = ids.get("ACME-11");
+    if (id === undefined) throw new Error("no ACME-11");
+    recordRunQuestions(db, id, [
+      { id: toQuestionId("q-1"), body: "계속할까요?", options: [], askedAt: minutes(50) },
+    ]);
+    return { db, id };
+  }
+
+  function headerOf(html: string): string {
+    return html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+  }
+
+  it("처리할 일 종류가 있으면 머리 알약 옆에 덧말로 보인다(C8)", () => {
+    const { db, id } = waitingQuestion();
+    expect(text(headerOf(render(page(db, id))))).toContain("Waiting for Input · Question");
+    submitAnswer(
+      db,
+      answerInput.parse({ runId: id, questionId: "q-1", answer: "네" }),
+      minutes(51),
+    );
+    expect(text(headerOf(render(page(db, id))))).not.toContain("· Question");
+  });
+
+  it("처리할 일이 아닌 런은 알약 옆에 덧말이 없다(C8)", () => {
+    const { db, ids } = seedDatabase();
+    const running = text(headerOf(render(page(db, ids.get("ACME-10")))));
+    expect(running).toContain("Running");
+    expect(running).not.toMatch(/Running · /);
+    const unknownInput = text(headerOf(render(page(db, ids.get("ACME-11")))));
+    expect(unknownInput).toContain("Waiting for Input");
+    expect(unknownInput).not.toMatch(/Waiting for Input · /);
+  });
+
+  it("이어 맡긴 런 상태 줄의 경과 시간에는 일한 시간 툴팁과 숨긴 라벨이 있다(C4)", () => {
+    const { db, id } = waitingQuestion();
+    const run = found(db, id);
+    const html = render({
+      kind: "found",
+      run: {
+        ...run,
+        chain: {
+          ...run.chain,
+          runs: [
+            ...run.chain.runs,
+            ...run.chain.runs.map((r) => ({ ...r, id: toRunId(`${r.id}-2`) })),
+          ],
+        },
+      },
+    });
+    expect(html).toMatch(
+      new RegExp(
+        `<span title="${runJson.when.workedLabel}"><span[^>]*>${runJson.when.workedLabel} </span>(<!-- -->)?1시간 50분</span>`,
+      ),
+    );
+  });
+
+  it("런 취소는 상태 줄이 아니라 화면 머리 행동 자리에 있다(C5)", () => {
+    const { db, id } = waitingQuestion();
+    const html = render(page(db, id));
+    expect(labels(headerOf(html))).toContain(runJson.cancel.trigger);
+    expect(labels(html.slice(html.indexOf("</header>")))).not.toContain(runJson.cancel.trigger);
+  });
+
+  it("멈추기·거절·새로 받기는 바쁜 동안 글을 busy 로 바꾼다(C9)", () => {
+    const { db, ids } = seedDatabase();
+    const running = render(page(db, ids.get("ACME-10")));
+    const pause = /<button[^>]*aria-busy="false"[^>]*>(?:(?!<\/button>).)*<\/button>/gs;
+    const busyButtons = [...running.matchAll(pause)].map((m) => text(m[0]).trim());
+    expect(busyButtons).toContainEqual(`${runJson.control.pause} ${runJson.control.pausePending}`);
+    expect(busyButtons).toContainEqual(`${runJson.log.refresh} ${runJson.log.refreshing}`);
+
+    const { db: permissionDb, ids: permissionIds } = seedDatabase();
+    const permissionId = permissionIds.get("ACME-11");
+    if (permissionId === undefined) throw new Error("no ACME-11");
+    recordPermissionWaits(permissionDb, permissionId, [
+      { id: toPermissionRequestId("perm-1"), detail: "Bash: ls", requestedAt: minutes(50) },
+    ]);
+    const denying = [...render(page(permissionDb, permissionId)).matchAll(pause)].map((m) =>
+      text(m[0]).trim(),
+    );
+    expect(denying).toContainEqual(
+      `${runJson.permission.denyWithoutReason} ${runJson.permission.denying}`,
+    );
+  });
+});
+
+describe("Run 상세 띠와 상태 줄(GAN-138)", () => {
+  function permissionRun(): { db: Database; id: string } {
+    const { db, ids } = seedDatabase();
+    const id = ids.get("ACME-11");
+    if (id === undefined) throw new Error("no ACME-11");
+    recordPermissionWaits(db, id, [
+      { id: toPermissionRequestId("perm-1"), detail: "Bash: ls", requestedAt: minutes(50) },
+    ]);
+    return { db, id };
+  }
+
+  it("Permission 띠는 상태만 말하고 허용할 곳은 폼 한 곳에서 러너의 터미널이라고 말한다(J1)", () => {
+    const { db, id } = permissionRun();
+    const body = text(render(page(db, id)));
+    expect(body).toContain(domain.runNextStep.body.permission);
+    const runner = found(db, id).runner?.name;
+    if (runner === undefined) throw new Error("no runner");
+    const allow = runJson.permission.body.replace("{runner}", runner);
+    expect(body.split(allow)).toHaveLength(2);
+    expect(body).not.toContain("러너 화면");
+    expect(sentencesOf(domain.runNextStep).filter((s) => s.includes("러너 화면"))).toEqual([]);
+    expect(sentencesOf(runJson).filter((s) => s.includes("러너 화면"))).toEqual([]);
+  });
+
+  it("Permission 거절 버튼은 이유 칸이 비면 이유 없이 거절하기다(J4)", () => {
+    const { db, id } = permissionRun();
+    const labels = buttonsOf(render(page(db, id))).map((b) => b.label);
+    expect(labels).toContain(runJson.permission.denyWithoutReason);
+    expect(labels).not.toContain(runJson.permission.deny);
+    expect(runJson.permission.denyWithoutReason).toBe(homeJson.permission.sendWithoutReason);
+    expect(runJson.permission.deny).toBe(homeJson.permission.send);
+    expect(runJson.permission.deny).toBe("거절하기");
+  });
+
+  it.each(extraEndedCases.filter((c) => c.summary === "failed").map((c) => [c.agentResult, c.key]))(
+    "Failed 띠 첫 줄은 원인 낱말(%s)로 시작하고, 원인은 상태 줄·띠·지나온 일을 합쳐 두 번을 넘지 않는다(J3, GAN-144 Q6)",
+    (result, key) => {
+      const { db } = seedDatabase();
+      const extra = addExtraEnded(db);
+      const html = render(page(db, extra.get(key)));
+      const cause = domain.agentResult[result];
+      const title = runJson.failedBand.title.replace("{cause}", cause);
+      expect(title.startsWith(cause)).toBe(true);
+      const blocks = problemCalloutBlocks(html, title);
+      const body = blocks.map(text).join(" ");
+      expect(Object.values(runJson.failedBand.next).some((next) => body.includes(next))).toBe(true);
+      expect(body).not.toContain(runJson.reason.failedBy[result]);
+      const shown = text(html.replace(panelOf(html, "info"), ""));
+      expect(shown.split(cause).length - 1).toBeLessThanOrEqual(2);
+      expect(shown).not.toContain("보고했거나");
+    },
+  );
+
+  async function readyRetry(): Promise<RetryOption> {
+    const tickets = await loadTicketsPage(setupTickets().context, undefined, ticketsNow);
+    const failed = tickets.tickets.find((ticket) => ticket.key === "ACME-2");
+    if (failed === undefined) throw new Error("no ACME-2");
+    const retry = retryOptionOf(tickets, failed.id);
+    if (retry.kind !== "ready") throw new Error("ACME-2 cannot be assigned again");
+    return retry;
+  }
+
+  function failedWithOffer(db: Database, id: string | undefined, agent: "gone" | "alive") {
+    if (id === undefined) throw new Error("no run id");
+    const run = found(db, id);
+    return {
+      kind: "found" as const,
+      run: {
+        ...run,
+        continueOffer: {
+          sourceNumber: 1,
+          nextNumber: 2,
+          runnerName: "runner-a",
+          place: "same-worktree" as const,
+          hasReport: false,
+          hasWorkspaceBrief: false,
+          agent,
+          agentStopRequested: false,
+        },
+      },
+    };
+  }
+
+  function failedBandOf(html: string, run: RunDetail): string {
+    if (run.status.state !== "ended") throw new Error("not ended");
+    const title = runJson.failedBand.title.replace(
+      "{cause}",
+      domain.agentResult[run.status.agentResult],
+    );
+    return problemCalloutBlocks(html, title).join("");
+  }
+
+  it("이어 받을 수 있는 Failed 런은 이어서 맡기기가 주, 처음부터 다시 맡기기가 보조다(GAN-144 Q1, Q2)", async () => {
+    const { db } = seedDatabase();
+    const extra = addExtraEnded(db);
+    const failed = failedWithOffer(db, extra.get("ACME-20"), "gone");
+    const html = render(failed, undefined, undefined, await readyRetry());
+    const band = buttonsOf(failedBandOf(html, failed.run));
+    expect(band).toEqual([
+      { label: runJson.failedRun.retry, variant: "secondary" },
+      { label: runJson.continue.trigger, variant: "primary" },
+    ]);
+    expect(buttonsOf(html).filter((b) => b.variant === "primary")).toHaveLength(1);
+    expect(labels(html).filter((label) => label === runJson.continue.trigger)).toHaveLength(1);
+    expect(text(failedBandOf(html, failed.run))).toContain(runJson.failedBand.next.continue);
+    expect(html).not.toMatch(/>\s*다시 맡기기\s*</);
+    expect(html).not.toContain('href="/tickets');
+  });
+
+  it("이어 받을 수 없는 Failed 런은 처음부터 다시 맡기기가 주 버튼 하나다(GAN-144 Q2)", async () => {
+    const { db } = seedDatabase();
+    const extra = addExtraEnded(db);
+    const id = extra.get("ACME-20");
+    if (id === undefined) throw new Error("no ACME-20");
+    const run = { ...found(db, id), continueOffer: null };
+    const html = render({ kind: "found", run }, undefined, undefined, await readyRetry());
+    expect(buttonsOf(failedBandOf(html, run))).toEqual([
+      { label: runJson.failedRun.retry, variant: "primary" },
+    ]);
+    expect(buttonsOf(html).filter((b) => b.variant === "primary")).toHaveLength(1);
+    expect(text(failedBandOf(html, run))).toContain(runJson.failedBand.next.retry);
+  });
+
+  it("이전 에이전트가 떠 있으면 이어서 맡기기는 막힌 보조, 처음부터 다시 맡기기가 주다(GAN-144 Q2)", async () => {
+    const { db } = seedDatabase();
+    const extra = addExtraEnded(db);
+    const failed = failedWithOffer(db, extra.get("ACME-20"), "alive");
+    const html = render(failed, undefined, undefined, await readyRetry());
+    const band = failedBandOf(html, failed.run);
+    expect(buttonsOf(band)).toEqual([
+      { label: runJson.continue.trigger, variant: "secondary" },
+      { label: runJson.failedRun.retry, variant: "primary" },
+    ]);
+    expect(band).toContain('aria-disabled="true"');
+    expect(text(html)).toContain(runJson.continue.blocked.alive);
+  });
+
+  it.each(["parent-issue", "no-mapping", "active-run", "not-found"] as const)(
+    "다시 맡길 수 없는 티켓(%s)이면 처음부터 다시 맡기기 대신 이유 한 줄을 보이고 Tickets로 옮기지 않는다(GAN-144 Q5)",
+    (reason) => {
+      const { db } = seedDatabase();
+      const extra = addExtraEnded(db);
+      const failed = failedWithOffer(db, extra.get("ACME-20"), "gone");
+      const html = render(failed, undefined, undefined, { kind: "blocked", reason });
+      const band = failedBandOf(html, failed.run);
+      expect(labels(band)).toEqual([runJson.continue.trigger]);
+      expect(buttonsOf(band)[0]?.variant).toBe("primary");
+      expect(text(band)).toContain(runJson.failedRun.blocked[reason]);
+      expect(text(band)).toContain(runJson.failedBand.next.continueOnly);
+      expect(html).not.toContain('href="/tickets');
+
+      const plain = { ...failed.run, continueOffer: null };
+      const none = failedBandOf(
+        render({ kind: "found", run: plain }, undefined, undefined, { kind: "blocked", reason }),
+        plain,
+      );
+      expect(labels(none)).toEqual([]);
+      expect(text(none)).toContain(runJson.failedRun.blocked[reason]);
+      expect(text(none)).toContain(runJson.failedBand.next.none);
+    },
+  );
+
+  it("머리 줄에 일한 시간이 있으면 상태 줄에 같은 시간을 다시 보이지 않는다(J5)", () => {
+    const { db, ids } = seedDatabase();
+    const run = found(db, ids.get("ACME-10"));
+    const html = render({ kind: "found", run });
+    expect(run.executionMs).not.toBeNull();
+    expect(html).not.toContain(`title="${runJson.when.workedLabel}"`);
+    const chained = render({
+      kind: "found",
+      run: {
+        ...run,
+        chain: {
+          ...run.chain,
+          runs: [
+            ...run.chain.runs,
+            ...run.chain.runs.map((r) => ({ ...r, id: toRunId(`${r.id}-2`) })),
+          ],
+        },
+      },
+    });
+    expect(chained).toContain(`title="${runJson.when.workedLabel}"`);
+  });
+});
+
+function sentencesOf(messages: unknown): string[] {
+  if (typeof messages === "string") return [messages];
+  if (typeof messages !== "object" || messages === null) return [];
+  return Object.values(messages).flatMap(sentencesOf);
+}

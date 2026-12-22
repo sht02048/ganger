@@ -1,5 +1,7 @@
 import { V1_TEXT_MAX_LENGTH } from "@ganger/api";
 import type { AppRunInput } from "@ganger/api";
+import { humanCheckStatusKind, shortRefName } from "@ganger/app/question";
+import type { QuestionRefName } from "@ganger/app/question";
 import { useEffect, useRef, useState } from "react";
 import type { ComponentRef, ReactNode } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
@@ -9,20 +11,21 @@ import {
   Button,
   CodeBlock,
   DashList,
+  NoteBox,
+  NumberedList,
   SheetBody,
   SheetFooter,
+  StatusList,
   TagList,
   TextField,
-  UndoBar,
 } from "../design/components";
-import type { ButtonVariant } from "../design/components";
+import type { ButtonVariant, NoteItem } from "../design/components";
 import { useKeyboardVisible } from "../design/keyboard";
 import { Text, TextLink } from "../design/text";
 import type { TextVariant } from "../design/text";
 import { size, space } from "../design/tokens";
 import { t } from "../i18n";
 import { bodyParts } from "./body-parts";
-import { UNDO_MS } from "./input-send";
 import type { InputSender, Outgoing } from "./input-send";
 import { useOpenLink } from "./link-opening";
 import { SheetMessage } from "./sheet-message";
@@ -116,7 +119,7 @@ function Composer({
     if (cancellable) field.current?.focus();
   }, [cancellable]);
   const written = text.trim();
-  const off = disabled || sender.sending || sender.locked || sender.pending !== null;
+  const off = disabled || sender.sending || sender.locked;
   return (
     <SheetFooter>
       <SheetMessage message={sender.message} tone={sender.messageTone} />
@@ -152,22 +155,6 @@ function Composer({
           />
         </View>
       </View>
-    </SheetFooter>
-  );
-}
-
-function PendingFooter({ sender }: { sender: InputSender }) {
-  const { pending } = sender;
-  if (pending === null) return null;
-  return (
-    <SheetFooter>
-      <UndoBar
-        label={t("actions.answer.undo.label", { answer: pending.sent.answer })}
-        actionLabel={t("actions.answer.undo.action")}
-        durationMs={UNDO_MS}
-        secondsLabel={(seconds) => t("actions.answer.undo.seconds", { seconds })}
-        onUndo={sender.undo}
-      />
     </SheetFooter>
   );
 }
@@ -260,35 +247,32 @@ export function QuestionForm({ input, sender, disabled, top }: FormProps<Questio
   const free = view.choices.length === 0;
   const composing = writing || free;
   const folded = keyboard && composing;
-  const off = disabled || sender.sending || sender.locked || sender.pending !== null;
+  const off = disabled || sender.sending || sender.locked;
   const answerWith = (choice: ChoiceView): Outgoing => ({
     write: { action: "answer", questionId: input.questionId, answer: choice.answer },
     sent: { kind: "question", id: input.questionId, answer: choice.label, note: null },
   });
-  const footer =
-    sender.pending !== null ? (
-      <PendingFooter sender={sender} />
-    ) : composing ? (
-      <Composer
-        label={t("actions.answer.otherLabel")}
-        placeholder={t("actions.answer.otherPlaceholder")}
-        sendLabel={t("actions.answer.send")}
-        sendVariant="primary"
-        required
-        cancellable={!free}
-        sender={sender}
-        disabled={disabled}
-        onCancel={() => setWriting(false)}
-        onSend={(text) =>
-          sender.sendNow({
-            write: { action: "answer", questionId: input.questionId, answer: text },
-            sent: { kind: "question", id: input.questionId, answer: text, note: null },
-          })
-        }
-      />
-    ) : (
-      <MessageFooter sender={sender} />
-    );
+  const footer = composing ? (
+    <Composer
+      label={t("actions.answer.otherLabel")}
+      placeholder={t("actions.answer.otherPlaceholder")}
+      sendLabel={t("actions.answer.send")}
+      sendVariant="primary"
+      required
+      cancellable={!free}
+      sender={sender}
+      disabled={disabled}
+      onCancel={() => setWriting(false)}
+      onSend={(text) =>
+        sender.send({
+          write: { action: "answer", questionId: input.questionId, answer: text },
+          sent: { kind: "question", id: input.questionId, answer: text, note: null },
+        })
+      }
+    />
+  ) : (
+    <MessageFooter sender={sender} />
+  );
   return (
     <>
       <SheetBody fill={folded}>
@@ -318,7 +302,7 @@ export function QuestionForm({ input, sender, disabled, top }: FormProps<Questio
                 accessibilityLabel={choiceLabelOf(choice)}
                 accessibilityHint={t("actions.answer.rowHint")}
                 disabled={off}
-                onPress={() => sender.hold(answerWith(choice))}
+                onPress={() => sender.send(answerWith(choice))}
               />
             ))}
             {writing ? null : (
@@ -351,11 +335,99 @@ function headlineOf(input: HumanCheckInput): string {
   return headline === "" ? (input.body.trim().split("\n")[0] ?? "") : headline;
 }
 
+type HumanCheckStructure = NonNullable<HumanCheckInput["structure"]>;
+
+function refNameText(name: QuestionRefName): string {
+  switch (name.kind) {
+    case "pull-request":
+      return t("sheet.humanCheck.refName.pullRequest", { number: name.number });
+    case "issue":
+      return t("sheet.humanCheck.refName.issue", { number: name.number });
+    case "ci-run":
+      return t("sheet.humanCheck.refName.ciRun");
+    case "commit":
+      return t("sheet.humanCheck.refName.commit", { sha: name.sha });
+    case "link":
+    case "text":
+      return name.text;
+  }
+}
+
+function shortRefs(refs: ReadonlyArray<Ref>): Ref[] {
+  return refs.map((ref) => {
+    const name = refNameText(shortRefName(ref));
+    return {
+      text: ref.href === null ? name : t("sheet.humanCheck.linkRef", { name }),
+      href: ref.href,
+    };
+  });
+}
+
+function mergeNotesOf(structure: HumanCheckStructure): NoteItem[] {
+  const effect = structure.effect ?? [];
+  const undo = structure.undo ?? [];
+  if (effect.length === 0 && undo.length === 0) {
+    return structure.risk.length === 0 ? [] : [{ label: null, text: structure.risk.join(" · ") }];
+  }
+  return [
+    ...(effect.length === 0
+      ? []
+      : [{ label: t("sheet.humanCheck.effect"), text: effect.join(" · ") }]),
+    ...(undo.length === 0 ? [] : [{ label: t("sheet.humanCheck.undo"), text: undo.join(" · ") }]),
+  ];
+}
+
+function HumanCheckSections({
+  structure,
+  checkItems,
+}: {
+  structure: HumanCheckStructure;
+  checkItems: NonNullable<HumanCheckStructure["checkItems"]>;
+}) {
+  const description = structure.rest[0];
+  const status = structure.status ?? [];
+  const notes = mergeNotesOf(structure);
+  return (
+    <>
+      {description === undefined ? null : <LinkedText text={description} variant="body" />}
+      <View style={styles.sections}>
+        {status.length === 0 ? null : (
+          <StatusList
+            label={t("sheet.humanCheck.status")}
+            items={status.map((text) => ({ text, kind: humanCheckStatusKind(text) }))}
+          />
+        )}
+        {notes.length === 0 ? null : <NoteBox testID="human-check-notes" items={notes} />}
+        {checkItems.length === 0 ? null : (
+          <View style={styles.lines}>
+            <Text variant="small" heading>
+              {t("sheet.humanCheck.checks")}
+            </Text>
+            <NumberedList label={t("sheet.humanCheck.checks")} items={checkItems} />
+          </View>
+        )}
+        {structure.refs.length === 0 ? null : (
+          <View style={styles.lines}>
+            <Text variant="small" heading>
+              {t("sheet.humanCheck.notes")}
+            </Text>
+            <RefChips label={t("sheet.humanCheck.notes")} refs={shortRefs(structure.refs)} />
+          </View>
+        )}
+      </View>
+    </>
+  );
+}
+
 function HumanCheckBrief({ input }: { input: HumanCheckInput }) {
   const { structure } = input;
   if (structure === undefined) {
     const rest = input.body.trim().split("\n").slice(1).join("\n").trim();
     return rest === "" ? null : <LinkedText text={rest} variant="body" />;
+  }
+  const { checkItems } = structure;
+  if (checkItems !== undefined) {
+    return <HumanCheckSections structure={structure} checkItems={checkItems} />;
   }
   const verdict = structure.rest[0];
   return (
@@ -389,9 +461,9 @@ export function HumanCheckForm({ input, sender, disabled, top }: FormProps<Human
   const keyboard = useKeyboardVisible();
   const [writing, setWriting] = useState(false);
   const folded = keyboard && writing;
-  const off = disabled || sender.sending || sender.locked || sender.pending !== null;
+  const off = disabled || sender.sending || sender.locked;
   const confirm = () =>
-    sender.hold({
+    sender.send({
       write: {
         action: "human-check",
         questionId: input.questionId,
@@ -405,61 +477,58 @@ export function HumanCheckForm({ input, sender, disabled, top }: FormProps<Human
         note: null,
       },
     });
-  const footer =
-    sender.pending !== null ? (
-      <PendingFooter sender={sender} />
-    ) : writing ? (
-      <Composer
-        label={t("actions.humanCheck.noteLabel")}
-        placeholder={t("actions.humanCheck.noteLabel")}
-        sendLabel={t("actions.humanCheck.sendNote")}
-        sendVariant="primary"
-        required={false}
-        cancellable
-        sender={sender}
-        disabled={disabled}
-        onCancel={() => setWriting(false)}
-        onSend={(note) =>
-          sender.sendNow({
-            write: {
-              action: "human-check",
-              questionId: input.questionId,
-              decision: "changes-requested",
-              note,
-            },
-            sent: {
-              kind: "human-check",
-              id: input.questionId,
-              answer: t("actions.humanCheck.requestChanges"),
-              note: note === "" ? null : note,
-            },
-          })
-        }
-      />
-    ) : (
-      <SheetFooter>
-        <SheetMessage message={sender.message} tone={sender.messageTone} />
-        <View style={styles.buttonRow}>
-          <View style={styles.grow}>
-            <Button
-              large
-              label={t("actions.humanCheck.requestChanges")}
-              disabled={off}
-              onPress={() => setWriting(true)}
-            />
-          </View>
-          <View style={styles.grow}>
-            <Button
-              large
-              variant="confirm"
-              label={sender.busyLabel ?? t("actions.humanCheck.confirm")}
-              disabled={off}
-              onPress={confirm}
-            />
-          </View>
+  const footer = writing ? (
+    <Composer
+      label={t("actions.humanCheck.noteLabel")}
+      placeholder={t("actions.humanCheck.noteLabel")}
+      sendLabel={t("actions.humanCheck.sendNote")}
+      sendVariant="primary"
+      required={false}
+      cancellable
+      sender={sender}
+      disabled={disabled}
+      onCancel={() => setWriting(false)}
+      onSend={(note) =>
+        sender.send({
+          write: {
+            action: "human-check",
+            questionId: input.questionId,
+            decision: "changes-requested",
+            note,
+          },
+          sent: {
+            kind: "human-check",
+            id: input.questionId,
+            answer: t("actions.humanCheck.requestChanges"),
+            note: note === "" ? null : note,
+          },
+        })
+      }
+    />
+  ) : (
+    <SheetFooter>
+      <SheetMessage message={sender.message} tone={sender.messageTone} />
+      <View style={styles.buttonRow}>
+        <View style={styles.grow}>
+          <Button
+            large
+            label={t("actions.humanCheck.requestChanges")}
+            disabled={off}
+            onPress={() => setWriting(true)}
+          />
         </View>
-      </SheetFooter>
-    );
+        <View style={styles.grow}>
+          <Button
+            large
+            variant="confirm"
+            label={sender.busyLabel ?? t("actions.humanCheck.confirm")}
+            disabled={off}
+            onPress={confirm}
+          />
+        </View>
+      </View>
+    </SheetFooter>
+  );
   return (
     <>
       <SheetBody fill={folded}>
@@ -491,7 +560,7 @@ export function PermissionForm({ input, sender, disabled, top }: FormProps<Permi
       disabled={disabled}
       onCancel={() => setWriting(false)}
       onSend={(reason) =>
-        sender.sendNow({
+        sender.send({
           write: { action: "deny", promptId: input.promptId, reason },
           sent: {
             kind: "permission",
@@ -532,6 +601,7 @@ export function PermissionForm({ input, sender, disabled, top }: FormProps<Permi
 const styles = StyleSheet.create({
   lead: { gap: space.s2, paddingTop: space.s2 },
   lines: { gap: space.s1 },
+  sections: { gap: space.s4, paddingTop: space.s2 },
   choices: { gap: space.s2 },
   grow: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   buttonRow: { flexDirection: "row", gap: space.s2 },

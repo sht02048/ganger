@@ -38,11 +38,16 @@ import type { Browser, BrowserContext, Page } from "playwright-core";
 import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
 import type { TestContext } from "vitest";
+import domain from "../../apps/web/messages/ko/domain.json" with { type: "json" };
 import runs from "../../apps/web/messages/ko/runs.json" with { type: "json" };
 import shellJson from "../../apps/web/messages/ko/shell.json" with { type: "json" };
 import stats from "../../apps/web/messages/ko/stats.json" with { type: "json" };
 import { connection, fakeKind, trackerProject, workspaceId } from "./browser/fixtures.js";
 import { startWebServer } from "./web-server.js";
+
+declare global {
+  var changeFadeCalls: Array<{ opacity: string; duration: number }>;
+}
 
 const webRoot = fileURLToPath(new URL("../../apps/web", import.meta.url));
 const adaptersModule = join(webRoot, "src/server/adapters.ts");
@@ -129,7 +134,7 @@ describe("Stats 기간(브라우저, 0072)", () => {
     expect(await page.getByRole("heading", { level: 1 }).textContent()).toBe(stats.title);
     expect(await page.locator("main header p").count()).toBe(0);
 
-    const periods = page.getByRole("tablist", { name: stats.period.label });
+    const periods = page.getByRole("tablist", { name: domain.period.label });
     await periods.getByRole("tab", { name: "7일" }).click();
 
     await page.waitForURL(/days=7/);
@@ -139,6 +144,40 @@ describe("Stats 기간(브라우저, 0072)", () => {
     expect(await periods.getByRole("tab", { name: "7일" }).getAttribute("aria-selected")).toBe(
       "true",
     );
+  });
+});
+
+describe("Runs·Stats 기간 고르기(브라우저, GAN-140 M1·M2)", () => {
+  it("기본 기간이 두 화면 모두 14일이고, 기간 고르기 줄의 y 위치가 같다", async (context) => {
+    const page = await openPage(context, 1440);
+    const periodOn = async (path: string) => {
+      await page.goto(`${path}?ws=${workspaceId}`);
+      await hydrated(page);
+      const periods = page.getByRole("tablist", { name: domain.period.label });
+      return {
+        selected: await periods.getByRole("tab", { selected: true }).textContent(),
+        top: (await periods.boundingBox())?.y ?? Number.NaN,
+      };
+    };
+    const onRuns = await periodOn("/runs");
+    const onStats = await periodOn("/stats");
+    expect(onRuns.selected).toBe("14일");
+    expect(onStats.selected).toBe("14일");
+    expect(Math.abs(onRuns.top - onStats.top)).toBeLessThanOrEqual(1);
+  });
+
+  it("Runs 툴바의 러너 고르기 칸 높이가 탭·기간 고르기와 같은 32px이다", async (context) => {
+    const page = await openPage(context, 1440);
+    await page.goto(`/runs?ws=${workspaceId}`);
+    await hydrated(page);
+    const heights = await Promise.all(
+      [
+        page.getByRole("tablist", { name: runs.views.label }),
+        page.getByRole("combobox", { name: runs.list.runnerLabel }),
+        page.getByRole("tablist", { name: domain.period.label }),
+      ].map(async (control) => (await control.boundingBox())?.height ?? Number.NaN),
+    );
+    expect(heights).toEqual([32, 32, 32]);
   });
 });
 
@@ -192,8 +231,14 @@ describe("Stats 나눠 보기에서 Runs 열기(브라우저, 0075)", () => {
     expect(search.get("runner")).toBe("runner-a");
     expect(search.get("days")).toBe("7");
     expect(search.get("ws")).toBe(workspaceId);
-    const conditions = page.getByRole("group", { name: runs.conditions.label });
-    await conditions.getByRole("button", { name: "기간: 최근 7일 조건 지우기" }).waitFor();
+    await expect
+      .poll(() => page.getByRole("combobox", { name: runs.list.runnerLabel }).textContent())
+      .toContain("runner-a");
+    expect(await page.getByRole("group", { name: runs.conditions.label }).count()).toBe(0);
+    const period = page
+      .getByRole("tablist", { name: domain.period.label })
+      .getByRole("tab", { name: "7일" });
+    expect(await period.getAttribute("aria-selected")).toBe("true");
     expect(await page.getByRole("option").allTextContents()).toEqual([
       expect.stringContaining("ACME-1"),
     ]);
@@ -234,26 +279,36 @@ describe("Stats 배치(브라우저, 0093)", () => {
     const failures = await page
       .getByRole("region", { name: stats.failures.title, exact: true })
       .boundingBox();
-    const frame = await page
-      .getByRole("tablist", { name: stats.period.label })
-      .evaluate(
-        (periods) => periods.parentElement?.parentElement?.getBoundingClientRect().width ?? 0,
-      );
+    const rightEdges = await page.evaluate(() => {
+      const header = document.querySelector("main header");
+      const picker = document.querySelector("[data-period-picker]");
+      const failuresCard = document.querySelector("[data-change-fade] section[aria-label] ~ div");
+      if (header === null || picker === null) return null;
+      const headerRight =
+        header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight);
+      return {
+        header: headerRight,
+        picker: picker.getBoundingClientRect().right,
+        body: failuresCard?.getBoundingClientRect().right ?? 0,
+      };
+    });
     await page.context().close();
     return {
       tileRows: new Set(tiles.map((top) => Math.round(top))).size,
       sideBySide: chart !== null && failures !== null && Math.abs(chart.y - failures.y) < 1,
       chartRatio: chart !== null && failures !== null ? chart.width / failures.width : 0,
-      frame,
+      rightEdges,
     };
   }
 
-  it("넓으면 숫자 카드 가로 넷, 차트와 실패 이유는 1.4:1 로 나란히, 본문은 1100px 까지다", async (context) => {
+  it("넓으면 숫자 카드 가로 넷, 차트와 실패 이유는 1.4:1 로 나란히, 본문 오른쪽 끝은 머리 줄 오른쪽 끝과 맞는다(GAN-125 E11)", async (context) => {
     const wide = await layout(context, 1728);
     expect(wide.tileRows).toBe(1);
     expect(wide.sideBySide).toBe(true);
     expect(wide.chartRatio).toBeCloseTo(1.4, 1);
-    expect(wide.frame).toBe(1100);
+    expect(wide.rightEdges).not.toBeNull();
+    expect(wide.rightEdges?.picker).toBeCloseTo(wide.rightEdges?.header ?? 0, 0);
+    expect(wide.rightEdges?.body).toBeCloseTo(wide.rightEdges?.header ?? 0, 0);
   });
 
   it("중간 폭은 숫자 카드 2×2, 차트와 실패 이유는 위아래로 쌓는다", async (context) => {
@@ -345,23 +400,100 @@ describe("Stats 접힌 날짜별 표(브라우저, 0093)", () => {
   });
 });
 
+describe("Stats 기간 바꾸기 움직임(브라우저, GAN-125 E11)", () => {
+  it("기간을 바꾸면 숫자 카드와 막대가 durationReducedFade 로 흐려졌다 바뀐다", async (context) => {
+    const page = await openPage(context);
+    await page.goto(`/stats?ws=${workspaceId}`);
+    await hydrated(page);
+    await page.evaluate(() => {
+      const calls: Array<{ opacity: string; duration: number }> = [];
+      // oxlint-disable-next-line typescript/unbound-method
+      const original = Element.prototype.animate;
+      Element.prototype.animate = function animate(keyframes, options) {
+        if (this.hasAttribute("data-change-fade")) {
+          const frames = Array.isArray(keyframes) ? {} : (keyframes ?? {});
+          calls.push({
+            opacity: JSON.stringify(frames["opacity"] ?? null),
+            duration: typeof options === "number" ? options : Number(options?.duration ?? 0),
+          });
+        }
+        return original.call(this, keyframes, options);
+      };
+      Object.assign(globalThis, { changeFadeCalls: calls });
+    });
+
+    await page
+      .getByRole("tablist", { name: domain.period.label })
+      .getByRole("tab", { name: "7일" })
+      .click();
+    await page.waitForURL(/days=7/);
+
+    await expect
+      .poll(() => page.evaluate(() => JSON.stringify(globalThis.changeFadeCalls ?? [])))
+      .toBe(JSON.stringify([{ opacity: "[0.4,1]", duration: 150 }]));
+    const faded = page.locator("[data-change-fade]");
+    expect(
+      await faded.getByRole("region", { name: stats.figures.label, exact: true }).count(),
+    ).toBe(1);
+    expect(
+      await faded.getByRole("region", { name: stats.throughput.title, exact: true }).count(),
+    ).toBe(1);
+  });
+});
+
 describe("Stats 'Failed 런 보기'(브라우저, 0093)", () => {
-  it("누르면 Failed 와 Stats 기간 조건으로 Runs 를 연다", async (context) => {
+  it("누르는 영역은 글자 폭이고 높이 24px 이상이다(GAN-125 E5)", async (context) => {
     const page = await openPage(context);
     await page.goto(`/stats?ws=${workspaceId}&days=30`);
     await hydrated(page);
 
+    const box = await page.getByRole("link", { name: stats.failures.openRuns }).evaluate((link) => {
+      const range = document.createRange();
+      range.selectNodeContents(link);
+      return {
+        link: link.getBoundingClientRect().width,
+        text: range.getBoundingClientRect().width,
+        height: link.getBoundingClientRect().height,
+        parent: link.parentElement?.getBoundingClientRect().width ?? 0,
+      };
+    });
+    expect(box.link).toBeCloseTo(box.text, 0);
+    expect(box.link).toBeLessThan(box.parent);
+    expect(box.height).toBeGreaterThanOrEqual(24);
+  });
+
+  it("누르면 Stats 기간의 '문제' 탭으로 Runs 를 열고, 따로 조건 칩을 두지 않아 툴바가 밀리지 않는다(GAN-140 M6, GAN-146 S1)", async (context) => {
+    const page = await openPage(context);
+    await page.goto(`/runs?ws=${workspaceId}&days=30`);
+    await hydrated(page);
+    const viewTabs = page.getByRole("tablist", { name: runs.views.label });
+    const plainTop = (await viewTabs.boundingBox())?.y ?? Number.NaN;
+
+    await page.goto(`/stats?ws=${workspaceId}&days=30`);
+    await hydrated(page);
     await page.getByRole("link", { name: stats.failures.openRuns }).click();
 
     await page.waitForURL(/\/runs\?/);
     const search = new URL(page.url()).searchParams;
-    expect(search.get("f")).toBe("failed");
+    expect(search.get("view")).toBe("problem");
+    expect(search.get("f")).toBeNull();
     expect(search.get("days")).toBe("30");
     expect(search.get("ws")).toBe(workspaceId);
     await page.getByRole("option").filter({ hasText: "ACME-2" }).waitFor();
     expect(await page.getByRole("option").allTextContents()).toEqual([
       expect.stringContaining("ACME-2"),
     ]);
+    const problemTab = viewTabs.getByRole("tab", { selected: true });
+    expect(await problemTab.textContent()).toMatch(new RegExp(`^${runs.views.problem}`));
+    expect(stats.failures.openRuns).toBe(`${runs.views.problem} 런 보기`);
+    expect(await page.getByRole("group", { name: runs.conditions.label }).count()).toBe(0);
+    await problemTab.hover();
+    await expect
+      .poll(() => page.getByRole("tooltip").textContent())
+      .toBe(runs.views.problemKinds.failed.replace("{count}", "1"));
+    expect(
+      Math.abs(((await viewTabs.boundingBox())?.y ?? Number.NaN) - plainTop),
+    ).toBeLessThanOrEqual(1);
   });
 });
 
@@ -439,7 +571,7 @@ describe("Stats 전체 보기의 Workspace 탭(브라우저, GAN-31)", () => {
     const page = await openPage(context);
     await openAll(page, `/stats?ws=all&in=${opsWorkspace}`);
     await page
-      .getByRole("tablist", { name: stats.period.label })
+      .getByRole("tablist", { name: domain.period.label })
       .getByRole("tab", { name: "7일" })
       .click();
     await page.waitForURL(/days=7/);

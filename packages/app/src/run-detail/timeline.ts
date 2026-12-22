@@ -1,4 +1,5 @@
 import type {
+  LateSignal,
   RunRecords,
   RunStateChangeRecord,
   StoredAgentMessage,
@@ -7,7 +8,8 @@ import type {
   StoredRun,
   StoredRunQuestion,
 } from "@ganger/db";
-import { isAgentMessageFailure } from "@ganger/core";
+import { AGENT_RESULTS, REVIVAL_SIGNALS, isAgentMessageFailure } from "@ganger/core";
+import type { AgentResult, RevivalSignal } from "@ganger/core";
 import { mcpActionView } from "../mcp/actions.js";
 import { readQuestion, sentAnswerOf } from "../question.js";
 import { timelineSideOf } from "./model.js";
@@ -23,6 +25,7 @@ export interface TimelineSources {
   mcpActions?: ReadonlyArray<StoredMcpAction>;
   agentMessages?: ReadonlyArray<{ message: StoredAgentMessage; delivery: AgentMessageDelivery }>;
   continuation?: ReadonlyArray<TimelineFact>;
+  lateSignals?: ReadonlyArray<LateSignal>;
 }
 
 export type TimelineEntry =
@@ -39,6 +42,14 @@ export function timelineEntriesOf(sources: TimelineSources): TimelineEntry[] {
   const entries: TimelineEntry[] = [];
   const plain = (fact: TimelineFact) => entries.push({ event: sided(fact), source: null });
   for (const event of sources.continuation ?? []) plain(event);
+  for (const late of sources.lateSignals ?? []) {
+    plain({
+      kind: "late-signal",
+      signal: late.signal,
+      fromNumber: late.fromNumber,
+      at: late.at.toISOString(),
+    });
+  }
   for (const { message, delivery } of sources.agentMessages ?? []) {
     plain({
       kind: "operator-message",
@@ -59,8 +70,9 @@ export function timelineEntriesOf(sources: TimelineSources): TimelineEntry[] {
     });
   }
   const report = reportOf(run, records);
-  for (const change of changes) {
-    const event = changeEvent(run, change);
+  const finalEnd = changes.findLastIndex((change) => change.to === "ended");
+  for (const [index, change] of changes.entries()) {
+    const event = changeEvent(run, change, index === finalEnd);
     if (event === null) continue;
     if (event.kind === "ended" && report !== null) {
       plain({ kind: "report", body: report, at: event.at });
@@ -119,6 +131,9 @@ export function timelineEntriesOf(sources: TimelineSources): TimelineEntry[] {
   }
   if (records.unreachableSince !== null) {
     plain({ kind: "unreachable", at: records.unreachableSince.toISOString() });
+  }
+  if (records.endingSignalSince !== null) {
+    plain({ kind: "checking-agent", at: records.endingSignalSince.toISOString() });
   }
   const pr = records.pullRequest;
   const openedAt = pr?.openedAt ?? null;
@@ -224,13 +239,21 @@ export function deliveryOf(
   return { status: "sending" };
 }
 
-function changeEvent(run: StoredRun, change: RunStateChangeRecord): TimelineFact | null {
+function changeEvent(
+  run: StoredRun,
+  change: RunStateChangeRecord,
+  finalEnd: boolean,
+): TimelineFact | null {
   const at = change.at.toISOString();
   if (change.from === null) return { kind: "assigned", at };
   switch (change.to) {
     case "queued":
       return null;
     case "running":
+      if (change.from === "ended") {
+        const signal = revivalSignalOf(change.detail);
+        return signal === null ? null : { kind: "revived", signal, at };
+      }
       if (change.from === "disconnected") return { kind: "reconnected", at };
       if (change.from === "waiting-for-input") return { kind: "resumed", at };
       if (change.from === "paused") return { kind: "unpaused", at };
@@ -243,7 +266,20 @@ function changeEvent(run: StoredRun, change: RunStateChangeRecord): TimelineFact
         : { kind: "waiting-for-input", at };
     case "disconnected":
       return { kind: "disconnected", at };
-    case "ended":
-      return run.state === "ended" ? { kind: "ended", agentResult: run.agentResult, at } : null;
+    case "ended": {
+      if (run.state === "ended" && finalEnd) {
+        return { kind: "ended", agentResult: run.agentResult, at };
+      }
+      const agentResult = agentResultOf(change.detail);
+      return agentResult === null ? null : { kind: "closed", agentResult, at };
+    }
   }
+}
+
+function agentResultOf(detail: string | null): AgentResult | null {
+  return AGENT_RESULTS.find((result) => result === detail) ?? null;
+}
+
+function revivalSignalOf(detail: string | null): RevivalSignal | null {
+  return REVIVAL_SIGNALS.find((signal) => signal === detail) ?? null;
 }

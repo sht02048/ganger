@@ -5,20 +5,20 @@ import {
   SettingsFieldRow,
   Text,
   VisuallyHidden,
+  type SaveState,
   type SettingsDetailTone,
 } from "@ganger/ui";
 import { size, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
-import { EditorBlockedNotice, useEditorBlocked, useInlineEdit, type InlineEdit } from "./row-state";
+import { useInlineEdit } from "./row-state";
+import { SaveStatusText } from "./save-status-text";
 import {
   passwordManagerIgnoredSecretProps,
   useReason,
   useReportUnsaved,
   type ActionResult,
 } from "./settings-screen";
-
-export const SAVED_STATUS_MS = 2000;
 
 export type EditableInput =
   | { kind: "text"; mono?: boolean; placeholder?: string; type?: "text" | "url" }
@@ -45,129 +45,78 @@ export interface EditableRowProps {
 }
 
 export function EditableRow(props: EditableRowProps) {
-  const edit = useInlineEdit(props.editId);
-  const saved = useSavedStatus();
-  return edit.open ? (
-    <EditingRow
-      {...props}
-      edit={edit}
-      onDone={() => {
-        saved.show();
-        props.onSaved?.();
-      }}
-    />
-  ) : (
-    <ClosedRow {...props} edit={edit} savedVisible={saved.visible} />
-  );
-}
-
-export function useSavedStatus(): { visible: boolean; show: () => void } {
-  const [shownAt, setShownAt] = useState<number | null>(null);
-  useEffect(() => {
-    if (shownAt === null) return undefined;
-    const timer = setTimeout(() => setShownAt(null), SAVED_STATUS_MS);
-    return () => clearTimeout(timer);
-  }, [shownAt]);
-  return { visible: shownAt !== null, show: () => setShownAt(Date.now()) };
-}
-
-function ClosedRow({
-  id,
-  label,
-  info,
-  value,
-  valueMono = false,
-  valueTone = "default",
-  action,
-  edit,
-  savedVisible,
-}: EditableRowProps & { edit: InlineEdit; savedVisible: boolean }) {
-  const t = useTranslations("settings");
-  const text = action ?? t("change");
-  return (
-    <SettingsFieldRow
-      {...(id === undefined ? {} : { id })}
-      label={label}
-      info={info}
-      value={value}
-      valueMono={valueMono}
-      valueTone={valueTone}
-      status={savedVisible ? t("saved") : null}
-      action={
-        <Button
-          ref={edit.triggerRef}
-          variant="ghost"
-          aria-label={t("changeLabel", { label, action: text })}
-          aria-expanded={false}
-          onClick={edit.show}
-        >
-          {text}
-        </Button>
-      }
-    />
-  );
-}
-
-function EditingRow({
-  id,
-  label,
-  info,
-  input,
-  initial = "",
-  hint,
-  pending = "saving",
-  validate,
-  describeError,
-  save,
-  edit,
-  onDone,
-}: EditableRowProps & { edit: InlineEdit; onDone: () => void }) {
+  const {
+    id,
+    label,
+    info,
+    value: shown,
+    valueMono = false,
+    valueTone = "default",
+    action,
+    input,
+    initial = "",
+    hint,
+    pending = "saving",
+    validate,
+    describeError,
+    save,
+    onSaved,
+  } = props;
   const t = useTranslations("settings");
   const reason = useReason();
+  const edit = useInlineEdit(props.editId);
   const inputId = useId();
   const errorId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-  const blocked = useEditorBlocked();
-  const stillOpen = useRef(true);
+  const [status, setStatus] = useState<SaveState>("idle");
+  const sending = status === "saving";
+  const attempt = useRef(0);
   useEffect(() => {
-    stillOpen.current = true;
-    return () => {
-      stillOpen.current = false;
-    };
-  }, []);
-  const close = () => {
-    if (!sending) edit.close();
-  };
-  useReportUnsaved(value !== initial);
-  useEffect(() => {
+    if (!edit.open) return;
+    setValue(initial);
+    setError(null);
     inputRef.current?.focus();
-  }, []);
-  const pendingLabel = pending === "checking" ? t("connections.checking") : t("saving");
-  const submit = () => {
+  }, [edit.open]);
+  const close = () => {
     if (sending) return;
-    const problem = validate?.(value) ?? null;
+    attempt.current += 1;
+    setError(null);
+    edit.close();
+  };
+  const run = (next: string): Promise<boolean> => {
+    const problem = validate?.(next) ?? null;
     setError(problem);
     if (problem !== null) {
       inputRef.current?.focus();
-      return;
+      return Promise.resolve(false);
     }
-    setSending(true);
-    const settle = (result: ActionResult) => {
-      if (!stillOpen.current) return;
-      setSending(false);
+    attempt.current += 1;
+    const mine = attempt.current;
+    setStatus("saving");
+    const settle = (result: ActionResult): boolean => {
+      if (attempt.current !== mine) return result.ok;
       if (result.ok) {
-        onDone();
+        setStatus("saved");
+        onSaved?.();
         edit.close();
-        return;
+        return true;
       }
+      setStatus("idle");
       setError(describeError?.(result.reason) ?? reason(result.reason));
       inputRef.current?.focus();
+      return false;
     };
-    save(value).then(settle, () => settle({ ok: false, reason: "unknown" }));
+    return save(next).then(settle, () => settle({ ok: false, reason: "unknown" }));
   };
+  useReportUnsaved(edit.open && value !== initial, () => run(value), undefined, { label });
+  const submit = () => {
+    if (sending) return;
+    void run(value);
+  };
+  const pendingLabel = pending === "checking" ? t("connections.checking") : t("saving");
+  const text = action ?? t("change");
   const field = (
     <Input
       ref={inputRef}
@@ -183,14 +132,18 @@ function EditingRow({
       {...inputProps(input)}
     />
   );
+  const hasHint = hint !== undefined && hint !== null;
   return (
     <SettingsFieldRow
       {...(id === undefined ? {} : { id })}
       label={label}
-      labelFor={inputId}
+      {...(edit.open ? { labelFor: inputId } : {})}
       info={info}
+      value={shown}
+      valueMono={valueMono}
+      valueTone={valueTone}
       field={
-        input.kind === "number" ? (
+        !edit.open ? null : input.kind === "number" ? (
           <span {...stylex.props(styles.number)}>
             <span {...stylex.props(styles.numberInput)}>{field}</span>
             <Text variant="ui" tone="strong">
@@ -202,32 +155,49 @@ function EditingRow({
         )
       }
       below={
-        error === null && (hint === undefined || hint === null) && !blocked ? null : (
+        !edit.open || (error === null && !hasHint) ? null : (
           <>
             {error === null ? null : (
               <Text variant="meta" as="p" tone="problem" role="alert" id={errorId}>
                 {error}
               </Text>
             )}
-            {hint === undefined || hint === null ? null : (
+            {hasHint ? (
               <Text variant="meta" as="p">
                 {hint}
               </Text>
-            )}
-            {blocked ? <EditorBlockedNotice /> : null}
+            ) : null}
           </>
         )
       }
-      status={sending ? <VisuallyHidden>{pendingLabel}</VisuallyHidden> : null}
+      status={
+        sending ? (
+          <VisuallyHidden>{pendingLabel}</VisuallyHidden>
+        ) : (
+          <SaveStatusText status={status} />
+        )
+      }
       action={
-        <>
-          <Button variant="ghost" disabled={sending} onClick={close}>
-            {t("close")}
+        edit.open ? (
+          <>
+            <Button disabled={sending} onClick={close}>
+              {t("close")}
+            </Button>
+            <Button variant="primary" type="submit" busy={{ active: sending, label: pendingLabel }}>
+              {t("save")}
+            </Button>
+          </>
+        ) : (
+          <Button
+            ref={edit.triggerRef}
+            variant="ghost"
+            aria-label={t("changeLabel", { label, action: text })}
+            aria-expanded={false}
+            onClick={edit.show}
+          >
+            {text}
           </Button>
-          <Button variant="primary" type="submit" busy={{ active: sending, label: pendingLabel }}>
-            {t("save")}
-          </Button>
-        </>
+        )
       }
       onSubmit={submit}
       onEscape={close}

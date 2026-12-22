@@ -31,6 +31,8 @@ import {
   CardInfo,
   CheckList,
   Chip,
+  Glass,
+  GlassGroup,
   ChoiceChips,
   HistoryEntry,
   HistoryRow,
@@ -55,7 +57,6 @@ import {
   TabBar,
   TextField,
   TodoBadge,
-  UndoBar,
   buttonColorsOf,
   pillColorsOf,
 } from "./components";
@@ -66,9 +67,10 @@ import type { PanResponderCallbacks, PanResponderGestureState } from "react-nati
 import { KeptScreen } from "../kept-screen";
 import { WORDMARK } from "./wordmark";
 import { fakeKeyboard } from "../testing/keyboard";
+import { onIos, systemSheet } from "../testing/system-sheet";
 import { nativePropOf } from "../testing/native-props";
-import { toneColorOf } from "./text";
-import { colors, size } from "./tokens";
+import { Text, toneColorOf } from "./text";
+import { colors, floatingBar, glass, radius, size } from "./tokens";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -624,6 +626,129 @@ describe("Sheet", () => {
   });
 });
 
+describe("Sheet (iOS 시스템 시트, GAN-64)", () => {
+  onIos();
+
+  it("시스템 시트를 열고 RN Modal 배경을 두지 않는다", () => {
+    mount(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={() => {}}>
+        시트 내용
+      </Sheet>,
+    );
+    expect(systemSheet().presented).toBe(true);
+    expect(document.body.textContent).toContain("시트 내용");
+    expect(document.body.querySelector('[aria-label="닫기"]')).toBeNull();
+  });
+
+  it("fixed가 아니면 내용 높이로 열고 그래버를 보인다", () => {
+    mount(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={() => {}}>
+        내용
+      </Sheet>,
+    );
+    const sheet = systemSheet();
+    expect(sheet.fitToContents).toBe(true);
+    expect(sheet.detents).toBeNull();
+    expect(sheet.modifiers).toContain("presentationDragIndicator");
+    expect(sheet.modifiers).not.toContain("interactiveDismissDisabled");
+  });
+
+  it("fixed 시트는 중간·큰 높이를 쓰고 중간에서 열며, 고른 높이를 지닌다", () => {
+    mount(
+      <Sheet visible fixed composed title="런" closeLabel="닫기" onClose={() => {}}>
+        <SheetBody>내용</SheetBody>
+      </Sheet>,
+    );
+    expect(systemSheet().fitToContents).toBe(false);
+    expect(systemSheet().detents).toEqual(["medium", "large"]);
+    expect(systemSheet().selection).toBe("medium");
+    act(() => systemSheet().selectDetent("large"));
+    expect(systemSheet().selection).toBe("large");
+  });
+
+  it("fill이면 큰 높이로 올리고, 풀리면 고른 높이로 돌아간다", () => {
+    const sheet = (fill: boolean) => (
+      <Sheet visible fixed composed fill={fill} title="런" closeLabel="닫기" onClose={() => {}}>
+        <SheetBody>내용</SheetBody>
+      </Sheet>
+    );
+    const { rerender } = mountRerendering(sheet(false));
+    rerender(sheet(true));
+    expect(systemSheet().selection).toBe("large");
+    rerender(sheet(false));
+    expect(systemSheet().selection).toBe("medium");
+  });
+
+  it("시스템 쪽 닫힘(그래버·밀기·바깥 탭·VoiceOver escape)이 onClose를 부른다", () => {
+    const onClose = vi.fn<() => void>();
+    mount(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={onClose}>
+        내용
+      </Sheet>,
+    );
+    act(() => systemSheet().startSystemClose());
+    expect(systemSheet().presented).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => systemSheet().finishDismiss());
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("닫기를 거절해 visible이 남으면 시스템 시트를 다시 연다", () => {
+    mount(
+      <Sheet visible title="Workspace" closeLabel="닫기" onClose={() => {}}>
+        내용
+      </Sheet>,
+    );
+    act(() => systemSheet().startSystemClose());
+    act(() => systemSheet().finishDismiss());
+    expect(systemSheet().presented).toBe(true);
+  });
+
+  it("onClose가 없으면 밀어서 닫지 못하게 한다", () => {
+    mount(
+      <Sheet visible title="알림 받기">
+        내용
+      </Sheet>,
+    );
+    expect(systemSheet().modifiers).toContain("interactiveDismissDisabled");
+  });
+
+  it("KeptScreen으로 숨겼다 돌아와도 고른 높이를 지닌다", () => {
+    const screen = (shown: boolean) => (
+      <KeptScreen shown={shown}>
+        <Sheet visible fixed composed title="런" closeLabel="닫기" onClose={() => {}}>
+          <SheetBody>내용</SheetBody>
+        </Sheet>
+      </KeptScreen>
+    );
+    const { rerender } = mountRerendering(screen(true));
+    act(() => systemSheet().selectDetent("large"));
+    rerender(screen(false));
+    act(() => systemSheet().finishDismiss());
+    rerender(screen(true));
+    expect(systemSheet().presented).toBe(true);
+    expect(systemSheet().selection).toBe("large");
+  });
+
+  it("KeptScreen으로 숨기면 닫힌 상태로 보내고, 돌아오면 다시 연다", () => {
+    const onClose = vi.fn<() => void>();
+    const screen = (shown: boolean) => (
+      <KeptScreen shown={shown}>
+        <Sheet visible title="Workspace" closeLabel="닫기" onClose={onClose}>
+          시트 내용
+        </Sheet>
+      </KeptScreen>
+    );
+    const { rerender } = mountRerendering(screen(true));
+    expect(systemSheet().presented).toBe(true);
+    rerender(screen(false));
+    expect(systemSheet().presented).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+    rerender(screen(true));
+    expect(systemSheet().presented).toBe(true);
+  });
+});
+
 describe("RestingMascot", () => {
   it("브랜드 원본의 그림과 같고 화면 읽기에서 숨는다", () => {
     const source = readFileSync(
@@ -906,6 +1031,28 @@ describe("SegmentedControl", () => {
     press(tabs[2] ?? null);
     expect(onChange).toHaveBeenCalledWith("pr");
   });
+  it("바깥과 고른 칸 모두 캡슐 모서리다(GAN-64)", () => {
+    mount(
+      <SegmentedControl
+        label="런 패널 보기"
+        options={[
+          { value: "run", label: "런" },
+          { value: "pr", label: "PR" },
+        ]}
+        value="run"
+        onChange={() => {}}
+      />,
+    );
+    const segment = document.body.querySelector('[data-testid="segmented"]');
+    const selected = document.body.querySelector('[role="tab"][aria-selected="true"]');
+    if (!(segment instanceof HTMLElement) || !(selected instanceof HTMLElement)) {
+      throw new Error("segment not found");
+    }
+    for (const element of [segment, selected]) {
+      expect(getComputedStyle(element).borderTopLeftRadius).toBe(`${radius.full}px`);
+      expect(getComputedStyle(element).borderBottomRightRadius).toBe(`${radius.full}px`);
+    }
+  });
 });
 
 describe("답 카드와 접힌 띠", () => {
@@ -933,45 +1080,6 @@ describe("질문 탭 부품(GAN-38)", () => {
     expect(row.textContent).toBe("기록만 남기기추천중복이 없어요 · 로그가 커져요");
     press(row);
     expect(onPress).toHaveBeenCalledOnce();
-  });
-
-  it("되돌리기 막대는 보낼 답과 되돌리기를 두고, 움직임 줄이기에서는 선 대신 남은 초를 보인다", async () => {
-    const onUndo = vi.fn<() => void>();
-    const host = mount(
-      <UndoBar
-        label="보낼게요 — 왼쪽"
-        actionLabel="되돌리기"
-        durationMs={5_000}
-        secondsLabel={(seconds) => `${seconds}초`}
-        onUndo={onUndo}
-      />,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
-    const bar = host.querySelector('[data-testid="undo-bar"]');
-    expect(bar?.textContent).toBe("보낼게요 — 왼쪽5초되돌리기");
-    expect(host.querySelector('[data-testid="undo-line"]')).toBeNull();
-    press(host.querySelector('[aria-label="되돌리기"]'));
-    expect(onUndo).toHaveBeenCalledOnce();
-  });
-
-  it("움직임을 줄이지 않으면 남은 초 대신 줄어드는 선을 보인다", async () => {
-    vi.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
-    const host = mount(
-      <UndoBar
-        label="보낼게요 — 왼쪽"
-        actionLabel="되돌리기"
-        durationMs={5_000}
-        secondsLabel={(seconds) => `${seconds}초`}
-        onUndo={() => {}}
-      />,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(host.querySelector('[data-testid="undo-line"]')).not.toBeNull();
-    expect(host.textContent).not.toContain("5초");
   });
 
   it("지난 질문 줄은 접혀 있으면 마지막 답을, 펼치면 접기를 보인다", () => {
@@ -1441,15 +1549,148 @@ describe("TabBar 굵기와 아래 안전 영역(GAN-39)", () => {
     expect(chosen.color).not.toBe(other.color);
   });
 
-  it("아래 안전 영역을 탭 막대 바탕으로 채운다", () => {
+  it("solid일 때 막대는 bgCard 단색 면과 hairline 테두리다", () => {
     const host = mount(
-      <SafeAreaInsetsContext.Provider value={{ top: 47, left: 0, right: 0, bottom: 34 }}>
-        <TabBar label="런 상태" options={options} value="queued" onChange={() => {}} />
-      </SafeAreaInsetsContext.Provider>,
+      <TabBar label="런 상태" options={options} value="queued" onChange={() => {}} />,
     );
     const bar = getComputedStyle(element(host, '[data-testid="tab-bar"]'));
-    expect(bar.paddingBottom).toBe("34px");
     expect(bar.backgroundColor).toBe(cssColor(colors.bgCard));
+    expect(bar.borderTopColor).toBe(cssColor(colors.borderDefault));
+    expect(parseFloat(bar.borderTopWidth)).toBeGreaterThan(0);
+  });
+});
+
+describe("떠 있는 TabBar(GAN-62)", () => {
+  const options = [
+    {
+      value: "queued",
+      label: "Queued",
+      icon: "queued",
+      todoCount: 0,
+      todoLabel: "처리할 일 0개",
+      accessibilityLabel: "Queued",
+    },
+    {
+      value: "running",
+      label: "Running",
+      icon: "running",
+      todoCount: 2,
+      todoLabel: "처리할 일 2개",
+      accessibilityLabel: "Running, 처리할 일 2개",
+    },
+  ] as const;
+
+  const renderBar = () =>
+    mount(
+      <SafeAreaInsetsContext.Provider value={{ top: 47, left: 0, right: 0, bottom: 34 }}>
+        <TabBar label="런 상태" options={options} value="running" onChange={() => {}} />
+      </SafeAreaInsetsContext.Provider>,
+    );
+
+  it("아래 안전 영역 위에 띄우고 좌우 20, 캡슐 모서리다", () => {
+    const bar = getComputedStyle(element(renderBar(), '[data-testid="tab-bar"]'));
+    expect(bar.position).toBe("absolute");
+    expect(bar.bottom).toBe(`${34 + floatingBar.float}px`);
+    expect(bar.left).toBe("20px");
+    expect(bar.right).toBe("20px");
+    expect(bar.height).toBe(`${floatingBar.height}px`);
+    expect(floatingBar.radius * 2).toBe(floatingBar.height);
+    expect(bar.borderTopLeftRadius).toBe(`${floatingBar.radius}px`);
+    expect(bar.borderBottomRightRadius).toBe(`${floatingBar.radius}px`);
+    expect(bar.paddingBottom).toBe(`${floatingBar.inset}px`);
+  });
+
+  it("고른 칸만 안쪽 밝은 캡슐이고 노란 글자와 배지를 유지한다", () => {
+    const host = renderBar();
+    const tabs = [...host.querySelectorAll('[role="tab"]')];
+    const [queued, running] = tabs;
+    if (!(queued instanceof HTMLElement) || !(running instanceof HTMLElement)) {
+      throw new Error("tabs not found");
+    }
+    expect(element(host, '[data-testid="tab-lens"]')).toBe(running);
+    const lens = getComputedStyle(running);
+    expect(lens.backgroundColor).toBe(cssColor(glass.solidLens));
+    expect(lens.borderTopLeftRadius).toBe(`${radius.full}px`);
+    expect(getComputedStyle(queued).backgroundColor).not.toBe(cssColor(glass.solidLens));
+    const runningLabel = [...running.querySelectorAll("*")].find(
+      (node) => node.textContent === "Running" && node.children.length === 0,
+    );
+    if (!(runningLabel instanceof HTMLElement)) throw new Error("label not found");
+    expect(getComputedStyle(runningLabel).color).toBe(cssColor(toneColorOf("accent")));
+    expect(running.querySelector('[data-testid="todo-badge"]')?.textContent).toBe("2");
+  });
+
+  it("tablist와 tab 역할, 이름을 유지한다", () => {
+    const host = renderBar();
+    const list = element(host, '[data-testid="tab-bar"]');
+    expect(list.getAttribute("role")).toBe("tablist");
+    expect(list.getAttribute("aria-label")).toBe("런 상태");
+    const tabs = [...list.querySelectorAll('[role="tab"]')];
+    expect(tabs.map((tab) => tab.getAttribute("aria-label"))).toEqual([
+      "Queued",
+      "Running, 처리할 일 2개",
+    ]);
+    expect(tabs.map((tab) => tab.getAttribute("aria-selected"))).toEqual(["false", "true"]);
+  });
+});
+
+describe("Glass와 GlassGroup(GAN-62)", () => {
+  it("solid일 때 Glass는 단색 면과 hairline 테두리를 그린다", () => {
+    const host = mount(
+      <Glass testID="glass" style={{ borderRadius: radius.full }}>
+        <Text>안</Text>
+      </Glass>,
+    );
+    const face = getComputedStyle(element(host, '[data-testid="glass"]'));
+    expect(face.backgroundColor).toBe(cssColor(glass.solidFace));
+    expect(face.borderTopColor).toBe(cssColor(glass.solidBorder));
+    expect(parseFloat(face.borderTopWidth)).toBeGreaterThan(0);
+    expect(face.borderTopLeftRadius).toBe(`${radius.full}px`);
+    expect(face.opacity === "" || face.opacity === "1").toBe(true);
+  });
+
+  it("solid일 때 GlassGroup 안의 Glass마다 단색 면과 테두리를 그린다", () => {
+    const host = mount(
+      <GlassGroup testID="glass-group">
+        <Glass testID="glass-a" />
+        <Glass testID="glass-b" />
+      </GlassGroup>,
+    );
+    const group = element(host, '[data-testid="glass-group"]');
+    for (const id of ["glass-a", "glass-b"]) {
+      const piece = element(group, `[data-testid="${id}"]`);
+      expect(getComputedStyle(piece).backgroundColor).toBe(cssColor(glass.solidFace));
+      expect(getComputedStyle(piece).borderTopColor).toBe(cssColor(glass.solidBorder));
+    }
+  });
+});
+
+describe("글래스 뒤로 버튼과 Workspace 캡슐(GAN-63)", () => {
+  it("BackButton은 44×44 원형이고 solid일 때 단색 면이며 누르면 onPress를 부른다", () => {
+    const onPress = vi.fn<() => void>();
+    const host = mount(<BackButton label="뒤로" onPress={onPress} />);
+    const face = getComputedStyle(element(host, '[data-testid="back-button"]'));
+    expect(face.width).toBe(`${size.touchTarget}px`);
+    expect(face.height).toBe(`${size.touchTarget}px`);
+    expect(face.borderTopLeftRadius).toBe(`${radius.full}px`);
+    expect(face.backgroundColor).toBe(cssColor(glass.solidFace));
+    expect(face.borderTopColor).toBe(cssColor(glass.solidBorder));
+    press(element(host, '[role="button"][aria-label="뒤로"]'));
+    expect(onPress).toHaveBeenCalledOnce();
+  });
+
+  it("PickerButton은 solid일 때 단색 면의 캡슐 안에 있다", () => {
+    const host = mount(
+      <PickerButton
+        label="acme"
+        accessibilityLabel="Workspace acme"
+        onPress={vi.fn<() => void>()}
+      />,
+    );
+    const capsule = element(host, '[data-testid="picker-capsule"]');
+    expect(getComputedStyle(capsule).borderTopLeftRadius).toBe(`${radius.full}px`);
+    expect(getComputedStyle(capsule).backgroundColor).toBe(cssColor(glass.solidFace));
+    expect(capsule.querySelector('[role="button"][aria-label="Workspace acme"]')).not.toBeNull();
   });
 });
 

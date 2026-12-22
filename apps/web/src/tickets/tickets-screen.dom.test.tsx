@@ -85,3 +85,43 @@ describe("전체 보기의 Workspace 탭 누르기(GAN-30)", () => {
     expect(onPick).toHaveBeenCalledWith("ws-commerce");
   });
 });
+
+describe("주소에 sel이 없을 때 고른 티켓(GAN-146 S10)", () => {
+  function show(
+    shown: TicketsPage,
+    selectedId: string | undefined,
+    onSelect: (id: string) => void,
+  ) {
+    act(() => {
+      root.render(
+        <IntlProvider
+          locale={defaultLocale}
+          messages={{ ...appMessages, ...ticketsMessages }}
+          timeZone={DEFAULT_TIME_ZONE}
+        >
+          <TicketsScreen
+            page={shown}
+            filter="all"
+            selectedId={selectedId}
+            onFilterChange={noop}
+            onSelect={onSelect}
+            onOpenRun={noop}
+            onOpenRuns={noop}
+            onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
+            onAssignMany={() => Promise.resolve({ results: [] })}
+            onAssigned={noop}
+            onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
+            onReread={() => Promise.resolve()}
+          />
+        </IntlProvider>,
+      );
+    });
+  }
+
+  it("고를 티켓이 없으면 sel 을 쓰지 않고 빈 안내를 보인다(GAN-139 K4)", () => {
+    const onSelect = vi.fn<(id: string) => void>();
+    show(page, undefined, onSelect);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(container.textContent).toContain(ticketsMessages.tickets.panel.empty);
+  });
+});

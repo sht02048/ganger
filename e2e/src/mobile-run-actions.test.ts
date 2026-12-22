@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   INPUT_HISTORY_MIN_CONTRACT_VERSION,
+  appRunDetailResponseSchema,
   connectResponseSchema,
   inputHistoryResponseSchema,
   runActionResponseSchema,
@@ -18,6 +19,7 @@ import {
   startDeviceConnection,
 } from "@ganger/app/devices/connection";
 import { parseConnectionQr } from "@ganger/api";
+import { humanCheckStatusKind, shortRefName } from "@ganger/app/question";
 import type { QuestionId, RunnerId, WorktreeRef } from "@ganger/core";
 import { getRun, listRunPermissionWaits, listRunQuestions, requestRunControl } from "@ganger/db";
 import type { StoredRun } from "@ganger/db";
@@ -466,6 +468,61 @@ describe("v1 경계", () => {
     const prose = await read("PR #7 화면을 확인해 주세요 https://github.com/acme/app/pull/7");
     expect(prose).toMatchObject({ kind: "human-check" });
     expect(prose).not.toHaveProperty("structure");
+  });
+
+  it("새 칸 본문의 Human Check는 모바일 앱이 읽는 v1 응답에 ✓ 줄·번호 목록·박스·짧은 참고로 내려온다", async () => {
+    const body = [
+      "PR #12 머지 확인",
+      "설정 화면과 알림 연결 이전",
+      "",
+      "Status: 판정 통과, 필수 CI 5개 통과, head 1a2b3c4",
+      "",
+      "Check:",
+      "- 설정 화면 캡처 (PR 본문)",
+      "- 막지 않는 리뷰 지적 2건은 다음 티켓으로 넘김 (꺼진 알림에도 요청, 만료 뒤 연결됨 표시)",
+      "",
+      "Effect: 앱이 시작할 때 옛 알림 연결 기록을 옮겨요",
+      "",
+      "Undo: revert 뒤 설정 › 알림에서 다시 연결",
+      "",
+      "Refs: https://github.com/acme/app/pull/12, docs/guide/settings-guide.md",
+    ].join("\n");
+    const { run } = await askedRun("human-check", body);
+    const response = await fetch(new URL(v1RunPath(run.id), baseUrl), {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const input = appRunDetailResponseSchema.parse(await response.json()).data.input;
+    if (input?.kind !== "human-check" || input.structure === undefined) {
+      throw new Error("no human check structure");
+    }
+    const { structure } = input;
+    expect(structure).toMatchObject({
+      headline: "PR #12 머지 확인",
+      rest: ["설정 화면과 알림 연결 이전"],
+      status: ["판정 통과", "필수 CI 5개 통과", "head 1a2b3c4"],
+      checkItems: [
+        { text: "설정 화면 캡처", note: "PR 본문" },
+        {
+          text: "막지 않는 리뷰 지적 2건은 다음 티켓으로 넘김",
+          note: "꺼진 알림에도 요청, 만료 뒤 연결됨 표시",
+        },
+      ],
+      effect: ["앱이 시작할 때 옛 알림 연결 기록을 옮겨요"],
+      undo: ["revert 뒤 설정 › 알림에서 다시 연결"],
+    });
+    expect((structure.status ?? []).map(humanCheckStatusKind)).toEqual([
+      "result",
+      "result",
+      "commit",
+    ]);
+    expect(structure.refs.map(shortRefName)).toEqual([
+      { kind: "pull-request", number: "12" },
+      { kind: "text", text: "settings-guide.md" },
+    ]);
+    expect(structure.refs.map((ref) => ref.href)).toEqual([
+      "https://github.com/acme/app/pull/12",
+      null,
+    ]);
   });
 });
 

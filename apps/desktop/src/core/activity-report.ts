@@ -1,4 +1,8 @@
-import { DESKTOP_ACTIVITY_REPORT_INTERVAL_MS, V1_DEVICE_ACTIVITY_PATH } from "@ganger/api";
+import {
+  DESKTOP_ACTIVITY_REPORT_INTERVAL_MS,
+  V1_DEVICE_ACTIVITY_PATH,
+  clientContractHeaders,
+} from "@ganger/api";
 import type { V1DeviceActivityRequest } from "@ganger/api";
 import type { FeedConnection } from "./device-link.js";
 
@@ -45,6 +49,7 @@ export class ActivityReporter {
         method: "PUT",
         headers: {
           authorization: `Bearer ${connection.token}`,
+          ...clientContractHeaders(),
           "content-type": "application/json",
         },
         body: JSON.stringify(body),

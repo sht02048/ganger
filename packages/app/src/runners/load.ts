@@ -1,4 +1,10 @@
-import { blockedProjectsOf, currentWindows, highestUsage, summarizeRunOutcome } from "@ganger/core";
+import {
+  blockedProjectsOf,
+  currentWindows,
+  highestUsage,
+  summarizeRunOutcome,
+  usageLimitsAt,
+} from "@ganger/core";
 import type { UsageWindow } from "@ganger/core";
 import { listRunners, listRunsWithRecords, listWorkspaces, listTakenOverRunIds } from "@ganger/db";
 import type { Database, StoredGhAccounts, StoredProviderUsage, StoredRun } from "@ganger/db";
@@ -118,6 +124,12 @@ export function loadRunnersPage(
       sshTarget: config.sshTarget ?? null,
       orcaPath: config.orcaPath ?? null,
       usage: usageView(runner.providerUsage, now),
+      usageLimits: usageLimitsAt(runner.providerUsage, now)
+        .map((limit) => ({
+          provider: limit.provider,
+          resetsInMs: limit.until.getTime() - now.getTime(),
+        }))
+        .toSorted((a, b) => a.resetsInMs - b.resetsInMs),
       ...(includeLoad ? { load: runnerLoadView(runner.load, runner.online, now) } : {}),
       ...(includeGhAccounts ? { ghAccounts: ghAccountsView(runner.ghAccounts, now) } : {}),
     };

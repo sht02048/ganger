@@ -119,8 +119,14 @@ afterAll(async () => {
   if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
 });
 
+async function keepEditing(page: Page): Promise<void> {
+  const leave = page.getByRole("dialog", { name: settingsJson.leave.title });
+  await leave.getByRole("button", { name: settingsJson.leave.keep, exact: true }).click();
+  await leave.waitFor({ state: "detached" });
+}
+
 describe("Workspace 메뉴에서 새 Workspace 만들기(브라우저, 0187)", () => {
-  it("저장하지 않은 편집이 있으면 만들어도 그 자리에 남고 편집을 잃지 않는다", async (context) => {
+  it("저장하지 않은 편집이 있으면 옮기기 전에 묻고, 계속 고치기를 고르면 만들어도 그 자리에 남고 편집을 잃지 않는다(GAN-126 F13)", async (context) => {
     const page = await newPage(context);
     await open(page, `/settings/general?ws=${workspaceId}`);
     await page
@@ -131,6 +137,7 @@ describe("Workspace 메뉴에서 새 Workspace 만들기(브라우저, 0187)", (
     const editor = page.locator("[data-editing] input").first();
     await editor.fill("Acme edited");
     await page.getByRole("link", { name: "Runs" }).click();
+    await keepEditing(page);
     await expect
       .poll(() => editor.evaluate((element) => element === document.activeElement))
       .toBe(true);
@@ -145,6 +152,7 @@ describe("Workspace 메뉴에서 새 Workspace 만들기(브라우저, 0187)", (
 
     await page.getByText("Draft Workspace를 만들었어요").waitFor();
     await dialog.waitFor({ state: "hidden" });
+    await keepEditing(page);
     expect(listWorkspaces(db).some((workspace) => workspace.name === "Draft")).toBe(true);
     expect(new URL(page.url()).searchParams.get("ws")).toBe(workspaceId);
     expect(await editor.inputValue()).toBe("Acme edited");

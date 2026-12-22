@@ -2,6 +2,7 @@ import {
   currentWindows,
   highestUsage,
   reachedUsageLimits,
+  repoNameOfRunnerProject,
   runDurations,
   summarizeRunOutcome,
   toRunId,
@@ -60,6 +61,7 @@ import {
   DONE_COLUMN_DAYS,
   commitSummaryOf,
   needsAttention,
+  operatorHandled,
   partitionHome,
   todoTicketOf,
 } from "./model.js";
@@ -264,6 +266,14 @@ function homeRunViewer(
     return name;
   };
 
+  const repoName = (run: StoredRun, runner: StoredRunner | undefined): string => {
+    const owners = runner === undefined ? [...runners.values()] : [runner];
+    const project = owners
+      .flatMap((r) => r.projects)
+      .find((candidate) => candidate.id === run.runnerProject);
+    return repoNameOfRunnerProject(run.runnerProject, project?.displayName ?? null);
+  };
+
   return (run: StoredRun, records: RunRecords): HomeRun => {
     const runner = run.runnerId === null ? undefined : runners.get(run.runnerId);
     const durations = runDurations({
@@ -285,6 +295,7 @@ function homeRunViewer(
       },
       runner: runner === undefined ? null : { name: runner.name, online: runner.online },
       agent: run.agent,
+      repo: repoName(run, runner),
       waitMs: durations.waitMs ?? 0,
       executionMs: withoutPauses(durations.executionMs, records, now),
       pullRequest:
@@ -374,7 +385,10 @@ export function pendingInput(db: Database, runId: RunId): InputWait | null {
   return oldestPendingInput(db, runId)?.input ?? null;
 }
 
-function oldestPendingInput(db: Database, runId: RunId): { at: Date; input: InputWait } | null {
+export function oldestPendingInput(
+  db: Database,
+  runId: RunId,
+): { at: Date; input: InputWait } | null {
   const inputs: Array<{ at: Date; input: InputWait }> = [];
   for (const q of listRunQuestions(db, runId)) {
     if (q.answer !== null && q.answer.sentAt !== null) continue;
@@ -416,16 +430,6 @@ function oldestPendingInput(db: Database, runId: RunId): { at: Date; input: Inpu
         a.at.getTime() - b.at.getTime(),
     )[0] ?? null
   );
-}
-
-function operatorHandled(input: InputWait): boolean {
-  switch (input.kind) {
-    case "question":
-    case "human-check":
-      return input.answered;
-    case "permission":
-      return input.denied;
-  }
 }
 
 export function dashboardUsage(

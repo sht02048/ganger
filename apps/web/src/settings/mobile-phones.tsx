@@ -4,21 +4,13 @@ import type {
   DevicesView,
   StartDeviceConnectionResult,
 } from "@ganger/app/devices/connection";
-import {
-  Button,
-  Dialog,
-  DialogClose,
-  QrCode,
-  SettingsRow,
-  Text,
-  VisuallyHidden,
-  showToast,
-} from "@ganger/ui";
+import { Button, Dialog, DialogClose, QrCode, SettingsRow, Text, VisuallyHidden } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslations } from "use-intl";
 import { useTime } from "../format/time";
-import { browserClipboard, copyText } from "./clipboard";
+import { useNow } from "../format/use-now";
+import { CopyButton } from "./copy-button";
 
 export interface DeviceActions {
   start: (replacing?: string) => Promise<StartDeviceConnectionResult>;
@@ -43,17 +35,6 @@ export function remainingText(ms: number): string {
   return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function useNow(running: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!running) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), SECOND_MS);
-    return () => clearInterval(timer);
-  }, [running]);
-  return now;
-}
-
 export function PhoneQr({ view, actions }: { view: DevicesView; actions: DeviceActions }) {
   const t = useTranslations("settings.mobile.qr");
   const [state, setState] = useState<QrState>({ kind: "starting" });
@@ -61,7 +42,7 @@ export function PhoneQr({ view, actions }: { view: DevicesView; actions: DeviceA
   const openId = useRef<string | null>(null);
   const generation = useRef(0);
   const knownIds = useRef(new Set(view.devices.map((device) => device.id)));
-  const now = useNow(state.kind === "shown");
+  const now = useNow(state.kind === "shown", SECOND_MS);
 
   const cancelCode = (id: string) => {
     void actions.cancel(id).catch(() => undefined);
@@ -113,7 +94,7 @@ export function PhoneQr({ view, actions }: { view: DevicesView; actions: DeviceA
   }, [view.address]);
 
   useEffect(() => {
-    if (state.kind === "shown" && now >= state.expiresAt) show({ kind: "expired" });
+    if (state.kind === "shown" && now !== null && now >= state.expiresAt) show({ kind: "expired" });
   }, [now, state]);
 
   useEffect(() => {
@@ -134,21 +115,11 @@ export function PhoneQr({ view, actions }: { view: DevicesView; actions: DeviceA
         {state.kind === "needs-https" ? null : (
           <span {...stylex.props(styles.actions)}>
             {state.kind === "shown" ? (
-              <Button
-                onClick={() =>
-                  void copyText(state.qr, browserClipboard()).then((copied) =>
-                    showToast(copied ? t("copied") : t("copyFailed")),
-                  )
-                }
-              >
+              <CopyButton value={state.qr} copied={t("copied")} failed={t("copyFailed")}>
                 {t("copy")}
-              </Button>
+              </CopyButton>
             ) : null}
-            <Button
-              disabled={starting}
-              busy={{ active: starting, label: t("starting") }}
-              onClick={() => void start()}
-            >
+            <Button busy={{ active: starting, label: t("starting") }} onClick={() => void start()}>
               {t("renew")}
             </Button>
           </span>
@@ -158,7 +129,7 @@ export function PhoneQr({ view, actions }: { view: DevicesView; actions: DeviceA
   );
 }
 
-function QrMessage({ state, now }: { state: QrState; now: number }) {
+function QrMessage({ state, now }: { state: QrState; now: number | null }) {
   const t = useTranslations("settings.mobile.qr");
   switch (state.kind) {
     case "shown":
@@ -168,9 +139,11 @@ function QrMessage({ state, now }: { state: QrState; now: number }) {
             {t("title")}
           </Text>
           <Text variant="meta">{t("tailscale")}</Text>
-          <Text variant="meta" numeric>
-            {t("once", { left: remainingText(state.expiresAt - now) })}
-          </Text>
+          {now === null ? null : (
+            <Text variant="meta" numeric>
+              {t("once", { left: remainingText(state.expiresAt - now) })}
+            </Text>
+          )}
         </>
       );
     case "starting":
@@ -271,7 +244,7 @@ function PhoneItem({
             <>
               <DialogClose>{t("cancel")}</DialogClose>
               <DialogClose variant="danger" onClick={onRemove}>
-                {t("remove")}
+                {t("removeConfirm")}
               </DialogClose>
             </>
           }

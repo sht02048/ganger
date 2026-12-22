@@ -1,7 +1,9 @@
 import * as stylex from "@stylexjs/stylex";
-import type { ReactNode } from "react";
+import { useState } from "react";
+import type { ReactNode, Ref } from "react";
 import { focusStyles } from "./focus";
 import { textStyles } from "./text";
+import { useToastClearance } from "./toast";
 import { useTitleBarHidden } from "./window-chrome";
 import { windowRegion } from "../window-frame";
 import {
@@ -34,6 +36,8 @@ export function SplitView({
   stackedListShare = "half",
 }: SplitViewProps) {
   const editor = variant === "editor";
+  const [panelElement, setPanelElement] = useState<HTMLElement | null>(null);
+  useToastClearance(panelElement);
   return (
     <div {...stylex.props(styles.frame, fill ? styles.fill : styles.contained)}>
       <div
@@ -44,7 +48,9 @@ export function SplitView({
         )}
       >
         <div {...stylex.props(styles.list)}>{list}</div>
-        <aside {...stylex.props(styles.panel, editor && styles.panelEditor)}>{panel}</aside>
+        <aside ref={setPanelElement} {...stylex.props(styles.panel, editor && styles.panelEditor)}>
+          {panel}
+        </aside>
       </div>
     </div>
   );
@@ -167,20 +173,43 @@ export function DetailPanel({ children }: { children: ReactNode }) {
 
 export interface PanelHeaderProps {
   eyebrow?: ReactNode;
+  corner?: ReactNode;
+  titleRef?: Ref<HTMLHeadingElement>;
   status?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
   reason?: ReactNode;
 }
 
-export function PanelHeader({ eyebrow, status, title, subtitle, reason }: PanelHeaderProps) {
+export function PanelHeader({
+  eyebrow,
+  corner,
+  titleRef,
+  status,
+  title,
+  subtitle,
+  reason,
+}: PanelHeaderProps) {
   const statusLine =
     status === undefined ? null : <div {...stylex.props(styles.panelState)}>{status}</div>;
+  const eyebrowLine =
+    eyebrow === undefined ? null : <p {...stylex.props(styles.panelSub)}>{eyebrow}</p>;
   return (
     <div {...stylex.props(styles.panelHead)}>
-      {eyebrow === undefined ? statusLine : <p {...stylex.props(styles.panelSub)}>{eyebrow}</p>}
-      <h2 {...stylex.props(styles.panelTitle)}>{title}</h2>
-      {eyebrow === undefined ? null : statusLine}
+      {corner === undefined || (corner === null && eyebrow === undefined) ? null : (
+        <div {...stylex.props(styles.panelCornerLine)}>
+          {eyebrowLine ?? <span />}
+          <span {...stylex.props(styles.panelCorner)}>{corner}</span>
+        </div>
+      )}
+      {corner !== undefined ? null : eyebrow === undefined ? statusLine : eyebrowLine}
+      <h2
+        {...(titleRef === undefined ? {} : { ref: titleRef, tabIndex: -1 })}
+        {...stylex.props(styles.panelTitle, titleRef !== undefined && focusStyles.target)}
+      >
+        {title}
+      </h2>
+      {corner === undefined && eyebrow === undefined ? null : statusLine}
       {subtitle === undefined ? null : <p {...stylex.props(styles.panelSub)}>{subtitle}</p>}
       {reason === undefined ? null : <p {...stylex.props(styles.panelReason)}>{reason}</p>}
     </div>
@@ -200,8 +229,21 @@ export function PanelFooter({ children }: { children: ReactNode }) {
   return <div {...stylex.props(styles.panelFoot)}>{children}</div>;
 }
 
-export function Actions({ children }: { children: ReactNode }) {
-  return <div {...stylex.props(styles.actions)}>{children}</div>;
+export function Actions({
+  placement = "start",
+  children,
+}: {
+  placement?: "start" | "end";
+  children: ReactNode;
+}) {
+  return (
+    <div
+      data-actions={placement}
+      {...stylex.props(styles.actions, placement === "end" && styles.actionsEnd)}
+    >
+      {children}
+    </div>
+  );
 }
 
 const LIST_STACKED = "@container (max-width: 959px)";
@@ -370,6 +412,14 @@ const styles = stylex.create({
     textWrap: "pretty",
   },
   panelSub: { margin: 0, color: colors.textTertiary },
+  panelCornerLine: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: space.s2,
+    minWidth: 0,
+  },
+  panelCorner: { display: "inline-flex", flexShrink: 0, alignItems: "center", gap: space.s1 },
   panelReason: {
     margin: 0,
     color: colors.textSecondary,
@@ -391,4 +441,5 @@ const styles = stylex.create({
     borderTopColor: colors.borderSubtle,
   },
   actions: { display: "flex", flexWrap: "wrap", gap: space.s2 },
+  actionsEnd: { alignItems: "flex-start", justifyContent: "flex-end" },
 });

@@ -3,6 +3,7 @@ import {
   Button,
   GroupHeader,
   MotionList,
+  MotionScope,
   NoticeLayout,
   PageHeader,
   RemovableChip,
@@ -18,27 +19,25 @@ import {
   TableRow,
   TableRows,
   Text,
-  showToast,
 } from "@ganger/ui";
 import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
+import type { PillStatus } from "@ganger/ui";
 import { useTranslations } from "use-intl";
 import { useTime } from "../format/time";
 import { useAgentName, useQueuedReasonText } from "../labels";
 import type { PanelRun } from "@ganger/app/home/load";
 import type { DashboardActions } from "../home/mutations";
-import { RunSheet, useSheetControl } from "../home/run-sheet";
-import type { SheetSentHandler } from "../home/run-sheet";
-import type { SheetMode } from "../home/run-card";
-import { initialSheetTab, opensAnswer } from "../home/sheet-tabs";
-import type { SheetTab } from "../home/sheet-tabs";
-import { runStatus, useStatusName } from "../status";
+import { PanelRunSheet } from "../home/panel-run-sheet";
+import { runStatusAwaiting, useStatusName } from "../status";
 import { workspacePickerHeader } from "../shell/workspace-picker";
 import type { WorkspacePick } from "../shell/workspace-picker";
-import { ENDED_PERIOD_CHOICES, endedResultOf, runWord } from "@ganger/app/runs/board";
+import { PeriodPicker, periodPickerValue } from "../stats/period-picker";
+import { endedResultOf, runWord } from "@ganger/app/runs/board";
 import type {
   BoardRun,
+  ProblemKinds,
   RunBoardDays,
   RunGroup,
   RunListView,
@@ -46,9 +45,11 @@ import type {
   RunsSummary,
 } from "@ganger/app/runs/board";
 import type { ConditionKey } from "@ganger/app/runs/conditions";
+import { DEFAULT_STATS_PERIOD_DAYS } from "@ganger/app/stats/model";
+import type { StatsPeriodDays } from "@ganger/app/stats/model";
 import type { RunCondition } from "@ganger/app/runs/model";
 
-export type ClearableCondition = ConditionKey | "f";
+export type ClearableCondition = ConditionKey;
 
 const ALL_RUNNERS = "all";
 
@@ -87,7 +88,7 @@ export interface RunsScreenProps {
   onOpen: (runId: string) => void;
   allView?: WorkspacePick;
   onViewChange?: (view: RunListView) => void;
-  onPeriodChange?: (days: RunBoardDays) => void;
+  onPeriodChange?: (days: StatsPeriodDays) => void;
   onRunnerChange?: (runnerId: string | undefined) => void;
   onShowMoreEnded?: () => void;
   onClearConditions?: (keys: ReadonlyArray<ClearableCondition>) => void;
@@ -140,7 +141,10 @@ function RunsBoard(props: RunsScreenProps) {
     )?.focus();
   }, [page]);
 
-  const hasChips = page.conditions.length > 0 || page.failedOnly;
+  const chipConditions = page.conditions.filter(
+    (condition) => condition.key !== "days" && condition.key !== "runner",
+  );
+  const hasChips = chipConditions.length > 0;
   return (
     <ScreenLayout
       header={
@@ -157,8 +161,7 @@ function RunsBoard(props: RunsScreenProps) {
         {hasChips ? (
           <div ref={filterBar}>
             <ConditionChips
-              conditions={page.conditions}
-              failedOnly={page.failedOnly}
+              conditions={chipConditions}
               onClear={(keys) => {
                 focusAfterClear.current = true;
                 onClearConditions?.(keys);
@@ -180,84 +183,31 @@ function RunsBoard(props: RunsScreenProps) {
   );
 }
 
-interface HeldPanel {
-  panel: PanelRun;
-  mode: SheetMode;
-  tab: SheetTab;
-  closed: boolean;
-  opening: number;
-}
-
 function RunsRunSheet({
   selectedId,
   panelRun,
-  panelActions: actions,
+  panelActions,
   onOpen,
   runHref,
   returnFocus,
   onClose,
 }: RunsScreenProps & { returnFocus: () => HTMLElement | null; onClose: () => void }) {
-  const t = useTranslations("home");
-  const loaded = panelRun != null && panelRun.run.id === selectedId ? panelRun : null;
-  const [held, setHeld] = useState<HeldPanel | null>(null);
-  const liveOpening = useRef<number | null>(null);
-  if (loaded !== null) {
-    if (held === null || held.closed || held.panel.run.id !== loaded.run.id) {
-      const mode: SheetMode = opensAnswer(loaded.run) ? "answer" : "summary";
-      setHeld({
-        panel: loaded,
-        mode,
-        tab: initialSheetTab(loaded.run, mode),
-        closed: false,
-        opening: (held?.opening ?? 0) + 1,
-      });
-    } else if (held.panel !== loaded) {
-      setHeld({ ...held, panel: loaded });
-    }
-  } else if (held !== null && !held.closed) {
-    setHeld({ ...held, closed: true });
-  }
-  const open = loaded !== null;
-  const opening = held?.opening ?? 0;
-  useEffect(() => {
-    liveOpening.current = open ? opening : null;
-  }, [open, opening]);
-  const onControl = useSheetControl(actions.onControl);
-  const onSent: SheetSentHandler = (run, sent) => {
-    const showing = liveOpening.current === opening;
-    if (sent === "answered" && showing) return;
-    showToast(t(`sheetSent.${sent}`, { key: run.ticketKey }));
-    if (showing) onClose();
-  };
   return (
-    <RunSheet
-      target={
-        held === null ? null : { run: held.panel.run, tagged: held.panel.tagged, mode: held.mode }
-      }
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-      finalFocus={returnFocus}
-      tab={held?.tab ?? "run"}
-      onTabChange={(tab) => setHeld((current) => (current === null ? null : { ...current, tab }))}
-      onAnswer={actions.onAnswer}
-      onHumanCheck={actions.onHumanCheck}
-      onDeny={actions.onDeny}
-      onSent={onSent}
-      onControl={onControl}
-      onMerge={actions.onMerge}
-      onLoadCommits={actions.onLoadCommits}
-      onLoadInputHistory={actions.onLoadInputHistory}
-      onLoadTimeline={actions.onLoadTimeline}
-      onClearTodo={actions.onClearTodo}
-      detailLink={{ href: (run) => runHref(run.id), onOpen: (run) => onOpen(run.id) }}
+    <PanelRunSheet
+      selectedId={selectedId}
+      panelRun={panelRun}
+      actions={panelActions}
+      onOpen={onOpen}
+      runHref={runHref}
+      returnFocus={returnFocus}
+      onClose={onClose}
     />
   );
 }
 
 function SummaryFigures({ summary, days }: { summary: RunsSummary; days: RunBoardDays }) {
   const t = useTranslations("runs.summary");
+  const domain = useTranslations("domain");
   const { duration } = useTime();
   const figure =
     (tone?: "problem") =>
@@ -268,7 +218,10 @@ function SummaryFigures({ summary, days }: { summary: RunsSummary; days: RunBoar
     );
   const items: Array<{ key: string; text: ReactNode; problem?: boolean }> = [
     { key: "ended", text: t.rich("ended", { count: summary.ended, n: figure() }) },
-    { key: "merged", text: t.rich("merged", { count: summary.merged, n: figure() }) },
+    {
+      key: "merged",
+      text: t.rich("merged", { count: summary.merged, name: domain("prMerged"), n: figure() }),
+    },
     {
       key: "problem",
       problem: summary.problem > 0,
@@ -309,12 +262,12 @@ function ListTools({
   onRunnerChange,
 }: RunsScreenProps) {
   const t = useTranslations("runs");
-  const periodIsChoice = ENDED_PERIOD_CHOICES.some((days) => days === page.days);
   const removedRunnerName = page.conditions.flatMap((condition) =>
     condition.key === "runner" && condition.name !== null ? [condition.name] : [],
   )[0];
   const runnerValue = runnerId === undefined ? ALL_RUNNERS : runnerId === "" ? null : runnerId;
   const views: ReadonlyArray<RunListView> = ["all", "now", "ended", "problem"];
+  const problemHint = useProblemHint(page.summary.problemKinds);
   return (
     <div data-list-tools {...stylex.props(styles.tools)}>
       <SegmentedTabs<RunListView>
@@ -325,12 +278,13 @@ function ListTools({
           value: view,
           label: t(`views.${view}`),
           count: page.counts[view],
-          ...(view === "problem" ? { attention: true } : {}),
+          ...(view === "problem" ? { attention: true, hint: problemHint } : {}),
         }))}
       />
       <span {...stylex.props(styles.menus)}>
         <span {...stylex.props(styles.menu)}>
           <Select
+            toolbar
             aria-label={t("list.runnerLabel")}
             value={runnerValue}
             placeholder={t("list.noRunner")}
@@ -346,31 +300,27 @@ function ListTools({
             onValueChange={(value) => onRunnerChange?.(value === ALL_RUNNERS ? undefined : value)}
           />
         </span>
-        <span {...stylex.props(styles.menu)}>
-          <Select
-            aria-label={t("list.periodLabel")}
-            value={periodIsChoice ? String(page.days) : null}
-            placeholder={t("list.periodOther", { days: page.days })}
-            options={ENDED_PERIOD_CHOICES.map((days) => ({
-              value: String(days),
-              label: t("list.period", { days }),
-            }))}
-            onValueChange={(value) => {
-              const days = ENDED_PERIOD_CHOICES.find((choice) => String(choice) === value);
-              if (days !== undefined) onPeriodChange?.(days);
-            }}
-          />
-        </span>
+        <PeriodPicker
+          days={periodPickerValue(page.days) ?? DEFAULT_STATS_PERIOD_DAYS}
+          onChange={(days) => onPeriodChange?.(days)}
+        />
       </span>
     </div>
   );
 }
 
+function useProblemHint(kinds: ProblemKinds): string | null {
+  const t = useTranslations("runs");
+  const parts = (["failed", "canceled", "ciFailed"] as const).flatMap((kind) =>
+    kinds[kind] === 0 ? [] : [t(`views.problemKinds.${kind}`, { count: kinds[kind] })],
+  );
+  return parts.length === 0 ? null : parts.join(t("metaSeparator"));
+}
+
 function RunGroups({ page, drawKey = "", selectedId, onSelect, onShowMoreEnded }: RunsScreenProps) {
   const t = useTranslations("runs.list");
   const more = useRef<HTMLDivElement>(null);
-  const conditioned =
-    page.conditions.some((condition) => condition.key !== "days") || page.failedOnly;
+  const conditioned = page.conditions.some((condition) => condition.key !== "days");
   const canLoadMore = page.moreEnded && onShowMoreEnded !== undefined;
   const loadMore = useRef(onShowMoreEnded);
   loadMore.current = onShowMoreEnded;
@@ -396,19 +346,20 @@ function RunGroups({ page, drawKey = "", selectedId, onSelect, onShowMoreEnded }
             : t("emptyInView")}
       </TableEmpty>
     );
-  const resetKey = JSON.stringify([page.view, page.days, page.conditions, page.failedOnly]);
+  const resetKey = JSON.stringify([page.view, page.days, page.conditions]);
   return (
     <div {...stylex.props(styles.groups)}>
-      {page.groups.map((group) => (
-        <GroupRuns
-          key={groupKey(group)}
-          group={group}
-          drawKey={drawKey}
-          resetKey={resetKey}
-          selectedId={selectedId}
-          onSelect={onSelect}
-        />
-      ))}
+      <MotionScope key={drawKey}>
+        {page.groups.map((group) => (
+          <GroupRuns
+            key={groupKey(group)}
+            group={group}
+            resetKey={resetKey}
+            selectedId={selectedId}
+            onSelect={onSelect}
+          />
+        ))}
+      </MotionScope>
       {page.moreEnded ? (
         <div ref={more} {...stylex.props(styles.more)}>
           <Text variant="meta" as="p" role="status">
@@ -427,13 +378,11 @@ function groupKey(group: RunGroup): string {
 
 function GroupRuns({
   group,
-  drawKey,
   resetKey,
   selectedId,
   onSelect,
 }: {
   group: RunGroup;
-  drawKey: string;
   resetKey: string;
   selectedId: string | undefined;
   onSelect: (runId: string) => void;
@@ -451,13 +400,7 @@ function GroupRuns({
           onValueChange={() => {}}
           motionItems
         >
-          <MotionList
-            key={drawKey}
-            items={group.runs}
-            getKey={(run) => run.id}
-            itemGap="row"
-            resetKey={resetKey}
-          >
+          <MotionList items={group.runs} getKey={(run) => run.id} itemGap="row" resetKey={resetKey}>
             {(run, { leaving }) => (
               <RunRow run={run} leaving={leaving} onOpen={() => onSelect(run.id)} />
             )}
@@ -482,11 +425,9 @@ function useGroupTitle(group: RunGroup): string {
 
 function ConditionChips({
   conditions,
-  failedOnly,
   onClear,
 }: {
   conditions: ReadonlyArray<RunCondition>;
-  failedOnly: boolean;
   onClear: (keys: ReadonlyArray<ClearableCondition>) => void;
 }) {
   const t = useTranslations("runs.conditions");
@@ -503,10 +444,10 @@ function ConditionChips({
         return t("days", { days: condition.days });
     }
   };
-  const chips: Array<{ key: ClearableCondition; text: string }> = [
-    ...conditions.map((condition) => ({ key: condition.key, text: text(condition) })),
-    ...(failedOnly ? [{ key: "f" as const, text: t("failed") }] : []),
-  ];
+  const chips: Array<{ key: ClearableCondition; text: string }> = conditions.map((condition) => ({
+    key: condition.key,
+    text: text(condition),
+  }));
   return (
     <div role="group" aria-label={t("label")} {...stylex.props(styles.conditions)}>
       {chips.map((chip) => (
@@ -532,7 +473,7 @@ function RunRow({ run, leaving, onOpen }: { run: BoardRun; leaving: boolean; onO
   const t = useTranslations("runs");
   const statusName = useStatusName();
   const { clock, elapsed, duration } = useTime();
-  const status = runStatus(run);
+  const status = boardRunStatus(run);
   const result = useResultText(run);
   const runner = run.runner?.name ?? t("list.noRunner");
   const worked =
@@ -546,7 +487,9 @@ function RunRow({ run, leaving, onOpen }: { run: BoardRun; leaving: boolean; onO
   return (
     <TableRow value={run.id} label={ticketName(run)} onActivate={onOpen} disabled={leaving}>
       <TableCell>
-        <StatusPill status={status}>{statusName(status)}</StatusPill>
+        <StatusPill status={status} changeMotion>
+          {statusName(status)}
+        </StatusPill>
       </TableCell>
       <TableCell hideWhen="second">
         <Text variant="meta" numeric>
@@ -595,6 +538,7 @@ function useResultText(run: BoardRun): { text: string; problem: boolean } {
   const t = useTranslations("runs");
   const domain = useTranslations("domain");
   const queuedReason = useQueuedReasonText();
+  const { elapsed } = useTime();
   if (run.state === "ended") {
     const result = endedResultOf(run);
     switch (result.kind) {
@@ -615,11 +559,28 @@ function useResultText(run: BoardRun): { text: string; problem: boolean } {
       text:
         reason.kind === "blockers-waiting" || reason.kind === "blockers-stuck"
           ? queuedReason(reason)
-          : t(`queueReason.${reason.kind}`),
+          : reason.kind === "no-capacity" && reason.waiting > 1
+            ? t("queueReason.no-capacity-order", { position: reason.position })
+            : t(`queueReason.${reason.kind}`),
       problem: reason.kind === "blockers-stuck",
     };
   }
-  return { text: t(`word.${runWord(run)}`), problem: false };
+  const word = runWord(run);
+  if (
+    run.waitingMs !== null &&
+    (word === "question" || word === "permission" || word === "human-check")
+  )
+    return { text: t(`waited.${word}`, { elapsed: elapsed(run.waitingMs) }), problem: false };
+  return { text: t(`word.${word}`), problem: false };
+}
+
+export function boardRunStatus(run: BoardRun): PillStatus {
+  return run.state === "ended"
+    ? run.summary
+    : runStatusAwaiting(run, {
+        kind: run.waitingFor,
+        awaitsOperator: run.handledInput === null,
+      });
 }
 
 function ticketName(run: BoardRun): string {
@@ -638,7 +599,7 @@ const styles = stylex.create({
     height: "100%",
     minHeight: 0,
     overflowY: "auto",
-    paddingTop: space.s6,
+    paddingTop: space.s8,
     paddingInline: { default: space.s8, [breakpoints.narrowScreen]: space.s4 },
     paddingBottom: `max(${space.s10}, var(--pinned-toast-space, 0px) + ${space.s10})`,
   },

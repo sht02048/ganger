@@ -8,10 +8,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@ui-sdk/react/dialog";
-import type { MouseEvent, ReactNode } from "react";
+import { useCallback, type MouseEvent, type ReactNode } from "react";
 import { cx } from "../cx";
 import { windowRegion } from "../window-frame";
 import { BusyLabels, buttonStyles, compactButtonStyle, type ButtonVariant } from "./button";
+import { RowControlsContext, useRowControlTabIndex } from "./row-controls";
 import {
   colors,
   fontSize,
@@ -32,13 +33,36 @@ export interface DialogProps {
   triggerCompact?: boolean;
   title: ReactNode;
   description?: ReactNode;
+  descriptionClamped?: boolean;
   children?: ReactNode;
   actions: ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   scrollBody?: boolean;
   status?: ReactNode;
+  statusHidden?: boolean;
   wide?: boolean;
+  anchorTop?: boolean;
+  steadyActions?: boolean;
+}
+
+const ANCHOR_TOP = "--ganger-dialog-top";
+const STEADY_HEIGHT = "--ganger-dialog-height";
+const ANCHOR_EDGE = 16;
+
+function anchorAtOpenedTop(node: HTMLElement, steady: boolean) {
+  if (steady && node.style.getPropertyValue(STEADY_HEIGHT) === "") {
+    node.style.setProperty(STEADY_HEIGHT, `${node.offsetHeight}px`);
+  }
+  const place = () => {
+    const centered = Math.max(ANCHOR_EDGE, (window.innerHeight - node.offsetHeight) / 2);
+    const current = Number.parseFloat(node.style.getPropertyValue(ANCHOR_TOP));
+    const top = Number.isNaN(current) ? centered : Math.min(current, centered);
+    node.style.setProperty(ANCHOR_TOP, `${Math.round(top)}px`);
+  };
+  place();
+  window.addEventListener("resize", place);
+  return () => window.removeEventListener("resize", place);
 }
 
 export function Dialog({
@@ -48,15 +72,28 @@ export function Dialog({
   triggerCompact = false,
   title,
   description,
+  descriptionClamped = false,
   children,
   actions,
   open,
   onOpenChange,
   scrollBody = false,
   status,
+  statusHidden = false,
   finalFocus,
   wide = false,
+  anchorTop = false,
+  steadyActions = false,
 }: DialogProps) {
+  const steady = steadyActions && scrollBody;
+  const anchor = useCallback(
+    (node: HTMLElement | null) => {
+      if (node === null) return undefined;
+      return anchorAtOpenedTop(node, steady);
+    },
+    [steady],
+  );
+  const rowControl = useRowControlTabIndex();
   return (
     <SdkDialog
       {...(open === undefined ? {} : { open })}
@@ -66,6 +103,7 @@ export function Dialog({
     >
       {trigger === undefined ? null : (
         <DialogTrigger
+          {...rowControl}
           {...(triggerBusy === undefined
             ? {}
             : { "aria-busy": triggerBusy.active, "aria-disabled": triggerBusy.active })}
@@ -91,30 +129,51 @@ export function Dialog({
         </DialogTrigger>
       )}
       <DialogBackdrop {...windowRegion("no-drag")} className={cx(styles.backdrop)} />
-      <DialogContent
-        {...windowRegion("no-drag")}
-        {...(finalFocus === undefined ? {} : { finalFocus })}
-        className={cx(styles.content, scrollBody && styles.contentFits, wide && styles.contentWide)}
-      >
-        <div {...stylex.props(styles.head)}>
-          <DialogTitle className={cx(styles.title)}>{title}</DialogTitle>
-          {description === undefined ? null : (
-            <DialogDescription className={cx(styles.description)}>{description}</DialogDescription>
+      <RowControlsContext value={false}>
+        <DialogContent
+          {...windowRegion("no-drag")}
+          {...(finalFocus === undefined ? {} : { finalFocus })}
+          {...(anchorTop || steady ? { ref: anchor } : {})}
+          className={cx(
+            styles.content,
+            scrollBody && styles.contentFits,
+            wide && styles.contentWide,
+            anchorTop && styles.contentAnchored,
+            anchorTop && scrollBody && styles.contentAnchoredFits,
+            steady && styles.contentSteady,
           )}
-        </div>
-        {scrollBody ? (
-          <div
-            onFocus={(event) => event.target.scrollIntoView({ block: "nearest" })}
-            {...stylex.props(styles.body)}
-          >
-            {children}
+        >
+          <div {...stylex.props(styles.head)}>
+            <DialogTitle className={cx(styles.title)}>{title}</DialogTitle>
+            {description === undefined ? null : (
+              <DialogDescription
+                className={cx(styles.description, descriptionClamped && styles.descriptionClamped)}
+              >
+                {description}
+              </DialogDescription>
+            )}
           </div>
-        ) : (
-          children
-        )}
-        {status === undefined ? null : <div {...stylex.props(styles.status)}>{status}</div>}
-        <div {...stylex.props(styles.actions)}>{actions}</div>
-      </DialogContent>
+          {scrollBody ? (
+            <div
+              onFocus={(event) => event.target.scrollIntoView({ block: "nearest" })}
+              {...stylex.props(styles.body)}
+            >
+              {children}
+            </div>
+          ) : (
+            children
+          )}
+          {status === undefined ? null : (
+            <div
+              {...(statusHidden ? { "aria-hidden": true } : {})}
+              {...stylex.props(styles.status, statusHidden && styles.statusHidden)}
+            >
+              {status}
+            </div>
+          )}
+          <div {...stylex.props(styles.actions)}>{actions}</div>
+        </DialogContent>
+      </RowControlsContext>
     </SdkDialog>
   );
 }
@@ -188,6 +247,20 @@ const styles = stylex.create({
     transitionTimingFunction: motion.easeOut,
   },
   contentFits: { maxHeight: "calc(100dvh - 32px)" },
+  contentAnchored: {
+    top: `var(${ANCHOR_TOP}, 50%)`,
+    transform: {
+      default: "translateX(-50%)",
+      [STARTING]: "translateX(-50%) scale(0.96)",
+      [ENDING]: "translate(-50%, 4px) scale(0.98)",
+      [REDUCED]: "translateX(-50%)",
+    },
+    transformOrigin: "top center",
+  },
+  contentAnchoredFits: { maxHeight: `calc(100dvh - var(${ANCHOR_TOP}, 16px) - 16px)` },
+  contentSteady: {
+    height: `var(${STEADY_HEIGHT})`,
+  },
   contentWide: { width: `min(${size.noticeWidth}, calc(100vw - 32px))` },
   body: {
     display: "flex",
@@ -208,6 +281,7 @@ const styles = stylex.create({
   },
   head: { display: "flex", flexDirection: "column", gap: space.s2, flexShrink: 0 },
   status: { flexShrink: 0 },
+  statusHidden: { visibility: "hidden" },
   title: {
     margin: 0,
     fontSize: fontSize.panel,
@@ -220,6 +294,13 @@ const styles = stylex.create({
     fontSize: fontSize.body,
     lineHeight: lineHeight.relaxed,
     textWrap: "pretty",
+  },
+  descriptionClamped: {
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: 2,
+    overflow: "hidden",
+    overflowWrap: "anywhere",
   },
   actions: {
     display: "flex",

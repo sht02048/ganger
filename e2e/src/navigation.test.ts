@@ -9,7 +9,9 @@ import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
 import type { TestContext } from "vitest";
+import shell from "../../apps/web/messages/ko/shell.json" with { type: "json" };
 import tickets from "../../apps/web/messages/ko/tickets.json" with { type: "json" };
+import { PENDING_SHOW_AFTER_MS } from "../../apps/web/src/shell/navigation-pending.js";
 import { TRACKER_DELAY_MS } from "./browser/slow-tracker-adapters.js";
 import { navigationWorkspace, startNavigationWorld, watchedTicket } from "./navigation-world.js";
 import type { NavigationWorld } from "./navigation-world.js";
@@ -20,6 +22,12 @@ import {
   watchPendingBar,
   waitForScreen,
 } from "./navigation-timing.js";
+
+const PENDING_DIM_CHECK_MS = PENDING_SHOW_AFTER_MS + 100;
+
+declare global {
+  var railOpeningMarks: { clickedAt: number | null; openingAt: number | null };
+}
 
 const resultsDir = fileURLToPath(new URL("../test-results", import.meta.url));
 
@@ -135,21 +143,68 @@ describe("원격에서 화면 옮기기(브라우저, 0122)", () => {
     expect(await seen()).toBe(false);
   });
 
-  it("트래커를 기다리는 늦은 이동은 본문 맨 위에 진행 표시와 상태 문장을 두고, 끝나면 걷는다", async (context) => {
+  it("트래커를 기다리는 늦은 이동은 본문 맨 위에 진행 표시와 상태 문장을 두고, 누른 레일 항목에 바로 여는 중 표시를 두며, 레일 현재 표시는 본문과 함께 바뀌고, 끝나면 걷는다(GAN-125 E10, GAN-146 S8)", async (context) => {
     const page = await newPage(context);
     await open(page, "/runs", "runs");
     await page.mouse.move(0, 0);
     markAllTrackersChanged(world.db);
+    await page.evaluate(() => {
+      const marks: { clickedAt: number | null; openingAt: number | null } = {
+        clickedAt: null,
+        openingAt: null,
+      };
+      document.addEventListener("click", () => (marks.clickedAt ??= performance.now()), true);
+      new MutationObserver(() => {
+        if (document.querySelector("[data-rail-opening]") !== null)
+          marks.openingAt ??= performance.now();
+      }).observe(document.body, { subtree: true, attributes: true, childList: true });
+      globalThis.railOpeningMarks = marks;
+    });
 
     const navigation = navigateByRail(page, "tickets", "first");
     await page.locator(PENDING_BAR_SELECTOR).waitFor({ state: "visible" });
     await expect.poll(() => page.locator("main").getAttribute("aria-busy")).toBe("true");
     await expect.poll(() => page.getByRole("status").first().innerText()).not.toBe("");
+    const current = () =>
+      page.getByRole("navigation", { name: shell.nav.label }).locator("[data-rail-current]");
+    expect(await current().getAttribute("href")).toMatch(/^\/runs(\?|$)/);
+    expect(await page.getByRole("heading", { level: 1 }).first().textContent()).toBe("Runs");
+    const rail = page.getByRole("navigation", { name: shell.nav.label });
+    expect(await rail.locator('[aria-current="page"]').count()).toBe(1);
+    expect(await rail.locator('[aria-current="page"]').getAttribute("href")).toMatch(
+      /^\/runs(\?|$)/,
+    );
+    const opening = rail.locator("[data-rail-opening]");
+    expect(await opening.count()).toBe(1);
+    expect(await opening.getAttribute("href")).toMatch(/^\/tickets(\?|$)/);
+    expect(await opening.getAttribute("aria-current")).toBeNull();
+    expect(await opening.locator("[data-rail-opening-bar]").count()).toBe(1);
+    const marks = await page.evaluate(() => globalThis.railOpeningMarks);
+    expect(marks.clickedAt).not.toBeNull();
+    expect(marks.openingAt).not.toBeNull();
+    expect((marks.openingAt ?? 0) - (marks.clickedAt ?? 0)).toBeLessThan(PENDING_SHOW_AFTER_MS);
+    await page.waitForTimeout(PENDING_DIM_CHECK_MS);
+    const body = await page.locator("main").evaluate((main) => {
+      const box = main.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      const blocked =
+        hit === null ||
+        !main.contains(hit) ||
+        getComputedStyle(hit).pointerEvents === "none" ||
+        hit.closest("[inert]") !== null;
+      let opacity = 1;
+      for (let node: Element | null = hit; node !== null; node = node.parentElement)
+        opacity *= Number(getComputedStyle(node).opacity);
+      return { blocked, dimmed: opacity < 1 };
+    });
+    expect(!body.blocked || body.dimmed).toBe(true);
     const sample = await navigation;
 
     expect(sample.ms).toBeGreaterThanOrEqual(TRACKER_DELAY_MS);
     await page.locator(PENDING_BAR_SELECTOR).waitFor({ state: "detached" });
     expect(await page.locator("main").getAttribute("aria-busy")).toBeNull();
+    expect(await current().getAttribute("href")).toMatch(/^\/tickets(\?|$)/);
+    expect(await rail.locator("[data-rail-opening]").count()).toBe(0);
   });
 });
 

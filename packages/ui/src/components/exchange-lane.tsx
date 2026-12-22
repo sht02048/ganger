@@ -494,7 +494,6 @@ const styles = stylex.create({
     flexDirection: "column",
     gap: space.s3,
     width: "100%",
-    maxWidth: { default: size.laneCardMaxWidth, [STACKED]: "none" },
     minWidth: 0,
   },
 });

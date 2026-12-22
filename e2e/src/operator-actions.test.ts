@@ -169,7 +169,10 @@ describe("운영자 핵심 동작(브라우저)", () => {
       .getByRole("list", { name: tickets.listLabel })
       .getByRole("button", { name: unassignedTicket.title })
       .click();
-    await page.getByRole("button", { name: tickets.panel.assign }).click();
+    await page
+      .getByRole("region", { name: tickets.panel.label })
+      .getByRole("button", { name: tickets.panel.assign })
+      .click();
     const dialog = page.getByRole("dialog", { name: fill(tickets.assign.title, { key }) });
     await dialog.getByRole("button", { name: tickets.assign.submit }).click();
 
@@ -192,7 +195,7 @@ describe("운영자 핵심 동작(브라우저)", () => {
 });
 
 describe("화면 시각의 시간대(브라우저, 0044)", () => {
-  it("브라우저 시간대로 시각을 그리고, 쿠키를 남긴 뒤에는 서버 렌더링부터 그 시간대다", async () => {
+  it("첫 방문에 하이드레이션 전에 쿠키를 남기고 다시 읽어, 그 뒤로는 서버 렌더링부터 브라우저 시간대다(C22)", async () => {
     const context = await browser.newContext({
       baseURL: baseUrl,
       locale: "ko-KR",
@@ -217,8 +220,7 @@ describe("화면 시각의 시간대(브라우저, 0044)", () => {
     const path = `/runs/${questionRun}?ws=${workspaceId}`;
 
     try {
-      const first = await seoul.goto(path);
-      expect(await first?.text()).toContain(timeIn("UTC"));
+      await seoul.goto(path);
       await hydrated(seoul);
       await seoul.locator("time").getByText(clockIn("Asia/Seoul")).first().waitFor();
       const cookies = await context.cookies();

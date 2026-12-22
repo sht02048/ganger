@@ -214,16 +214,18 @@ describe("연결 상자(0240)", () => {
     expect(box?.textContent).toContain(settings.connections.status.unchecked);
   });
 
-  it("API 키 줄은 끝 4자리와 넣은 날짜를 보이고, 바꾸기는 빈 비밀값 칸과 지금 키 끝자리를 보인다", async () => {
+  it("API 키 줄은 키 끝자리와 넣은 날짜를 보이지 않고, 바꾸기는 빈 비밀값 칸을 연다(F7)", async () => {
     const { actions, saveConnection } = actionsSpy();
     draw(install(ADDRESS), actions);
     const box = document.getElementById("connection-conn-acme");
-    expect(box?.textContent).toContain("••••7f2c · 11월 20일에 넣었어요");
+    expect(box?.textContent).toContain(settings.connections.keySaved);
+    expect(box?.textContent).not.toContain("7f2c");
+    expect(box?.textContent).not.toContain("11월 20일");
     act(() => buttonLabelled("API 키 바꾸기").click());
     const key = document.querySelector<HTMLInputElement>('input[name="value"]');
     expect(key?.value).toBe("");
     expect(key?.type).toBe("password");
-    expect(box?.textContent).toContain("지금 키 ••••7f2c를 바꿔요");
+    expect(box?.textContent).not.toContain("7f2c");
     expect(box?.textContent?.match(/API 키/g)).toHaveLength(1);
     type("value", "lin_api_new");
     await submit("value");
@@ -267,13 +269,16 @@ describe("연결 상자(0240)", () => {
     expect(document.activeElement).toBe(buttonLabelled("Acme 연결 메뉴"));
   });
 
-  it("webhook 줄의 동작은 버튼 모양이 아닌 링크이고, 꺼져 있으면 켜기로 간다", () => {
+  it("webhook 줄의 켜기·설정 링크는 같은 줄 바꾸기와 같은 ghost 버튼 모양이고, 꺼져 있으면 켜기로 간다(F17)", () => {
     const { actions } = actionsSpy();
     draw(install(ADDRESS), actions);
     const link = document.querySelector<HTMLAnchorElement>('a[aria-label="Acme webhook 켜기"]');
     expect(link?.getAttribute("href")).toBe("/settings/connections/conn-acme");
     expect(link?.textContent).toBe(settings.connections.webhookOn);
-    expect(link?.hasAttribute("data-variant")).toBe(false);
+    expect(link?.getAttribute("data-variant")).toBe("ghost");
+    const change = buttonLabelled("API 키 바꾸기");
+    expect(change.getAttribute("data-variant")).toBe("ghost");
+    expect(link?.className).toBe(change.className.replace(/\s*$/u, ""));
   });
 });
 

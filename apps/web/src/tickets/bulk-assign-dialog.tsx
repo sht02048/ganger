@@ -175,7 +175,7 @@ export function BulkAssignDialog({
           return next;
         });
         if (succeeded.length === results.length) {
-          showToast(tResult("assigned", { count: succeeded.length }));
+          showToast(tResult("assignedToast", { count: succeeded.length }));
           onOpenChange(false);
           return;
         }

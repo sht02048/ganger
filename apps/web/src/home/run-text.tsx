@@ -5,7 +5,7 @@ import type { PillStatus } from "@ganger/ui";
 import type { RunId } from "@ganger/core";
 import { useTranslations } from "use-intl";
 import { useTime } from "../format/time";
-import { useAgentName, useQueuedReasonText } from "../labels";
+import { useQueuedReasonText } from "../labels";
 import { useStatusName } from "../status";
 import type { HomeRun, TodoTag } from "@ganger/app/home/model";
 import { subjectParticle } from "./particle";
@@ -37,7 +37,6 @@ export function useRunText() {
   const t = useTranslations("home.card");
   const tDomain = useTranslations("domain");
   const queuedReasonText = useQueuedReasonText();
-  const agentName = useAgentName();
   const statusName = useStatusName();
   const { duration } = useTime();
 
@@ -73,7 +72,7 @@ export function useRunText() {
   };
 
   const runnerLine = (run: HomeRun, all: boolean): string =>
-    [run.runner?.name ?? t("noRunner"), agentName(run.agent), all ? run.workspace.name : null]
+    [run.runner?.name ?? t("noRunner"), run.repo, all ? run.workspace.name : null]
       .filter((part) => part !== null)
       .join(" · ");
 
@@ -81,7 +80,6 @@ export function useRunText() {
     unreachable,
     queued,
     runnerLine,
-    agentName,
     statusName,
     agentResult: (run: HomeRun & { state: "ended" }) => tDomain(`agentResult.${run.agentResult}`),
   };
@@ -89,10 +87,6 @@ export function useRunText() {
 
 export function runHref(run: { id: RunId; workspace: { id: string } }): string {
   return href(`/runs/${encodeURIComponent(run.id)}`, { ws: run.workspace.id });
-}
-
-export function ticketHref(run: HomeRun): string {
-  return href("/tickets", { ws: run.workspace.id, sel: run.ticketId });
 }
 
 export function href(path: string, search: Record<string, string>): string {

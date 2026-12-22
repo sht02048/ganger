@@ -1,4 +1,4 @@
-import { Text } from "@ganger/ui";
+import { Button, Dialog, Text, type SaveState } from "@ganger/ui";
 import {
   createContext,
   use,
@@ -16,20 +16,26 @@ import {
   registerUnsavedEditsHolder,
 } from "./blocked-editor";
 import type { UnsavedGuard } from "./navigation-guard";
-import { ReportUnsavedContext, useReason, type ActionResult } from "./settings-screen";
-
-export type AutoSaveStatus = "idle" | "saving" | "saved" | "reverted";
+import { endsWithFinalConsonant } from "../home/particle";
+import {
+  ReportUnsavedContext,
+  useReason,
+  useSuccessToast,
+  type ActionResult,
+  type UnsavedBlock,
+  type UnsavedHandlers,
+} from "./settings-screen";
 
 export interface AutoSave<T> {
   value: T;
-  status: AutoSaveStatus;
+  status: SaveState;
   error: string | null;
   change: (value: T) => void;
 }
 
 export function useAutoSave<T>(saved: T, save: (value: T) => Promise<ActionResult>): AutoSave<T> {
   const [pending, setPending] = useState<{ value: T } | null>(null);
-  const [status, setStatus] = useState<AutoSaveStatus>("idle");
+  const [status, setStatus] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
   const change = useCallback(
@@ -56,33 +62,48 @@ export function useAutoSave<T>(saved: T, save: (value: T) => Promise<ActionResul
   return { value: pending === null ? saved : pending.value, status, error, change };
 }
 
-export function AutoSaveStatusText({ status }: { status: AutoSaveStatus }) {
-  const t = useTranslations("settings.status");
-  return status === "idle" ? null : t(status);
+export function useRevertedText(): (error: string) => string {
+  const t = useTranslations("settings");
+  const reason = useReason();
+  return (error) => {
+    const known = reason(error);
+    return known === t("failed") ? t("revertedRetry") : t("revertedReason", { reason: known });
+  };
 }
 
 export function RevertedMessage({ error }: { error: string | null }) {
-  const t = useTranslations("settings");
-  const reason = useReason();
+  const reverted = useRevertedText();
   if (error === null) return null;
-  const known = reason(error);
   return (
     <Text variant="meta" as="p" tone="problem" role="alert">
-      {known === t("failed") ? t("revertedRetry") : t("revertedReason", { reason: known })}
+      {reverted(error)}
     </Text>
   );
 }
 
+export function useRowSaved(): { status: SaveState; show: () => void } {
+  const [count, setCount] = useState(0);
+  const [status, setStatus] = useState<SaveState>("idle");
+  useEffect(() => {
+    if (count > 0) setStatus("saved");
+  }, [count]);
+  return {
+    status,
+    show: () => {
+      setStatus("idle");
+      setCount((n) => n + 1);
+    },
+  };
+}
+
 interface EditorSlot {
   openId: string | null;
-  blocked: boolean;
   open: (id: string) => void;
   closeAll: () => void;
 }
 
 const EditorContext = createContext<EditorSlot>({
   openId: null,
-  blocked: false,
   open: () => {},
   closeAll: () => {},
 });
@@ -134,6 +155,199 @@ export function useUnsavedHold(blockedSelector: string) {
   return { blocked, report, guard };
 }
 
+export type LeaveChoice = "save" | "discard" | "keep";
+
+interface LeaveQuestion {
+  answer: (choice: LeaveChoice) => void;
+  blocked: UnsavedBlock | null;
+  subject: LeaveSubject;
+}
+
+export type LeaveSubject = { kind: "one"; label: string | null } | { kind: "many"; count: number };
+
+function subjectOf(handlers: ReadonlyArray<UnsavedHandlers>): LeaveSubject {
+  return handlers.length > 1
+    ? { kind: "many", count: handlers.length }
+    : { kind: "one", label: savedLabelOf(handlers) };
+}
+
+function savedLabelOf(handlers: ReadonlyArray<UnsavedHandlers>): string | null {
+  const [only] = handlers;
+  return handlers.length === 1 ? (only?.label?.() ?? null) : null;
+}
+
+function blockOf(handlers: Iterable<UnsavedHandlers>): UnsavedBlock | null {
+  for (const each of handlers) {
+    const blocked = each.blocked?.() ?? null;
+    if (blocked !== null) return blocked;
+  }
+  return null;
+}
+
+function showBlockedField(blocked: UnsavedBlock): void {
+  const field = blocked.field();
+  field?.scrollIntoView({ block: "nearest" });
+  field?.focus({ preventScroll: true });
+}
+
+function useLeaveConfirm(blockedSelector: string) {
+  const t = useTranslations("settings");
+  const toast = useSuccessToast();
+  const dirty = useRef(new Map<string, UnsavedHandlers>());
+  const [asking, setAsking] = useState<LeaveQuestion | null>(null);
+  const [saving, setSaving] = useState(false);
+  const lastChoice = useRef<LeaveChoice | null>(null);
+  const lastBlocked = useRef<UnsavedBlock | null>(null);
+  const report = useCallback((formId: string, unsaved: boolean, handlers?: UnsavedHandlers) => {
+    if (unsaved) dirty.current.set(formId, handlers ?? {});
+    else dirty.current.delete(formId);
+  }, []);
+  const saveAll = useCallback(async (): Promise<boolean> => {
+    const saves = [...dirty.current.values()].map((handlers) => handlers.save ?? null);
+    if (saves.some((save) => save === null)) {
+      document.querySelector(blockedSelector)?.querySelector("form")?.requestSubmit();
+      return false;
+    }
+    setSaving(true);
+    try {
+      const results = await Promise.all(
+        saves.map((save) => (save === null ? Promise.resolve(false) : save())),
+      );
+      return results.every(Boolean);
+    } catch {
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }, [blockedSelector]);
+  const decide = useCallback(async (): Promise<boolean> => {
+    if (dirty.current.size === 0) return true;
+    const blocked = blockOf(dirty.current.values());
+    lastBlocked.current = blocked;
+    const subject = subjectOf([...dirty.current.values()]);
+    const choice = await new Promise<LeaveChoice>((resolve) =>
+      setAsking({ answer: resolve, blocked, subject }),
+    );
+    switch (choice) {
+      case "discard":
+        setAsking(null);
+        for (const handlers of dirty.current.values()) handlers.discard?.();
+        dirty.current.clear();
+        return true;
+      case "keep":
+        setAsking(null);
+        if (blocked === null) showBlockedEditor(blockedSelector);
+        else showBlockedField(blocked);
+        return false;
+      case "save": {
+        if (blocked !== null) {
+          setAsking(null);
+          showBlockedField(blocked);
+          return false;
+        }
+        const label = savedLabelOf([...dirty.current.values()]);
+        const saved = await saveAll();
+        setAsking(null);
+        if (saved) {
+          dirty.current.clear();
+          toast(
+            label === null
+              ? t("saved")
+              : t("leave.saved", {
+                  label,
+                  final: endsWithFinalConsonant(label) ? "yes" : "no",
+                }),
+          );
+        } else showBlockedEditor(blockedSelector);
+        return saved;
+      }
+    }
+  }, [blockedSelector, saveAll, t, toast]);
+  const choose = useCallback(
+    (choice: LeaveChoice) => {
+      lastChoice.current = choice;
+      asking?.answer(choice);
+    },
+    [asking],
+  );
+  const hasUnsaved = useCallback(() => dirty.current.size > 0, []);
+  const finalFocus = useCallback(() => {
+    if (lastChoice.current === "discard") return null;
+    const blocked = lastBlocked.current;
+    return blocked === null ? blockedEditorField(blockedSelector) : blocked.field();
+  }, [blockedSelector]);
+  return {
+    report,
+    decide,
+    choose,
+    asking: asking !== null,
+    blockedReason: asking?.blocked?.reason ?? null,
+    subject: asking?.subject ?? null,
+    saving,
+    hasUnsaved,
+    finalFocus,
+  };
+}
+
+function useLeaveBody(): (blockedReason: string | null, subject: LeaveSubject | null) => string {
+  const t = useTranslations("settings.leave");
+  return (blockedReason, subject) => {
+    if (blockedReason !== null) return t("blockedBody", { reason: blockedReason });
+    if (subject?.kind === "many") return t("bodyMany", { count: String(subject.count) });
+    const label = subject?.label ?? null;
+    return label === null
+      ? t("body")
+      : t("bodyNamed", { label, final: endsWithFinalConsonant(label) ? "yes" : "no" });
+  };
+}
+
+export function LeaveConfirmDialog({
+  open,
+  saving,
+  blockedReason = null,
+  subject = null,
+  onChoose,
+  finalFocus,
+}: {
+  open: boolean;
+  saving: boolean;
+  blockedReason?: string | null;
+  subject?: LeaveSubject | null;
+  onChoose: (choice: LeaveChoice) => void;
+  finalFocus?: () => HTMLElement | null;
+}) {
+  const t = useTranslations("settings.leave");
+  const body = useLeaveBody();
+  return (
+    <Dialog
+      open={open}
+      {...(finalFocus === undefined ? {} : { finalFocus })}
+      onOpenChange={(next) => {
+        if (!next) onChoose("keep");
+      }}
+      title={t("title")}
+      description={body(blockedReason, subject)}
+      actions={
+        <>
+          <Button onClick={() => onChoose("keep")}>{t("keep")}</Button>
+          <Button variant="danger" onClick={() => onChoose("discard")}>
+            {t("discard")}
+          </Button>
+          {blockedReason === null ? (
+            <Button
+              variant="primary"
+              busy={{ active: saving, label: t("saving") }}
+              onClick={() => onChoose("save")}
+            >
+              {t("save")}
+            </Button>
+          ) : null}
+        </>
+      }
+    />
+  );
+}
+
 export function EditorProvider({
   children,
   renderGuard,
@@ -144,42 +358,58 @@ export function EditorProvider({
   blockedSelector?: string;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
-  const { blocked, report, guard } = useUnsavedHold(blockedSelector);
+  const leave = useLeaveConfirm(blockedSelector);
+  const { decide, hasUnsaved } = leave;
   const open = useCallback(
     (id: string) => {
-      if (openId !== null && openId !== id && guard.hold()) return;
-      setOpenId(id);
+      if (openId === null || openId === id || !hasUnsaved()) {
+        setOpenId(id);
+        return;
+      }
+      void decide().then((proceed) => {
+        if (proceed) setOpenId(id);
+      });
     },
-    [openId, guard],
+    [openId, decide, hasUnsaved],
   );
   const closeAll = useCallback(() => {
     setOpenId(null);
   }, []);
-  const value = useMemo(
-    () => ({ openId, blocked, open, closeAll }),
-    [openId, blocked, open, closeAll],
+  const guard = useMemo(
+    (): UnsavedGuard => ({
+      hold: () => (hasUnsaved() ? decide().then((proceed) => !proceed) : false),
+    }),
+    [decide, hasUnsaved],
   );
+  useEffect(
+    () =>
+      registerUnsavedEditsHolder({
+        warnIfUnsaved: (proceed) => {
+          if (!hasUnsaved()) return false;
+          void decide().then((go) => {
+            if (go) proceed();
+          });
+          return true;
+        },
+      }),
+    [decide, hasUnsaved],
+  );
+  const value = useMemo(() => ({ openId, open, closeAll }), [openId, open, closeAll]);
   return (
-    <ReportUnsavedContext value={report}>
+    <ReportUnsavedContext value={leave.report}>
       <EditorContext value={value}>
         {renderGuard?.(guard)}
         {children}
+        <LeaveConfirmDialog
+          open={leave.asking}
+          saving={leave.saving}
+          blockedReason={leave.blockedReason}
+          subject={leave.subject}
+          onChoose={leave.choose}
+          finalFocus={leave.finalFocus}
+        />
       </EditorContext>
     </ReportUnsavedContext>
-  );
-}
-
-export function useEditorBlocked(): boolean {
-  return use(EditorContext).blocked;
-}
-
-export function EditorBlockedNotice() {
-  const t = useTranslations("settings");
-  const { blocked } = use(EditorContext);
-  return (
-    <Text variant="meta" as="p" tone="problem" role="alert">
-      {blocked ? t("unsavedBlocked") : null}
-    </Text>
   );
 }
 

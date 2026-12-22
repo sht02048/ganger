@@ -132,30 +132,42 @@ const iconutil = spawnSync("iconutil", ["-c", "icns", iconset, "-o", join(ICONS,
 rmSync(resolve(iconset, ".."), { recursive: true, force: true });
 if (iconutil.status !== 0) throw new Error(`iconutil exited with ${iconutil.status ?? "unknown"}`);
 
-const composer = join(ICONS, "AppIcon.icon");
-rmSync(composer, { recursive: true, force: true });
-mkdirSync(join(composer, "Assets"), { recursive: true });
-writeFileSync(join(composer, "Assets", "body.svg"), layer(markBody));
-writeFileSync(join(composer, "Assets", "mouthpiece.svg"), layer(mouthpiece));
-writeFileSync(
-  join(composer, "icon.json"),
-  `${JSON.stringify(
-    {
-      fill: { solid: "srgb:0.05490,0.05882,0.07059,1.00000" },
-      groups: [
-        {
-          layers: [
-            { "image-name": "mouthpiece.svg", name: "mouthpiece" },
-            { "image-name": "body.svg", name: "body" },
-          ],
-        },
-      ],
-      "supported-platforms": { squares: ["macOS"] },
-    },
-    null,
-    2,
-  )}\n`,
+function writeIconComposer(path: string, platforms: readonly string[]): void {
+  rmSync(path, { recursive: true, force: true });
+  mkdirSync(join(path, "Assets"), { recursive: true });
+  writeFileSync(join(path, "Assets", "body.svg"), layer(markBody));
+  writeFileSync(join(path, "Assets", "mouthpiece.svg"), layer(mouthpiece));
+  writeFileSync(
+    join(path, "icon.json"),
+    `${JSON.stringify(
+      {
+        fill: { solid: "srgb:0.05490,0.05882,0.07059,1.00000" },
+        groups: [
+          {
+            layers: [
+              { "image-name": "mouthpiece.svg", name: "mouthpiece" },
+              { "image-name": "body.svg", name: "body" },
+            ],
+          },
+        ],
+        "supported-platforms": { squares: platforms },
+      },
+      null,
+      2,
+    )}\n`,
+  );
+}
+
+const desktopComposer = join(ICONS, "AppIcon.icon");
+const mobileComposer = join(MOBILE_ASSETS, "AppIcon.icon");
+writeIconComposer(desktopComposer, ["macOS"]);
+writeIconComposer(mobileComposer, ["iOS"]);
+const oxfmt = spawnSync(
+  "pnpm",
+  ["exec", "oxfmt", join(desktopComposer, "icon.json"), join(mobileComposer, "icon.json")],
+  { cwd: REPO, stdio: "inherit" },
 );
+if (oxfmt.status !== 0) throw new Error(`oxfmt exited with ${oxfmt.status ?? "unknown"}`);
 
 console.log(`web: ${WEB_PUBLIC}`);
 console.log(`desktop: ${ICONS}, ${ASSETS}`);

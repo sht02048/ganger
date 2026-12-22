@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { Button, Card, ClampedText, EventList, PanelSection, Text } from "@ganger/ui";
+import { Button, Card, ClampedText, EventList, PanelSection, Text, TextLink } from "@ganger/ui";
 import type { EventEntry, EventIcon, EventTone } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
@@ -9,10 +9,12 @@ import { splitReport } from "@ganger/app/home/report-split";
 import type { PanelTimeline, PanelTimelineEvent } from "@ganger/app/home/panel-timeline";
 import type { HomePullRequest, HomeRun } from "@ganger/app/home/model";
 import { allBlockersOf, blockerReasonOf } from "@ganger/app/runs/model";
+import { readHumanCheck } from "@ganger/app/question";
 import type { RunId, SummaryOutcome } from "@ganger/core";
 import { BlockerChipList } from "../blockers";
 import { LabeledTime } from "../format/labeled-time";
 import { useTime } from "../format/time";
+import { HumanCheckRequest } from "../question/human-check-answer";
 import { useAgentName } from "../labels";
 import { useRunText } from "./run-text";
 import { useCiText } from "./sheet-pr-tab";
@@ -84,14 +86,16 @@ export function RunTimeline({
   run,
   active,
   onLoad,
+  logHref,
 }: {
   run: HomeRun;
   active: boolean;
   onLoad: PanelTimelineLoader;
+  logHref?: string;
 }) {
   const t = useTranslations("home.sheet.timeline");
   const loaded = useRunTimeline(run, active, onLoad);
-  const entries = useTimelineEntries(run, loaded.timeline);
+  const entries = useTimelineEntries(run, loaded.timeline, logHref);
   return (
     <div data-run-timeline="" {...stylex.props(styles.section)}>
       <PanelSection title={t("title")}>
@@ -116,16 +120,21 @@ export function RunTimeline({
   );
 }
 
-function useTimelineEntries(run: HomeRun, timeline: PanelTimeline | null): EventEntry[] | null {
+function useTimelineEntries(
+  run: HomeRun,
+  timeline: PanelTimeline | null,
+  logHref: string | undefined,
+): EventEntry[] | null {
   const t = useTranslations("home.sheet.timeline");
   const { stamp, elapsed } = useTime();
   const agentName = useAgentName();
   const tail = useTailEntry(run);
   const pr = run.pullRequest;
   if (timeline === null) return null;
+  const now = new Date(timeline.now);
   const time = (at: string) => (
     <LabeledTime dateTime={at} label={t("timeLabel")}>
-      {stamp(at, new Date())}
+      {stamp(at, now)}
     </LabeledTime>
   );
   const clampLabels = { expand: t("expand"), collapse: t("collapse") };
@@ -163,9 +172,24 @@ function useTimelineEntries(run: HomeRun, timeline: PanelTimeline | null): Event
         return t("prOpened", { pr: event.displayId });
       case "merged":
         return t("merged", { pr: event.displayId });
+      case "paused":
+        return t("paused");
+      case "unpaused":
+        return t("unpaused");
       case "ended":
         return t(`ended.${event.agentResult}`);
     }
+  }
+
+  function questionBody(body: string, title: string): { body: ReactNode } {
+    const rest = restAfter(body, title);
+    return {
+      body: (
+        <ClampedText labels={clampLabels} {...(rest === "" ? {} : { more: rest })}>
+          {title}
+        </ClampedText>
+      ),
+    };
   }
 
   function bodyOf(event: PanelTimelineEvent): { body?: ReactNode } {
@@ -190,17 +214,21 @@ function useTimelineEntries(run: HomeRun, timeline: PanelTimeline | null): Event
             </>
           ),
         };
+      case "human-check":
+        if (readHumanCheck(event.body) !== null)
+          return {
+            body: (
+              <ClampedText
+                labels={clampLabels}
+                more={<HumanCheckRequest body={event.body} withoutHeadline />}
+              >
+                {event.title}
+              </ClampedText>
+            ),
+          };
+        return questionBody(event.body, event.title);
       case "question":
-      case "human-check": {
-        const rest = restAfter(event.body, event.title);
-        return {
-          body: (
-            <ClampedText labels={clampLabels} {...(rest === "" ? {} : { more: rest })}>
-              {event.title}
-            </ClampedText>
-          ),
-        };
-      }
+        return questionBody(event.body, event.title);
       case "permission":
         return {
           body: (
@@ -222,9 +250,22 @@ function useTimelineEntries(run: HomeRun, timeline: PanelTimeline | null): Event
           ? {}
           : { body: <PrStateLine pr={pr} /> };
       case "merged":
+      case "paused":
+      case "unpaused":
         return {};
       case "ended": {
         const report = event.report?.trim() ?? "";
+        if (report === "" && event.agentResult === "ended-without-report" && logHref !== undefined)
+          return {
+            body: (
+              <span data-log-tail-link="">
+                <TextLink standalone href={logHref}>
+                  {t("logTail")}
+                  <span aria-hidden="true">{" ›"}</span>
+                </TextLink>
+              </span>
+            ),
+          };
         if (report === "") return {};
         const { done, left } = splitReport(report);
         return {
@@ -279,6 +320,10 @@ function lookOf(event: PanelTimelineEvent): { icon: EventIcon; tone?: EventTone 
       return { icon: "pull-request" };
     case "merged":
       return { icon: "merged", tone: "merged" };
+    case "paused":
+      return { icon: "paused", tone: "idle" };
+    case "unpaused":
+      return { icon: "started", tone: "progress" };
     case "ended":
       return endedLook(event.outcome);
   }
@@ -319,17 +364,17 @@ function PrStateLine({ pr }: { pr: HomePullRequest }) {
 
 function useTailEntry(run: HomeRun): EventEntry | null {
   const t = useTranslations("home.sheet.timeline");
-  const { elapsed } = useTime();
+  const domain = useTranslations("domain");
   const text = useRunText();
   switch (run.state) {
     case "running":
       return {
         id: "tail",
+        time: null,
         live: true,
         icon: "started",
         tone: "progress",
         title: t("working"),
-        time: run.executionMs === null ? null : elapsed(run.executionMs),
       };
     case "waiting-for-input": {
       const input = run.input;
@@ -338,11 +383,11 @@ function useTailEntry(run: HomeRun): EventEntry | null {
       if (!waiting) return null;
       return {
         id: "tail",
+        time: null,
         live: true,
         icon: input.kind,
         tone: input.kind === "human-check" ? "check" : "answer",
-        title: t("waitingAnswer"),
-        time: run.waitingMs === null ? null : elapsed(run.waitingMs),
+        title: t(input.kind === "permission" ? "waitingPermission" : "waitingAnswer"),
       };
     }
     case "queued": {
@@ -350,11 +395,11 @@ function useTailEntry(run: HomeRun): EventEntry | null {
       const blockers = waiting === null ? [] : allBlockersOf(waiting);
       return {
         id: "tail",
+        time: null,
         live: true,
         icon: "assigned",
         tone: "idle",
         title: t("notStarted"),
-        time: elapsed(run.waitMs),
         body: (
           <div {...stylex.props(styles.queued)}>
             {blockers.length === 0 ? null : <BlockerChipList blockers={blockers} />}
@@ -364,7 +409,24 @@ function useTailEntry(run: HomeRun): EventEntry | null {
       };
     }
     case "paused":
+      return {
+        id: "tail",
+        time: null,
+        icon: "paused",
+        tone: "idle",
+        title: t("pausedNow"),
+        ...(run.pauseSource === "operator"
+          ? {}
+          : { body: domain(`pauseSource.${run.pauseSource}`) }),
+      };
     case "disconnected":
+      return {
+        id: "tail",
+        time: null,
+        icon: "disconnected",
+        tone: "problem",
+        title: t("disconnectedNow"),
+      };
     case "ended":
       return null;
   }

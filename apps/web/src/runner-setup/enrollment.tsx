@@ -35,22 +35,11 @@ export type FlowState<I extends Started> =
   | { kind: "issued"; issued: I; deadline: number; view: EnrollmentView };
 
 const POLL_MS = 2000;
-const TICK_MS = 1000;
+export const ENROLLMENT_TICK_MS = 1000;
 
 export function remainingLabel(ms: number): string {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
-export function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), TICK_MS);
-    return () => clearInterval(timer);
-  }, [active]);
-  return now;
 }
 
 const isLive = (view: EnrollmentView) => view.state === "waiting" || view.state === "preparing";
@@ -134,12 +123,14 @@ export function useEnrollment<I extends Started>(
   return { state, start, renewed };
 }
 
-export function enrollmentStatus<I extends Started>(state: FlowState<I>, now: number) {
-  const left = state.kind === "issued" ? state.deadline - now : 0;
+export function enrollmentStatus<I extends Started>(state: FlowState<I>, now: number | null) {
+  const left = state.kind === "issued" && now !== null ? state.deadline - now : 0;
   const view = state.kind === "issued" ? state.view : null;
   const expired =
     view !== null &&
-    (view.state === "expired" || view.state === "unknown" || (isLive(view) && left <= 0));
+    (view.state === "expired" ||
+      view.state === "unknown" ||
+      (isLive(view) && now !== null && left <= 0));
   return {
     left,
     expired,
@@ -284,8 +275,8 @@ function WebAddressForm({
         />
       </Field>
       <Actions>
-        <Button type="submit" disabled={sending}>
-          {sending ? t("saving") : saveLabel}
+        <Button type="submit" busy={{ active: sending, label: t("saving") }}>
+          {saveLabel}
         </Button>
       </Actions>
     </form>
@@ -327,7 +318,8 @@ export function Registered({
         <DefinitionItem label={t("capacity")}>{runner.capacity}</DefinitionItem>
       </DefinitionList>
       {runner.github === "done" ? null : <Text variant="meta">{t(`github.${runner.github}`)}</Text>}
-      <Actions>
+      <Actions placement="end">
+        <Button onClick={onBack}>{t("back")}</Button>
         {onOpenRunner === undefined ? null : (
           <Button
             ref={openRunnerRef}
@@ -337,7 +329,6 @@ export function Registered({
             {t("openRunner", { name: runner.name })}
           </Button>
         )}
-        <Button onClick={onBack}>{t("back")}</Button>
       </Actions>
     </div>
   );

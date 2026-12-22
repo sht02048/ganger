@@ -184,6 +184,10 @@ export const humanCheckStructureSchema = z.object({
   checks: z.array(z.string()),
   risk: z.array(z.string()),
   refs: z.array(z.object({ text: z.string(), href: z.string().nullable() })),
+  status: z.array(z.string()).optional(),
+  effect: z.array(z.string()).optional(),
+  undo: z.array(z.string()).optional(),
+  checkItems: z.array(z.object({ text: z.string(), note: z.string().nullable() })).optional(),
 });
 export type V1HumanCheckStructure = z.infer<typeof humanCheckStructureSchema>;
 

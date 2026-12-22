@@ -30,6 +30,8 @@ const componentLinks = [
   "form",
   "tooltip",
   "dialog",
+  "choiceList",
+  "saveFeedback",
   "dependencyGraph",
   "toast",
   ...roleSectionIds,

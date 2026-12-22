@@ -19,6 +19,7 @@ import {
 } from "./motion-plan";
 import type { IssueGroupPhase } from "./motion-plan";
 import { motionTokenMs } from "./motion-token";
+import { RowControlsContext } from "./row-controls";
 import { Tooltip } from "./tooltip";
 import {
   breakpoints,
@@ -101,10 +102,46 @@ export function IssueList({
     const row = event.target.closest<HTMLElement>("[data-row-key]");
     onMove(move, row?.dataset["rowKey"] ?? null);
   };
+  const handleControlKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    const row = target.closest<HTMLElement>("[data-row-key]");
+    if (row === null || !event.currentTarget.contains(row)) return;
+    const step = SIDE_KEYS[event.key];
+    if (step !== undefined) {
+      const controls = rowControls(row);
+      const next = controls[controls.indexOf(target) + step];
+      if (!controls.includes(target) || next === undefined) return;
+      event.preventDefault();
+      event.stopPropagation();
+      next.focus();
+      return;
+    }
+    const move = MOVE_KEYS[event.key];
+    if (move === undefined || target.hasAttribute("data-issue-select")) return;
+    if (!rowControls(row).includes(target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onMove(move, row.dataset["rowKey"] ?? null);
+  };
   return (
-    <div role="list" aria-label={label} onKeyDown={handleKeyDown} {...stylex.props(styles.list)}>
+    <div
+      role="list"
+      aria-label={label}
+      onKeyDown={handleKeyDown}
+      onKeyDownCapture={handleControlKeys}
+      {...stylex.props(styles.list)}
+    >
       {children}
     </div>
+  );
+}
+
+const SIDE_KEYS: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 };
+
+function rowControls(row: HTMLElement): HTMLElement[] {
+  return [...row.querySelectorAll<HTMLElement>("button, a[href]")].filter(
+    (control) => control.getClientRects().length > 0 && control.closest("[inert]") === null,
   );
 }
 
@@ -178,87 +215,90 @@ export function IssueRow({
   action,
 }: IssueRowProps) {
   return (
-    <div
-      role="listitem"
-      data-row-key={rowKey}
-      {...stylex.props(styles.rowSlot, surfaceSlot[surface])}
-    >
+    <RowControlsContext value={true}>
       <div
-        {...stylex.props(
-          styles.grid,
-          indent === "none" ? styles.gridFlat : styles.gridIndented,
-          styles.row,
-          surface !== "none" && styles.rowInCard,
-          selected && styles.rowSelected,
-        )}
+        role="listitem"
+        data-row-key={rowKey}
+        {...stylex.props(styles.rowSlot, surfaceSlot[surface])}
       >
-        <span {...stylex.props(styles.lead)}>
-          {toggle === undefined ? null : (
-            <Tooltip
-              content={toggle.label}
-              labelsTrigger
-              render={
-                <button
-                  type="button"
-                  aria-label={toggle.label}
-                  aria-expanded={toggle.expanded}
-                  onClick={toggle.onToggle}
-                  {...stylex.props(styles.disclosure)}
-                />
-              }
-            >
-              <span
-                data-chevron={toggle.expanded ? "down" : "right"}
-                {...stylex.props(
-                  styles.chevron,
-                  toggle.expanded && styles.chevronDown,
-                  toggle.moving === true && styles.chevronMoving,
-                )}
-              >
-                <ChevronRightIcon />
-              </span>
-            </Tooltip>
+        <div
+          {...stylex.props(
+            styles.grid,
+            indent === "none" ? styles.gridFlat : styles.gridIndented,
+            styles.row,
+            surface !== "none" && styles.rowInCard,
+            selected && styles.rowSelected,
           )}
-          <span
-            {...stylex.props(
-              styles.iconSlot,
-              iconIndent[indent],
-              indent === "top" && toggle === undefined && styles.iconPastToggle,
+        >
+          <span {...stylex.props(styles.lead)}>
+            {toggle === undefined ? null : (
+              <Tooltip
+                content={toggle.label}
+                labelsTrigger
+                render={
+                  <button
+                    type="button"
+                    aria-label={toggle.label}
+                    aria-expanded={toggle.expanded}
+                    tabIndex={-1}
+                    onClick={toggle.onToggle}
+                    {...stylex.props(styles.disclosure)}
+                  />
+                }
+              >
+                <span
+                  data-chevron={toggle.expanded ? "down" : "right"}
+                  {...stylex.props(
+                    styles.chevron,
+                    toggle.expanded && styles.chevronDown,
+                    toggle.moving === true && styles.chevronMoving,
+                  )}
+                >
+                  <ChevronRightIcon />
+                </span>
+              </Tooltip>
             )}
-          >
-            {icon}
-          </span>
-        </span>
-        <span {...stylex.props(styles.keyCell)}>{ticketKey}</span>
-        <span {...stylex.props(styles.titleCell)}>
-          <span {...stylex.props(styles.titleLine)}>
-            <button
-              type="button"
-              data-issue-select=""
-              aria-label={label}
-              aria-current={selected ? "true" : undefined}
-              tabIndex={tabbable ? 0 : -1}
-              title={title}
-              onClick={onSelect}
-              {...stylex.props(styles.select, strong && styles.selectStrong)}
+            <span
+              {...stylex.props(
+                styles.iconSlot,
+                iconIndent[indent],
+                indent === "top" && toggle === undefined && styles.iconPastToggle,
+              )}
             >
-              {title}
-            </button>
-            {titleAfter === undefined ? null : (
-              <span {...stylex.props(styles.titleAfter)}>{titleAfter}</span>
-            )}
+              {icon}
+            </span>
           </span>
-          {below === undefined ? null : <span {...stylex.props(styles.below)}>{below}</span>}
-          <span data-run-below="" {...stylex.props(styles.runBelow)}>
+          <span {...stylex.props(styles.keyCell)}>{ticketKey}</span>
+          <span {...stylex.props(styles.titleCell)}>
+            <span {...stylex.props(styles.titleLine)}>
+              <button
+                type="button"
+                data-issue-select=""
+                aria-label={label}
+                aria-current={selected ? "true" : undefined}
+                tabIndex={tabbable ? 0 : -1}
+                title={title}
+                onClick={onSelect}
+                {...stylex.props(styles.select, strong && styles.selectStrong)}
+              >
+                {title}
+              </button>
+              {titleAfter === undefined ? null : (
+                <span {...stylex.props(styles.titleAfter)}>{titleAfter}</span>
+              )}
+            </span>
+            {below === undefined ? null : <span {...stylex.props(styles.below)}>{below}</span>}
+            <span data-run-below="" {...stylex.props(styles.runBelow)}>
+              {run}
+            </span>
+          </span>
+          <span data-run-cell="" {...stylex.props(styles.runCell)}>
             {run}
           </span>
-        </span>
-        <span data-run-cell="" {...stylex.props(styles.runCell)}>
-          {run}
-        </span>
-        <span {...stylex.props(styles.actionCell)}>{action}</span>
+          <span {...stylex.props(styles.actionCell)}>{action}</span>
+        </div>
       </div>
-    </div>
+    </RowControlsContext>
   );
 }
 
@@ -505,6 +545,7 @@ const styles = stylex.create({
     },
   },
   head: {
+    flexShrink: 0,
     height: size.tableHeadHeight,
     marginBottom: space.s2,
     marginInline: space.s1,
@@ -547,6 +588,12 @@ const styles = stylex.create({
     color: colors.textSecondary,
     cursor: "pointer",
     outline: { default: "none", ":focus-visible": `2px solid ${colors.accentText}` },
+    "::before": {
+      content: "''",
+      position: "absolute",
+      inset: `calc((${size.issueToggle} - ${size.control}) / 2)`,
+      borderRadius: radius.pill,
+    },
   },
   keyCell: {
     minWidth: 0,
@@ -628,8 +675,8 @@ const styles = stylex.create({
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    width: size.iconButton,
-    height: size.iconButton,
+    width: size.control,
+    height: size.control,
     padding: 0,
     borderWidth: 0,
     borderRadius: radius.control,

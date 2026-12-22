@@ -37,6 +37,20 @@ export type InputWait =
       answered: boolean;
     };
 
+export function operatorHandled(input: InputWait): boolean {
+  switch (input.kind) {
+    case "question":
+    case "human-check":
+      return input.answered;
+    case "permission":
+      return input.denied;
+  }
+}
+
+export function awaitsOperator(input: InputWait | null): boolean {
+  return input === null || !operatorHandled(input);
+}
+
 export type HomePrState = "open" | "merged" | "closed";
 
 export interface HomeCommitSummary {
@@ -75,6 +89,7 @@ interface HomeRunBase {
   workspace: WorkspaceSummary;
   runner: { name: string; online: boolean } | null;
   agent: string;
+  repo: string;
   waitMs: number;
   executionMs: number | null;
   pullRequest: HomePullRequest | null;
@@ -251,6 +266,7 @@ export function isOpenFailed(run: {
 export function todoGroupOf(run: HomeRun): TodoGroupKind | null {
   switch (run.state) {
     case "waiting-for-input":
+      if (!awaitsOperator(run.input)) return null;
       return run.input?.kind === "human-check" ? "check" : "answer";
     case "disconnected":
       return "stopped";
@@ -271,12 +287,14 @@ export function todoGroups(attention: ReadonlyArray<AttentionItem>): TodoGroup[]
 }
 
 export type TodoCandidate =
-  | { id: RunId; state: Exclude<HomeRun["state"], "ended"> }
+  | { id: RunId; state: Exclude<HomeRun["state"], "ended" | "waiting-for-input"> }
+  | { id: RunId; state: "waiting-for-input"; input: InputWait | null }
   | { id: RunId; state: "ended"; summary: SummaryOutcome; todoCleared?: TodoClearedBy | null };
 
 export function needsAttention(run: TodoCandidate): boolean {
   switch (run.state) {
     case "waiting-for-input":
+      return awaitsOperator(run.input);
     case "disconnected":
       return true;
     case "ended":
@@ -335,7 +353,12 @@ export function partitionHome(input: {
   return {
     workspace,
     attention,
-    running: runs.filter((run) => run.state === "running" || run.state === "paused"),
+    running: runs.filter(
+      (run) =>
+        run.state === "running" ||
+        run.state === "paused" ||
+        (run.state === "waiting-for-input" && !needsAttention(run)),
+    ),
     queued: runs.filter((run) => run.state === "queued"),
     runners: input.runners,
     doneToday: {
@@ -366,7 +389,8 @@ export type TodoTag =
 export function todoTagOf(run: HomeRun): TodoTag | null {
   switch (run.state) {
     case "waiting-for-input":
-      return run.input === null ? "waiting-for-input" : run.input.kind;
+      if (run.input === null) return "waiting-for-input";
+      return operatorHandled(run.input) ? null : run.input.kind;
     case "disconnected":
       return "disconnected";
     case "ended":

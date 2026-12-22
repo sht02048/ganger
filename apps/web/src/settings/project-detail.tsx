@@ -2,7 +2,9 @@ import * as stylex from "@stylexjs/stylex";
 import {
   Dialog,
   DialogClose,
+  Expand,
   buttonStyles,
+  focusStyles,
   InfoTip,
   Select,
   SettingsGroup,
@@ -13,11 +15,12 @@ import {
   linkStyles,
 } from "@ganger/ui";
 import { breakpoints, size } from "@ganger/ui/tokens.stylex";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import type { BoundProject, SettingsPage, WorkspaceSettings } from "@ganger/app/settings/model";
 import type { UnsavedGuard } from "./navigation-guard";
-import { AutoSaveStatusText, EditorBlockedNotice, RevertedMessage, useAutoSave } from "./row-state";
+import { RevertedMessage, useAutoSave } from "./row-state";
+import { SaveStatusText } from "./save-status-text";
 import { PROJECT_EDITOR_SELECTOR } from "./blocked-editor";
 import { MappingEditor, ReloadFromTracker, autoAssignLabelOf } from "./mapping-editor";
 import {
@@ -36,7 +39,12 @@ import {
   type ProjectDetailActions,
   type SettingsActions,
 } from "./settings-screen";
-import { projectRowId, type RenderSettingsLink, type SettingsLinkProps } from "./settings-page";
+import {
+  actionLinkProps,
+  projectRowId,
+  type RenderSettingsLink,
+  type SettingsLinkProps,
+} from "./settings-page";
 
 export interface ProjectDetailScreenProps {
   page: SettingsPage;
@@ -87,7 +95,13 @@ function ProjectDetailPage({
     return (
       <SettingsFrame title={t("breadcrumb")} nav={nav}>
         <SettingsGroup>
-          <SettingsRow label={t("notFound")} control={toProjects} />
+          <SettingsRow
+            label={t("notFound")}
+            control={renderLink(
+              { kind: "page", page: "projects", rowId: projectRowId(connectionId, projectId) },
+              { ...actionLinkProps, children: ts("pages.projects") },
+            )}
+          />
         </SettingsGroup>
       </SettingsFrame>
     );
@@ -118,7 +132,7 @@ function ProjectDetailPage({
         renderRunnersLink={(props) =>
           renderRunnersLink({ ...stylex.props(linkStyles("action")), ...props })
         }
-        renderSections={({ repos, addRepo, agent, progress }) => (
+        renderSections={({ repos, addRepo, agent, status, progress }) => (
           <>
             <ProgressLine project={bound.project.name} justAdded={justAdded} progress={progress} />
             <SettingsSection
@@ -130,13 +144,19 @@ function ProjectDetailPage({
                   content={`${tm("routesInfo")} ${t("repoInfo")}`}
                 />
               }
+              status={status}
               actions={addRepo}
             >
               {page.runnerProjects.length === 0 ? (
                 <SettingsGroup>
                   <SettingsRow
                     label={t("noRunnerRepos")}
-                    detail={t("noRunnerReposDetail")}
+                    info={
+                      <InfoTip
+                        label={ts("infoLabel", { label: t("noRunnerRepos") })}
+                        content={t("noRunnerReposDetail")}
+                      />
+                    }
                     control={renderRunnersLink({
                       ...stylex.props(...buttonStyles("secondary")),
                       "data-variant": "secondary",
@@ -145,10 +165,7 @@ function ProjectDetailPage({
                   />
                 </SettingsGroup>
               ) : null}
-              <SettingsGroup padded>
-                <EditorBlockedNotice />
-                {repos}
-              </SettingsGroup>
+              <SettingsGroup padded>{repos}</SettingsGroup>
             </SettingsSection>
             <SettingsSection id="agent" title={tm("agent")}>
               {agent}
@@ -189,7 +206,7 @@ function ProjectDetailPage({
   );
 }
 
-function ProgressLine({
+export function ProgressLine({
   project,
   justAdded,
   progress,
@@ -201,25 +218,31 @@ function ProgressLine({
   const t = useTranslations("settings.project");
   const missing = missingOf(progress);
   const visible = missing !== null || justAdded;
+  const bandRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (justAdded) bandRef.current?.focus({ preventScroll: true });
+  }, [justAdded]);
   return (
-    <div role="status">
-      {visible ? (
-        <SettingsGroup>
-          <SettingsRow
-            label={
-              missing === null
-                ? t("progressReady")
-                : [
-                    justAdded ? t("progressAdded", { project }) : null,
-                    t("progressNext", { missing }),
-                  ]
-                    .filter((part) => part !== null)
-                    .join(" ")
-            }
-            detail={`${t("progressAgent", { done: String(progress.agent) })} · ${t("progressRepo", { done: String(progress.repo) })}`}
-          />
-        </SettingsGroup>
-      ) : null}
+    <div role="status" {...stylex.props(styles.progress)}>
+      <Expand open={visible}>
+        <div ref={bandRef} tabIndex={-1} {...stylex.props(focusStyles.target)}>
+          <SettingsGroup>
+            <SettingsRow
+              label={
+                missing === null
+                  ? t("progressReady")
+                  : [
+                      justAdded ? t("progressAdded", { project }) : null,
+                      t("progressNext", { missing }),
+                    ]
+                      .filter((part) => part !== null)
+                      .join(" ")
+              }
+              detail={`${t("progressAgent", { done: String(progress.agent) })} · ${t("progressRepo", { done: String(progress.repo) })}`}
+            />
+          </SettingsGroup>
+        </div>
+      </Expand>
     </div>
   );
 }
@@ -252,8 +275,13 @@ function StateRow({
   return (
     <SettingsRow
       label={t("project.state")}
-      detail={t("project.stateDetail")}
-      status={<AutoSaveStatusText status={autoSave.status} />}
+      info={
+        <InfoTip
+          label={t("infoLabel", { label: t("project.state") })}
+          content={t("project.stateDetail")}
+        />
+      }
+      status={<SaveStatusText status={autoSave.status} />}
       wideControl
       control={
         <span {...stylex.props(styles.select)}>
@@ -312,14 +340,13 @@ function MergedStateRow({
   return (
     <SettingsRow
       label={t("project.mergedState")}
-      detail={t("project.mergedStateDetail", { tracker })}
       info={
         <InfoTip
           label={t("infoLabel", { label: t("project.mergedState") })}
-          content={t("project.mergedStateInfo")}
+          content={`${t("project.mergedStateDetail", { tracker })} ${t("project.mergedStateInfo")}`}
         />
       }
-      status={<AutoSaveStatusText status={autoSave.status} />}
+      status={<SaveStatusText status={autoSave.status} />}
       wideControl
       control={
         <span {...stylex.props(styles.select)}>
@@ -369,7 +396,12 @@ function RemoveRow({
     <SettingsRow
       label={t("project.remove")}
       labelId={labelId}
-      detail={t("project.removeDetail")}
+      info={
+        <InfoTip
+          label={t("infoLabel", { label: t("project.remove") })}
+          content={t("project.removeDetail")}
+        />
+      }
       message={<SubmitError state={submit.state} />}
       control={
         <Dialog
@@ -410,7 +442,7 @@ function RemoveRow({
                   )
                 }
               >
-                {t("projects.remove")}
+                {t("projects.removeConfirm")}
               </DialogClose>
             </>
           }
@@ -421,6 +453,7 @@ function RemoveRow({
 }
 
 const styles = stylex.create({
+  progress: { display: "contents" },
   select: {
     display: "flex",
     width: { default: size.settingsControlWidth, [breakpoints.settingsRowStacked]: "100%" },

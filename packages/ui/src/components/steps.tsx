@@ -1,9 +1,21 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
-import { colors, fontSize, lineHeight, motion, radius, size, space } from "../tokens.stylex";
+import { useSyncExternalStore } from "react";
+import { cx } from "../cx";
+import {
+  breakpoints,
+  colors,
+  fontSize,
+  lineHeight,
+  motion,
+  radius,
+  size,
+  space,
+} from "../tokens.stylex";
 import { focusStyles } from "./focus";
 import { CheckIcon } from "./icons";
 import { textStyles } from "./text";
+import { Tooltip } from "./tooltip";
 import { VisuallyHidden } from "./visually-hidden";
 
 export type StepState = "todo" | "current" | "done";
@@ -17,15 +29,40 @@ export interface StepNavProps {
 export function StepNav({ label, title, children }: StepNavProps) {
   return (
     <nav aria-label={label} {...stylex.props(styles.nav)}>
-      <span {...stylex.props(textStyles("panel"))}>{title}</span>
+      <span {...stylex.props(textStyles("panel"), styles.navTitle)}>{title}</span>
       <ol {...stylex.props(styles.list)}>{children}</ol>
     </nav>
   );
 }
 
+export function StepActions({ start, children }: { start?: ReactNode; children: ReactNode }) {
+  return (
+    <div data-step-actions="" {...stylex.props(styles.stepActions)}>
+      {start}
+      <div {...stylex.props(styles.stepActionsEnd)}>{children}</div>
+    </div>
+  );
+}
+
+export const STEPS_STACKED_QUERY = "(max-width: 900px)";
+
+function subscribeStepsStacked(onChange: () => void): () => void {
+  const query = window.matchMedia(STEPS_STACKED_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function useStepsStacked(): boolean {
+  return useSyncExternalStore(
+    subscribeStepsStacked,
+    () => window.matchMedia(STEPS_STACKED_QUERY).matches,
+    () => false,
+  );
+}
+
 export interface StepNavItemProps {
   number: number;
-  name: ReactNode;
+  name: string;
   state: StepState;
   doneLabel: string;
   onSelect?: () => void;
@@ -33,6 +70,7 @@ export interface StepNavItemProps {
 
 export function StepNavItem({ number, name, state, doneLabel, onSelect }: StepNavItemProps) {
   const done = state === "done";
+  const stacked = useStepsStacked();
   const content = (
     <>
       <StepMarker state={state}>
@@ -45,7 +83,7 @@ export function StepNavItem({ number, name, state, doneLabel, onSelect }: StepNa
           number
         )}
       </StepMarker>
-      <span>{name}</span>
+      <span {...stylex.props(state !== "current" && styles.nameNarrowHidden)}>{name}</span>
       {done ? <VisuallyHidden>{doneLabel}</VisuallyHidden> : null}
     </>
   );
@@ -59,13 +97,21 @@ export function StepNavItem({ number, name, state, doneLabel, onSelect }: StepNa
           {content}
         </span>
       ) : (
-        <button
-          type="button"
-          onClick={onSelect}
-          {...stylex.props(styles.step, styles.button, focusStyles.ring, done && styles.done)}
+        <Tooltip
+          content={name}
+          side="bottom"
+          silent
+          disabled={!stacked}
+          render={
+            <button
+              type="button"
+              onClick={onSelect}
+              className={cx(styles.step, styles.button, focusStyles.ring, done && styles.done)}
+            />
+          }
         >
           {content}
-        </button>
+        </Tooltip>
       )}
     </li>
   );
@@ -180,10 +226,38 @@ export function ChecklistItem({
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } });
 
 const styles = stylex.create({
+  stepActions: {
+    position: "sticky",
+    bottom: 0,
+    zIndex: 1,
+    display: "flex",
+    alignItems: "center",
+    gap: space.s3,
+    paddingTop: space.s4,
+    paddingBottom: `calc(${space.s4} + ${space.s10})`,
+    backgroundColor: colors.bgCanvas,
+  },
+  stepActionsEnd: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: space.s3,
+    marginInlineStart: "auto",
+  },
   nav: { display: "flex", flexDirection: "column", gap: space.s6 },
+  navTitle: { display: { default: null, [breakpoints.stepsStacked]: "none" } },
+  nameNarrowHidden: {
+    position: { default: null, [breakpoints.stepsStacked]: "absolute" },
+    width: { default: null, [breakpoints.stepsStacked]: 1 },
+    height: { default: null, [breakpoints.stepsStacked]: 1 },
+    overflow: { default: null, [breakpoints.stepsStacked]: "hidden" },
+    clipPath: { default: null, [breakpoints.stepsStacked]: "inset(50%)" },
+    whiteSpace: { default: null, [breakpoints.stepsStacked]: "nowrap" },
+  },
   list: {
     display: "flex",
-    flexDirection: "column",
+    flexDirection: { default: "column", [breakpoints.stepsStacked]: "row" },
+    flexWrap: "wrap",
     gap: space.s1,
     margin: 0,
     padding: 0,
@@ -193,7 +267,7 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: space.s3,
-    width: "100%",
+    width: { default: "100%", [breakpoints.stepsStacked]: "auto" },
     paddingBlock: space.s2,
     paddingInline: space.s3,
     borderRadius: radius.control,
@@ -288,7 +362,15 @@ const styles = stylex.create({
   },
   tickRunning: {
     borderColor: colors.accent,
-    borderTopColor: "transparent",
+    borderTopColor: {
+      default: colors.accent,
+      "@media (prefers-reduced-motion: no-preference)": "transparent",
+    },
+    backgroundColor: {
+      default: colors.accent,
+      "@media (prefers-reduced-motion: no-preference)": "transparent",
+    },
+    transform: { default: "scale(0.5)", "@media (prefers-reduced-motion: no-preference)": null },
     animationName: { default: "none", "@media (prefers-reduced-motion: no-preference)": spin },
     animationDuration: motion.durationSpin,
     animationTimingFunction: "linear",

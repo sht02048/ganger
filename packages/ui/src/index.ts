@@ -55,6 +55,7 @@ export { Checkbox, type CheckboxProps } from "./components/checkbox";
 export { CheckboxDisclosure, type CheckboxDisclosureProps } from "./components/checkbox-disclosure";
 export {
   Chip,
+  ChipSwatch,
   LinkChip,
   RemovableChip,
   type ChipProps,
@@ -198,6 +199,7 @@ export {
   EditIcon,
   ExternalIcon,
   FlatViewIcon,
+  AllWorkspacesIcon,
   GroupedViewIcon,
   HumanCheckIcon,
   InfoIcon,
@@ -289,8 +291,19 @@ export {
   HumanCheckBrief,
   type HumanCheckBriefLabels,
   type HumanCheckBriefProps,
+  type HumanCheckCheckLine,
+  type HumanCheckStatusLine,
+  type HumanCheckStatusLook,
 } from "./components/human-check-brief";
 export { RadioGroup, RadioOption, type RadioOptionProps } from "./components/radio";
+export {
+  ChoiceList,
+  ChoiceRow,
+  type ChoiceListProps,
+  type ChoiceOption,
+  type ChoiceRowProps,
+  type ChoiceWarningTone,
+} from "./components/choice-list";
 export {
   QuestionForm,
   QuestionSent,
@@ -369,6 +382,7 @@ export {
   type SummaryStatus,
 } from "./components/status-pill";
 export {
+  ChangeFade,
   MotionList,
   MotionScope,
   useMotionMove,
@@ -379,6 +393,7 @@ export {
   type MotionListProps,
   type MotionMove,
   type MotionScopeProps,
+  type ChangeFadeProps,
 } from "./components/motion";
 export { MOTION_BURST_LIMIT } from "./components/motion-plan";
 export {
@@ -409,6 +424,7 @@ export {
   ChecklistItem,
   DoneMark,
   NumberedList,
+  StepActions,
   StepMarker,
   StepNav,
   StepNavItem,
@@ -442,13 +458,24 @@ export {
 } from "./components/text";
 export { RowActionSlot, TimeSlot, type TimeSlotProps } from "./components/time-slot";
 export {
+  ACTION_TOAST_MS,
   PINNED_TOAST_SPACE,
   PinnedToast,
   Toaster,
   showToast,
   type PinnedToastProps,
+  type ToastActionOptions,
   type ToasterProps,
 } from "./components/toast";
+export {
+  SAVED_FADE_MS,
+  SAVED_VISIBLE_MS,
+  SaveStatus,
+  type SaveState,
+  type SaveStatusLabels,
+  type SaveStatusProps,
+} from "./components/save-status";
+export { EXPAND_EXIT_MS, Expand, useExpandOpen, type ExpandProps } from "./components/expand";
 export {
   BackLink,
   ExternalIconLink,
@@ -464,6 +491,7 @@ export {
 export { Switch, type SwitchProps } from "./components/switch";
 export {
   SectionNav,
+  SettingsEditorActions,
   SettingsFieldRow,
   SettingsGroup,
   SettingsLayout,
@@ -476,6 +504,7 @@ export {
   type SectionNavItem,
   type SectionNavProps,
   type SettingsDetailTone,
+  type SettingsEditorActionsProps,
   type SettingsFieldRowProps,
   type SettingsLayoutProps,
   type SettingsLinkRowProps,

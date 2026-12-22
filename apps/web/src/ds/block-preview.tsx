@@ -10,6 +10,7 @@ import {
   ArrowUpRightIcon,
   LinearMark,
   FlatViewIcon,
+  AllWorkspacesIcon,
   GroupedViewIcon,
   InfoIcon,
   PlusIcon,
@@ -36,6 +37,7 @@ import {
   ChecklistItem,
   ChevronDownIcon,
   Chip,
+  ChipSwatch,
   CloseIcon,
   CodeBlock,
   QrCode,
@@ -103,6 +105,7 @@ import {
   ScreenLayout,
   Section,
   StackedBarChart,
+  StepActions,
   StepMarker,
   StepNav,
   StepNavItem,
@@ -117,6 +120,7 @@ import {
   ScrollRegion,
   Sheet,
   StatusPill,
+  showToast,
 } from "@ganger/ui";
 import { size, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -318,6 +322,8 @@ export function BlockSections() {
               <Chip strong>{t("chips.required")}</Chip>
               <Chip>{t("chips.optional")}</Chip>
               <Chip tone="accent">{t("chips.you")}</Chip>
+              <ChipSwatch tone="accent" />
+              <ChipSwatch />
               <Chip tone="accent">
                 <VisuallyHidden>{t("chips.youLabel")}</VisuallyHidden>
                 <span aria-hidden>{t("chips.remoteLogin")}</span>
@@ -463,12 +469,23 @@ export function BlockSections() {
               <HumanCheckBrief
                 headline={t("question.checkHeadline")}
                 rest={[t("question.checkRest")]}
-                checks={[t("question.checkSearch"), t("question.checkLoading")]}
-                risk={[t("question.checkRisk")]}
+                status={[
+                  { text: t("question.checkStatusGates"), look: "result" },
+                  { text: t("question.checkStatusCi"), look: "result" },
+                  { text: t("question.checkStatusHead"), look: "commit" },
+                ]}
+                checks={[
+                  { text: t("question.checkSearch"), note: t("question.checkSearchNote") },
+                  { text: t("question.checkLoading"), note: null },
+                ]}
+                effect={[t("question.checkEffect")]}
+                undo={[t("question.checkUndo")]}
+                risk={[]}
                 refs={[{ text: t("question.refLinkName"), href: t("question.refLink") }]}
                 labels={{
                   checks: t("question.checkChecks"),
-                  risk: t("question.checkRiskLabel"),
+                  effect: t("question.checkEffectLabel"),
+                  undo: t("question.checkUndoLabel"),
                   refs: t("question.refs"),
                 }}
               />
@@ -710,6 +727,9 @@ export function BlockSections() {
                     {t("steps.third")}
                   </ChecklistItem>
                 </Checklist>
+                <StepActions start={<Button>{t("steps.back")}</Button>}>
+                  <Button variant="primary">{t("steps.next")}</Button>
+                </StepActions>
               </div>
             </div>
           </Demo>
@@ -936,6 +956,7 @@ export function BlockSections() {
               closeLabel={t("sheet.close")}
             >
               <Text variant="body">{t("kanban.detail")}</Text>
+              <Button onClick={() => showToast(t("sheet.toastDone"))}>{t("sheet.toast")}</Button>
             </Sheet>
           </Demo>
         </Section>
@@ -1043,6 +1064,7 @@ export function BlockSections() {
               <MoreIcon />
               <GroupedViewIcon />
               <FlatViewIcon />
+              <AllWorkspacesIcon />
               <RunIcon />
               <QuestionIcon />
               <PullRequestIcon />

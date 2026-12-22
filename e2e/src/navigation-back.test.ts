@@ -60,6 +60,7 @@ const agent = toAgentId("claude");
 const encryptionKey = new Uint8Array(32).fill(7);
 const questionKey = "ACME-ASK";
 const fillerTickets = 30;
+const SETTLE_MS = 15_000;
 const fillerKeys = Array.from({ length: fillerTickets }, (_, index) => `ACME-Q${index}`);
 const registryKey = "__gangerE2eNavigationBackRegistry";
 const virtualAdapters = "\0e2e-navigation-back-adapters";
@@ -144,7 +145,7 @@ afterAll(async () => {
 });
 
 describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
-  it("Tickets 에서 답하기로 간 런 상세의 ‹ 는 거르기·고른 줄·스크롤을 그대로 돌려준다", async (context) => {
+  it("Tickets 의 답하기는 목록을 떠나지 않고 런 패널 질문 탭을 열고, 닫으면 거르기·고른 줄·스크롤·포커스를 그대로 둔다(GAN-124)", async (context) => {
     const page = await newPage(context, { width: 1280, height: 480 });
     const key = "ACME-Q6";
     await open(page, `/tickets?ws=${workspaceId}&f=todo&sel=${ticketSel(key)}`);
@@ -162,29 +163,30 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
     const urlBefore = page.url();
     await markDocument(page);
 
-    await row.getByRole("button", { name: ticketsJson.row.answer }).click();
-    await page.waitForURL((url) => url.pathname === `/runs/${run}`);
-    expect(new URL(page.url()).hash).toBe("#answer");
-    await waitForScreenQuerySettled(page, ["runs", "detail", run]);
+    const answer = row.getByRole("button", { name: ticketsJson.row.answer });
+    await answer.click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("run")).toBe(run);
+    expect(new URL(page.url()).pathname).toBe("/tickets");
+    const sheet = page.getByRole("dialog");
     await expect
       .poll(() =>
-        page.evaluate(() => {
-          const active = document.activeElement;
-          return active !== null && active !== document.body && active.closest("#answer") !== null;
-        }),
+        sheet
+          .getByRole("tab", { name: homeJson.sheet.tabs.question })
+          .getAttribute("aria-selected"),
       )
-      .toBe(true);
+      .toBe("true");
+    expect(await list.isVisible()).toBe(true);
 
-    await backLink(page, runJson.backTo.tickets).click();
-    await page.waitForURL((url) => url.pathname === "/tickets");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+    await expect.poll(() => page.url()).toBe(urlBefore);
     await panel.getByRole("heading", { name: `Ticket ${key}`, exact: true }).waitFor();
-
-    expect(page.url()).toBe(urlBefore);
     await expect.poll(() => listScrollTop(page, key)).toBe(before);
+    expect(await answer.evaluate((node) => node === document.activeElement)).toBe(true);
     expect(await documentKept(page)).toBe(true);
   });
 
-  it("Dashboard 시트에서 간 런 상세의 ‹ 는 Dashboard 로 돌아간다", async (context) => {
+  it("Dashboard 시트에서 간 런 상세는 레일에서 Dashboard 를 고르고 ‹ 는 Dashboard 로 돌아간다(GAN-123 C6)", async (context) => {
     const page = await newPage(context, { width: 1280, height: 900 });
     await open(page, `/?ws=${workspaceId}`);
     await markDocument(page);
@@ -196,6 +198,8 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
       .getByRole("link", { name: homeJson.sheet.runDetail, exact: true })
       .click();
     await page.waitForURL((url) => url.pathname === `/runs/${shownRun}`);
+    await backLink(page, runJson.backTo.dashboard).waitFor();
+    await expect.poll(() => railCurrentPath(page), { timeout: SETTLE_MS }).toBe("/");
 
     await backLink(page, runJson.backTo.dashboard).click();
     await page.waitForURL((url) => url.pathname === "/");
@@ -204,9 +208,12 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
     expect(await documentKept(page)).toBe(true);
   });
 
-  it("주소를 바로 연 런 상세의 ‹ 는 Runs 로 간다", async (context) => {
+  it("주소를 바로 연 런 상세는 레일에서 Runs 를 고르고 16px 아이콘 ‹ 는 Runs 로 간다(GAN-123 C6)", async (context) => {
     const page = await newPage(context, { width: 1280, height: 900 });
     await open(page, `/runs/${questionRun}?ws=${workspaceId}`);
+    expect(await railCurrentPath(page)).toBe("/runs");
+    const icon = await backLink(page, runJson.backTo.runs).locator("svg").boundingBox();
+    expect({ width: icon?.width, height: icon?.height }).toEqual({ width: 16, height: 16 });
 
     await backLink(page, runJson.backTo.runs).click();
     await page.waitForURL((url) => url.pathname === "/runs");
@@ -219,8 +226,11 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
     await open(page, `/tickets?ws=${workspaceId}&sel=${ticketSel(questionKey)}`);
     await page
       .getByRole("region", { name: ticketsJson.panel.label })
-      .getByRole("button", { name: ticketsJson.panel.openRun })
+      .getByRole("button", { name: ticketsJson.panel.answer })
       .click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("tab", { name: homeJson.sheet.tabs.run, exact: true }).click();
+    await sheet.getByRole("link", { name: homeJson.sheet.runDetail, exact: true }).click();
     await backLink(page, runJson.backTo.tickets).waitFor();
 
     await page.reload();
@@ -253,17 +263,21 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
 
       const rowId = `project-${connection}-${trackerProject}`;
       expect(decodeURIComponent(new URL(page.url()).hash)).toBe(`#${rowId}`);
+      await page.locator(`[id="${rowId}"]`).waitFor();
+      await expect.poll(() => scrollSettled(page, rowId), { timeout: SETTLE_MS }).toBe(true);
       await expect
-        .poll(() =>
-          page.evaluate((id) => {
-            const row = document.getElementById(id);
-            if (row === null) return false;
-            const box = row.getBoundingClientRect();
-            const x = box.left + box.width / 2;
-            return [box.top + 2, box.bottom - 2].every((y) =>
-              row.contains(document.elementFromPoint(x, y)),
-            );
-          }, rowId),
+        .poll(
+          () =>
+            page.evaluate((id) => {
+              const row = document.getElementById(id);
+              if (row === null) return false;
+              const box = row.getBoundingClientRect();
+              const x = box.left + box.width / 2;
+              return [box.top + 2, box.bottom - 2].every((y) =>
+                row.contains(document.elementFromPoint(x, y)),
+              );
+            }, rowId),
+          { timeout: SETTLE_MS },
         )
         .toBe(true);
       await browserContext.close();
@@ -286,6 +300,29 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
 
 function backLink(page: Page, name: string) {
   return page.getByRole("link", { name, exact: true }).first();
+}
+
+function scrollSettled(page: Page, id: string): Promise<boolean> {
+  return page.evaluate(async (rowId) => {
+    const row = document.getElementById(rowId);
+    if (row === null) return false;
+    const read = () => {
+      const tops: number[] = [row.getBoundingClientRect().top];
+      for (let node = row.parentElement; node !== null; node = node.parentElement) {
+        tops.push(node.scrollTop);
+      }
+      return tops.join(",");
+    };
+    const before = read();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return read() === before;
+  }, id);
+}
+
+function railCurrentPath(page: Page): Promise<string> {
+  return page
+    .locator('nav a[aria-current="page"]')
+    .evaluate((link) => new URL(link.getAttribute("href") ?? "", location.href).pathname);
 }
 
 function ticketSel(key: string): string {

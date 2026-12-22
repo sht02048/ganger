@@ -7,17 +7,19 @@ import {
   SettingsRow,
   Switch,
   TextLink,
+  type SaveState,
 } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { serverVersionDiffers } from "@ganger/app/updates/view";
 import type { UpdateAction, UpdateView } from "@ganger/app/updates/view";
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslations } from "use-intl";
 import { LabeledTime } from "../format/labeled-time";
 import { particlesOf } from "../format/particles";
 import { useTime } from "../format/time";
 import { PRODUCT_VERSION } from "../identity/identity";
 import { useDesktopUpdates } from "../shell/desktop-updates";
+import { SaveStatusText } from "./save-status-text";
 
 export function UpdatesRows() {
   const updates = useDesktopUpdates();
@@ -70,6 +72,9 @@ export function DesktopUpdates({
   const autoSwitchId = useId();
   const checking = view.check.kind === "checking" || view.check.kind === "downloading";
   const ready = view.check.kind === "ready";
+  const [wantedAuto, setWantedAuto] = useState<boolean | null>(null);
+  const autoStatus: SaveState =
+    wantedAuto === null ? "idle" : wantedAuto === view.autoUpdate ? "saved" : "saving";
   return (
     <>
       <SettingsRow
@@ -90,13 +95,10 @@ export function DesktopUpdates({
         control={
           view.check.kind === "unavailable" ? undefined : (
             <Button
-              aria-disabled={checking}
-              aria-busy={checking}
-              onClick={() => {
-                if (!checking) act("check-now");
-              }}
+              busy={{ active: checking, label: t("checking") }}
+              onClick={() => act("check-now")}
             >
-              {view.check.kind === "checking" ? t("checking") : t("checkNow")}
+              {t("checkNow")}
             </Button>
           )
         }
@@ -115,9 +117,13 @@ export function DesktopUpdates({
             aria-labelledby={autoId}
             checked={view.autoUpdate}
             disabled={view.check.kind === "unavailable"}
-            onCheckedChange={(checked) => act(checked ? "auto-on" : "auto-off")}
+            onCheckedChange={(checked) => {
+              setWantedAuto(checked);
+              act(checked ? "auto-on" : "auto-off");
+            }}
           />
         }
+        status={<SaveStatusText status={autoStatus} />}
       />
     </>
   );
@@ -130,16 +136,34 @@ function VersionLine({ view }: { view: UpdateView }) {
   return t("differs", { app: view.appVersion, server: view.server.version });
 }
 
+const AGO_REFRESH_MS = 60_000;
+
+export function useAgoMs(at: string | null): number | null {
+  const [agoMs, setAgoMs] = useState<number | null>(null);
+  useEffect(() => {
+    if (at === null) {
+      setAgoMs(null);
+      return undefined;
+    }
+    const measure = () => setAgoMs(Math.max(0, Date.now() - new Date(at).getTime()));
+    measure();
+    const timer = setInterval(measure, AGO_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [at]);
+  return agoMs;
+}
+
 function CheckLine({ view }: { view: UpdateView }) {
   const t = useTranslations("settings.updates");
   const time = useTime();
   const at = view.lastCheckedAt;
+  const agoMs = useAgoMs(at);
   const when =
     at === null ? (
       t("never")
     ) : (
       <LabeledTime dateTime={at} label={t("checkedLabel")}>
-        {time.ago(at, Math.max(0, Date.now() - new Date(at).getTime()))}
+        {agoMs === null ? "" : time.ago(at, agoMs)}
       </LabeledTime>
     );
   const check = view.check;

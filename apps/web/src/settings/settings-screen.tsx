@@ -13,6 +13,7 @@ import {
   Text,
   showToast,
   textStyles,
+  useExpandOpen,
 } from "@ganger/ui";
 import { size, space } from "@ganger/ui/tokens.stylex";
 import {
@@ -20,17 +21,17 @@ import {
   use,
   useEffect,
   useId,
+  useRef,
   useState,
   type FocusEvent,
   type ReactNode,
 } from "react";
 import { useTranslations } from "use-intl";
-import { LabeledTime } from "../format/labeled-time";
 import { useTime } from "../format/time";
 import { isPushCheck, prerequisiteHint, summarizePushChecks } from "@ganger/app/prerequisites";
 import { usePrerequisiteName } from "../labels";
 import { PushProblems } from "../push-check";
-import { browserClipboard, copyText } from "./clipboard";
+import { CopyButton } from "./copy-button";
 import { DEFAULT_ORCA_PATH } from "@ganger/runner-orca/config";
 import { shellQuote } from "../onboarding/model";
 import { useStatusName } from "../status";
@@ -112,16 +113,50 @@ export interface ProjectDetailActions extends SettingsActions {
   saveMergedState: (input: ProjectRef & { stateId: string | null }) => Promise<ActionResult>;
 }
 
-export const ReportUnsavedContext = createContext<(formId: string, unsaved: boolean) => void>(
-  () => {},
-);
+export interface UnsavedBlock {
+  reason: string;
+  field: () => HTMLElement | null;
+}
 
-export function useReportUnsaved(unsaved: boolean): void {
+export interface UnsavedHandlers {
+  save?: () => Promise<boolean>;
+  discard?: () => void;
+  label?: () => string | null;
+  blocked?: () => UnsavedBlock | null;
+}
+
+export type ReportUnsaved = (formId: string, unsaved: boolean, handlers?: UnsavedHandlers) => void;
+
+export const ReportUnsavedContext = createContext<ReportUnsaved>(() => {});
+
+export interface UnsavedDetails {
+  label?: string;
+  blocked?: UnsavedBlock | null;
+}
+
+export function useReportUnsaved(
+  unsaved: boolean,
+  save?: () => Promise<boolean>,
+  discard?: () => void,
+  details?: UnsavedDetails,
+): void {
   const report = use(ReportUnsavedContext);
+  const shown = useExpandOpen();
   const formId = useId();
+  const latest = useRef({ save, discard, details });
   useEffect(() => {
-    report(formId, unsaved);
-  }, [report, formId, unsaved]);
+    latest.current = { save, discard, details };
+  });
+  const canSave = save !== undefined;
+  const holding = unsaved && shown;
+  useEffect(() => {
+    report(formId, holding, {
+      ...(canSave ? { save: () => latest.current.save?.() ?? Promise.resolve(false) } : {}),
+      discard: () => latest.current.discard?.(),
+      label: () => latest.current.details?.label ?? null,
+      blocked: () => latest.current.details?.blocked ?? null,
+    });
+  }, [report, formId, holding, canSave]);
   useEffect(() => () => report(formId, false), [report, formId]);
 }
 
@@ -164,16 +199,27 @@ export type SubmitState =
   | { kind: "sending" }
   | { kind: "failed"; reason: string };
 
+export const SuccessToastContext = createContext<(message: string) => void>(showToast);
+
+export function useSuccessToast(): (message: string) => void {
+  return use(SuccessToastContext);
+}
+
 export function useSubmit() {
   const [state, setState] = useState<SubmitState>({ kind: "idle" });
-  const run = (action: () => Promise<ActionResult>, success: string, onSuccess?: () => void) => {
+  const toast = useSuccessToast();
+  const run = (
+    action: () => Promise<ActionResult>,
+    success: string | null,
+    onSuccess?: () => void,
+  ) => {
     if (state.kind === "sending") return;
     setState({ kind: "sending" });
     action().then(
       (result) => {
         if (result.ok) {
           setState({ kind: "idle" });
-          showToast(success);
+          if (success !== null) toast(success);
           onSuccess?.();
         } else {
           setState({ kind: "failed", reason: result.reason });
@@ -238,6 +284,7 @@ function useValidateAfterBlur() {
   };
   return {
     isTouched: (inputName: string) => touched.has(inputName),
+    reset: () => setTouched(new Set()),
     touch,
     touchBlurredInput: (event: FocusEvent<HTMLFormElement>) => {
       const target = event.target;
@@ -290,6 +337,7 @@ export function RunnerForm({
   onDone,
   onClose,
   hints = "description",
+  fill = false,
 }: {
   runner: EditableRunner | null;
   actions: SettingsActions;
@@ -298,12 +346,15 @@ export function RunnerForm({
   onDone?: () => void;
   onClose?: () => void;
   hints?: "description" | "info";
+  fill?: boolean;
 }) {
   const t = useTranslations("settings");
   const hint = (label: string, text: string): { description?: string; info?: ReactNode } =>
     hints === "info"
       ? { info: <InfoTip label={t("infoLabel", { label })} content={text} /> }
       : { description: text };
+  const isNew = runner === null;
+  const findsOrca = direct && isNew;
   const blankOrcaPath = direct ? DEFAULT_ORCA_PATH : "";
   const [name, setName] = useState(runner?.name ?? "");
   const [nameEdited, setNameEdited] = useState(false);
@@ -311,13 +362,12 @@ export function RunnerForm({
   const [orcaPath, setOrcaPath] = useState(runner?.orcaPath ?? blankOrcaPath);
   const [capacity, setCapacity] = useState(String(runner?.capacity ?? 1));
   const submit = useSubmit();
-  const isNew = runner === null;
   const capacityValue = parseWholeNumber(capacity);
   const capacityOk = capacityValue !== null && capacityValue >= 1 && capacityValue <= 100;
   const ready =
     name.trim() !== "" &&
     sshTarget.trim() !== "" &&
-    (direct || orcaPath.trim() !== "") &&
+    (findsOrca || orcaPath.trim() !== "") &&
     capacityOk;
   const validation = useValidateAfterBlur();
   useReportUnsaved(
@@ -389,10 +439,10 @@ export function RunnerForm({
   const orcaPathField = (
     <Field
       label={t("runners.orcaPath")}
-      error={direct ? undefined : required("orcaPath", orcaPath)}
+      error={findsOrca ? undefined : required("orcaPath", orcaPath)}
       {...hint(
         t("runners.orcaPath"),
-        direct ? t("runners.direct.orcaPathDescription") : t("runners.orcaPathDescription"),
+        findsOrca ? t("runners.direct.orcaPathDescription") : t("runners.orcaPathDescription"),
       )}
     >
       <Input name="orcaPath" value={orcaPath} onValueChange={setOrcaPath} autoComplete="off" mono />
@@ -400,7 +450,7 @@ export function RunnerForm({
   );
   return (
     <form
-      {...stylex.props(styles.form)}
+      {...stylex.props(styles.form, fill && styles.formFill)}
       onBlur={validation.touchBlurredInput}
       onKeyDown={(event) => {
         if (event.key === "Escape" && onClose !== undefined) {
@@ -430,6 +480,7 @@ export function RunnerForm({
             setSshTarget("");
             setOrcaPath(blankOrcaPath);
             setCapacity("1");
+            validation.reset();
           },
         );
       }}
@@ -455,20 +506,19 @@ export function RunnerForm({
         </>
       )}
       <SubmitError state={submit.state} />
-      <div {...stylex.props(styles.formActions, onClose !== undefined && styles.formActionsEnd)}>
-        {onClose === undefined ? null : (
-          <Button variant="ghost" onClick={onClose}>
-            {t("close")}
-          </Button>
+      <div
+        {...stylex.props(
+          styles.formActions,
+          (onClose !== undefined || direct) && styles.formActionsEnd,
         )}
-        <Button variant={primary ? "primary" : "secondary"} type="submit" disabled={submit.sending}>
-          {submit.sending
-            ? t("saving")
-            : isNew
-              ? direct
-                ? t("runners.direct.submit")
-                : t("runners.add")
-              : t("runners.save")}
+      >
+        {onClose === undefined ? null : <Button onClick={onClose}>{t("close")}</Button>}
+        <Button
+          variant={primary ? "primary" : "secondary"}
+          type="submit"
+          busy={{ active: submit.sending, label: t("saving") }}
+        >
+          {isNew ? (direct ? t("runners.direct.submit") : t("runners.add")) : t("runners.save")}
         </Button>
       </div>
     </form>
@@ -479,11 +529,6 @@ function SshCheckCommand({ sshTarget }: { sshTarget: string }) {
   const t = useTranslations("settings.runners.direct");
   const empty = sshTarget === "";
   const command = sshCheckCommand(empty ? t("targetPlaceholder") : sshTarget);
-  const copy = () => {
-    void copyText(command, browserClipboard()).then((copied) =>
-      showToast(copied ? t("copied") : t("copyFailed")),
-    );
-  };
   return (
     <PanelBlock title={t("tryFirst")}>
       <div {...stylex.props(styles.snippet)}>
@@ -491,9 +536,14 @@ function SshCheckCommand({ sshTarget }: { sshTarget: string }) {
           {command}
         </CodeBlock>
         <Actions>
-          <Button variant="ghost" disabled={empty} onClick={copy}>
+          <CopyButton
+            value={command}
+            copied={t("copied")}
+            failed={t("copyFailed")}
+            disabled={empty}
+          >
             {t("copy")}
-          </Button>
+          </CopyButton>
         </Actions>
       </div>
     </PanelBlock>
@@ -528,12 +578,12 @@ export function RunnerCheck({
         </span>
         <Button
           variant={primary ? "primary" : "secondary"}
-          disabled={checking}
+          busy={{ active: checking, label: t("checking") }}
           onClick={() =>
             submit.run(() => actions.recheckRunner({ id: runner.id }), t("checkRequested"))
           }
         >
-          {checking ? t("checking") : t("recheck")}
+          {t("recheck")}
         </Button>
       </div>
       <SubmitError state={submit.state} />
@@ -598,9 +648,9 @@ function CheckResult({
             </DividedList>
           )}
           <Text variant="meta">
-            <LabeledTime dateTime={check.completedAt} label={t("checkedLabel")}>
-              {ago(check.completedAt, check.completedAgoMs)}
-            </LabeledTime>
+            <time dateTime={check.completedAt}>
+              {t("lastChecked", { time: ago(check.completedAt, check.completedAgoMs) })}
+            </time>
           </Text>
         </div>
       );
@@ -636,26 +686,29 @@ function Prerequisite({ prerequisite }: { prerequisite: PrerequisiteView }) {
       : null;
   return (
     <DividedItem tight>
-      <span {...stylex.props(styles.inline)}>
-        <Text variant="ui" tone="strong">
-          {prerequisiteName(prerequisite)}
-        </Text>
-        {broken ? (
-          <Text variant="ui" tone="problem">
-            {t("unsatisfied")}
+      {push === null ? (
+        <span {...stylex.props(styles.inline)}>
+          <Text variant="ui" tone="strong">
+            {prerequisiteName(prerequisite)}
           </Text>
-        ) : (
-          <Text variant="meta">
-            {prerequisite.satisfied === null ? t("unknown") : t("satisfied")}
-          </Text>
-        )}
-      </span>
-      {broken && hint !== null ? (
+          {broken ? (
+            <Text variant="ui" tone="problem">
+              {t("unsatisfied")}
+            </Text>
+          ) : (
+            <Text variant="meta">
+              {prerequisite.satisfied === null ? t("unknown") : t("satisfied")}
+            </Text>
+          )}
+        </span>
+      ) : (
+        <PushProblems summary={push} inline />
+      )}
+      {broken && hint !== null && push === null ? (
         <Text variant="meta" mono>
           {hint}
         </Text>
       ) : null}
-      {push === null ? null : <PushProblems summary={push} />}
       {broken && prerequisite.blocksAssignment ? (
         <div {...stylex.props(styles.fix)}>
           <Text variant="ui" as="p" tone="problem">
@@ -683,6 +736,7 @@ const styles = stylex.create({
   formActionsEnd: { justifyContent: "flex-end" },
   titleCell: { display: "flex", flexDirection: "column", gap: space.px2, minWidth: 0 },
   form: { display: "flex", flexDirection: "column", gap: space.s4, maxWidth: size.formWidth },
+  formFill: { maxWidth: "none" },
   fieldRow: {
     display: "grid",
     gridTemplateColumns: `repeat(auto-fit, minmax(${size.fieldMinWidth}, 1fr))`,
