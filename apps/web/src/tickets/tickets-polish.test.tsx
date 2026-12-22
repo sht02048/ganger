@@ -6,6 +6,7 @@ import { renderWithMessages } from "../testing/render";
 import { AssignForm, AUTO_RUNNER, runnerRowsFor } from "./assign-dialog";
 import { loadTicketsPage } from "@ganger/app/tickets/load";
 import { groupTickets } from "@ganger/app/tickets/groups";
+import { ticketId } from "@ganger/app/tickets/merge";
 import { countByFilter } from "@ganger/app/tickets/model";
 import type {
   RunnerChoice,
@@ -264,6 +265,24 @@ describe("하위 티켓 줄(GAN-124 D11)", () => {
     const button = /<button[\s\S]*?<\/button>/.exec(linked)?.[0] ?? "";
     expect(text(button)).toBe("ACME-2 linked");
     expect(linked.indexOf("PR #1")).toBeLessThan(linked.indexOf("Succeeded"));
+  });
+});
+
+describe("범위 밖 상위 이슈 패널(GAN-124 D11)", () => {
+  it("상위 이슈를 읽지 못해도 할당할 수 있는 하위가 있으면 한 번에 할당 버튼을 둔다", async () => {
+    const page = await loaded();
+    const ref = {
+      key: "EPIC-1",
+      title: "범위 밖 상위",
+      url: null,
+      state: { name: "Todo", category: "unstarted" as const },
+    };
+    const grouped = change(page, "ACME-6", (ticket) => ({ ...ticket, ancestors: [ref] }));
+    const child = grouped.tickets.find((ticket) => ticket.key === "ACME-6");
+    const panel = panelOf(
+      render(grouped, { selectedId: ticketId(child?.connection ?? "", "EPIC-1") }),
+    );
+    expect(buttonsOf(panel).join(" ")).toContain("하위 1개 할당");
   });
 });
 

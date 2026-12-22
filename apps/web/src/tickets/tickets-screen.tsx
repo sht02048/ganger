@@ -1116,7 +1116,11 @@ function ParentIssuePanel({
           {...(rootTicket === null ? { subtitle: t("outOfScope") } : {})}
         />
       </div>
-      {rootTicket === null ? null : (
+      {rootTicket === null ? (
+        <Actions>
+          <BulkAssignButton group={group} onBulkAssign={onBulkAssign} />
+        </Actions>
+      ) : (
         <>
           <PanelSection
             title={t("childrenTitle")}
