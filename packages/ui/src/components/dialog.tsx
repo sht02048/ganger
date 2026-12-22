@@ -130,7 +130,7 @@ export function Dialog({
             wide && styles.contentWide,
             anchorTop && styles.contentAnchored,
             anchorTop && scrollBody && styles.contentAnchoredFits,
-            steadyActions && styles.contentSteady,
+            steadyActions && scrollBody && styles.contentSteady,
           )}
         >
           <div {...stylex.props(styles.head)}>

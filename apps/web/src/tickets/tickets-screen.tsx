@@ -307,11 +307,13 @@ function TicketsList({
   const narrowing = `${filter}\u0000${query}`;
   const [expansionNarrowing, setExpansionNarrowing] = useState(narrowing);
   const [clearedId, setClearedId] = useState<string | null>(null);
+  const [assignedId, setAssignedId] = useState<string | null>(null);
   if (expansionNarrowing !== narrowing) {
     setExpansionNarrowing(narrowing);
     setExpansion(new Map());
     setPanelPickedId(null);
     setClearedId(null);
+    setAssignedId(null);
   }
   if (clearedId !== null && selectedId !== undefined && selectedId !== clearedId) {
     setClearedId(null);
@@ -400,7 +402,6 @@ function TicketsList({
   const tabbableId = renderedRows.some((row) => row.id === effectiveId)
     ? effectiveId
     : renderedRows.find(isSelectableRow)?.id;
-  const [assignedId, setAssignedId] = useState<string | null>(null);
   const [relationPickedId, setRelationPickedId] = useState<string | null>(null);
   const pendingRowFocus = useRef<string | null>(null);
   const onShowInProgress =
@@ -439,6 +440,7 @@ function TicketsList({
     onSelect(next.id);
   };
   const selectFromList = (id: string) => {
+    pendingRowFocus.current = null;
     setPanelPickedId(null);
     onSelect(id);
   };
