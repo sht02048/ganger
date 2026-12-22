@@ -23,6 +23,7 @@ import {
   changeRunState,
   completeAgentMessage,
   listRunAgentMessages,
+  listRuns,
   listRunQuestions,
   migrate,
   openDatabase,
@@ -47,7 +48,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFailed } f
 import domain from "../../apps/web/messages/ko/domain.json" with { type: "json" };
 import question from "../../apps/web/messages/ko/question.json" with { type: "json" };
 import run from "../../apps/web/messages/ko/run.json" with { type: "json" };
-import { connection, fakeKind, trackerProject, workspaceId } from "./browser/fixtures.js";
+import tickets from "../../apps/web/messages/ko/tickets.json" with { type: "json" };
+import {
+  EXTRA_TRACKER_TICKETS,
+  connection,
+  extraTrackerTicketsEnv,
+  fakeKind,
+  trackerProject,
+  workspaceId,
+} from "./browser/fixtures.js";
 import { waitForScreenQuerySettled } from "./query-settled.js";
 import { startWebServer } from "./web-server.js";
 
@@ -105,6 +114,7 @@ beforeAll(async () => {
 
   process.env["DATABASE_PATH"] = dbPath;
   process.env["ENCRYPTION_KEY"] = Buffer.from(encryptionKey).toString("base64");
+  process.env[EXTRA_TRACKER_TICKETS] = extraTrackerTicketsEnv([{ key: "ACME-48" }]);
   ({ server: web, baseUrl } = await startWebServer({
     plugins: [fakeAdapters],
     cacheDir: join(dir, "vite-cache"),
@@ -119,6 +129,7 @@ afterAll(async () => {
   db?.$client.close();
   delete process.env["DATABASE_PATH"];
   delete process.env["ENCRYPTION_KEY"];
+  delete process.env[EXTRA_TRACKER_TICKETS];
   if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -424,7 +435,7 @@ describe("Run 상세 띠와 보내기 카드 자리(브라우저, GAN-138)", () 
     },
   );
 
-  it("Failed 띠 오른쪽에 다시 맡기기 주 버튼이 재개하기 자리에 있고 Tickets 패널로 간다(J2)", async () => {
+  it("Failed 띠 오른쪽 재개하기 자리에 처음부터 다시 맡기기 주 버튼이 있고, 그 자리에서 연 할당 대화상자의 할당하기 한 번으로 새 런이 생긴다(J2, GAN-144 Q2·Q3·Q4)", async () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await open(pausedRun);
     const pausedBand = page.getByRole("region", {
@@ -435,12 +446,13 @@ describe("Run 상세 띠와 보내기 카드 자리(브라우저, GAN-138)", () 
     const resumeInset = (await contentRight(pausedBand)) - resume.right;
 
     await open(failedRun);
-    const title = run.failedBand.title
-      .replace("{cause}", domain.agentResult["reported-failure"])
-      .replace("{next}", domain.runNextStep.body.failed);
+    const title = run.failedBand.title.replace("{cause}", domain.agentResult["reported-failure"]);
     const band = page.getByRole("region", { name: title, exact: true });
-    const retry = band.getByRole("link", { name: run.failedBand.retry, exact: true });
+    const retry = band.getByRole("button", { name: run.failedRun.retry, exact: true });
+    await expect.poll(() => retry.getAttribute("aria-busy")).not.toBe("true");
     expect(await retry.getAttribute("data-variant")).toBe("primary");
+    expect(await page.locator('main [data-variant="primary"]').count()).toBe(1);
+    expect(await band.getByRole("link").count()).toBe(0);
     const retryBox = await box(retry);
     const heading = await box(band.getByRole("heading", { name: title }));
     expect(Math.abs((await contentRight(band)) - retryBox.right - resumeInset)).toBeLessThanOrEqual(
@@ -449,11 +461,34 @@ describe("Run 상세 띠와 보내기 카드 자리(브라우저, GAN-138)", () 
     expect(retryBox.bottom).toBeGreaterThan(heading.top);
     expect(retryBox.top).toBeLessThan(heading.bottom + 48);
 
+    const path = new URL(page.url()).pathname;
     await retry.click();
-    await page.waitForURL(/\/tickets\?/);
-    const url = new URL(page.url());
-    expect(url.searchParams.get("ws")).toContain(workspaceId);
-    expect(url.searchParams.get("sel")).toContain("ACME-48");
+    const dialog = page.getByRole("dialog", {
+      name: tickets.assign.title.replace("{key}", "ACME-48"),
+    });
+    await dialog.waitFor();
+    expect(new URL(page.url()).pathname).toBe(path);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    await expect.poll(() => retry.evaluate((node) => node === document.activeElement)).toBe(true);
+
+    const before = runsOfTicket("ACME-48");
+    await retry.click();
+    await dialog.getByRole("button", { name: tickets.assign.submit, exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    await expect.poll(() => runsOfTicket("ACME-48")).toBe(before + 1);
+    expect(new URL(page.url()).pathname).toBe(path);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const active = document.activeElement;
+          return active !== null && active !== document.body && active.isConnected;
+        }),
+      )
+      .toBe(true);
+    expect(await page.evaluate(() => document.activeElement?.matches(":focus-visible"))).toBe(
+      false,
+    );
   });
 
   it("Permission 거절 버튼은 이유가 비면 이유 없이 거절하기, 채우면 거절하기다(J4)", async () => {
@@ -486,6 +521,10 @@ async function box(
     const rect = node.getBoundingClientRect();
     return { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left };
   });
+}
+
+function runsOfTicket(key: string): number {
+  return listRuns(db, { ticket: { connection, key: toTicketKey(key) } }).length;
 }
 
 async function open(runId: RunId): Promise<void> {
