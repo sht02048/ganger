@@ -1728,6 +1728,80 @@ describe("「런」 탭의 지나온 일(GAN-44)", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it("보고 없이 끝난 런은 끝 사건 아래에 '터미널 끝부분 보기 ›' 링크가 있고 런 상세의 로그 탭으로 간다(GAN-125 E3)", async () => {
+    const stopped: HomeRun = {
+      ...baseRun("run-stopped", "ACME-42"),
+      state: "ended",
+      agentResult: "ended-without-report",
+      prState: "none",
+      prReadError: null,
+      summary: "failed",
+      todoCleared: null,
+      endedAt: TIMELINE_NOW,
+      endedAgoMs: 60_000,
+    };
+    draw(
+      { ...loadSeededPage(), attention: [{ kind: "run", run: stopped }], endedRecently: [stopped] },
+      {
+        onLoadTimeline: () =>
+          Promise.resolve({
+            now: TIMELINE_NOW,
+            events: [
+              {
+                kind: "ended",
+                agentResult: "ended-without-report",
+                outcome: "failed",
+                report: null,
+                at: iso(30),
+              },
+            ],
+          }),
+      },
+    );
+    await openSummary(stopped.id);
+    const ended = runPanel().querySelector('[data-event="failed"]');
+    expect(ended?.textContent).toContain(timeline.ended["ended-without-report"]);
+    const link = ended?.querySelector<HTMLAnchorElement>("[data-log-tail-link] a");
+    expect(link?.textContent).toBe(`${timeline.logTail} ›`);
+    expect(link?.querySelector('[aria-hidden="true"]')?.textContent).toBe(" ›");
+    expect(link?.hasAttribute("data-standalone")).toBe(true);
+    expect(link?.getAttribute("href")).toMatch(/^\/runs\/run-stopped\?ws=ws-commerce#log$/);
+  });
+
+  it("보고를 남기고 실패한 런에는 터미널 링크를 두지 않는다(GAN-125 E3)", async () => {
+    const failed: HomeRun = {
+      ...baseRun("run-reported", "ACME-43"),
+      state: "ended",
+      agentResult: "reported-failure",
+      prState: "none",
+      prReadError: null,
+      summary: "failed",
+      todoCleared: null,
+      endedAt: TIMELINE_NOW,
+      endedAgoMs: 60_000,
+    };
+    draw(
+      { ...loadSeededPage(), attention: [{ kind: "run", run: failed }], endedRecently: [failed] },
+      {
+        onLoadTimeline: () =>
+          Promise.resolve({
+            now: TIMELINE_NOW,
+            events: [
+              {
+                kind: "ended",
+                agentResult: "reported-failure",
+                outcome: "failed",
+                report: "시험이 깨졌어요.",
+                at: iso(30),
+              },
+            ],
+          }),
+      },
+    );
+    await openSummary(failed.id);
+    expect(runPanel().querySelector("[data-log-tail-link]")).toBeNull();
+  });
+
   it("Failed 런은 「런」 탭 아래에 「Tickets에서 다시 맡기기」와 「확인했어요」가 그대로 있다", async () => {
     const failed: HomeRun = {
       ...baseRun("run-failed", "ACME-41"),

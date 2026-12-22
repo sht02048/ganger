@@ -132,7 +132,7 @@ function RunnersRoute() {
             manualForm={<RunnerForm runner={null} actions={addActions} primary={false} direct />}
             direct={direct}
             onOpenRunner={select}
-            primary={false}
+            primary
           />
         }
         renderGuard={(guard) => <NavigationGuard {...guard} />}

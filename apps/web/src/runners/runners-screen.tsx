@@ -37,14 +37,14 @@ import {
   UsageBar,
   UsageMeter,
 } from "@ganger/ui";
-import type { CheckResultState, LoadMeterItem } from "@ganger/ui";
+import type { CapacityTone, CheckResultState, LoadMeterItem } from "@ganger/ui";
 import { USAGE_HIGH_PERCENT } from "@ganger/core";
 import type { PrerequisiteFailureKind } from "@ganger/core";
 import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { useLocale, useTranslations } from "use-intl";
-import { LabeledTime } from "../format/labeled-time";
+import { LabeledDuration, LabeledTime } from "../format/labeled-time";
 import { useTime } from "../format/time";
 import { usePrerequisiteName, useUsageNames } from "../labels";
 import { useCheckingText } from "../push-check";
@@ -153,8 +153,8 @@ export function RunnersScreen({
             actions={
               <a
                 href={addRunnerHref(ws)}
-                data-variant="primary"
-                {...stylex.props(...buttonStyles("primary"))}
+                data-variant={adding ? "secondary" : "primary"}
+                {...stylex.props(...buttonStyles(adding ? "secondary" : "primary"))}
               >
                 {t("add")}
               </a>
@@ -195,12 +195,7 @@ export function RunnersScreen({
           panel={
             <section aria-label={adding ? t("add") : t("panel.label")}>
               {adding ? (
-                <DetailPanel>
-                  <div {...stylex.props(styles.setup)}>
-                    <Text variant="heading">{t("add")}</Text>
-                    {setup}
-                  </div>
-                </DetailPanel>
+                <AddRunnerPanel setup={setup} />
               ) : selected === undefined ? (
                 <DetailPanel>
                   {runners.length === 0 ? null : <Text variant="meta">{t("panel.empty")}</Text>}
@@ -222,6 +217,29 @@ export function RunnersScreen({
         />
       </ScreenLayout>
     </div>
+  );
+}
+
+function AddRunnerPanel({ setup }: { setup: ReactNode }) {
+  const t = useTranslations("runners");
+  const titleRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, []);
+  return (
+    <DetailPanel>
+      <div {...stylex.props(styles.setup)}>
+        <div
+          ref={titleRef}
+          tabIndex={-1}
+          data-add-runner-title=""
+          {...stylex.props(focusStyles.target)}
+        >
+          <Text variant="heading">{t("add")}</Text>
+        </div>
+        {setup}
+      </div>
+    </DetailPanel>
   );
 }
 
@@ -268,9 +286,11 @@ function RunnerRow({ runner }: { runner: RunnerView }) {
                   </span>
                 )}
               </span>
-              <Text variant="ui" {...(status === "online" ? {} : { tone: "problem" })} truncate>
-                <RowSentence runner={runner} />
-              </Text>
+              <span data-runner-sentence="">
+                <Text variant="ui" {...(status === "online" ? {} : { tone: "problem" })}>
+                  <RowSentence runner={runner} />
+                </Text>
+              </span>
             </>
           }
         />
@@ -287,26 +307,33 @@ function RunnerCapacity({ runner }: { runner: RunnerView }) {
       used={used}
       total={runner.capacity}
       label={t("capacityCellsLabel", { used, total: runner.capacity })}
-      tone={runnerRowStatus(runner) === "online" ? "progress" : "problem"}
+      tone={capacityTone(runner)}
     />
   );
+}
+
+function capacityTone(runner: RunnerView): CapacityTone {
+  return runnerRowStatus(runner) === "online" ? "progress" : "problem";
 }
 
 function RowSentence({ runner }: { runner: RunnerView }) {
   const t = useTranslations("runners.row");
   const { duration } = useTime();
   const free = Math.max(0, runner.capacity - runner.occupying.length);
+  const over = runner.occupying.length - runner.capacity;
   if (!runner.online)
     return runner.offlineMs === null
       ? t("offline")
       : t("offlineFor", { duration: duration(runner.offlineMs) });
   if (runner.assignmentBlocked) return t("assignmentBlocked");
   const capacity =
-    free > 0
-      ? t("free", { free })
-      : runner.queued.length === 0
-        ? t("full")
-        : t("fullWaiting", { count: runner.queued.length });
+    over > 0 && runner.capacity > 0
+      ? t("over", { count: over })
+      : free > 0
+        ? t("free", { free })
+        : runner.queued.length === 0
+          ? t("full")
+          : t("fullWaiting", { count: runner.queued.length });
   const pushBlocked = runner.pushBlockedProjects.length;
   return pushBlocked === 0 ? capacity : t("withPushBlocked", { capacity, count: pushBlocked });
 }
@@ -326,7 +353,6 @@ function RunnerPanel({
 }) {
   const t = useTranslations("runners.panel");
   const statusName = useStatusName();
-  const { ago } = useTime();
   const status = runnerRowStatus(runner);
   const recheck = useRecheck(runner.id, actions);
   const edit = useRunnerEdit();
@@ -365,13 +391,7 @@ function RunnerPanel({
           <StatusPill status={status}>{statusName(status)}</StatusPill>
           <span {...stylex.props(styles.statusTime)}>
             <Text variant="meta" numeric>
-              {runner.checked === null ? (
-                t("neverChecked")
-              ) : (
-                <LabeledTime dateTime={runner.checked.at} label={t("checkedLabel")}>
-                  {ago(runner.checked.at, runner.checked.agoMs)}
-                </LabeledTime>
-              )}
+              {runner.online ? <CheckedTime runner={runner} /> : <LastReached runner={runner} />}
             </Text>
           </span>
           {checkingText === null ? null : (
@@ -412,6 +432,33 @@ function RunnerPanel({
       {needsFix ? null : <CheckList runner={runner} target={target} />}
       <LeftWorktrees runner={runner} />
     </DetailPanel>
+  );
+}
+
+function CheckedTime({ runner }: { runner: RunnerView }) {
+  const t = useTranslations("runners.panel");
+  const { ago } = useTime();
+  if (runner.checked === null) return t("neverChecked");
+  return (
+    <LabeledTime dateTime={runner.checked.at} label={t("checkedLabel")}>
+      {ago(runner.checked.at, runner.checked.agoMs)}
+    </LabeledTime>
+  );
+}
+
+function LastReached({ runner }: { runner: RunnerView }) {
+  const t = useTranslations("runners.panel");
+  const { duration } = useTime();
+  return (
+    <span data-last-reached="">
+      {runner.offlineMs === null ? (
+        t("lastReachedUnknown")
+      ) : (
+        <LabeledDuration label={t("lastReachedLabel")}>
+          {t("lastReached", { duration: duration(runner.offlineMs) })}
+        </LabeledDuration>
+      )}
+    </span>
   );
 }
 
@@ -565,7 +612,18 @@ function FixCard({
       {chunks}
     </Text>
   );
-  const actions = <RecheckButton recheck={recheck} variant="primary" />;
+  const actions = (
+    <span {...stylex.props(styles.recheckLine)}>
+      <RecheckButton recheck={recheck} variant="primary" />
+      {runner.online ? null : (
+        <span data-check-attempt="">
+          <Text variant="meta" numeric>
+            <CheckedTime runner={runner} />
+          </Text>
+        </span>
+      )}
+    </span>
+  );
   if (target === null) {
     const cause = runner.online ? "assignmentBlocked" : "offline";
     return (
@@ -625,8 +683,9 @@ function CapacityRuns({ runner, ws }: { runner: RunnerView; ws: string | undefin
         used={used}
         total={runner.capacity}
         label={tRunners("capacityCellsLabel", { used, total: runner.capacity })}
+        tone={capacityTone(runner)}
       />
-      <TextLink href={runnerRunsHref(runnerRunsWorkspace(runner, ws), runner.id)}>
+      <TextLink standalone href={runnerRunsHref(runnerRunsWorkspace(runner, ws), runner.id)}>
         {t("viewRuns")}
       </TextLink>
       {runner.queued.length === 0 ? null : (
@@ -1121,6 +1180,12 @@ function runHref(workspaceId: string, runId: string): string {
 }
 
 const styles = stylex.create({
+  recheckLine: {
+    display: "inline-flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: space.s3,
+  },
   setup: { display: "flex", flexDirection: "column", gap: space.s4, minWidth: 0 },
   listColumn: { minWidth: 0 },
   rowHead: {

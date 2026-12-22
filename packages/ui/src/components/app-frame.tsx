@@ -180,12 +180,15 @@ export function RailLinkContent({ icon, name, issues, badge = "problem" }: RailL
   );
 }
 
-export function WorkspaceBadge({ name, initial }: { name: ReactNode; initial: string | null }) {
+export function WorkspaceBadge({ name, initial }: { name: ReactNode; initial: ReactNode }) {
   return (
     <>
       <span
         aria-hidden="true"
-        {...stylex.props(styles.avatar, initial === null && styles.avatarEmpty)}
+        {...stylex.props(
+          styles.avatar,
+          (initial === null || initial === undefined) && styles.avatarEmpty,
+        )}
       >
         {initial}
       </span>

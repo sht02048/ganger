@@ -200,9 +200,12 @@ describe("Runs 한 목록(GAN-43)", () => {
     const page = loadRunsBoard(db, undefined, now);
     const html = render(page);
     expect(html).toContain(`aria-label="${runsJson.views.label}"`);
-    const tabs = [...html.matchAll(/role="tab"[^>]*>([\s\S]*?)<\/button>/g)].map(([, inner]) =>
-      textOf(inner ?? ""),
-    );
+    const viewTabs = html.slice(html.indexOf(`aria-label="${runsJson.views.label}"`));
+    const tabs = [
+      ...viewTabs
+        .slice(0, viewTabs.indexOf("</div>"))
+        .matchAll(/role="tab"[^>]*>([\s\S]*?)<\/button>/g),
+    ].map(([, inner]) => textOf(inner ?? ""));
     expect(tabs).toEqual([
       `${runsJson.views.all} ${page.counts.all}`,
       `${runsJson.views.now} ${page.counts.now}`,
@@ -253,14 +256,15 @@ describe("Runs 한 목록(GAN-43)", () => {
   it("걸린 조건은 지울 수 있는 칩이고 Stats 의 Failed 조건도 칩이다", () => {
     const { db } = seedDatabase();
     const page = loadRunsBoard(db, undefined, now, {
-      conditions: { runner: "runner-a", agent: "codex", days: 7 },
+      conditions: { runner: "runner-a", agent: "codex", days: 14 },
       failedOnly: true,
     });
     const html = render(page);
     expect(html).toContain(`role="group" aria-label="${runsJson.conditions.label}"`);
     expect(html).toContain(">러너: runner-a<");
     expect(html).toContain('aria-label="러너: runner-a 조건 지우기"');
-    expect(html).toContain(">기간: 최근 7일<");
+    expect(html).not.toContain(">기간: 최근 14일<");
+    expect(html).not.toContain('data-condition="days"');
     expect(html).toContain(`>${runsJson.conditions.failed}<`);
     expect(html).toContain(`>${runsJson.conditions.clearAll}<`);
     expect(html).toContain(runsJson.list.emptyWithConditions);

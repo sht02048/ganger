@@ -633,6 +633,36 @@ export function useMotionMove(): (update: () => void) => void {
   );
 }
 
+export const CHANGE_FADE_FROM_OPACITY = 0.4;
+
+export interface ChangeFadeProps {
+  changeKey: string;
+  children: ReactNode;
+}
+
+export function ChangeFade({ changeKey, children }: ChangeFadeProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const shownKey = useRef(changeKey);
+  useLayoutEffect(() => {
+    if (shownKey.current === changeKey) return;
+    shownKey.current = changeKey;
+    const element = ref.current;
+    if (element === null || typeof element.animate !== "function") return;
+    element.animate(
+      { opacity: [CHANGE_FADE_FROM_OPACITY, 1] },
+      {
+        duration: motionTokenMs(motion.durationReducedFade),
+        easing: motionTokenEasing(motion.easeOut),
+      },
+    );
+  }, [changeKey]);
+  return (
+    <div ref={ref} data-change-fade="">
+      {children}
+    </div>
+  );
+}
+
 export interface MotionListProps<T> {
   items: readonly T[];
   getKey: (item: T) => string;

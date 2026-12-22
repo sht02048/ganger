@@ -54,7 +54,7 @@ import { useTime } from "../format/time";
 import { currentPrState } from "@ganger/app/runs/model";
 import { workspacePickerHeader } from "../shell/workspace-picker";
 import type { WorkspacePick } from "../shell/workspace-picker";
-import { runStatus, useStatusName } from "../status";
+import { runStatus, runStatusAwaiting, useStatusName } from "../status";
 import type {
   AssignInput,
   AssignResult,
@@ -951,8 +951,10 @@ function TicketRow({
   );
 }
 
-function runDisplayStatus(run: TicketRun): PillStatus {
-  return run.state !== "ended" && run.waitingOn !== null ? run.waitingOn : runStatus(run);
+export function runDisplayStatus(run: TicketRun): PillStatus {
+  return run.state === "ended"
+    ? runStatus(run)
+    : runStatusAwaiting(run, { kind: run.waitingOn, awaitsOperator: run.awaitsOperator });
 }
 
 function TicketRunCell({ ticket }: { ticket: TicketView }) {
@@ -1555,7 +1557,7 @@ function LastRunStatus({ run }: { run: TicketRun | undefined }) {
   const t = useTranslations("tickets");
   const statusName = useStatusName();
   if (run === undefined) return <Text variant="meta">{t("unassigned")}</Text>;
-  const status = runStatus(run);
+  const status = runDisplayStatus(run);
   return <StatusPill status={status}>{statusName(status)}</StatusPill>;
 }
 

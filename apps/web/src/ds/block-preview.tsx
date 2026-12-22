@@ -10,6 +10,7 @@ import {
   ArrowUpRightIcon,
   LinearMark,
   FlatViewIcon,
+  AllWorkspacesIcon,
   GroupedViewIcon,
   InfoIcon,
   PlusIcon,
@@ -36,6 +37,7 @@ import {
   ChecklistItem,
   ChevronDownIcon,
   Chip,
+  ChipSwatch,
   CloseIcon,
   CodeBlock,
   QrCode,
@@ -319,6 +321,8 @@ export function BlockSections() {
               <Chip strong>{t("chips.required")}</Chip>
               <Chip>{t("chips.optional")}</Chip>
               <Chip tone="accent">{t("chips.you")}</Chip>
+              <ChipSwatch tone="accent" />
+              <ChipSwatch />
               <Chip tone="accent">
                 <VisuallyHidden>{t("chips.youLabel")}</VisuallyHidden>
                 <span aria-hidden>{t("chips.remoteLogin")}</span>
@@ -1056,6 +1060,7 @@ export function BlockSections() {
               <MoreIcon />
               <GroupedViewIcon />
               <FlatViewIcon />
+              <AllWorkspacesIcon />
               <RunIcon />
               <QuestionIcon />
               <PullRequestIcon />
