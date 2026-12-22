@@ -203,12 +203,13 @@ describe("칩·링크·코드(티켓 0074)", () => {
     expect(renderToString(<PanelSection title="런">본문</PanelSection>)).not.toContain("<i>");
   });
 
-  it("BackLink 는 ‹ 만 보이고 돌아갈 곳을 이름으로 가진 링크다(0181)", () => {
+  it("BackLink 는 16px 왼쪽 꺾쇠 아이콘만 보이고 돌아갈 곳을 이름으로 가진 링크다(0181, GAN-123)", () => {
     const html = renderToString(
       <BackLink label="Tickets로 돌아가기" render={(props) => <a href="/runs" {...props} />} />,
     );
     expect(html).toMatch(/<a href="\/runs"[^>]*aria-label="Tickets로 돌아가기"/);
-    expect(html).toContain('<span aria-hidden="true">‹</span>');
+    expect(html).toMatch(/<svg[^>]*width="16" height="16"[^>]*class="lucide lucide-chevron-left"/);
+    expect(html).not.toContain("‹");
   });
 
   it("ExternalIconLink 는 이름을 가진 새 탭 링크다(0164)", () => {
