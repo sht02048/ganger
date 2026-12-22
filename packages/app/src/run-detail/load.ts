@@ -25,6 +25,7 @@ import {
 } from "@ganger/db";
 import type { Database, RunRecords, StoredRun, StoredRunQuestion } from "@ganger/db";
 import { pendingInput } from "../home/load.js";
+import { ticketId } from "../tickets/merge.js";
 import type { HomeLastAnswer } from "../home/model.js";
 import { todoClearedOf } from "../todo-cleared.js";
 import { runControlOf, withoutPauses } from "../run-control.js";
@@ -108,6 +109,7 @@ export function loadRunDetail(
   const detail: RunDetail = {
     id: run.id,
     now: now.toISOString(),
+    ticketId: ticketId(run.ticket.connection, run.ticket.key),
     ticketKey: run.ticket.key,
     ticketTitle: run.ticketTitle,
     trackerProject:

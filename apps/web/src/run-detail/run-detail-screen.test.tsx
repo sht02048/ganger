@@ -35,8 +35,10 @@ import type { RunId } from "@ganger/core";
 import type { Database } from "@ganger/db";
 import { describe, expect, it } from "vitest";
 import domain from "../../messages/ko/domain.json" with { type: "json" };
+import homeJson from "../../messages/ko/home.json" with { type: "json" };
 import runJson from "../../messages/ko/run.json" with { type: "json" };
 import { buttonsOf } from "../testing/buttons";
+import { href } from "../home/run-text";
 import { labeledTimesOf } from "../testing/labeled-times";
 import { pillsOf } from "../testing/pills";
 import { renderWithMessages } from "../testing/render";
@@ -96,7 +98,12 @@ function text(html: string): string {
 function problemCalloutBlocks(html: string, title: string): string[] {
   const titleAt = html.indexOf(`>${title}</h3>`);
   if (titleAt === -1) throw new Error(`no problem callout titled ${title}`);
-  const section = html.slice(html.lastIndexOf("<section", titleAt));
+  return childBlocks(html.slice(html.lastIndexOf("<section", titleAt))).flatMap((block) =>
+    block.startsWith("<div data-callout-text") ? childBlocks(block) : [block],
+  );
+}
+
+function childBlocks(section: string): string[] {
   const blocks: string[] = [];
   let depth = 0;
   let blockStart = 0;
@@ -655,7 +662,7 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     expect(resumes).toEqual([{ variant: "primary", label: runJson.control.resume }]);
   });
 
-  it("Disconnected 와 Failed 는 띠에 문장을 보이고 노란 버튼이 없다", () => {
+  it("Disconnected 와 Failed 는 띠에 문장을 보이고 노란 button 이 없다", () => {
     const { db, ids } = seedDatabase();
     const disconnected = render(page(db, ids.get("ACME-12")));
     expect(text(disconnected)).toContain(domain.runNextStep.body.disconnected);
@@ -1799,7 +1806,9 @@ describe("Run 상세 화면", () => {
       { id: toPermissionRequestId("perm-1"), detail: "Bash: ls", requestedAt: minutes(50) },
     ]);
     const buttons = buttonsOf(render(page(db, id)));
-    expect(buttons.find((b) => b.label === runJson.permission.deny)?.variant).toBe("danger");
+    expect(buttons.find((b) => b.label === runJson.permission.denyWithoutReason)?.variant).toBe(
+      "danger",
+    );
     expect(buttons.filter((b) => b.variant === "primary")).toEqual([]);
   });
 
@@ -2405,9 +2414,22 @@ describe("Run 상세 머리와 버튼 자리(GAN-123)", () => {
     expect(unknownInput).not.toMatch(/Waiting for Input · /);
   });
 
-  it("상태 줄의 경과 시간에는 일한 시간 툴팁과 숨긴 라벨이 있다(C4)", () => {
+  it("이어 맡긴 런 상태 줄의 경과 시간에는 일한 시간 툴팁과 숨긴 라벨이 있다(C4)", () => {
     const { db, id } = waitingQuestion();
-    const html = render(page(db, id));
+    const run = found(db, id);
+    const html = render({
+      kind: "found",
+      run: {
+        ...run,
+        chain: {
+          ...run.chain,
+          runs: [
+            ...run.chain.runs,
+            ...run.chain.runs.map((r) => ({ ...r, id: toRunId(`${r.id}-2`) })),
+          ],
+        },
+      },
+    });
     expect(html).toMatch(
       new RegExp(
         `<span title="${runJson.when.workedLabel}"><span[^>]*>${runJson.when.workedLabel} </span>(<!-- -->)?1시간 50분</span>`,
@@ -2439,6 +2461,107 @@ describe("Run 상세 머리와 버튼 자리(GAN-123)", () => {
     const denying = [...render(page(permissionDb, permissionId)).matchAll(pause)].map((m) =>
       text(m[0]).trim(),
     );
-    expect(denying).toContainEqual(`${runJson.permission.deny} ${runJson.permission.denying}`);
+    expect(denying).toContainEqual(
+      `${runJson.permission.denyWithoutReason} ${runJson.permission.denying}`,
+    );
   });
 });
+
+describe("Run 상세 띠와 상태 줄(GAN-138)", () => {
+  function permissionRun(): { db: Database; id: string } {
+    const { db, ids } = seedDatabase();
+    const id = ids.get("ACME-11");
+    if (id === undefined) throw new Error("no ACME-11");
+    recordPermissionWaits(db, id, [
+      { id: toPermissionRequestId("perm-1"), detail: "Bash: ls", requestedAt: minutes(50) },
+    ]);
+    return { db, id };
+  }
+
+  it("Permission 띠는 상태만 말하고 허용할 곳은 폼 한 곳에서 러너의 터미널이라고 말한다(J1)", () => {
+    const { db, id } = permissionRun();
+    const body = text(render(page(db, id)));
+    expect(body).toContain(domain.runNextStep.body.permission);
+    const runner = found(db, id).runner?.name;
+    if (runner === undefined) throw new Error("no runner");
+    const allow = runJson.permission.body.replace("{runner}", runner);
+    expect(body.split(allow)).toHaveLength(2);
+    expect(body).not.toContain("러너 화면");
+    expect(sentencesOf(domain.runNextStep).filter((s) => s.includes("러너 화면"))).toEqual([]);
+    expect(sentencesOf(runJson).filter((s) => s.includes("러너 화면"))).toEqual([]);
+  });
+
+  it("Permission 거절 버튼은 이유 칸이 비면 이유 없이 거절하기다(J4)", () => {
+    const { db, id } = permissionRun();
+    const labels = buttonsOf(render(page(db, id))).map((b) => b.label);
+    expect(labels).toContain(runJson.permission.denyWithoutReason);
+    expect(labels).not.toContain(runJson.permission.deny);
+    expect(runJson.permission.denyWithoutReason).toBe(homeJson.permission.sendWithoutReason);
+    expect(runJson.permission.deny).toBe(homeJson.permission.send);
+    expect(runJson.permission.deny).toBe("거절하기");
+  });
+
+  it.each(extraEndedCases.filter((c) => c.summary === "failed").map((c) => [c.agentResult, c.key]))(
+    "Failed 띠 첫 줄은 원인 낱말(%s)로 시작하고 다른 원인을 말하지 않는다(J3)",
+    (result, key) => {
+      const { db } = seedDatabase();
+      const extra = addExtraEnded(db);
+      const band = render(page(db, extra.get(key)));
+      const cause = domain.agentResult[result];
+      const title = runJson.failedBand.title
+        .replace("{cause}", cause)
+        .replace("{next}", domain.runNextStep.body.failed);
+      expect(text(band)).toContain(title);
+      expect(text(band)).toContain(runJson.reason.failedBy[result]);
+      const others = (["reported-failure", "ended-without-report", "timed-out"] as const).filter(
+        (other) => other !== result,
+      );
+      for (const other of others) {
+        expect(text(band)).not.toContain(runJson.reason.failedBy[other]);
+      }
+      expect(text(band)).not.toContain("보고했거나");
+    },
+  );
+
+  it("Failed 띠의 주 버튼은 Tickets 패널을 여는 다시 맡기기 하나다(J2)", () => {
+    const { db } = seedDatabase();
+    const extra = addExtraEnded(db);
+    const id = extra.get("ACME-20");
+    const html = render(page(db, id));
+    const run = found(db, id);
+    const primary = [...html.matchAll(/<a[^>]*data-variant="primary"[^>]*>(.*?)<\/a>/gs)];
+    expect(primary.map((m) => text(m[1] ?? ""))).toEqual([runJson.failedBand.retry]);
+    expect(primary[0]?.[0]).toContain(
+      `href="${href("/tickets", { ws: run.workspace.id, sel: run.ticketId }).replaceAll("&", "&amp;")}"`,
+    );
+    expect(buttonsOf(html).filter((b) => b.variant === "primary")).toEqual([]);
+  });
+
+  it("머리 줄에 일한 시간이 있으면 상태 줄에 같은 시간을 다시 보이지 않는다(J5)", () => {
+    const { db, ids } = seedDatabase();
+    const run = found(db, ids.get("ACME-10"));
+    const html = render({ kind: "found", run });
+    expect(run.executionMs).not.toBeNull();
+    expect(html).not.toContain(`title="${runJson.when.workedLabel}"`);
+    const chained = render({
+      kind: "found",
+      run: {
+        ...run,
+        chain: {
+          ...run.chain,
+          runs: [
+            ...run.chain.runs,
+            ...run.chain.runs.map((r) => ({ ...r, id: toRunId(`${r.id}-2`) })),
+          ],
+        },
+      },
+    });
+    expect(chained).toContain(`title="${runJson.when.workedLabel}"`);
+  });
+});
+
+function sentencesOf(messages: unknown): string[] {
+  if (typeof messages === "string") return [messages];
+  if (typeof messages !== "object" || messages === null) return [];
+  return Object.values(messages).flatMap(sentencesOf);
+}
