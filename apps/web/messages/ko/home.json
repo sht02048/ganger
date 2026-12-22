@@ -307,7 +307,7 @@
   "permission": {
     "reasonLabel": "거절 이유",
     "reasonDescription": "에이전트가 대신 할 일을 적으면 함께 전해요",
-    "send": "거절 보내기",
+    "send": "거절하기",
     "sendWithoutReason": "이유 없이 거절하기",
     "denying": "거절하는 중…",
     "denied": "거절을 보냈어요. 곧 에이전트에게 전해요.",
