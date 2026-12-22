@@ -71,7 +71,13 @@ import {
   seededRunners,
   trackerProjectId,
 } from "./fixtures.js";
-import { DEMO_WEBHOOK_ADDRESS, DEMO_WEB_ADDRESS, DEMO_WORKSPACE_BRIEF, PREFILL } from "./values.js";
+import {
+  DEMO_VANISHED_LOG,
+  DEMO_WEBHOOK_ADDRESS,
+  DEMO_WEB_ADDRESS,
+  DEMO_WORKSPACE_BRIEF,
+  PREFILL,
+} from "./values.js";
 import { CODE_HOST_KIND, RUNNER_KIND, TRACKER_KIND } from "./world.js";
 import type { DemoWorld } from "./world.js";
 
@@ -410,11 +416,33 @@ function end(
         ? at
         : null,
     worktreeKept: ending.worktreeKept ?? null,
-    lastLog: ["$ pnpm test", "✓ 42 tests passed", "$ git push", "done"],
+    lastLog: lastLogOf(ending),
     ...(ending.prState === "none"
       ? {}
       : { pullRequest: pullRequestRecord({ ...input, prState: ending.prState }) }),
   });
+}
+
+function lastLogOf(ending: Ending): string[] {
+  switch (ending.agentResult) {
+    case "reported-success":
+      return ["$ pnpm test", "✓ 42 tests passed", "$ git push", "done"];
+    case "reported-failure":
+      return [
+        "$ pnpm test",
+        "✗ 3 of 42 tests failed in src/api/projects.test.ts",
+        "Stopped before pushing.",
+      ];
+    case "ended-without-report":
+      return [...DEMO_VANISHED_LOG];
+    case "timed-out":
+    case "stopped-waiting-for-input":
+    case "canceled":
+    case "could-not-start":
+    case "runner-disconnected":
+    case "worktree-missing":
+      return ["$ pnpm test", "Running 42 tests…"];
+  }
 }
 
 const DEMO_COMMIT_HEADLINES = [
@@ -668,15 +696,15 @@ function seedActive(db: Database, now: Date): SeededRuns {
     prNumber += 1;
     end(db, runId, { ending, at: ago(120 - n * 12), prNumber, repo: t.project.repo });
   }
-  const mergedAfterFailing = ticket("ACME", 28);
-  const timedOut = startedRun(db, mergedAfterFailing, runnerB.id, ago(150), ago(148));
-  end(db, timedOut, {
-    ending: { agentResult: "timed-out", prState: "open" },
+  const mergedAfterEnding = ticket("ACME", 28);
+  const mergedLater = startedRun(db, mergedAfterEnding, runnerB.id, ago(150), ago(148));
+  end(db, mergedLater, {
+    ending: { agentResult: "reported-success", prState: "open" },
     at: ago(60),
     prNumber: 910,
-    repo: mergedAfterFailing.project.repo,
+    repo: mergedAfterEnding.project.repo,
   });
-  updateRunRecords(db, timedOut, { laterPrState: { state: "merged", at: ago(20) } });
+  updateRunRecords(db, mergedLater, { laterPrState: { state: "merged", at: ago(20) } });
   return {
     queued,
     running,

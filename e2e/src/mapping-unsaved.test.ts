@@ -61,6 +61,7 @@ const freeProjects = [
   { id: toTrackerProjectId("tp-repo-first"), name: "RepoFirst" },
   { id: toTrackerProjectId("tp-half"), name: "Half" },
   { id: toTrackerProjectId("tp-repo-only"), name: "RepoOnly" },
+  { id: toTrackerProjectId("tp-columns"), name: "Columns" },
 ];
 
 let dir: string;
@@ -202,6 +203,66 @@ describe("연결 편집기는 다 고르지 않은 초안을 남기고 옮길 �
       (url) => url.pathname === "/settings/general" && url.searchParams.get("ws") === created,
     );
     expect(savedMapping("RepoOnly")).toBeNull();
+  }, 120_000);
+
+  it("저장할 수 없는 채 떠나면 저장을 막고 이유를 말하며 닫으면 에이전트 칸으로 가고, 에이전트를 골라 저장 전이 빠져도 표 열이 옆으로 가지 않고 안내 줄은 접힌다(GAN-141 N3·N4·N5)", async (context) => {
+    runnerHas(["acme/web"]);
+    const page = await newPage(context);
+    await createWorkspace(page, "Columns", "Columns");
+    await openProject(page, "Columns");
+    await addFirstRepo(page, "Columns");
+    const table = page.getByRole("table", { name: mapping.routesTitle });
+    await table.getByText(mapping.unsavedRow, { exact: true }).waitFor();
+    const agent = page.getByRole("combobox", { name: mapping.agent });
+    const agentFocused = () => agent.evaluate((node) => node === document.activeElement);
+    const nav = page.getByRole("navigation", { name: settings.nav.label });
+    const dialog = page.getByRole("dialog", { name: settings.leave.title });
+
+    await nav.getByRole("link", { name: settings.pages.general }).click();
+    await dialog.waitFor();
+    const save = dialog.getByRole("button", { name: settings.leave.save, exact: true });
+    expect(await save.getAttribute("aria-disabled")).toBe("true");
+    await save.click({ force: true });
+    expect(await dialog.isVisible()).toBe(true);
+    await dialog.getByText(settings.leave.needAgent, { exact: true }).waitFor();
+    expect(await save.getAttribute("aria-describedby")).toBe(
+      await dialog.getByText(settings.leave.needAgent, { exact: true }).getAttribute("id"),
+    );
+    await dialog.getByRole("button", { name: settings.leave.keep, exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    await expect.poll(agentFocused).toBe(true);
+
+    await nav.getByRole("link", { name: settings.pages.general }).click();
+    await dialog.waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    await expect.poll(agentFocused).toBe(true);
+    expect(new URL(page.url()).pathname.startsWith("/settings/projects/")).toBe(true);
+
+    const toColumnX = async () => (await table.locator("th").nth(1).boundingBox())?.x ?? Number.NaN;
+    const before = await toColumnX();
+    const needAgentLine = page
+      .locator("[data-expand]")
+      .filter({ hasText: mapping.needAgent })
+      .last();
+    expect(await needAgentLine.getAttribute("data-expand")).toBe("open");
+    const closing = needAgentLine.evaluate(
+      (node) =>
+        new Promise<{ property: string; duration: string }>((resolve) => {
+          const watch = new MutationObserver(() => {
+            if (!(node instanceof HTMLElement) || node.dataset["expand"] !== "closed") return;
+            watch.disconnect();
+            const style = getComputedStyle(node);
+            resolve({ property: style.transitionProperty, duration: style.transitionDuration });
+          });
+          watch.observe(node, { attributes: true, attributeFilter: ["data-expand"] });
+        }),
+    );
+    await pickAgent(page);
+    expect(await closing).toEqual({ property: "grid-template-rows", duration: "0.16s" });
+    await table.getByText(mapping.unsavedRow, { exact: true }).waitFor({ state: "detached" });
+    await expect.poll(() => savedMapping("Columns")).toEqual(claudeOnWeb);
+    expect(Math.abs((await toColumnX()) - before)).toBeLessThanOrEqual(1);
   }, 120_000);
 
   it("고를 저장소가 있어도 에이전트만 고르고 옮기면 막지 않고, 돌아오면 고른 에이전트가 남아 있다", async (context) => {

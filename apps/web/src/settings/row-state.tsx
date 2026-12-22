@@ -4,6 +4,7 @@ import {
   use,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -16,10 +17,13 @@ import {
   registerUnsavedEditsHolder,
 } from "./blocked-editor";
 import type { UnsavedGuard } from "./navigation-guard";
+import { endsWithFinalConsonant } from "../home/particle";
 import {
   ReportUnsavedContext,
   useReason,
+  useSuccessToast,
   type ActionResult,
+  type UnsavedBlock,
   type UnsavedHandlers,
 } from "./settings-screen";
 
@@ -154,11 +158,38 @@ export function useUnsavedHold(blockedSelector: string) {
 
 export type LeaveChoice = "save" | "discard" | "keep";
 
+interface LeaveQuestion {
+  answer: (choice: LeaveChoice) => void;
+  blocked: UnsavedBlock | null;
+}
+
+function savedLabelOf(handlers: ReadonlyArray<UnsavedHandlers>): string | null {
+  const [only] = handlers;
+  return handlers.length === 1 ? (only?.label?.() ?? null) : null;
+}
+
+function blockOf(handlers: Iterable<UnsavedHandlers>): UnsavedBlock | null {
+  for (const each of handlers) {
+    const blocked = each.blocked?.() ?? null;
+    if (blocked !== null) return blocked;
+  }
+  return null;
+}
+
+function showBlockedField(blocked: UnsavedBlock): void {
+  const field = blocked.field();
+  field?.scrollIntoView({ block: "nearest" });
+  field?.focus({ preventScroll: true });
+}
+
 function useLeaveConfirm(blockedSelector: string) {
+  const t = useTranslations("settings");
+  const toast = useSuccessToast();
   const dirty = useRef(new Map<string, UnsavedHandlers>());
-  const [asking, setAsking] = useState<((choice: LeaveChoice) => void) | null>(null);
+  const [asking, setAsking] = useState<LeaveQuestion | null>(null);
   const [saving, setSaving] = useState(false);
   const lastChoice = useRef<LeaveChoice | null>(null);
+  const lastBlocked = useRef<UnsavedBlock | null>(null);
   const report = useCallback((formId: string, unsaved: boolean, handlers?: UnsavedHandlers) => {
     if (unsaved) dirty.current.set(formId, handlers ?? {});
     else dirty.current.delete(formId);
@@ -183,7 +214,11 @@ function useLeaveConfirm(blockedSelector: string) {
   }, [blockedSelector]);
   const decide = useCallback(async (): Promise<boolean> => {
     if (dirty.current.size === 0) return true;
-    const choice = await new Promise<LeaveChoice>((resolve) => setAsking(() => resolve));
+    const blocked = blockOf(dirty.current.values());
+    lastBlocked.current = blocked;
+    const choice = await new Promise<LeaveChoice>((resolve) =>
+      setAsking({ answer: resolve, blocked }),
+    );
     switch (choice) {
       case "discard":
         setAsking(null);
@@ -192,44 +227,73 @@ function useLeaveConfirm(blockedSelector: string) {
         return true;
       case "keep":
         setAsking(null);
-        showBlockedEditor(blockedSelector);
+        if (blocked === null) showBlockedEditor(blockedSelector);
+        else showBlockedField(blocked);
         return false;
       case "save": {
+        if (blocked !== null) {
+          setAsking(null);
+          showBlockedField(blocked);
+          return false;
+        }
+        const label = savedLabelOf([...dirty.current.values()]);
         const saved = await saveAll();
         setAsking(null);
-        if (saved) dirty.current.clear();
-        else showBlockedEditor(blockedSelector);
+        if (saved) {
+          dirty.current.clear();
+          toast(
+            label === null
+              ? t("saved")
+              : t("leave.saved", {
+                  label,
+                  final: endsWithFinalConsonant(label) ? "yes" : "no",
+                }),
+          );
+        } else showBlockedEditor(blockedSelector);
         return saved;
       }
     }
-  }, [blockedSelector, saveAll]);
+  }, [blockedSelector, saveAll, t, toast]);
   const choose = useCallback(
     (choice: LeaveChoice) => {
       lastChoice.current = choice;
-      asking?.(choice);
+      asking?.answer(choice);
     },
     [asking],
   );
   const hasUnsaved = useCallback(() => dirty.current.size > 0, []);
-  const finalFocus = useCallback(
-    () => (lastChoice.current === "discard" ? null : blockedEditorField(blockedSelector)),
-    [blockedSelector],
-  );
-  return { report, decide, choose, asking: asking !== null, saving, hasUnsaved, finalFocus };
+  const finalFocus = useCallback(() => {
+    if (lastChoice.current === "discard") return null;
+    const blocked = lastBlocked.current;
+    return blocked === null ? blockedEditorField(blockedSelector) : blocked.field();
+  }, [blockedSelector]);
+  return {
+    report,
+    decide,
+    choose,
+    asking: asking !== null,
+    blockedReason: asking?.blocked?.reason ?? null,
+    saving,
+    hasUnsaved,
+    finalFocus,
+  };
 }
 
 export function LeaveConfirmDialog({
   open,
   saving,
+  blockedReason = null,
   onChoose,
   finalFocus,
 }: {
   open: boolean;
   saving: boolean;
+  blockedReason?: string | null;
   onChoose: (choice: LeaveChoice) => void;
   finalFocus?: () => HTMLElement | null;
 }) {
   const t = useTranslations("settings.leave");
+  const reasonId = useId();
   return (
     <Dialog
       open={open}
@@ -247,14 +311,25 @@ export function LeaveConfirmDialog({
           </Button>
           <Button
             variant="primary"
+            {...(blockedReason === null
+              ? {}
+              : { "aria-disabled": true, "aria-describedby": reasonId })}
             busy={{ active: saving, label: t("saving") }}
-            onClick={() => onChoose("save")}
+            onClick={() => {
+              if (blockedReason === null) onChoose("save");
+            }}
           >
             {t("save")}
           </Button>
         </>
       }
-    />
+    >
+      {blockedReason === null ? null : (
+        <Text variant="meta" as="p" id={reasonId}>
+          {blockedReason}
+        </Text>
+      )}
+    </Dialog>
   );
 }
 
@@ -313,6 +388,7 @@ export function EditorProvider({
         <LeaveConfirmDialog
           open={leave.asking}
           saving={leave.saving}
+          blockedReason={leave.blockedReason}
           onChoose={leave.choose}
           finalFocus={leave.finalFocus}
         />

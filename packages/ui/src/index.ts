@@ -424,6 +424,7 @@ export {
   ChecklistItem,
   DoneMark,
   NumberedList,
+  StepActions,
   StepMarker,
   StepNav,
   StepNavItem,
@@ -457,6 +458,7 @@ export {
 } from "./components/text";
 export { RowActionSlot, TimeSlot, type TimeSlotProps } from "./components/time-slot";
 export {
+  ACTION_TOAST_MS,
   PINNED_TOAST_SPACE,
   PinnedToast,
   Toaster,
@@ -473,7 +475,7 @@ export {
   type SaveStatusLabels,
   type SaveStatusProps,
 } from "./components/save-status";
-export { EXPAND_EXIT_MS, Expand, type ExpandProps } from "./components/expand";
+export { EXPAND_EXIT_MS, Expand, useExpandOpen, type ExpandProps } from "./components/expand";
 export {
   BackLink,
   ExternalIconLink,

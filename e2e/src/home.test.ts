@@ -25,6 +25,8 @@ import {
   SecretBox,
   assignRun,
   changeRunState,
+  completeRunControlRequest,
+  listPendingRunControlRequests,
   listRunQuestions,
   migrate,
   openDatabase,
@@ -1018,7 +1020,7 @@ describe("Dashboard·런 패널 다듬기(브라우저, GAN-122)", () => {
         key: "ACME-71",
         order: [questionJson.humanCheck.requestChanges, questionJson.humanCheck.confirm],
       },
-      { key: "ACME-31", order: [sheet.retry, sheet.clearTodo] },
+      { key: "ACME-31", order: [sheet.clearTodo, sheet.retry] },
       { key: "ACME-72", order: [home.card.resume] },
     ];
     for (const row of rows) {
@@ -1061,6 +1063,112 @@ describe("Dashboard·런 패널 다듬기(브라우저, GAN-122)", () => {
       .getByRole("dialog", { name: /ACME-73/ })
       .getByText(sheet.cancelling)
       .waitFor();
+    const title = page.getByRole("dialog", { name: /ACME-73/ }).locator("[data-sheet-title]");
+    expect(await focusedSoon(title)).toBe(true);
+    await page.waitForTimeout(500);
+    expect(await title.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(await title.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
+  });
+
+  it("런 취소 확인의 물러나기는 그대로 두기이고 누르면 런을 그대로 둔다(GAN-137 H2)", async () => {
+    pausedRun("ACME-75");
+    await openRun(page, "ACME-75");
+    const panel = await settledPanel(page);
+    await panel.getByRole("button", { name: runJson.cancel.trigger }).click();
+    const confirm = page.getByRole("dialog", { name: runJson.cancel.title });
+    await confirm.waitFor();
+    expect(await confirm.getByRole("button").allInnerTexts()).toEqual([
+      runJson.cancel.dismiss,
+      runJson.cancel.confirm,
+    ]);
+    await confirm.getByRole("button", { name: runJson.cancel.dismiss }).click();
+    await confirm.waitFor({ state: "hidden" });
+    expect(await panel.getByText(sheet.cancelling).count()).toBe(0);
+  });
+
+  it("재개를 누르면 카드 높이는 재개하는 중 동안 그대로이고 Running 이 된 뒤 한 번만 바뀐다(GAN-137 H4)", async () => {
+    pausedRun("ACME-76");
+    ok(changeRunState(db, startRun(toTicketKey("ACME-77")), { to: "paused", source: "runner" }));
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openHome(page);
+    const running = page.getByRole("region", { name: home.column.running });
+    const more = running.getByRole("button", { name: /개 더 보기$/ });
+    while ((await more.count()) > 0) await more.first().click();
+    const target = card(page, "ACME-76");
+    const resume = target.getByRole("button", { name: home.card.resume, exact: true });
+    await resume.waitFor();
+    const neighbourKey = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll<HTMLElement>("li[data-run]")];
+      const mine = cards.find((li) => li.textContent.includes("ACME-76"));
+      if (mine === undefined) return null;
+      const box = mine.getBoundingClientRect();
+      const below = cards
+        .filter((li) => li !== mine)
+        .map((li) => ({ li, box: li.getBoundingClientRect() }))
+        .filter(({ box: other }) => Math.abs(other.x - box.x) < 1 && other.y > box.y)
+        .sort((a, b) => a.box.y - b.box.y)[0];
+      if (below === undefined) return null;
+      below.li.setAttribute("data-test-below", "");
+      mine.setAttribute("data-test-target", "");
+      return below.li.textContent;
+    });
+    expect(neighbourKey).not.toBeNull();
+    await page.evaluate(() => {
+      const target = document.querySelector("[data-test-target]");
+      const below = document.querySelector("[data-test-below]");
+      const log: string[] = [];
+      const record = () => {
+        if (target === null || below === null) return;
+        const box = target.getBoundingClientRect();
+        const gap = below.getBoundingClientRect().y - box.y;
+        const entry = `${Math.round(box.height)}:${Math.round(gap)}`;
+        if (log.at(-1) !== entry) log.push(entry);
+        document.body.setAttribute("data-test-card-log", log.join(" "));
+        requestAnimationFrame(record);
+      };
+      record();
+    });
+    const cardLog = async () =>
+      ((await page.locator("body").getAttribute("data-test-card-log")) ?? "")
+        .split(" ")
+        .filter((entry) => entry !== "")
+        .map((entry) => {
+          const [height = "", belowGap = ""] = entry.split(":");
+          return { height: Number(height), belowGap: Number(belowGap) };
+        });
+    await resume.click();
+    await expect
+      .poll(() =>
+        target.getByRole("button", { name: home.card.resuming }).getAttribute("aria-busy"),
+      )
+      .toBe("true");
+    const runId = runIds.get("ACME-76");
+    await expect
+      .poll(() => listPendingRunControlRequests(db).some((request) => request.runId === runId))
+      .toBe(true);
+    await page.waitForTimeout(2_500);
+    expect(await target.getByRole("button", { name: home.card.resuming }).count()).toBe(1);
+    expect(await cardLog()).toHaveLength(1);
+    const pending = listPendingRunControlRequests(db).find((request) => request.runId === runId);
+    if (pending === undefined || runId === undefined) throw new Error("no pending resume");
+    ok(changeRunState(db, runId, { to: "running" }));
+    completeRunControlRequest(db, {
+      runId,
+      requestedAt: pending.requestedAt,
+      completedAt: new Date(),
+      error: null,
+    });
+    await expect
+      .poll(() => target.getByRole("button").filter({ hasText: home.card.resume }).count(), {
+        timeout: 15_000,
+      })
+      .toBe(0);
+    await page.waitForTimeout(1_000);
+    const log = await cardLog();
+    expect(log).toHaveLength(2);
+    const [first, second] = log;
+    expect(second?.height).toBeLessThan(first?.height ?? 0);
+    expect(second?.belowGap).toBeLessThan(first?.belowGap ?? 0);
   });
 });
 

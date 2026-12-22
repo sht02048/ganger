@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import {
   Button,
+  Expand,
   Field,
   InfoTip,
   Input,
@@ -9,6 +10,7 @@ import {
   SettingsRow,
   Text,
   showToast,
+  visuallyHiddenStyles,
 } from "@ganger/ui";
 import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -96,6 +98,7 @@ export interface MappingEditorProps {
     repos: ReactNode;
     addRepo: ReactNode;
     agent: ReactNode;
+    status: ReactNode;
     progress: MappingProgress;
   }) => ReactNode;
 }
@@ -201,10 +204,26 @@ export function MappingEditor({
     const result = await sendMapping(actions, { ws, bound }, next);
     return result.ok;
   };
+  const agentFieldRef = useRef<HTMLSpanElement>(null);
+  const missingField = () =>
+    editorRef.current?.querySelector<HTMLElement>(
+      `[aria-describedby="${CSS.escape(missingId)}"]`,
+    ) ??
+    agentFieldRef.current?.querySelector<HTMLElement>("button") ??
+    null;
   useReportUnsaved(
     isUnsavedDraft(bound, draft) || holdsUnsavedRepos(bound, draft) || model.trim() !== draft.model,
     saveNow,
     () => forgetKeptDraft(bound.connection.id, bound.project.id),
+    {
+      label: bound.project.name,
+      blocked: isCompleteDraft(draft)
+        ? null
+        : {
+            reason: ts(draft.agent === null ? "leave.needAgent" : "leave.needRepo"),
+            field: missingField,
+          },
+    },
   );
   const missing =
     draft.repos.length === 0 && draft.agent !== null
@@ -263,7 +282,7 @@ export function MappingEditor({
         status={<SaveStatusText status={statusTarget === AGENT_TARGET ? save.status : "idle"} />}
         wideControl
         control={
-          <span {...stylex.props(styles.rowControl)}>
+          <span ref={agentFieldRef} {...stylex.props(styles.rowControl)}>
             <Select
               aria-label={t("agent")}
               {...(draft.agent === null && missing !== null
@@ -279,11 +298,11 @@ export function MappingEditor({
         message={
           <>
             {statusTarget === AGENT_TARGET ? failureLine : null}
-            {missing === null ? null : (
+            <Expand open={missing !== null}>
               <Text variant="meta" id={missingId}>
                 {missing}
               </Text>
-            )}
+            </Expand>
           </>
         }
       />
@@ -307,6 +326,9 @@ export function MappingEditor({
               }}
               onBlur={saveModel}
             >
+              <span role="status" {...stylex.props(visuallyHiddenStyles.hidden)}>
+                {modelReset ? t("modelReset") : null}
+              </span>
               <Input
                 name="model"
                 aria-label={t("model")}
@@ -326,9 +348,11 @@ export function MappingEditor({
                 {modelError}
               </Text>
             ) : (
-              <Text variant="meta" as="p" role="status">
-                {modelReset ? t("modelReset") : null}
-              </Text>
+              <Expand open={modelReset}>
+                <span aria-hidden="true">
+                  <Text variant="meta">{t("modelReset")}</Text>
+                </span>
+              </Expand>
             )
           }
         />
@@ -493,17 +517,14 @@ export function MappingEditor({
         renderSections({
           repos: (
             <>
-              <div {...stylex.props(styles.header)}>
-                <span id={headingId}>{heading}</span>
-                <SaveStatusText
-                  live
-                  status={statusTarget === MAPPING_TARGET ? save.status : "idle"}
-                />
-              </div>
+              <span id={headingId}>{heading}</span>
               <div {...stylex.props(styles.repos)}>{routes}</div>
             </>
           ),
           addRepo,
+          status: (
+            <SaveStatusText live status={statusTarget === MAPPING_TARGET ? save.status : "idle"} />
+          ),
           agent: splitAgent,
           progress: mappingProgressOf(draft),
         })

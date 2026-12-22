@@ -105,6 +105,7 @@ import {
   ScreenLayout,
   Section,
   StackedBarChart,
+  StepActions,
   StepMarker,
   StepNav,
   StepNavItem,
@@ -726,6 +727,9 @@ export function BlockSections() {
                     {t("steps.third")}
                   </ChecklistItem>
                 </Checklist>
+                <StepActions start={<Button>{t("steps.back")}</Button>}>
+                  <Button variant="primary">{t("steps.next")}</Button>
+                </StepActions>
               </div>
             </div>
           </Demo>

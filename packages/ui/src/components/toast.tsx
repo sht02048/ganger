@@ -21,12 +21,15 @@ export interface ToastActionOptions {
   onAction: () => void;
 }
 
+export const ACTION_TOAST_MS = 8000;
+
 export function showToast(message: string, options?: { action: ToastActionOptions }): void {
   if (options === undefined) {
     toast(message);
     return;
   }
   toast(message, {
+    duration: ACTION_TOAST_MS,
     action: { label: options.action.label, onAction: () => options.action.onAction() },
   });
 }

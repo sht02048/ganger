@@ -692,7 +692,9 @@
       "done": "완료",
       "notDone": "아직이에요",
       "running": "진행 중",
-      "checklist": "러너 확인"
+      "checklist": "러너 확인",
+      "back": "이전",
+      "next": "다음"
     },
     "disclosure": {
       "note": "읽을거리를 접어 두는 카드예요. defaultOpen 이면 처음부터 펼쳐 둬요.",

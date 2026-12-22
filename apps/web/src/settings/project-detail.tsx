@@ -131,7 +131,7 @@ function ProjectDetailPage({
         renderRunnersLink={(props) =>
           renderRunnersLink({ ...stylex.props(linkStyles("action")), ...props })
         }
-        renderSections={({ repos, addRepo, agent, progress }) => (
+        renderSections={({ repos, addRepo, agent, status, progress }) => (
           <>
             <ProgressLine project={bound.project.name} justAdded={justAdded} progress={progress} />
             <SettingsSection
@@ -143,6 +143,7 @@ function ProjectDetailPage({
                   content={`${tm("routesInfo")} ${t("repoInfo")}`}
                 />
               }
+              status={status}
               actions={addRepo}
             >
               {page.runnerProjects.length === 0 ? (
@@ -217,7 +218,7 @@ export function ProgressLine({
   const missing = missingOf(progress);
   const visible = missing !== null || justAdded;
   return (
-    <div role="status">
+    <div role="status" {...stylex.props(styles.progress)}>
       <Expand open={visible}>
         <SettingsGroup>
           <SettingsRow
@@ -445,6 +446,7 @@ function RemoveRow({
 }
 
 const styles = stylex.create({
+  progress: { display: "contents" },
   select: {
     display: "flex",
     width: { default: size.settingsControlWidth, [breakpoints.settingsRowStacked]: "100%" },

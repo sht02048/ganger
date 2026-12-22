@@ -43,7 +43,6 @@ const screenMessages = { ...homeMessages, ...runsMessages };
 export const Route = createFileRoute("/_app/runs")({
   errorComponent: ScreenError,
   validateSearch: z.object({
-    f: z.literal("failed").optional().catch(undefined),
     view: runListViewSearchSchema.optional().catch(undefined),
     sel: z.string().optional(),
     ended: z.number().int().min(1).max(MAX_ENDED_RUNS).optional().catch(undefined),
@@ -69,7 +68,6 @@ export const Route = createFileRoute("/_app/runs")({
     list: {
       ended: search.ended,
       view: runListViewOf(search.view),
-      ...(search.f === undefined ? {} : { failedOnly: true }),
       ...pickBoardConditions(search),
     },
   }),
@@ -150,7 +148,6 @@ function RunsRoute() {
                       sel: undefined,
                       ended: undefined,
                       view: undefined,
-                      f: undefined,
                       project: undefined,
                       agent: undefined,
                     }),

@@ -168,7 +168,12 @@ function useCardParts(
   const tDomain = useTranslations("domain");
   const text = useRunText();
   const { ago, elapsed } = useTime();
-  const controlFlag = controlPendingKey(run.control);
+  const resumePending =
+    run.state === "paused" &&
+    !run.cancelling &&
+    run.control?.status === "pending" &&
+    run.control.control === "resume";
+  const controlFlag = resumePending ? null : controlPendingKey(run.control);
   const withFlags = (line: string) =>
     [line, run.cancelling ? t("cancelling") : null, controlFlag === null ? null : t(controlFlag)]
       .filter((part) => part !== null)
@@ -240,7 +245,7 @@ function useCardParts(
         ...(run.pausedMs === null
           ? {}
           : { time: t("pausedFor", { elapsed: elapsed(run.pausedMs) }) }),
-        ...(available === "resume"
+        ...(available === "resume" || resumePending
           ? {
               actionFullWidth: true,
               action: (
@@ -248,7 +253,7 @@ function useCardParts(
                   variant="secondary"
                   block
                   aria-describedby={titleId}
-                  busy={{ active: sending, label: t("resuming") }}
+                  busy={{ active: sending || resumePending, label: t("resuming") }}
                   onClick={() => onControl("resume")}
                 >
                   {t("resume")}

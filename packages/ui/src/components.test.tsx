@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { SaveStatus } from "./components/save-status";
 import { sectionScrollTop } from "./components/settings-layout";
 
 import {
@@ -1872,7 +1873,7 @@ describe("설정 한 페이지 부품(티켓 0119)", () => {
     expect(html.match(/>Acme</g)).toHaveLength(2);
   });
 
-  it("SettingsFieldRow 는 보기에서 라벨·값·동작과 상태 칸을 그리고, 바꾸는 중에는 같은 줄을 폼으로 바꿔 라벨을 입력칸에 잇는다", () => {
+  it("SettingsFieldRow 는 보기에서 라벨·값·동작과 상태 칸을 그리고, 바꿀 수 있는 줄은 펼치고 접어도 같은 폼으로 남아 라벨을 입력칸에 잇는다(GAN-141 N1)", () => {
     const closed = renderToString(
       <SettingsFieldRow
         id="name-row"
@@ -1887,6 +1888,18 @@ describe("설정 한 페이지 부품(티켓 0119)", () => {
     expect(closed).not.toContain("data-editing");
     expect(closed).toMatch(/role="status"[^>]*>저장했어요</);
     expect(closed).toContain(">Acme<");
+
+    const closedEditable = renderToString(
+      <SettingsFieldRow
+        id="name-row"
+        label="이름"
+        value="Acme"
+        action={<Button>바꾸기</Button>}
+        onSubmit={() => {}}
+      />,
+    );
+    expect(closedEditable).toMatch(/^<form noValidate="" id="name-row" class=/);
+    expect(closedEditable).not.toContain("data-editing");
 
     const open = renderToString(
       <SettingsFieldRow
@@ -2369,5 +2382,27 @@ describe("ChoiceList(GAN-66)", () => {
     ]);
     expect(radios.map((radio) => /\sdisabled=""/.test(radio))).toEqual([false, false, true]);
     expect(radios.map((radio) => /tabindex="0"/.test(radio))).toEqual([false, true, false]);
+  });
+});
+
+describe("SaveStatus 자리 잡기(GAN-141 N4)", () => {
+  const labels = { saving: "저장하는 중…", saved: "저장했어요", reverted: "되돌렸어요" };
+
+  it("reserveWidth 면 모든 상태 글과 note 만큼 자리를 잡고, 글은 의사 요소에만 둬 화면 글로 읽히지 않는다", () => {
+    const html = renderToString(
+      <SaveStatus state="idle" labels={labels} live reserveWidth note="저장 전" />,
+    );
+    for (const text of [...Object.values(labels), "저장 전"]) {
+      expect(html).toContain(`data-reserve="${text}"`);
+    }
+    expect(html.match(/aria-hidden="true"/g)).toHaveLength(4);
+    expect(html).toMatch(/role="status"[^>]*>저장 전</);
+    expect(html.replace(/data-reserve="[^"]*"/g, "").match(/저장했어요/g)).toBeNull();
+  });
+
+  it("note 가 없으면 지금 상태 글을 보이고, reserveWidth 가 없으면 자리 칸을 그리지 않는다", () => {
+    const html = renderToString(<SaveStatus state="saving" labels={labels} live />);
+    expect(html).not.toContain("data-reserve");
+    expect(html).toMatch(/role="status"[^>]*>저장하는 중…</);
   });
 });

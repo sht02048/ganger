@@ -430,14 +430,6 @@ function Chooser({
         })}
       </RadioGroup>
       <div {...stylex.props(styles.actionRow)}>
-        <Button
-          ref={continueRef}
-          variant={primary ? "primary" : "secondary"}
-          disabled={!ready}
-          onClick={onContinue}
-        >
-          {t("choose.continue")}
-        </Button>
         <span {...stylex.props(styles.inline)}>
           <Text variant="meta">{t("choose.directHint")}</Text>
           <TextLink
@@ -449,6 +441,16 @@ function Chooser({
             {t("choose.directLink")}
             <span aria-hidden>→</span>
           </TextLink>
+        </span>
+        <span {...stylex.props(styles.actionEnd)}>
+          <Button
+            ref={continueRef}
+            variant={primary ? "primary" : "secondary"}
+            disabled={!ready}
+            onClick={onContinue}
+          >
+            {t("choose.continue")}
+          </Button>
         </span>
       </div>
     </div>
@@ -613,7 +615,7 @@ function ThisMacFlow({
         )}
         <StepRows rows={rows} />
         {failedAt === -1 ? null : (
-          <Actions>
+          <Actions placement="end">
             <Button
               variant={primary ? "primary" : "secondary"}
               onClick={() => {
@@ -645,7 +647,10 @@ function ThisMacFlow({
               ? ""
               : t("stopped", { step: t(`step.${FLOW_STEPS[failedAt] ?? "key"}`) })}
         </Text>
-        <Actions>
+        <Actions placement="end">
+          <Button onClick={onBack} disabled={started && !registered && failedAt === -1}>
+            {t("back")}
+          </Button>
           {registeredId !== null && onOpenRunner !== undefined ? (
             <Button
               ref={openRunnerRef}
@@ -655,9 +660,6 @@ function ThisMacFlow({
               {t("openRunner", { name: status.name })}
             </Button>
           ) : null}
-          <Button onClick={onBack} disabled={started && !registered && failedAt === -1}>
-            {t("back")}
-          </Button>
         </Actions>
       </div>
     </Card>
@@ -797,4 +799,5 @@ const styles = stylex.create({
     gap: space.s3,
   },
   rowText: { display: "flex", flexDirection: "column", gap: space.px2, minWidth: 0 },
+  actionEnd: { marginInlineStart: "auto" },
 });

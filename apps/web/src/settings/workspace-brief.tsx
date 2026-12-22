@@ -103,10 +103,15 @@ function BriefEditor({
   const beforeRef = useRef<HTMLTextAreaElement>(null);
   const afterRef = useRef<HTMLTextAreaElement>(null);
   const submit = useSubmit();
-  useReportUnsaved(draft.before !== initial.before || draft.after !== initial.after, async () => {
-    const result = await save({ ws, before: draft.before, after: draft.after });
-    return result.ok;
-  });
+  useReportUnsaved(
+    draft.before !== initial.before || draft.after !== initial.after,
+    async () => {
+      const result = await save({ ws, before: draft.before, after: draft.after });
+      return result.ok;
+    },
+    undefined,
+    { label: t("brief.title") },
+  );
   const focusRef = useFocusFirstField();
   const overLimit = (field: BriefField, value: string) =>
     workspaceBriefLength(value.trim()) > WORKSPACE_BRIEF_MAX_LENGTH ? [field] : [];

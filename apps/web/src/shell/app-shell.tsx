@@ -18,9 +18,9 @@ import {
   WorkspaceBadge,
   railLinkStyles,
 } from "@ganger/ui";
-import { Link } from "@tanstack/react-router";
+import { createLink } from "@tanstack/react-router";
 import { useRef } from "react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import type { RailBadgeKind } from "@ganger/ui";
 import { useTranslations } from "use-intl";
 import { ALL_WORKSPACES, todoCountOf } from "@ganger/app/shell/model";
@@ -34,6 +34,7 @@ import { useDesktopNavigation } from "./desktop-navigation";
 import { useNavigationPending } from "./navigation-pending";
 import { useFreshnessValue } from "../change-events/subscription";
 import { FreshnessNotice, framePending } from "./freshness-notice";
+import { SETTINGS_PAGE_PATHS, settingsHomePage } from "../settings/settings-page";
 
 const mainItems = navShortcuts.filter((item) => item.screen !== "settings");
 const bottomItems = navShortcuts.filter((item) => item.screen === "settings");
@@ -89,6 +90,7 @@ export function AppShell({
                   <li key={item.screen}>
                     <RailLink
                       item={item}
+                      to={railPathOf(item, workspace.kind)}
                       current={isCurrent(item.path)}
                       badge={badgeOf(item.screen)}
                       showShortcut={inDesktopApp}
@@ -118,16 +120,31 @@ interface RailBadge {
   count: number;
 }
 
-const RAIL_LINK_SELF_ONLY = { exact: true, includeSearch: false } as const;
+const RailAnchor = createLink(function RailAnchor({
+  "aria-current": _routerCurrent,
+  "data-status": _routerStatus,
+  current,
+  ...anchor
+}: ComponentProps<"a"> & { "data-status"?: string; current: boolean }) {
+  return (
+    <a {...anchor} {...(current ? { "aria-current": "page", "data-rail-current": "" } : {})} />
+  );
+});
+
+function railPathOf(item: NavShortcut, view: WorkspaceChoice["kind"]): string {
+  return item.screen === "settings" ? SETTINGS_PAGE_PATHS[settingsHomePage(view)] : item.path;
+}
 
 function RailLink({
   item,
+  to,
   current,
   badge,
   showShortcut,
   linkRef,
 }: {
   item: NavShortcut;
+  to: string;
   current: boolean;
   badge: RailBadge | null;
   showShortcut: boolean;
@@ -148,11 +165,10 @@ function RailLink({
       disabled={!showShortcut && count === 0}
       {...(showShortcut ? { shortcut: item.shortcut } : {})}
       render={
-        <Link
+        <RailAnchor
           ref={linkRef}
-          to={item.path}
-          activeOptions={RAIL_LINK_SELF_ONLY}
-          {...(current ? { "aria-current": "page", "data-rail-current": "" } : {})}
+          to={to}
+          current={current}
           {...stylex.props(railLinkStyles(current))}
         />
       }

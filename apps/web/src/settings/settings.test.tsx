@@ -80,6 +80,7 @@ import {
   plainSettingsLink,
   projectRowId,
   settingsHref,
+  settingsHomePage,
   settingsTargetOf,
   type SettingsPageId,
 } from "./settings-page";
@@ -859,6 +860,18 @@ describe("Settings 페이지 주소(0214)", () => {
     );
   });
 
+  it("트래커 프로젝트를 넣은 뒤 상세 맨 위 안내도 버튼·토스트와 같은 동사 '더했어요'를 쓴다(GAN-141 N8)", () => {
+    expect(settingsJson.project.progressAdded).toContain("더했어요");
+    expect(settingsJson.projects.added).toContain("더했어요");
+    expect(settingsJson.project.progressAdded).not.toContain("넣었어요");
+  });
+
+  it("레일이 바로 거는 Settings 첫 페이지는 /settings 가 보내는 페이지와 같다(GAN-141 N11)", () => {
+    for (const view of ["one", "all", "none"] as const) {
+      expect(settingsTargetOf("", view)).toEqual({ kind: "page", page: settingsHomePage(view) });
+    }
+  });
+
   it("/settings 는 일반으로, Workspace 가 없거나 전체 보기면 연결로 보낸다", () => {
     expect(settingsTargetOf("", "one")).toEqual({ kind: "page", page: "general" });
     expect(settingsTargetOf("", "all")).toEqual({ kind: "page", page: "connections" });
@@ -1170,7 +1183,7 @@ describe("러너 확인", () => {
       { runnerId, requestedAt: later },
     ]);
     const html = renderRunnerCheck(await loadSettingsPage(f.context, commerce, now));
-    expect(textOf(html)).toContain("worker가 러너를 확인하고 있어요");
+    expect(textOf(html)).toContain("오케스트레이터가 러너를 확인하고 있어요");
     expect(html).toMatch(/aria-busy="true"[^>]*>(?:<span[^>]*>)+다시 확인/);
   });
 

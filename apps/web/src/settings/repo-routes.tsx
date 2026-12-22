@@ -167,11 +167,12 @@ function RouteRow({ row }: { row: RepoRouteRow & Partial<LabelContext> }) {
               {name}
             </Text>
             {repo.isDefault ? <Chip strong>{t("default")}</Chip> : null}
-            {row.unsaved ? (
-              <Text variant="meta">{t("unsavedRow")}</Text>
-            ) : (
-              <SaveStatusText live status={row.status} />
-            )}
+            <SaveStatusText
+              live={!row.unsaved}
+              reserveWidth
+              status={row.status}
+              note={row.unsaved ? t("unsavedRow") : null}
+            />
           </span>
           {row.github === null ? null : (
             <Text variant="meta" mono wrap="anywhere">

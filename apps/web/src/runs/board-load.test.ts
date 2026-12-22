@@ -16,6 +16,7 @@ import {
   runListViewSearchSchema,
 } from "@ganger/app/runs/board";
 import type { RunsBoardPage } from "@ganger/app/runs/board";
+import { DEFAULT_STATS_PERIOD_DAYS } from "@ganger/app/stats/model";
 import { loadHomePage, loadPanelRun } from "@ganger/app/home/load";
 import { loadRunsBoard } from "@ganger/app/runs/board-load";
 import {
@@ -191,28 +192,22 @@ describe("Runs 한 목록 읽기(GAN-43)", () => {
     expect(cut.summary).toEqual(full.summary);
   });
 
-  it("f=failed 는 Failed 런만 남기고 문제 필터와 따로 겹친다", () => {
+  it("문제 필터는 Failed·Canceled·CI 실패 런을 남긴다", () => {
     const { db } = seedDatabase();
     addFinished(db, "F-CANCEL", minutes(100), { agentResult: "canceled" });
     addFinished(db, "F-CI", minutes(100), { prState: "open", ci: "failure" });
-    const failedOnly = loadRunsBoard(db, undefined, now, { failedOnly: true });
     const failedKeys = endedCases.filter((c) => c.summary === "failed").map((c) => c.key);
     const keys = (page: RunsBoardPage) =>
       page.groups.flatMap((g) => g.runs.map((r) => r.ticketKey)).sort();
-    expect(keys(failedOnly)).toEqual([...failedKeys].sort());
-    expect(failedOnly.counts.now).toBe(0);
-    const both = loadRunsBoard(db, undefined, now, { failedOnly: true, view: "problem" });
-    expect(keys(both)).toEqual([...failedKeys].sort());
-    expect(both.counts.problem).toBe(failedKeys.length);
     const problemOnly = loadRunsBoard(db, undefined, now, { view: "problem" });
     expect(keys(problemOnly)).toEqual([...failedKeys, "F-CANCEL", "F-CI"].sort());
   });
 
-  it("기간 기본은 7일이고 도는 런은 기간과 상관없이 보인다", () => {
+  it("기간 기본은 Stats와 같은 14일이고 도는 런은 기간과 상관없이 보인다(GAN-140)", () => {
     const { db } = seedDatabase();
-    const old = addFinished(db, "ACME-OLD", new Date(now.getTime() - 8 * DAY));
+    const old = addFinished(db, "ACME-OLD", new Date(now.getTime() - 15 * DAY));
     const page = loadRunsBoard(db, undefined, now);
-    expect(page.days).toBe(7);
+    expect(page.days).toBe(DEFAULT_STATS_PERIOD_DAYS);
     expect(ids(page)).not.toContain(old);
     expect(page.counts.now).toBeGreaterThan(0);
     const month = loadRunsBoard(db, undefined, now, { conditions: { days: 30 } });
