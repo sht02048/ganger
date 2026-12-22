@@ -337,6 +337,7 @@ export function RunnerForm({
   onDone,
   onClose,
   hints = "description",
+  fill = false,
 }: {
   runner: EditableRunner | null;
   actions: SettingsActions;
@@ -345,6 +346,7 @@ export function RunnerForm({
   onDone?: () => void;
   onClose?: () => void;
   hints?: "description" | "info";
+  fill?: boolean;
 }) {
   const t = useTranslations("settings");
   const hint = (label: string, text: string): { description?: string; info?: ReactNode } =>
@@ -448,7 +450,7 @@ export function RunnerForm({
   );
   return (
     <form
-      {...stylex.props(styles.form)}
+      {...stylex.props(styles.form, fill && styles.formFill)}
       onBlur={validation.touchBlurredInput}
       onKeyDown={(event) => {
         if (event.key === "Escape" && onClose !== undefined) {
@@ -734,6 +736,7 @@ const styles = stylex.create({
   formActionsEnd: { justifyContent: "flex-end" },
   titleCell: { display: "flex", flexDirection: "column", gap: space.px2, minWidth: 0 },
   form: { display: "flex", flexDirection: "column", gap: space.s4, maxWidth: size.formWidth },
+  formFill: { maxWidth: "none" },
   fieldRow: {
     display: "grid",
     gridTemplateColumns: `repeat(auto-fit, minmax(${size.fieldMinWidth}, 1fr))`,

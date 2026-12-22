@@ -86,7 +86,7 @@ export function GitHubAuthPanel({
   return (
     <div {...stylex.props(styles.stack)}>
       <PrReadDiagnoses diagnoses={view.prReadDiagnoses ?? []} />
-      <CliState cli={view.cli} connected={connected} />
+      <CliState cli={view.cli} connected={connected} introShown={connectFirst} />
       <div {...stylex.props(styles.stackTight)}>
         <SettingsEditorActions>
           {onClose === undefined ? null : <Button onClick={onClose}>{t("close")}</Button>}
@@ -139,7 +139,15 @@ function PrReadDiagnoses({ diagnoses }: { diagnoses: ReadonlyArray<RunnerPrReadD
   );
 }
 
-function CliState({ cli, connected }: { cli: GhCliView; connected: boolean }) {
+function CliState({
+  cli,
+  connected,
+  introShown,
+}: {
+  cli: GhCliView;
+  connected: boolean;
+  introShown: boolean;
+}) {
   const t = useTranslations("settings.githubAuth");
   switch (cli.kind) {
     case "logged-in":
@@ -163,7 +171,7 @@ function CliState({ cli, connected }: { cli: GhCliView; connected: boolean }) {
             {connected ? t("connectedTitle") : t("foundTitle")}
           </Text>
           <Text variant="ui" as="p">
-            {t("connectedBody")}
+            {introShown ? t("accountsBody") : t("connectedBody")}
           </Text>
           <AccountList accounts={cli.accounts} />
           {cli.multiAccount ? null : (
@@ -210,7 +218,7 @@ function AccountList({ accounts }: { accounts: ReadonlyArray<GhAccountView> }) {
       <Text variant="meta" as="p" id={labelId}>
         {t("accountsLabel")}
       </Text>
-      <DividedList>
+      <DividedList fill>
         {accounts.map((account) => (
           <DividedItem key={account.login} tight>
             <span {...stylex.props(styles.account)}>

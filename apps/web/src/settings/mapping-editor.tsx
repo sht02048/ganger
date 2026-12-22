@@ -461,7 +461,12 @@ export function MappingEditor({
             {routes}
           </div>
           <div {...stylex.props(styles.fields)}>
-            <Field label={t("agent")}>
+            <Field
+              label={t("agent")}
+              {...(missing === null || draft.agent !== null
+                ? {}
+                : { description: <span id={missingId}>{missing}</span> })}
+            >
               <Select
                 {...(draft.agent === null && missing !== null
                   ? { "aria-describedby": missingId }
@@ -506,7 +511,7 @@ export function MappingEditor({
             }
           />
           {statusTarget === AGENT_TARGET ? failureLine : null}
-          {missing === null ? null : (
+          {missing === null || draft.agent === null ? null : (
             <Text variant="ui" id={missingId}>
               {missing}
             </Text>

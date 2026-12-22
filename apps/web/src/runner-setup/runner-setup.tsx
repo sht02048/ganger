@@ -180,6 +180,7 @@ export function RunnerSetup({
   onOpenRunner,
   onRegistered,
   primary,
+  chooserInCard = false,
 }: {
   actions: RunnerSetupActions;
   manualForm: ReactNode;
@@ -187,6 +188,7 @@ export function RunnerSetup({
   onOpenRunner?: (runnerId: RunnerId) => void;
   onRegistered?: (runnerId: RunnerId) => void;
   primary: boolean;
+  chooserInCard?: boolean;
 }) {
   const [choice, setChoice] = useState<SetupChoice>("thisMac");
   const [flow, setFlow] = useState<SetupChoice | null>(null);
@@ -251,20 +253,26 @@ export function RunnerSetup({
           {...(onRegistered === undefined ? {} : { onRegistered })}
         />
       ) : (
-        <Chooser
-          name={status.kind === "ready" ? status.status.name : null}
-          ready={status.kind === "ready" || choice !== "thisMac"}
-          choice={choice}
-          onChoose={setChoice}
-          continueRef={continueRef}
-          primary={primary}
-          onContinue={() => setFlow(choice)}
-          direct={direct}
-          directLinkRef={directFocus.linkRef}
-        />
+        <ChooserFrame inCard={chooserInCard}>
+          <Chooser
+            name={status.kind === "ready" ? status.status.name : null}
+            ready={status.kind === "ready" || choice !== "thisMac"}
+            choice={choice}
+            onChoose={setChoice}
+            continueRef={continueRef}
+            primary={primary}
+            onContinue={() => setFlow(choice)}
+            direct={direct}
+            directLinkRef={directFocus.linkRef}
+          />
+        </ChooserFrame>
       )}
     </div>
   );
+}
+
+function ChooserFrame({ inCard, children }: { inCard: boolean; children: ReactNode }) {
+  return inCard ? <Card>{children}</Card> : children;
 }
 
 function DirectEntryView({

@@ -7,6 +7,7 @@ import {
   lineHeight,
   motion,
   radius,
+  shadow,
   size,
   space,
 } from "../tokens.stylex";
@@ -63,7 +64,14 @@ export function StepNavItem({ number, name, state, doneLabel, onSelect }: StepNa
           number
         )}
       </StepMarker>
-      <span {...stylex.props(state !== "current" && styles.nameNarrowHidden)}>{name}</span>
+      <span
+        {...stylex.props(
+          state !== "current" && styles.nameNarrowHidden,
+          state !== "current" && onSelect !== undefined && styles.nameNarrowTip,
+        )}
+      >
+        {name}
+      </span>
       {done ? <VisuallyHidden>{doneLabel}</VisuallyHidden> : null}
     </>
   );
@@ -80,7 +88,13 @@ export function StepNavItem({ number, name, state, doneLabel, onSelect }: StepNa
         <button
           type="button"
           onClick={onSelect}
-          {...stylex.props(styles.step, styles.button, focusStyles.ring, done && styles.done)}
+          {...stylex.props(
+            stylex.defaultMarker(),
+            styles.step,
+            styles.button,
+            focusStyles.ring,
+            done && styles.done,
+          )}
         >
           {content}
         </button>
@@ -205,7 +219,8 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: space.s3,
-    paddingBlock: space.s4,
+    paddingTop: space.s4,
+    paddingBottom: `calc(${space.s4} + ${space.s10})`,
     backgroundColor: colors.bgCanvas,
   },
   stepActionsEnd: {
@@ -224,6 +239,43 @@ const styles = stylex.create({
     overflow: { default: null, [breakpoints.stepsStacked]: "hidden" },
     clipPath: { default: null, [breakpoints.stepsStacked]: "inset(50%)" },
     whiteSpace: { default: null, [breakpoints.stepsStacked]: "nowrap" },
+  },
+  nameNarrowTip: {
+    top: { default: null, [breakpoints.stepsStacked]: `calc(100% + ${space.s1})` },
+    insetInlineStart: { default: null, [breakpoints.stepsStacked]: 0 },
+    zIndex: { default: null, [breakpoints.stepsStacked]: 2 },
+    width: {
+      default: null,
+      [breakpoints.stepsStacked]: {
+        default: 1,
+        [stylex.when.ancestor(":hover")]: "auto",
+        [stylex.when.ancestor(":focus-visible")]: "auto",
+      },
+    },
+    height: {
+      default: null,
+      [breakpoints.stepsStacked]: {
+        default: 1,
+        [stylex.when.ancestor(":hover")]: "auto",
+        [stylex.when.ancestor(":focus-visible")]: "auto",
+      },
+    },
+    clipPath: {
+      default: null,
+      [breakpoints.stepsStacked]: {
+        default: "inset(50%)",
+        [stylex.when.ancestor(":hover")]: "none",
+        [stylex.when.ancestor(":focus-visible")]: "none",
+      },
+    },
+    paddingBlock: { default: null, [breakpoints.stepsStacked]: space.s1 },
+    paddingInline: { default: null, [breakpoints.stepsStacked]: space.s2 },
+    borderRadius: { default: null, [breakpoints.stepsStacked]: radius.pill },
+    backgroundColor: { default: null, [breakpoints.stepsStacked]: colors.bgRaised },
+    boxShadow: { default: null, [breakpoints.stepsStacked]: shadow.popover },
+    color: { default: null, [breakpoints.stepsStacked]: colors.textPrimary },
+    fontSize: { default: null, [breakpoints.stepsStacked]: fontSize.small },
+    pointerEvents: "none",
   },
   list: {
     display: "flex",
@@ -247,6 +299,7 @@ const styles = stylex.create({
     boxSizing: "border-box",
   },
   button: {
+    position: { default: null, [breakpoints.stepsStacked]: "relative" },
     borderWidth: 0,
     backgroundColor: {
       default: "transparent",
