@@ -156,7 +156,7 @@ describe("끝난 런의 PR 번호 링크(0184)", () => {
       "open",
     );
     const panel = render(page, { selectedId: ticketId("conn-acme", "ACME-6") }).split("<aside")[1];
-    expect(text(panel ?? "")).toMatch(/Succeeded\s*·\s*PR #13850/);
+    expect(text(panel ?? "")).toMatch(/PR #13850\s*Succeeded/);
     expect(panel).toContain(`href="${prUrl}"`);
     expect(panel).not.toMatch(/<button(?:(?!<\/button>).)*\/pull\/138/s);
   });

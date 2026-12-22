@@ -287,6 +287,11 @@ function TicketsList({
     return opener?.isConnected === true ? opener : title;
   };
   const [query, setQueryState] = useState(initialQuery);
+  const [seenQuery, setSeenQuery] = useState(initialQuery);
+  if (seenQuery !== initialQuery) {
+    setSeenQuery(initialQuery);
+    if (initialQuery !== query) setQueryState(initialQuery);
+  }
   const setQuery = (next: string) => {
     setQueryState(next);
     onQueryChange?.(next);
@@ -1143,12 +1148,7 @@ function ParentIssuePanel({
                     {...(pullRequest === null
                       ? {}
                       : {
-                          after: (
-                            <>
-                              {"· "}
-                              <RunPullRequestLink pullRequest={pullRequest} />
-                            </>
-                          ),
+                          after: <RunPullRequestLink pullRequest={pullRequest} />,
                         })}
                     onClick={() => onSelectTicket(child.id)}
                   />

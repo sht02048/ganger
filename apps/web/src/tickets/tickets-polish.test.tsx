@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ProgressRing } from "@ganger/ui";
+import { PanelList, PanelListRow, ProgressRing } from "@ganger/ui";
 import { renderToString } from "react-dom/server";
 import home from "../../messages/ko/home.json" with { type: "json" };
 import { renderWithMessages } from "../testing/render";
@@ -240,6 +240,30 @@ describe("패널 머리 한 틀(GAN-124 D11)", () => {
       const afterTitle = panel.slice(panel.indexOf("</h2>"), panel.indexOf("</h2>") + 600);
       expect(text(afterTitle)).toMatch(/^Todo/);
     }
+  });
+});
+
+describe("하위 티켓 줄(GAN-124 D11)", () => {
+  it("PR 링크가 있는 줄도 상태 칸이 줄 끝에 오고, 링크는 행 버튼 밖 상태 칸 앞에 둔다", () => {
+    const html = renderToString(
+      <PanelList>
+        <PanelListRow ticketKey="ACME-1" title="plain" trailing="Failed" onClick={noop} />
+        <PanelListRow
+          ticketKey="ACME-2"
+          title="linked"
+          trailing="Succeeded"
+          after={<a href="https://code.example.com/pr/1">PR #1</a>}
+          onClick={noop}
+        />
+      </PanelList>,
+    );
+    const [, plain = "", linked = ""] = html.split("<li");
+    const lastText = (row: string) => text(`<li${row}`).split(" ").at(-1);
+    expect(lastText(plain)).toBe("Failed");
+    expect(lastText(linked)).toBe("Succeeded");
+    const button = /<button[\s\S]*?<\/button>/.exec(linked)?.[0] ?? "";
+    expect(text(button)).toBe("ACME-2 linked");
+    expect(linked.indexOf("PR #1")).toBeLessThan(linked.indexOf("Succeeded"));
   });
 });
 
