@@ -49,6 +49,7 @@ import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFailed } from "vitest";
 import home from "../../apps/web/messages/ko/home.json" with { type: "json" };
 import questionJson from "../../apps/web/messages/ko/question.json" with { type: "json" };
+import runJson from "../../apps/web/messages/ko/run.json" with { type: "json" };
 import shellJson from "../../apps/web/messages/ko/shell.json" with { type: "json" };
 import { connection, fakeKind, trackerProject, workspaceId } from "./browser/fixtures.js";
 import { startWebServer } from "./web-server.js";
@@ -227,14 +228,17 @@ describe("Done 칸 머리 링크(브라우저, 0186)", () => {
 });
 
 describe("알림에서 Dashboard 열기(브라우저, 0103)", () => {
-  it("주소의 run 으로 그 카드 상세 패널을 연 채로 열고, 주소에서 run 을 지운다", async () => {
-    await page.goto(`/?ws=${workspaceId}&run=${runIds.get("ACME-34")}`);
+  it("주소의 run 으로 그 카드 상세 패널을 연 채로 열고, 열린 동안 주소에 run 을 남긴다(GAN-122)", async () => {
+    const id = runIds.get("ACME-34");
+    await page.goto(`/?ws=${workspaceId}&run=${id}`);
     await hydrated(page);
     const panel = page.getByRole("dialog");
     await panel.getByRole("heading", { name: /ACME-34/ }).waitFor();
-    await page.waitForURL((url) => !url.searchParams.has("run"));
+    await page.waitForTimeout(300);
+    expect(new URL(page.url()).searchParams.get("run")).toBe(id);
     await page.keyboard.press("Escape");
     await panel.waitFor({ state: "hidden" });
+    await page.waitForURL((url) => !url.searchParams.has("run"));
     expect(await focusedSoon(cardButton(page, "ACME-34"))).toBe(true);
   });
 
@@ -798,6 +802,265 @@ describe("Done 처리할 일 카드 제한(브라우저, 0186)", () => {
     await card(page, "ACME-57").waitFor();
     expect(await done.locator("li[data-tag]").count()).toBe(4);
     await done.getByRole("button", { name: /개 더 보기$/ }).waitFor();
+  });
+});
+
+describe("Dashboard·런 패널 다듬기(브라우저, GAN-122)", () => {
+  const sheet = home.sheet;
+
+  function humanCheckRun(key: string): void {
+    const id = startRun(toTicketKey(key));
+    ok(changeRunState(db, id, { to: "waiting-for-input" }));
+    recordRunQuestions(db, id, [
+      {
+        id: toQuestionId(`hc-${key}`),
+        kind: "human-check",
+        body: "미리보기를 확인해 주세요",
+        options: [],
+        askedAt: new Date(),
+      },
+    ]);
+  }
+
+  function pausedRun(key: string): void {
+    ok(changeRunState(db, startRun(toTicketKey(key)), { to: "paused", source: "runner" }));
+  }
+
+  function scroller(target: Page): Promise<number> {
+    return target.evaluate(() => {
+      const card = document.querySelector("li[data-run]");
+      let node = card?.parentElement ?? null;
+      const scrolls = (element: HTMLElement) =>
+        element.scrollHeight > element.clientHeight &&
+        ["auto", "scroll"].includes(getComputedStyle(element).overflowY);
+      while (node !== null && !scrolls(node)) node = node.parentElement;
+      if (node === null) return -1;
+      node.setAttribute("data-test-scroller", "");
+      node.style.setProperty("overflow-anchor", "none");
+      return node.scrollTop;
+    });
+  }
+
+  const scrollTop = (target: Page) =>
+    target.evaluate(() => document.querySelector("[data-test-scroller]")?.scrollTop ?? -1);
+
+  async function openRun(target: Page, key: string): Promise<void> {
+    await target.goto(`/?ws=${workspaceId}&run=${runIds.get(key)}`);
+    await hydrated(target);
+    await target
+      .getByRole("dialog")
+      .getByRole("heading", { name: new RegExp(key) })
+      .waitFor();
+  }
+
+  async function boxOf(locator: Locator) {
+    const box = await locator.boundingBox();
+    if (box === null) throw new Error("no box");
+    return box;
+  }
+
+  async function settledPanel(target: Page): Promise<Locator> {
+    const panel = target.getByRole("dialog");
+    await panel.evaluate(async (dialog) => {
+      while (dialog.hasAttribute("data-starting-style")) {
+        await new Promise(requestAnimationFrame);
+      }
+      await Promise.all(dialog.getAnimations().map((animation) => animation.finished));
+    });
+    return panel;
+  }
+
+  it("카드를 눌러 연 패널은 주소에 run 을 남기고 닫으면 지운다(B12)", async () => {
+    await openHome(page);
+    await cardButton(page, "ACME-34").click();
+    await page
+      .getByRole("dialog")
+      .getByRole("heading", { name: /ACME-34/ })
+      .waitFor();
+    await page.waitForURL((url) => url.searchParams.get("run") === runIds.get("ACME-34"));
+    expect(new URL(page.url()).searchParams.get("ws")).toBe(workspaceId);
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await page.waitForURL((url) => !url.searchParams.has("run"));
+  });
+
+  it("Permission 카드의 거절하기는 Question 카드 답하기와 같은 자리·크기이고 누르면 질문 탭으로 연다(B1)", async () => {
+    await openHome(page);
+    const deny = card(page, "ACME-2").getByRole("button", { name: home.card.deny });
+    const answer = card(page, "ACME-1").getByRole("button", { name: home.card.answer });
+    const [denyBox, answerBox, denyCard, answerCard] = await Promise.all([
+      boxOf(deny),
+      boxOf(answer),
+      boxOf(cardButton(page, "ACME-2")),
+      boxOf(cardButton(page, "ACME-1")),
+    ]);
+    expect(denyBox.height).toBeCloseTo(answerBox.height, 0);
+    expect(denyBox.width).toBeCloseTo(answerBox.width, 0);
+    expect(denyCard.y + denyCard.height - (denyBox.y + denyBox.height)).toBeCloseTo(
+      answerCard.y + answerCard.height - (answerBox.y + answerBox.height),
+      0,
+    );
+    expect(await deny.getAttribute("data-variant")).toBe("secondary");
+    await deny.click();
+    const question = page
+      .getByRole("dialog")
+      .getByRole("tab", { name: new RegExp(`^${sheet.tabs.question}`) });
+    await expect.poll(() => question.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("마우스로 연 패널은 제목에 링 없이 포커스를 두고, 키보드로 열 때만 링을 그린다(B8)", async () => {
+    await openHome(page);
+    const panel = page.getByRole("dialog");
+    await cardButton(page, "ACME-34").click();
+    const title = panel.locator("[data-sheet-title]");
+    expect(await focusedSoon(title)).toBe(true);
+    expect(await title.evaluate((el) => el.matches(":focus-visible"))).toBe(false);
+    expect(await title.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
+    expect(await title.getAttribute("tabindex")).toBe("-1");
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    expect(await focusedSoon(cardButton(page, "ACME-34"))).toBe(true);
+    await page.keyboard.press("Enter");
+    expect(await focusedSoon(title)).toBe(true);
+    expect(await title.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+    expect(await title.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+  });
+
+  it("Dashboard 머리 토글과 카드 … 메뉴 항목은 32px 이상, 메뉴는 120px 이상이고 카드 시간 글자를 덮지 않는다(B10)", async () => {
+    await openHome(page);
+    for (const name of [home.view.all, new RegExp(`^${home.view.todo}`)]) {
+      const toggle = page.getByRole("tab", { name });
+      expect((await boxOf(toggle)).height).toBeGreaterThanOrEqual(32);
+    }
+    const more = page
+      .getByRole("region", { name: home.column.running })
+      .getByRole("button", { name: /개 더 보기$/ });
+    if ((await more.count()) > 0) await more.click();
+    await card(page, "ACME-40")
+      .getByRole("button", { name: home.card.menu.replace("{key}", "ACME-40") })
+      .click();
+    const menu = page.getByRole("menu");
+    await menu.waitFor();
+    await menu.evaluate((el) =>
+      Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+    );
+    const item = menu.getByRole("menuitem", { name: home.card.pause });
+    expect((await boxOf(item)).height).toBeGreaterThanOrEqual(32);
+    const menuBox = await boxOf(menu);
+    expect(menuBox.width).toBeGreaterThanOrEqual(120);
+    const time = await boxOf(card(page, "ACME-40").locator("[data-card-time]"));
+    const overlaps =
+      menuBox.x < time.x + time.width &&
+      time.x < menuBox.x + menuBox.width &&
+      menuBox.y < time.y + time.height &&
+      time.y < menuBox.y + menuBox.height;
+    expect(overlaps).toBe(false);
+    await page.keyboard.press("Escape");
+  });
+
+  it("Done 칸 머리 링크는 hover 때 밑줄을 긋고 › 를 단다(B10)", async () => {
+    await openHome(page);
+    const link = doneHeadLink(page);
+    const chevron = link.locator("[data-head-chevron] svg");
+    expect(await chevron.isVisible()).toBe(true);
+    const heading = link.getByRole("heading", { name: home.column.done });
+    const underline = () => heading.evaluate((el) => getComputedStyle(el).textDecorationLine);
+    expect(await underline()).toBe("none");
+    await link.hover();
+    await expect.poll(underline).toBe("underline");
+  });
+
+  it("Human Check 확인·Failed 확인 뒤 포커스를 돌려줄 카드가 화면 밖이어도 스크롤 위치가 그대로다(B5)", async () => {
+    humanCheckRun("ACME-70");
+    await page.setViewportSize({ width: 1280, height: 520 });
+    for (const done of [
+      { key: "ACME-70", send: questionJson.humanCheck.confirm },
+      { key: "ACME-30", send: sheet.clearTodo },
+    ]) {
+      await openRun(page, done.key);
+      const panel = await settledPanel(page);
+      expect(await scroller(page)).toBeGreaterThanOrEqual(0);
+      const room = await page.evaluate((key) => {
+        const node = document.querySelector("[data-test-scroller]");
+        const target = [...document.querySelectorAll("li[data-run]")].find((li) =>
+          li.textContent.includes(key),
+        );
+        if (node === null || target === undefined) return 0;
+        node.scrollTop =
+          target.getBoundingClientRect().bottom - node.getBoundingClientRect().top + 40;
+        return node.scrollHeight - node.clientHeight - node.scrollTop;
+      }, done.key);
+      expect(room).toBeGreaterThan(200);
+      const before = await scrollTop(page);
+      expect(before).toBeGreaterThan(0);
+      expect(await cardButton(page, done.key).isVisible()).toBe(true);
+      expect(
+        await cardButton(page, done.key).evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const area = document.querySelector("[data-test-scroller]")?.getBoundingClientRect();
+          return area !== undefined && (box.bottom <= area.top || box.top >= area.bottom);
+        }),
+      ).toBe(true);
+      await panel.getByRole("button", { name: done.send }).click();
+      await panel.waitFor({ state: "hidden" });
+      expect(await focusedSoon(cardButton(page, done.key))).toBe(true);
+      await page.waitForTimeout(600);
+      expect(await scrollTop(page)).toBe(before);
+    }
+  });
+
+  it("패널 행동 줄은 오른쪽 끝에 모이고 주 버튼이 가장 오른쪽이며, 런 취소는 재개와 떨어진 왼쪽 끝 위험 글자다(B3, B9)", async () => {
+    humanCheckRun("ACME-71");
+    pausedRun("ACME-72");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const rows = [
+      {
+        key: "ACME-71",
+        order: [questionJson.humanCheck.requestChanges, questionJson.humanCheck.confirm],
+      },
+      { key: "ACME-31", order: [sheet.retry, sheet.clearTodo] },
+      { key: "ACME-72", order: [home.card.resume] },
+    ];
+    for (const row of rows) {
+      await openRun(page, row.key);
+      const panel = await settledPanel(page);
+      const area = await boxOf(panel.getByRole("tabpanel").filter({ visible: true }));
+      const boxes = await Promise.all(
+        row.order.map((name) =>
+          boxOf(panel.getByRole(name === sheet.retry ? "link" : "button", { name, exact: true })),
+        ),
+      );
+      const last = boxes.at(-1);
+      if (last === undefined) throw new Error("no buttons");
+      expect(last.x + last.width).toBeCloseTo(area.x + area.width, 0);
+      for (let i = 1; i < boxes.length; i += 1) {
+        expect(boxes[i]?.x ?? 0).toBeGreaterThan(boxes[i - 1]?.x ?? 0);
+      }
+      await page.keyboard.press("Escape");
+    }
+  });
+
+  it("Paused 런 패널의 런 취소는 재개와 떨어진 왼쪽 끝 위험 글자이고 Run 상세와 같은 확인을 거쳐 취소한다(B3)", async () => {
+    pausedRun("ACME-73");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openRun(page, "ACME-73");
+    const panel = await settledPanel(page);
+    const area = await boxOf(panel.getByRole("tabpanel").filter({ visible: true }));
+    const resume = await boxOf(panel.getByRole("button", { name: home.card.resume, exact: true }));
+    const cancel = panel.getByRole("button", { name: runJson.cancel.trigger });
+    expect(await cancel.getAttribute("data-variant")).toBe("danger");
+    const cancelBox = await boxOf(cancel);
+    expect(cancelBox.x).toBeCloseTo(area.x, 0);
+    expect(resume.x - (cancelBox.x + cancelBox.width)).toBeGreaterThan(40);
+    await cancel.click();
+    const confirm = page.getByRole("dialog", { name: runJson.cancel.title });
+    await confirm.waitFor();
+    await confirm.getByRole("button", { name: runJson.cancel.confirm }).click();
+    await confirm.waitFor({ state: "hidden" });
+    await page
+      .getByRole("dialog", { name: /ACME-73/ })
+      .getByText(sheet.cancelling)
+      .waitFor();
   });
 });
 

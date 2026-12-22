@@ -59,6 +59,7 @@ import { RUN_ANSWER_HASH } from "../navigation/back-target";
 import type { BackOrigin } from "../navigation/back-target";
 import { isPlainLinkClick } from "../navigation/in-app-links";
 import { answerRejection } from "../home/rejection";
+import { ActionFailed, ConfirmDanger } from "./confirm-danger";
 import type { AnswerRejectReason } from "../home/rejection";
 import { HumanCheckAnswer, HumanCheckRequest } from "../question/human-check-answer";
 import { QuestionAnswer } from "../question/question-answer";
@@ -602,15 +603,6 @@ function focusInputField(container: RefObject<HTMLElement | null>): void {
     "textarea:not([disabled]), input:not([disabled])",
   );
   (field ?? container.current)?.focus();
-}
-
-function ActionFailed() {
-  const t = useTranslations("run");
-  return (
-    <Text variant="ui" as="p" tone="problem" role="alert">
-      {t("actionFailed")}
-    </Text>
-  );
 }
 
 function inputWaitedMs(run: RunDetail): number | null {
@@ -1259,50 +1251,6 @@ function PermissionWait({
         {submit.kind === "failed" ? <ActionFailed /> : null}
       </div>
     </Card>
-  );
-}
-
-function ConfirmDanger({
-  messages,
-  onConfirm,
-  focusAfter,
-}: {
-  messages: "run.cancel" | "run.removeWorktree";
-  onConfirm: () => Promise<void>;
-  focusAfter: () => void;
-}) {
-  const t = useTranslations(messages);
-  const [failed, setFailed] = useState(false);
-  const [sending, setSending] = useState(false);
-  return (
-    <>
-      <Dialog
-        trigger={t("trigger")}
-        triggerVariant="danger"
-        triggerBusy={{ active: sending, label: t("sending") }}
-        title={t("title")}
-        description={t("body")}
-        actions={
-          <>
-            <DialogClose>{t("dismiss")}</DialogClose>
-            <DialogClose
-              variant="danger"
-              onClick={() => {
-                if (sending) return;
-                setFailed(false);
-                setSending(true);
-                onConfirm()
-                  .then(focusAfter, () => setFailed(true))
-                  .finally(() => setSending(false));
-              }}
-            >
-              {t("confirm")}
-            </DialogClose>
-          </>
-        }
-      />
-      {failed ? <ActionFailed /> : null}
-    </>
   );
 }
 

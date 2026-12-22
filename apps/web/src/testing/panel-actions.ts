@@ -12,4 +12,5 @@ export const noPanelActions: DashboardActions = {
   onLoadInputHistory: () => Promise.resolve(null),
   onLoadTimeline: () => Promise.resolve(null),
   onClearTodo: resolved,
+  onCancel: resolved,
 };

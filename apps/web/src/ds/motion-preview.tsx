@@ -71,11 +71,17 @@ function BoardDemo() {
   const [filterKey, setFilterKey] = useState(0);
   const [boardShown, setBoardShown] = useState(true);
   const [highlight, setHighlight] = useState(true);
+  const [grownId, setGrownId] = useState<number | null>(null);
 
   const renderCard = (id: number) => (
     <div data-motion-card={id}>
       <Card padding="compact">
         <Text variant="ui">{t("card", { id })}</Text>
+        {grownId === id ? (
+          <Text variant="ui" as="p" tone="muted">
+            {t("grownDetail")}
+          </Text>
+        ) : null}
       </Card>
     </div>
   );
@@ -140,6 +146,13 @@ function BoardDemo() {
           {t("reorder")}
         </Button>
         <Button onClick={() => setBoard(moveBurst)}>{t("burst")}</Button>
+        <Button
+          onClick={() =>
+            setGrownId((current) => (current === null ? (board.queued[0] ?? null) : null))
+          }
+        >
+          {t("grow")}
+        </Button>
         <Button onClick={() => setFilterKey((current) => current + 1)}>{t("resetList")}</Button>
         <Button onClick={() => setBoardShown((current) => !current)}>{t("toggleBoard")}</Button>
         <Button onClick={() => setHighlight((current) => !current)}>{t("toggleHighlight")}</Button>
