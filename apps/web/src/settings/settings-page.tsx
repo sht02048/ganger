@@ -119,7 +119,11 @@ export function settingsTargetOf(hash: string, workspaceView: WorkspaceView): Le
     return { kind: "connection", connectionId: id.slice("connection-".length) };
   }
   if (id.startsWith("project-")) return { kind: "page", page: "projects", rowId: id };
-  return { kind: "page", page: workspaceView === "one" ? "general" : "connections" };
+  return { kind: "page", page: settingsHomePage(workspaceView) };
+}
+
+export function settingsHomePage(workspaceView: WorkspaceView): SettingsPageId {
+  return workspaceView === "one" ? "general" : "connections";
 }
 
 export function NoWorkspace({

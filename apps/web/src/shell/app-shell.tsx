@@ -34,6 +34,7 @@ import { useDesktopNavigation } from "./desktop-navigation";
 import { useNavigationPending } from "./navigation-pending";
 import { useFreshnessValue } from "../change-events/subscription";
 import { FreshnessNotice, framePending } from "./freshness-notice";
+import { SETTINGS_PAGE_PATHS, settingsHomePage } from "../settings/settings-page";
 
 const mainItems = navShortcuts.filter((item) => item.screen !== "settings");
 const bottomItems = navShortcuts.filter((item) => item.screen === "settings");
@@ -89,6 +90,7 @@ export function AppShell({
                   <li key={item.screen}>
                     <RailLink
                       item={item}
+                      to={railPathOf(item, workspace.kind)}
                       current={isCurrent(item.path)}
                       badge={badgeOf(item.screen)}
                       showShortcut={inDesktopApp}
@@ -129,14 +131,20 @@ const RailAnchor = createLink(function RailAnchor({
   );
 });
 
+function railPathOf(item: NavShortcut, view: WorkspaceChoice["kind"]): string {
+  return item.screen === "settings" ? SETTINGS_PAGE_PATHS[settingsHomePage(view)] : item.path;
+}
+
 function RailLink({
   item,
+  to,
   current,
   badge,
   showShortcut,
   linkRef,
 }: {
   item: NavShortcut;
+  to: string;
   current: boolean;
   badge: RailBadge | null;
   showShortcut: boolean;
@@ -159,7 +167,7 @@ function RailLink({
       render={
         <RailAnchor
           ref={linkRef}
-          to={item.path}
+          to={to}
           current={current}
           {...stylex.props(railLinkStyles(current))}
         />

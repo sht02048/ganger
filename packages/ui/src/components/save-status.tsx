@@ -15,6 +15,8 @@ export interface SaveStatusProps {
   state: SaveState;
   labels: SaveStatusLabels;
   live?: boolean;
+  note?: string | null;
+  reserveWidth?: boolean;
 }
 
 export const SAVED_VISIBLE_MS = 2000;
@@ -37,20 +39,43 @@ function useSavedPhase(state: SaveState): SavedPhase {
   return phase;
 }
 
-export function SaveStatus({ state, labels, live = false }: SaveStatusProps) {
+export function SaveStatus({
+  state,
+  labels,
+  live = false,
+  note = null,
+  reserveWidth = false,
+}: SaveStatusProps) {
   const phase = useSavedPhase(state);
   const visible = state !== "idle" && !(state === "saved" && phase === "gone");
-  return (
+  const shownState = note === null ? state : "idle";
+  const status = (
     <span
       {...(live ? { role: "status" } : {})}
-      data-save-state={visible ? state : "idle"}
+      data-save-state={note === null && visible ? state : "idle"}
       {...stylex.props(
-        textStyles("meta", state === "reverted" ? "problem" : undefined),
+        textStyles("meta", shownState === "reverted" ? "problem" : undefined),
         styles.status,
-        state === "saved" && phase === "fading" && styles.fading,
+        reserveWidth && styles.stack,
+        shownState === "saved" && phase === "fading" && styles.fading,
       )}
     >
-      {state === "idle" || !visible ? null : labels[state]}
+      {note ?? (state === "idle" || !visible ? null : labels[state])}
+    </span>
+  );
+  if (!reserveWidth) return status;
+  const reserved = [labels.saving, labels.saved, labels.reverted, ...(note === null ? [] : [note])];
+  return (
+    <span data-save-status-slot="" {...stylex.props(styles.slot)}>
+      {reserved.map((text) => (
+        <span
+          key={text}
+          aria-hidden="true"
+          data-reserve={text}
+          {...stylex.props(textStyles("meta"), styles.stack, styles.reserved)}
+        />
+      ))}
+      {status}
     </span>
   );
 }
@@ -63,4 +88,7 @@ const styles = stylex.create({
     transitionTimingFunction: motion.easeOut,
   },
   fading: { opacity: 0 },
+  slot: { display: "inline-grid" },
+  stack: { gridArea: "1 / 1" },
+  reserved: { visibility: "hidden", "::before": { content: "attr(data-reserve)" } },
 });

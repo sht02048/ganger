@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { useTranslations } from "use-intl";
 import { AUTO_ASSIGN_LABEL_NAME, findLabelNamed } from "@ganger/core";
 import type { Choice, ConnectionLabel } from "@ganger/app/settings/model";
+import { directionParticle } from "../home/particle";
 import { ReloadFromTracker, useLabelCreatedToast } from "./mapping-editor";
 import { useReason } from "./settings-screen";
 import type { ActionResult, SettingsActions } from "./settings-screen";
@@ -89,6 +90,7 @@ export function AutoAssignLabelPicker({
   const goneId = useId();
   const [extra, setExtra] = useState<Choice | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
+  const [askingName, setAskingName] = useState(AUTO_ASSIGN_LABEL_NAME);
   const [creating, setCreating] = useState<
     { kind: "idle" } | { kind: "sending" } | { kind: "failed"; reason: string }
   >({ kind: "idle" });
@@ -162,6 +164,10 @@ export function AutoAssignLabelPicker({
     else save.choose(value);
   };
 
+  const nameOf = (value: string) =>
+    value === CREATE_LABEL
+      ? (existing?.name ?? AUTO_ASSIGN_LABEL_NAME)
+      : (known.find((item) => item.id === value)?.name ?? value);
   return (
     <div {...stylex.props(styles.picker)}>
       <Dialog
@@ -170,7 +176,7 @@ export function AutoAssignLabelPicker({
           if (!open) setAsking(null);
         }}
         title={t("confirmTitle")}
-        description={t("confirmBody")}
+        description={t("confirmBody", { name: askingName })}
         actions={
           <>
             <Button onClick={() => setAsking(null)}>{t("confirmKeep")}</Button>
@@ -182,7 +188,10 @@ export function AutoAssignLabelPicker({
                 if (value !== null) apply(value);
               }}
             >
-              {t("confirmChange")}
+              {t("confirmChange", {
+                name: askingName,
+                particle: directionParticle(askingName),
+              })}
             </Button>
           </>
         }
@@ -195,8 +204,12 @@ export function AutoAssignLabelPicker({
             options={options}
             value={save.draft}
             onValueChange={(value) => {
-              if (confirmChange) setAsking(value);
-              else apply(value);
+              if (!confirmChange) {
+                apply(value);
+                return;
+              }
+              setAskingName(nameOf(value));
+              setAsking(value);
             }}
             placeholder={t("choose")}
           />

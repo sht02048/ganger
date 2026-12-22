@@ -13,6 +13,7 @@ import {
   Text,
   showToast,
   textStyles,
+  useExpandOpen,
 } from "@ganger/ui";
 import { size, space } from "@ganger/ui/tokens.stylex";
 import {
@@ -112,33 +113,50 @@ export interface ProjectDetailActions extends SettingsActions {
   saveMergedState: (input: ProjectRef & { stateId: string | null }) => Promise<ActionResult>;
 }
 
+export interface UnsavedBlock {
+  reason: string;
+  field: () => HTMLElement | null;
+}
+
 export interface UnsavedHandlers {
   save?: () => Promise<boolean>;
   discard?: () => void;
+  label?: () => string | null;
+  blocked?: () => UnsavedBlock | null;
 }
 
 export type ReportUnsaved = (formId: string, unsaved: boolean, handlers?: UnsavedHandlers) => void;
 
 export const ReportUnsavedContext = createContext<ReportUnsaved>(() => {});
 
+export interface UnsavedDetails {
+  label?: string;
+  blocked?: UnsavedBlock | null;
+}
+
 export function useReportUnsaved(
   unsaved: boolean,
   save?: () => Promise<boolean>,
   discard?: () => void,
+  details?: UnsavedDetails,
 ): void {
   const report = use(ReportUnsavedContext);
+  const shown = useExpandOpen();
   const formId = useId();
-  const latest = useRef({ save, discard });
+  const latest = useRef({ save, discard, details });
   useEffect(() => {
-    latest.current = { save, discard };
+    latest.current = { save, discard, details };
   });
   const canSave = save !== undefined;
+  const holding = unsaved && shown;
   useEffect(() => {
-    report(formId, unsaved, {
+    report(formId, holding, {
       ...(canSave ? { save: () => latest.current.save?.() ?? Promise.resolve(false) } : {}),
       discard: () => latest.current.discard?.(),
+      label: () => latest.current.details?.label ?? null,
+      blocked: () => latest.current.details?.blocked ?? null,
     });
-  }, [report, formId, unsaved, canSave]);
+  }, [report, formId, holding, canSave]);
   useEffect(() => () => report(formId, false), [report, formId]);
 }
 

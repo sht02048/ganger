@@ -80,6 +80,7 @@ import {
   plainSettingsLink,
   projectRowId,
   settingsHref,
+  settingsHomePage,
   settingsTargetOf,
   type SettingsPageId,
 } from "./settings-page";
@@ -857,6 +858,18 @@ describe("Settings 페이지 주소(0214)", () => {
     expect(settingsHref({ kind: "page", page: "notifications" }, undefined)).toBe(
       "/settings/notifications",
     );
+  });
+
+  it("트래커 프로젝트를 넣은 뒤 상세 맨 위 안내도 버튼·토스트와 같은 동사 '더했어요'를 쓴다(GAN-141 N8)", () => {
+    expect(settingsJson.project.progressAdded).toContain("더했어요");
+    expect(settingsJson.projects.added).toContain("더했어요");
+    expect(settingsJson.project.progressAdded).not.toContain("넣었어요");
+  });
+
+  it("레일이 바로 거는 Settings 첫 페이지는 /settings 가 보내는 페이지와 같다(GAN-141 N11)", () => {
+    for (const view of ["one", "all", "none"] as const) {
+      expect(settingsTargetOf("", view)).toEqual({ kind: "page", page: settingsHomePage(view) });
+    }
   });
 
   it("/settings 는 일반으로, Workspace 가 없거나 전체 보기면 연결로 보낸다", () => {

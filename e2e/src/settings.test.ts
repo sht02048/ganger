@@ -654,7 +654,18 @@ describe("프로젝트 상세의 저장소 여러 개와 즉시 저장(브라우
     const model = page.getByRole("textbox", { name: settings.mapping.model, exact: true });
     expect(await model.inputValue()).toBe("sonnet");
     await pick(page, settings.mapping.agent, "Codex");
-    await page.getByText(settings.mapping.modelReset, { exact: true }).waitFor();
+    await page
+      .getByRole("status")
+      .getByText(settings.mapping.modelReset, { exact: true })
+      .waitFor();
+    const resetLine = page
+      .locator("[data-expand]")
+      .filter({ hasText: settings.mapping.modelReset })
+      .last();
+    await expect.poll(() => resetLine.getAttribute("data-expand")).toBe("open");
+    expect(await resetLine.evaluate((node) => getComputedStyle(node).transitionProperty)).toBe(
+      "grid-template-rows",
+    );
     await expect.poll(() => model.inputValue()).toBe("");
     await expect
       .poll(() => getMapping(db, connection, trackerProject))
@@ -725,12 +736,12 @@ describe("프로젝트 페이지의 바로 할당 라벨(브라우저, 0115·011
     const select = fill(settings.projects.autoLabelSelect, { connection: "Acme" });
     await pick(page, select, fill(settings.label.create, { name: "ganger" }));
     const confirm = page.getByRole("dialog", { name: settings.label.confirmTitle });
-    await confirm.getByText(settings.label.confirmBody).waitFor();
+    await confirm.getByText("ganger 라벨이 붙은 티켓이 바로 할당돼요.", { exact: true }).waitFor();
     await confirm.getByRole("button", { name: settings.label.confirmKeep }).click();
     await confirm.waitFor({ state: "detached" });
     expect(getAutoAssignLabel(db, workspaceId, connection)).toBe("factory");
     await pick(page, select, fill(settings.label.create, { name: "ganger" }));
-    await confirm.getByRole("button", { name: settings.label.confirmChange }).click();
+    await confirm.getByRole("button", { name: "ganger로 바꾸기", exact: true }).click();
     await confirm.waitFor({ state: "detached" });
     await expect
       .poll(() => getAutoAssignLabel(db, workspaceId, connection))
@@ -1077,5 +1088,241 @@ describe("Workspace 앞뒤 지시(브라우저, 0146)", () => {
       400,
     );
     await shot(page, "settings-workspace-brief-400");
+  });
+});
+
+describe("Settings 다시 써 본 뒤 다듬기(브라우저, GAN-141)", () => {
+  type ExpandMotion = {
+    state: string | undefined;
+    property: string;
+    height: string;
+    fade: string;
+    easing: string;
+  } | null;
+
+  const motionOf = (frame: Locator): Promise<ExpandMotion> =>
+    frame.evaluate((node) => {
+      const content = node.firstElementChild?.firstElementChild;
+      if (!(node instanceof HTMLElement) || !(content instanceof HTMLElement)) return null;
+      const style = getComputedStyle(node);
+      return {
+        state: node.dataset["expand"],
+        property: style.transitionProperty,
+        height: style.transitionDuration,
+        fade: getComputedStyle(content).transitionDuration,
+        easing: style.transitionTimingFunction,
+      };
+    });
+
+  const motionWhenClosing = (frame: Locator): Promise<ExpandMotion> =>
+    frame.evaluate(
+      (node) =>
+        new Promise<ExpandMotion>((resolve) => {
+          const content = node.firstElementChild?.firstElementChild;
+          if (!(node instanceof HTMLElement) || !(content instanceof HTMLElement)) {
+            resolve(null);
+            return;
+          }
+          const watch = new MutationObserver(() => {
+            if (node.dataset["expand"] !== "closed") return;
+            watch.disconnect();
+            const style = getComputedStyle(node);
+            resolve({
+              state: node.dataset["expand"],
+              property: style.transitionProperty,
+              height: style.transitionDuration,
+              fade: getComputedStyle(content).transitionDuration,
+              easing: style.transitionTimingFunction,
+            });
+          });
+          watch.observe(node, { attributes: true, attributeFilter: ["data-expand"] });
+        }),
+    );
+
+  async function closingMotion(frame: Locator, close: () => Promise<void>): Promise<ExpandMotion> {
+    const closing = motionWhenClosing(frame);
+    await close();
+    return closing;
+  }
+
+  const easeOut = "cubic-bezier(0.23, 1, 0.32, 1)";
+
+  it("펼친 편집은 열 때 220ms·닫을 때 160ms 높이를 펼치고 접으며, 에이전트 지시 편집기도 같고, 움직임 줄이기에서는 흐려지기만 한다(N1)", async () => {
+    for (const [mode, opening, closing] of [
+      [
+        "no-preference",
+        { height: "0.22s", fade: "0.22s", easing: easeOut },
+        { height: "0.16s", fade: "0.16s" },
+      ],
+      ["reduce", { height: "0s", fade: "0.15s" }, { height: "0s", fade: "0.15s" }],
+    ] as const) {
+      const context = await browser.newContext({
+        baseURL: baseUrl,
+        locale: "ko-KR",
+        reducedMotion: mode,
+        viewport: { width: 1280, height: 900 },
+      });
+      const motionPage = await context.newPage();
+      motionPage.setDefaultTimeout(30_000);
+      try {
+        await openSettings(motionPage, "/settings/connections");
+        const github = motionPage.getByRole("region", { name: settings.github.label, exact: true });
+        await github.getByRole("button", { name: tokenOpen }).click();
+        const row = github.locator("form[data-editing]");
+        const below = row.locator("[data-expand]").filter({
+          has: motionPage.getByRole("link", { name: new RegExp(settings.github.guideLink) }),
+        });
+        await expect.poll(async () => (await motionOf(below))?.state).toBe("open");
+        expect(await motionOf(below)).toMatchObject({
+          property: "grid-template-rows",
+          ...opening,
+        });
+        expect(
+          await closingMotion(below, () =>
+            github.getByRole("button", { name: settings.close, exact: true }).click(),
+          ),
+        ).toMatchObject({ state: "closed", ...closing });
+
+        await openSettings(motionPage, "/settings/general");
+        const main = motionPage.getByRole("main");
+        await main
+          .getByRole("button", { name: `${settings.brief.title} ${settings.change}` })
+          .click();
+        const editor = main
+          .locator("[data-editing] [data-expand]")
+          .filter({ has: motionPage.locator("textarea") });
+        await expect.poll(async () => (await motionOf(editor))?.state).toBe("open");
+        expect(await motionOf(editor)).toMatchObject({
+          property: "grid-template-rows",
+          ...opening,
+        });
+        expect(
+          await closingMotion(editor, () =>
+            main.getByRole("button", { name: settings.close, exact: true }).click(),
+          ),
+        ).toMatchObject({ state: "closed", ...closing });
+        await main
+          .getByRole("button", { name: `${settings.brief.title} ${settings.change}` })
+          .waitFor();
+        await expect.poll(() => main.locator("textarea").count()).toBe(0);
+      } finally {
+        await context.close();
+      }
+    }
+  });
+
+  it("떠나기 확인에서 저장하고 옮기면 옮긴 화면에 '<줄 이름>을 저장했어요' 토스트가 한 번 뜬다(N2)", async () => {
+    await openSettings(page, "/settings/general");
+    const main = page.getByRole("main");
+    await main
+      .getByRole("button", { name: `${settings.workspace.maxRun} ${settings.change}` })
+      .click();
+    await main.getByRole("textbox", { name: settings.workspace.maxRun }).fill("45");
+    const nav = page.getByRole("navigation", { name: settings.nav.label });
+    await nav.getByRole("link", { name: settings.pages.mcp }).click();
+    await leave(settings.leave.save);
+    await page.waitForURL(/\/settings\/mcp/);
+    const toasts = page.getByRole("region", { name: "알림" }).getByText(/저장했어요$/u);
+    await toasts.first().waitFor();
+    expect(await toasts.allTextContents()).toEqual([`${settings.workspace.maxRun}을 저장했어요`]);
+    await page.waitForTimeout(500);
+    expect(await toasts.count()).toBe(1);
+  });
+
+  it("다 갖춘 프로젝트 상세의 첫 구역 제목은 다른 Settings 화면 첫 구역 제목과 같은 높이에 있다(N6)", async () => {
+    resetMapping();
+    const firstHeadingY = async () => {
+      const heading = page.getByRole("main").locator("h2[data-section-heading]").first();
+      await heading.waitFor();
+      return (await heading.boundingBox())?.y ?? Number.NaN;
+    };
+    await openSettings(page, "/settings/connections");
+    const connections = await firstHeadingY();
+    await openSettings(page, projectPath);
+    const project = await firstHeadingY();
+    expect(Math.abs(project - connections)).toBeLessThanOrEqual(1);
+  });
+
+  it("저장소 표를 바꿔 저장했어요가 떠도 표가 내려가지 않고 구역 제목 줄에 보이며, 되돌리기 토스트는 8초 넘게 남고 마우스·포커스가 있으면 사라지지 않는다(N7·N10)", async () => {
+    replaceMapping(db, {
+      connection,
+      trackerProject,
+      agent: toAgentId("claude"),
+      repos: [
+        { project: toRunnerProjectId("fake:acme/web"), isDefault: true, labelId: null },
+        { project: toRunnerProjectId("fake:acme/api"), isDefault: false, labelId: null },
+        { project: toRunnerProjectId("fake:acme/infra"), isDefault: false, labelId: null },
+      ],
+    });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openSettings(page, projectPath);
+    const table = page.getByRole("table", { name: settings.mapping.routesTitle });
+    const tableY = async () => (await table.boundingBox())?.y ?? Number.NaN;
+    const before = await tableY();
+    const removeRepo = async (repo: string) => {
+      await page.getByRole("button", { name: fill(settings.mapping.rowMenu, { repo }) }).click();
+      await page.getByRole("menuitem", { name: settings.mapping.remove }).click();
+    };
+    const toastOf = (repo: string) =>
+      page
+        .getByRole("region", { name: "알림" })
+        .getByText(fill(settings.mapping.removedRepo, { repo }), { exact: true });
+
+    await removeRepo("acme/infra");
+    const repoSection = page.locator("section#repo");
+    await repoSection
+      .locator("h2 ~ div")
+      .getByRole("status")
+      .getByText(settings.status.saved, { exact: true })
+      .waitFor();
+    expect(await tableY()).toBe(before);
+    const shownAt = Date.now();
+    await toastOf("acme/infra").waitFor();
+    await page.waitForTimeout(Math.max(0, 7_500 - (Date.now() - shownAt)));
+    expect(await toastOf("acme/infra").count()).toBe(1);
+    await toastOf("acme/infra").waitFor({ state: "detached", timeout: 10_000 });
+
+    await removeRepo("acme/api");
+    const toast = toastOf("acme/api");
+    await toast.hover();
+    await page.waitForTimeout(9_000);
+    expect(await toast.count()).toBe(1);
+    const undo = page.getByRole("button", { name: settings.mapping.undo, exact: true });
+    await undo.focus();
+    await page.mouse.move(10, 10);
+    await page.waitForTimeout(1_500);
+    expect(await toast.count()).toBe(1);
+    await undo.click();
+    await expect
+      .poll(() => savedRepos().map((r) => r.project))
+      .toEqual(["fake:acme/web", "fake:acme/api"]);
+  }, 60_000);
+
+  it("바로 할당 라벨 확인 대화상자는 새 라벨 이름을 문장과 위험 버튼에 넣는다(N9)", async () => {
+    resetMapping();
+    saveAutoAssignLabel(db, { workspaceId, connection, labelId: toLabelId("factory") });
+    await openSettings(page, "/settings/projects");
+    const select = fill(settings.projects.autoLabelSelect, { connection: "Acme" });
+    await pick(page, select, "infra");
+    const confirm = page.getByRole("dialog", { name: settings.label.confirmTitle });
+    await confirm.getByText("infra 라벨이 붙은 티켓이 바로 할당돼요.", { exact: true }).waitFor();
+    await confirm.getByRole("button", { name: "infra로 바꾸기", exact: true }).waitFor();
+    await confirm.getByRole("button", { name: settings.label.confirmKeep }).click();
+    await confirm.waitFor({ state: "detached" });
+    expect(getAutoAssignLabel(db, workspaceId, connection)).toBe("factory");
+  });
+
+  it("레일 Settings 는 빈 /settings 를 거치지 않고 바로 일반 화면으로 간다(N11)", async () => {
+    await page.goto(`/?ws=${workspaceId}`);
+    await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
+    const rail = page.getByRole("navigation", { name: "화면" });
+    const link = rail.getByRole("link", { name: "Settings" });
+    const href = await link.getAttribute("href");
+    expect(new URL(href ?? "", baseUrl).pathname).toBe("/settings/general");
+    await link.click();
+    await page.waitForURL(
+      (url) => url.pathname === "/settings/general" && url.searchParams.get("ws") === workspaceId,
+    );
+    await page.getByRole("heading", { level: 1, name: settings.pages.general }).waitFor();
   });
 });
