@@ -64,6 +64,7 @@ const webRoot = fileURLToPath(new URL("../../apps/web", import.meta.url));
 const adaptersModule = join(webRoot, "src/server/adapters.ts");
 const fakeAdaptersModule = fileURLToPath(new URL("./browser/fake-adapters.ts", import.meta.url));
 const resultsDir = fileURLToPath(new URL("../test-results", import.meta.url));
+const LIST_REFRESH_MS = 15_000;
 
 const onlineRunner = toRunnerId("runner-a");
 const offlineRunner = toRunnerId("runner-b");
@@ -256,7 +257,9 @@ describe("Runs 화면(브라우저, 0056)", () => {
       .click();
     await dialog.getByRole("textbox").fill("왼쪽으로 가 주세요");
     await dialog.getByRole("button", { name: questionJson.send, exact: true }).click();
-    await expect.poll(() => line.innerText()).toContain(runsJson.word["answer-sent"]);
+    await expect
+      .poll(() => line.innerText(), { timeout: LIST_REFRESH_MS })
+      .toContain(runsJson.word["answer-sent"]);
     expect(await line.innerText()).not.toContain(runsJson.word.question);
   });
 
