@@ -2,7 +2,13 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { toCodeHostKind, toLabelId, toRunnerProjectId, toTrackerStateId } from "@ganger/core";
+import {
+  toCodeHostKind,
+  toLabelId,
+  toRunnerProjectId,
+  toTrackerProjectId,
+  toTrackerStateId,
+} from "@ganger/core";
 import type { RunnerHealth } from "@ganger/core";
 import {
   SecretBox,
@@ -21,7 +27,7 @@ import {
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import { chromium } from "playwright-core";
-import type { Browser, Page } from "playwright-core";
+import type { Browser, Locator, Page } from "playwright-core";
 import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFailed } from "vitest";
 import onboarding from "../../apps/web/messages/ko/onboarding.json" with { type: "json" };
@@ -167,6 +173,26 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
       .waitFor();
   });
 
+  it("러너 단계의 단계 안 주 행동은 줄 오른쪽 끝에 있고, 그 동안 노란 주 버튼은 하나뿐이다(GAN-142 P4)", async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(3);
+    const next = page.getByRole("button", { name: onboarding.next, exact: true });
+    expect(await next.getAttribute("data-variant")).toBe("secondary");
+    const go = page.getByRole("button", { name: runnerSetup.choose.continue });
+    await expect.poll(() => go.isDisabled()).toBe(false);
+    expect(await go.getAttribute("data-variant")).toBe("primary");
+    expect(await rightGap(go, "row")).toBeLessThanOrEqual(1);
+    const column = await box(page.getByRole("main"));
+    expect(column.right - (await box(go)).right).toBeLessThanOrEqual(1);
+    expect(await visiblePrimaryCount()).toBe(1);
+
+    await page.getByRole("link", { name: runnerSetup.choose.directLink }).click();
+    const submit = page.getByRole("button", { name: settings.runners.direct.submit });
+    expect(await submit.getAttribute("data-variant")).toBe("primary");
+    expect(await rightGap(submit, "form")).toBeLessThanOrEqual(1);
+    expect(await visiblePrimaryCount()).toBe(1);
+  });
+
   it("첫 러너를 등록하면 등록 폼을 접고 결과 카드만 남기며, 포커스가 러너 확인 제목에 간다", async () => {
     await open(3);
     await page.getByRole("link", { name: runnerSetup.choose.directLink }).click();
@@ -206,6 +232,36 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
     ).toBe(0);
   });
 
+  it("러너 결과 카드 둘째 줄은 자리 수를 말하고, 수정 폼은 바닥줄 오른쪽에 [닫기][저장하고 확인]을 두며 머리 버튼은 수정 그대로다(GAN-142 P2·P3)", async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(3);
+    const card = page.getByRole("region", { name: "runner-a 러너" });
+    await card.getByText("ganger@runner-a.example.com · 자리 1").waitFor();
+    expect(await card.getByText(/capacity/iu).count()).toBe(0);
+
+    const edit = card.getByRole("button", { name: onboarding.edit, exact: true });
+    await edit.click();
+    const save = card.getByRole("button", { name: settings.runners.save });
+    await save.waitFor();
+    expect(await edit.getAttribute("aria-expanded")).toBe("true");
+    expect(await card.getByRole("button", { name: onboarding.edit, exact: true }).count()).toBe(1);
+    const close = card.getByRole("button", { name: settings.close, exact: true });
+    const [closeBox, saveBox, formBox] = await Promise.all([
+      box(close),
+      box(save),
+      box(card.locator("form")),
+    ]);
+    expect(closeBox.right).toBeLessThan(saveBox.left);
+    expect(Math.abs(closeBox.top - saveBox.top)).toBeLessThanOrEqual(1);
+    expect(formBox.right - saveBox.right).toBeLessThanOrEqual(1);
+    expect(formBox.bottom - saveBox.bottom).toBeLessThanOrEqual(1);
+
+    await close.click();
+    await save.waitFor({ state: "detached" });
+    expect(await edit.getAttribute("aria-expanded")).toBe("false");
+    await expect.poll(focused).toBe(onboarding.edit);
+  });
+
   it("900px 높이에서 Mapping 의 설정 마치기가 첫 화면에 보인다(GAN-127)", async () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(5);
@@ -213,6 +269,44 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
     const finish = page.getByRole("button", { name: onboarding.finish });
     const bottom = await finish.evaluate((el) => el.getBoundingClientRect().bottom);
     expect(bottom).toBeLessThanOrEqual(900);
+  });
+
+  it("트래커 프로젝트가 둘이어도 1440×900 에서 설정 마치기가 첫 화면 안에 보이고, 바로 할당 라벨 칸은 에이전트 칸과 폭이 같다(GAN-142 P1·P5)", async () => {
+    const bound = getWorkspaceTrackerProject(db, connectionId(), trackerProject);
+    if (bound === null) throw new Error("no bound tracker project");
+    saveWorkspaceTrackerProject(db, {
+      ...bound,
+      projectId: toTrackerProjectId("tp-api"),
+      name: "Api",
+      inProgressStateId: null,
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(5);
+    await page.getByRole("region", { name: "Api Mapping" }).waitFor();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
+    ).toBeGreaterThan(0);
+    const finish = page.getByRole("button", { name: onboarding.finish });
+    const finishBox = await box(finish);
+    expect(finishBox.top).toBeGreaterThanOrEqual(0);
+    expect(finishBox.bottom).toBeLessThanOrEqual(900);
+    expect(
+      await finish.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return document.elementFromPoint(rect.left + 4, rect.top + 4)?.closest("button") === el;
+      }),
+    ).toBe(true);
+    await page.getByText(steps.mapping.description).waitFor();
+
+    const agent = page
+      .getByRole("region", { name: "Web Mapping" })
+      .getByRole("combobox", { name: settings.mapping.agent });
+    const label = page.getByRole("combobox", {
+      name: settings.label.selectFor.replace("{connection}", "Linear"),
+    });
+    const [agentBox, labelBox] = await Promise.all([box(agent), box(label)]);
+    expect(Math.abs(labelBox.width - agentBox.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(labelBox.left - agentBox.left)).toBeLessThanOrEqual(1);
   });
 
   it("좁은 화면에서도 Mapping 이 가로로 넘치지 않고, 기본 저장소와 에이전트를 고르면 바로 저장한다", async () => {
@@ -236,35 +330,6 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
     await card.getByRole("status").getByText(settings.status.saved).waitFor();
   });
 
-  it("설정 마치기를 누르면 설정을 마쳤다고 알리고, 첫 Dashboard 에만 한 번 준비됐다는 안내를 보인다(GAN-127)", async () => {
-    const bound = getWorkspaceTrackerProject(db, connectionId(), trackerProject);
-    if (bound === null) throw new Error("no bound tracker project");
-    saveWorkspaceTrackerProject(db, { ...bound, inProgressStateId: toTrackerStateId("st-doing") });
-    saveAutoAssignLabel(db, {
-      workspaceId: bound.workspaceId,
-      connection: connectionId(),
-      labelId: toLabelId("lb-auto"),
-    });
-    await open(5);
-    await page.getByRole("button", { name: onboarding.finish }).click();
-    await page.waitForURL((url) => url.pathname === "/");
-
-    await page
-      .getByRole("region", { name: shell.toastRegion })
-      .getByText(onboarding.finished)
-      .waitFor();
-    const ready = page.getByRole("region", { name: home.ready.title });
-    await ready.getByText(home.ready.label).waitFor();
-    expect(
-      await ready.getByRole("link", { name: home.ready.ticketsLink }).getAttribute("href"),
-    ).toMatch(/^\/tickets/u);
-
-    await page.reload();
-    await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
-    await page.waitForLoadState("networkidle");
-    expect(await page.getByRole("region", { name: home.ready.title }).count()).toBe(0);
-  });
-
   it("수정 폼을 저장해 닫으면 포커스가 body 가 아니라 요약에 남는다", async () => {
     await open(1);
     await page.getByRole("button", { name: onboarding.edit, exact: true }).click();
@@ -286,6 +351,85 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
     await page.getByLabel(settings.runners.direct.capacity).fill("2");
     await page.getByRole("button", { name: settings.runners.save }).click();
     await expect.poll(focused).toBe("runner-a 러너");
+    await expect.poll(() => listPendingRunnerCheckRequests(db).length).toBe(1);
+    finishRunnerCheck();
+  });
+
+  it("Mapping 카드 머리 아이콘이 빈 원에서 체크로 바뀌어도 프로젝트 이름 자리가 그대로이고, 아이콘과 이름의 세로 가운데가 같다(GAN-142 P8)", async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(5);
+    const before = await headingGeometry("Web");
+    expect(before.done).toBe(false);
+    const bound = getWorkspaceTrackerProject(db, connectionId(), trackerProject);
+    if (bound === null) throw new Error("no bound tracker project");
+    saveWorkspaceTrackerProject(db, { ...bound, inProgressStateId: toTrackerStateId("st-doing") });
+    await open(5);
+    const after = await headingGeometry("Web");
+    expect(after.done).toBe(true);
+    expect(after.nameLeft).toBe(before.nameLeft);
+    expect(Math.abs(before.iconCenter - before.nameCenter)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(after.iconCenter - after.nameCenter)).toBeLessThanOrEqual(0.5);
+  });
+
+  it("설정 마치기를 누르면 설정을 마쳤다고 알리고, 첫 Dashboard 준비 안내는 닫거나 첫 런이 생길 때까지 남는다(GAN-127, GAN-142 P6·P7)", async () => {
+    const bound = getWorkspaceTrackerProject(db, connectionId(), trackerProject);
+    if (bound === null) throw new Error("no bound tracker project");
+    await open(5);
+    saveAutoAssignLabel(db, {
+      workspaceId: bound.workspaceId,
+      connection: connectionId(),
+      labelId: toLabelId("lb-auto"),
+    });
+    await page.evaluate(async () => {
+      const router: unknown = Reflect.get(globalThis, "__TSR_ROUTER__");
+      const invalidate: unknown =
+        typeof router === "object" && router !== null ? Reflect.get(router, "invalidate") : null;
+      if (typeof invalidate === "function") await Promise.resolve(invalidate.call(router));
+    });
+    const finish = page.getByRole("button", { name: onboarding.finish });
+    await expect.poll(() => finish.isDisabled()).toBe(false);
+    await finish.click();
+    await page.waitForURL((url) => url.pathname === "/");
+
+    await page
+      .getByRole("region", { name: shell.toastRegion })
+      .getByText(onboarding.finished)
+      .waitFor();
+    const ready = page.getByRole("region", { name: home.ready.title });
+    await ready.getByText(home.ready.label).waitFor();
+    expect(
+      await ready.getByRole("link", { name: home.ready.ticketsLink }).getAttribute("href"),
+    ).toMatch(/^\/tickets/u);
+
+    await page.reload();
+    await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
+    await page.waitForLoadState("networkidle");
+    await page
+      .getByRole("region", { name: home.ready.title })
+      .getByText(home.ready.label)
+      .waitFor();
+
+    await page.goto("/tickets");
+    await page.waitForLoadState("networkidle");
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    const again = page.getByRole("region", { name: home.ready.title });
+    await again.getByText(home.ready.label).waitFor();
+    await again.getByRole("button", { name: home.ready.close }).click();
+    await again.waitFor({ state: "detached" });
+
+    await page.reload();
+    await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
+    await page.waitForLoadState("networkidle");
+    expect(await page.getByRole("region", { name: home.ready.title }).count()).toBe(0);
+  });
+
+  it("설정을 마친 뒤 /onboarding 을 열면 Dashboard 로 간다(GAN-142 P7)", async () => {
+    for (const path of ["/onboarding", "/onboarding?step=3"]) {
+      await page.goto(path);
+      await page.waitForURL((url) => url.pathname === "/");
+      expect(new URL(page.url()).pathname).toBe("/");
+    }
   });
 });
 
@@ -293,6 +437,69 @@ async function open(step: number): Promise<void> {
   await page.goto(`/onboarding?step=${step}`);
   await page.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
   await page.waitForLoadState("networkidle");
+}
+
+interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  width: number;
+}
+
+async function box(locator: Locator): Promise<Box> {
+  return locator.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return {
+      left: rect.left,
+      right: rect.right,
+      top: rect.top,
+      bottom: rect.bottom,
+      width: rect.width,
+    };
+  });
+}
+
+async function rightGap(button: Locator, within: "row" | "form"): Promise<number> {
+  return button.evaluate((el, kind) => {
+    const container = kind === "form" ? el.closest("form") : el.parentElement?.parentElement;
+    if (container === null || container === undefined) return Number.POSITIVE_INFINITY;
+    return container.getBoundingClientRect().right - el.getBoundingClientRect().right;
+  }, within);
+}
+
+async function visiblePrimaryCount(): Promise<number> {
+  return page.evaluate(
+    () =>
+      [...document.querySelectorAll('button[data-variant="primary"]')].filter((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
+      }).length,
+  );
+}
+
+async function headingGeometry(
+  project: string,
+): Promise<{ done: boolean; nameLeft: number; nameCenter: number; iconCenter: number }> {
+  const card = page.getByRole("region", { name: `${project} Mapping` });
+  await card.waitFor();
+  const icon = card
+    .getByRole("img", {
+      name: new RegExp(`^(${onboarding.mapping.rowDone}|${onboarding.mapping.rowEmpty})$`, "u"),
+    })
+    .first();
+  const name = card.getByText(project, { exact: true }).first();
+  const [iconBox, nameBox, label] = await Promise.all([
+    box(icon),
+    box(name),
+    icon.getAttribute("aria-label"),
+  ]);
+  return {
+    done: label === onboarding.mapping.rowDone,
+    nameLeft: nameBox.left,
+    nameCenter: (nameBox.top + nameBox.bottom) / 2,
+    iconCenter: (iconBox.top + iconBox.bottom) / 2,
+  };
 }
 
 async function focusOutline(): Promise<string> {

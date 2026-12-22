@@ -278,9 +278,10 @@ describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
     },
   );
 
-  it("Settings 에서 들어간 온보딩에만 Settings 돌아가기가 있다", async (context) => {
+  it("설정을 마친 뒤 그냥 연 온보딩은 Dashboard 로 가고, Settings 에서 들어간 온보딩에만 Settings 돌아가기가 있다(GAN-142 P7)", async (context) => {
     const page = await newPage(context, { width: 1280, height: 900 });
     await openOnboarding(page, "/onboarding?step=4");
+    await page.waitForURL((url) => url.pathname === "/");
     await page.getByRole("main").waitFor();
     expect(await backLink(page, onboardingJson.backToSettings).count()).toBe(0);
 
