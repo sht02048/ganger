@@ -71,7 +71,7 @@
 
 예전 `section`(14 / 600) 변형은 `subheading`과 겹쳐 티켓 0074에서 뺐다. `Section`의 기본 제목, `GroupHeader` 제목, Run 상세 블록 제목은 `subheading`이다.
 
-색만 바꿀 때는 `tone`을 준다: `strong`(밝은 글, 이름·값), `muted`(흐린 글), `disabled`(못 쓰는 항목), `problem`(빨강, 오류와 문제 뜻만). `textStyles(역할, tone)`도 같다. 결과 문장처럼 다시 읽은 뒤 포커스를 옮길 글은 `Text`에 `ref`, `role="status"`, `tabIndex={-1}`을 주면 포커스 링이 붙는다. 줄바꿈을 지킬 글은 `wrap="pre"`, 긴 값은 `wrap="anywhere"`다.
+색만 바꿀 때는 `tone`을 준다: `strong`(밝은 글, 이름·값), `muted`(흐린 글), `disabled`(못 쓰는 항목), `problem`(빨강, 오류와 문제 뜻만). `textStyles(역할, tone)`도 같다. 결과 문장처럼 다시 읽은 뒤 포커스를 옮길 글은 `Text`에 `ref`, `role="status"`, `tabIndex={-1}`을 주면 포커스 링이 붙는다. 줄바꿈을 지킬 글은 `wrap="pre"`, 긴 값은 `wrap="anywhere"`다. `wrap="anywhere"`는 표 칸처럼 줄을 바꾸지 않는 부모 안에서도 줄을 바꾼다(Runners 행 문제 문장).
 
 토큰: `fontSize`(`display 26`, `page 22`, `heading 20`, `panel 17`, `subheading 15`, `body 14`, `ui 13`, `small 12`, `label 11`, `input 16`), `fontWeight`(`regular`, `medium`, `semibold`), `lineHeight`(`tight`, `snug`, `normal`, `relaxed`), `letterSpacing`(`display`, `page`, `panel`, `label`), `fonts`(`sans`, `mono`). 굵기는 이 세 개만 쓴다. 토큰은 역할과 컴포넌트를 만들 때 `packages/ui` 안에서 쓴다.
 

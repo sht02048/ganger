@@ -175,7 +175,7 @@ const styles = stylex.create({
   reset: { margin: 0 },
   numeric: { fontVariantNumeric: "tabular-nums" },
   mono: { fontFamily: fonts.mono, fontSize: "0.92em" },
-  anywhere: { overflowWrap: "anywhere" },
+  anywhere: { whiteSpace: "normal", overflowWrap: "anywhere" },
   preWrap: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
   truncate: {
     display: "block",

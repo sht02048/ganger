@@ -287,7 +287,11 @@ function RunnerRow({ runner }: { runner: RunnerView }) {
                 )}
               </span>
               <span data-runner-sentence="" {...stylex.props(styles.rowSentence)}>
-                <Text variant="ui" {...(status === "online" ? {} : { tone: "problem" })}>
+                <Text
+                  variant="ui"
+                  wrap="anywhere"
+                  {...(status === "online" ? {} : { tone: "problem" })}
+                >
                   <RowSentence runner={runner} />
                 </Text>
               </span>
@@ -1198,7 +1202,7 @@ const styles = stylex.create({
   },
   rowName: { display: "flex", flexShrink: 0, maxWidth: "100%" },
   rowHost: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
-  rowSentence: { display: "block", minWidth: 0, whiteSpace: "normal", overflowWrap: "anywhere" },
+  rowSentence: { display: "block", minWidth: 0 },
   highestUsage: {
     display: "flex",
     flexDirection: "column",
