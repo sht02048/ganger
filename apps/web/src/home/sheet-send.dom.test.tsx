@@ -895,6 +895,30 @@ describe("Dashboard 패널의 확인했어요(티켓 0235)", () => {
     expect(document.activeElement).toBe(moved);
   });
 
+  it("누르는 동안 버튼은 「보내는 중…」이고 뺀 뒤 토스트는 「처리할 일」로 말한다(GAN-123 C2)", async () => {
+    let finish: () => void = () => undefined;
+    const onClearTodo = vi.fn<(runId: string) => Promise<void>>(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = () => {
+            draw(clearedPage(), { onClearTodo });
+            resolve();
+          };
+        }),
+    );
+    draw(failedPage(), { onClearTodo });
+    await openSummary(failedRun.id);
+    await press(clearButton());
+    const busy = clearButton();
+    expect(busy.getAttribute("aria-busy")).toBe("true");
+    expect(busy.querySelector("span > span:not([aria-hidden])")?.textContent).toBe("보내는 중…");
+    await act(async () => {
+      finish();
+      await Promise.resolve();
+    });
+    expect(toast.mock.calls).toEqual([[`${FAILED_KEY} 런을 처리할 일에서 뺐어요`]]);
+  });
+
   it("빼지 못하면 패널에 남아 결과 문장을 알리고 그 문장으로 포커스를 옮긴다", async () => {
     draw(failedPage(), { onClearTodo: () => Promise.reject(new Error("state-changed")) });
     await openSummary(failedRun.id);

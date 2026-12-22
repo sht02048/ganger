@@ -262,7 +262,7 @@ describe("알림에서 Dashboard 열기(브라우저, 0103)", () => {
     await page.goto(`/?ws=${workspaceId}&run=${runIds.get("ACME-2")}`);
     await hydrated(page);
     const panel = page.getByRole("dialog");
-    await panel.getByText(home.permission.allowOnRunner).waitFor();
+    await panel.getByText(home.permission.allowOnRunner.replace("{runner}", "runner-a")).waitFor();
     const question = panel.getByRole("tab", {
       name: new RegExp(`^${home.sheet.tabs.question}`),
     });
@@ -459,7 +459,7 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
     await cardButton(page, "ACME-5").click();
     const panel = page.getByRole("dialog");
     await panel.getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.question}`) }).click();
-    await panel.getByText(home.permission.allowOnRunner).waitFor();
+    await panel.getByText(home.permission.allowOnRunner.replace("{runner}", "runner-a")).waitFor();
     await panel.getByRole("tabpanel").getByText("rm -rf build").waitFor();
     await panel.getByLabel(home.permission.reasonLabel).fill("Keep the build folder.");
     await panel.getByRole("button", { name: home.permission.send }).click();

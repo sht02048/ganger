@@ -16,3 +16,12 @@ export function LabeledTime({
     </time>
   );
 }
+
+export function LabeledDuration({ label, children }: { label: string; children: string }) {
+  return (
+    <span title={label}>
+      <VisuallyHidden>{`${label} `}</VisuallyHidden>
+      {children}
+    </span>
+  );
+}
