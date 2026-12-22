@@ -6,6 +6,7 @@ import {
   ErrorComponent,
   HeadContent,
   Outlet,
+  ScriptOnce,
   Scripts,
   createRootRouteWithContext,
   redirect,
@@ -38,7 +39,12 @@ import { UpdateToast } from "../shell/update-toast";
 import { ONBOARDING_PATH, isOpenPath, onboardingRedirect } from "../onboarding/model";
 import { getTimeZone, getTitleBarHidden } from "../server/functions";
 import { getOnboardingComplete } from "../server/onboarding-functions";
-import { localTimeZone, timeZoneCookie, timeZoneFromCookies } from "@ganger/app/time-zone";
+import {
+  firstVisitTimeZoneScript,
+  localTimeZone,
+  timeZoneCookie,
+  timeZoneFromCookies,
+} from "@ganger/app/time-zone";
 import appCss from "../styles/app.css?url";
 
 let completeInBrowser = false;
@@ -91,6 +97,7 @@ function RootDocument({ children }: { children: ReactNode }) {
   return (
     <html lang={defaultLocale}>
       <head>
+        <ScriptOnce>{firstVisitTimeZoneScript()}</ScriptOnce>
         <HeadContent />
         {import.meta.env.DEV ? <DevStyleXStyles /> : null}
       </head>

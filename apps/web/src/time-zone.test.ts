@@ -1,7 +1,9 @@
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_TIME_ZONE,
   calendarDay,
+  firstVisitTimeZoneScript,
   parseTimeZone,
   timeZoneCookie,
   timeZoneFromCookies,
@@ -66,5 +68,61 @@ describe("timeZoneCookie", () => {
     expect(timeZoneCookie("Asia/Seoul")).toBe(
       "tz=Asia/Seoul; Path=/; Max-Age=31536000; SameSite=Lax",
     );
+  });
+});
+
+interface Visit {
+  cookie: string;
+  written: string[];
+  reloads: number;
+}
+
+function visit(cookie: string, options: { zone?: string; keepsCookies?: boolean } = {}): Visit {
+  const state: Visit = { cookie, written: [], reloads: 0 };
+  const document = {
+    get cookie() {
+      return state.cookie;
+    },
+    set cookie(value: string) {
+      state.written.push(value);
+      if (options.keepsCookies === false) return;
+      const pair = value.split(";")[0] ?? "";
+      state.cookie = state.cookie === "" ? pair : `${state.cookie}; ${pair}`;
+    },
+  };
+  const location = {
+    href: "http://127.0.0.1/runs",
+    replace: () => {
+      state.reloads += 1;
+    },
+  };
+  const Intl = {
+    DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: options.zone ?? "Asia/Seoul" }) }),
+  };
+  runInNewContext(firstVisitTimeZoneScript(), { document, location, Intl });
+  return state;
+}
+
+describe("첫 방문 시간대 쿠키 스크립트(C22)", () => {
+  it("tz 쿠키가 없으면 로컬 시간대로 쿠키를 쓰고 한 번 다시 읽는다", () => {
+    const result = visit("theme=dark");
+    expect(result.written).toEqual([timeZoneCookie("Asia/Seoul")]);
+    expect(result.reloads).toBe(1);
+  });
+
+  it("tz 쿠키가 있으면 다른 시간대여도 쓰지 않고 다시 읽지 않는다", () => {
+    const result = visit("tz=UTC; theme=dark", { zone: "Asia/Seoul" });
+    expect(result.written).toEqual([]);
+    expect(result.reloads).toBe(0);
+  });
+
+  it("이름이 tz 로 끝나는 다른 쿠키는 tz 쿠키로 치지 않는다", () => {
+    expect(visit("xtz=UTC").reloads).toBe(1);
+  });
+
+  it("쿠키를 막은 브라우저에서는 다시 읽지 않아 되풀이하지 않는다", () => {
+    const result = visit("", { keepsCookies: false });
+    expect(result.written).toHaveLength(1);
+    expect(result.reloads).toBe(0);
   });
 });
