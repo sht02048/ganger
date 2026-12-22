@@ -1262,8 +1262,18 @@ describe("Tickets 할당 대화상자·하위 줄(브라우저, GAN-139)", () =>
     const key = "ACME-62";
     const submitTop = async (): Promise<number> => {
       const dialog = page.getByRole("dialog", { name: fill(tickets.assign.title, { key }) });
+      const submit = dialog.getByRole("button", { name: tickets.assign.submit });
       await settled(dialog);
-      return topOf(dialog.getByRole("button", { name: tickets.assign.submit }));
+      let last = Number.NaN;
+      await expect
+        .poll(async () => {
+          const previous = last;
+          await page.evaluate(() => new Promise(requestAnimationFrame));
+          last = await topOf(submit);
+          return last === previous;
+        })
+        .toBe(true);
+      return last;
     };
     const open = async () => {
       await page.goto(ticketUrl(toTicketKey(key)));
