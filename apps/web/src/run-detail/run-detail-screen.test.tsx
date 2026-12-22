@@ -38,7 +38,10 @@ import domain from "../../messages/ko/domain.json" with { type: "json" };
 import homeJson from "../../messages/ko/home.json" with { type: "json" };
 import runJson from "../../messages/ko/run.json" with { type: "json" };
 import { buttonsOf } from "../testing/buttons";
-import { href } from "../home/run-text";
+import { loadTicketsPage } from "@ganger/app/tickets/load";
+import { retryOptionOf } from "@ganger/app/tickets/model";
+import type { RetryOption } from "@ganger/app/tickets/model";
+import { now as ticketsNow, setupTickets } from "../tickets/test-fixtures";
 import { labeledTimesOf } from "../testing/labeled-times";
 import { pillsOf } from "../testing/pills";
 import { renderWithMessages } from "../testing/render";
@@ -63,10 +66,16 @@ const resolved = () => Promise.resolve();
 
 const labels = (html: string): string[] => buttonsOf(html).map((button) => button.label);
 
-function render(page: RunDetailPage, timeZone?: string, back?: RunDetailBack): string {
+function render(
+  page: RunDetailPage,
+  timeZone?: string,
+  back?: RunDetailBack,
+  retry?: RetryOption,
+): string {
   return renderWithMessages(
     <RunDetailScreen
       page={page}
+      {...(retry === undefined ? {} : { retry })}
       runsHref="/runs"
       runHref={(id) => `/runs/${id}`}
       runnerHref={(id) => `/runs?runner=${id}`}
@@ -454,13 +463,18 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     {
       checkTotal = 4,
       keptWorktree = false,
-    }: { checkTotal?: number | null; keptWorktree?: boolean } = {},
+      failed = false,
+    }: { checkTotal?: number | null; keptWorktree?: boolean; failed?: boolean } = {},
   ) => {
     const { db } = seedDatabase();
     const id = assign(db, "ACME-70", 400);
     walk(db, id, 400, [
       startedOn("ACME-70"),
-      { to: "ended", agentResult: "reported-success", prState: "open" },
+      {
+        to: "ended",
+        agentResult: failed ? "reported-failure" : "reported-success",
+        prState: "open",
+      },
     ]);
     updateRunRecords(db, id, {
       pullRequest: {
@@ -502,6 +516,16 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     [...html.matchAll(/<a [^>]*data-variant="primary"[^>]*>/g)].map(
       (match) => /href="([^"]+)"/.exec(match[0])?.[1] ?? "",
     );
+
+  it("PR CI 가 실패한 Failed 런은 띠의 PR 버튼만 주이고, 이어서·처음부터 다시 맡기기는 보조다(GAN-144 Q2)", () => {
+    const html = endedWithPr(true, false, { failed: true });
+    expect(primaryLinks(html)).toHaveLength(1);
+    expect(buttonsOf(html).filter((b) => b.variant === "primary")).toEqual([]);
+    expect(buttonsOf(html)).toContainEqual({
+      label: runJson.failedRun.retry,
+      variant: "secondary",
+    });
+  });
 
   it("PR CI 가 실패한 끝난 런은 띠의 노란 버튼이 실패한 검사로 가고 할 일이 없다고 하지 않는다", () => {
     const html = endedWithPr(true, false);
@@ -669,8 +693,11 @@ describe("Run 상세의 처리할 일 띠와 배치 (0174)", () => {
     expect(buttonsOf(disconnected).filter((b) => b.variant === "primary")).toEqual([]);
     const extra = addExtraEnded(db);
     const failed = render(page(db, extra.get("ACME-24")));
-    expect(text(failed)).toContain(domain.runNextStep.body.failed);
-    expect(buttonsOf(failed).filter((b) => b.variant === "primary")).toEqual([]);
+    expect(text(failed)).toContain(runJson.failedBand.next.retry);
+    expect(buttonsOf(failed).filter((b) => b.variant === "primary")).toEqual([
+      { variant: "primary", label: runJson.failedRun.retry },
+    ]);
+    expect(buttonsOf(failed).filter((b) => b.variant === "answer")).toEqual([]);
   });
 
   it("처리할 일이 없는 Running 런은 띠 없이 조용한 한 줄만 둔다", () => {
@@ -2502,40 +2529,132 @@ describe("Run 상세 띠와 상태 줄(GAN-138)", () => {
   });
 
   it.each(extraEndedCases.filter((c) => c.summary === "failed").map((c) => [c.agentResult, c.key]))(
-    "Failed 띠 첫 줄은 원인 낱말(%s)로 시작하고 다른 원인을 말하지 않는다(J3)",
+    "Failed 띠 첫 줄은 원인 낱말(%s)로 시작하고, 원인은 상태 줄·띠·지나온 일을 합쳐 두 번을 넘지 않는다(J3, GAN-144 Q6)",
     (result, key) => {
       const { db } = seedDatabase();
       const extra = addExtraEnded(db);
-      const band = render(page(db, extra.get(key)));
+      const html = render(page(db, extra.get(key)));
       const cause = domain.agentResult[result];
-      const title = runJson.failedBand.title
-        .replace("{cause}", cause)
-        .replace("{next}", domain.runNextStep.body.failed);
-      expect(text(band)).toContain(title);
-      expect(text(band)).toContain(runJson.reason.failedBy[result]);
-      const others = (["reported-failure", "ended-without-report", "timed-out"] as const).filter(
-        (other) => other !== result,
-      );
-      for (const other of others) {
-        expect(text(band)).not.toContain(runJson.reason.failedBy[other]);
-      }
-      expect(text(band)).not.toContain("보고했거나");
+      const title = runJson.failedBand.title.replace("{cause}", cause);
+      expect(title.startsWith(cause)).toBe(true);
+      const blocks = problemCalloutBlocks(html, title);
+      const body = blocks.map(text).join(" ");
+      expect(Object.values(runJson.failedBand.next).some((next) => body.includes(next))).toBe(true);
+      expect(body).not.toContain(runJson.reason.failedBy[result]);
+      const shown = text(html.replace(panelOf(html, "info"), ""));
+      expect(shown.split(cause).length - 1).toBeLessThanOrEqual(2);
+      expect(shown).not.toContain("보고했거나");
     },
   );
 
-  it("Failed 띠의 주 버튼은 Tickets 패널을 여는 다시 맡기기 하나다(J2)", () => {
+  async function readyRetry(): Promise<RetryOption> {
+    const tickets = await loadTicketsPage(setupTickets().context, undefined, ticketsNow);
+    const failed = tickets.tickets.find((ticket) => ticket.key === "ACME-2");
+    if (failed === undefined) throw new Error("no ACME-2");
+    const retry = retryOptionOf(tickets, failed.id);
+    if (retry.kind !== "ready") throw new Error("ACME-2 cannot be assigned again");
+    return retry;
+  }
+
+  function failedWithOffer(db: Database, id: string | undefined, agent: "gone" | "alive") {
+    if (id === undefined) throw new Error("no run id");
+    const run = found(db, id);
+    return {
+      kind: "found" as const,
+      run: {
+        ...run,
+        continueOffer: {
+          sourceNumber: 1,
+          nextNumber: 2,
+          runnerName: "runner-a",
+          place: "same-worktree" as const,
+          hasReport: false,
+          hasWorkspaceBrief: false,
+          agent,
+          agentStopRequested: false,
+        },
+      },
+    };
+  }
+
+  function failedBandOf(html: string, run: RunDetail): string {
+    if (run.status.state !== "ended") throw new Error("not ended");
+    const title = runJson.failedBand.title.replace(
+      "{cause}",
+      domain.agentResult[run.status.agentResult],
+    );
+    return problemCalloutBlocks(html, title).join("");
+  }
+
+  it("이어 받을 수 있는 Failed 런은 이어서 맡기기가 주, 처음부터 다시 맡기기가 보조다(GAN-144 Q1, Q2)", async () => {
+    const { db } = seedDatabase();
+    const extra = addExtraEnded(db);
+    const failed = failedWithOffer(db, extra.get("ACME-20"), "gone");
+    const html = render(failed, undefined, undefined, await readyRetry());
+    const band = buttonsOf(failedBandOf(html, failed.run));
+    expect(band).toEqual([
+      { label: runJson.failedRun.retry, variant: "secondary" },
+      { label: runJson.continue.trigger, variant: "primary" },
+    ]);
+    expect(buttonsOf(html).filter((b) => b.variant === "primary")).toHaveLength(1);
+    expect(labels(html).filter((label) => label === runJson.continue.trigger)).toHaveLength(1);
+    expect(text(failedBandOf(html, failed.run))).toContain(runJson.failedBand.next.continue);
+    expect(html).not.toMatch(/>\s*다시 맡기기\s*</);
+    expect(html).not.toContain('href="/tickets');
+  });
+
+  it("이어 받을 수 없는 Failed 런은 처음부터 다시 맡기기가 주 버튼 하나다(GAN-144 Q2)", async () => {
     const { db } = seedDatabase();
     const extra = addExtraEnded(db);
     const id = extra.get("ACME-20");
-    const html = render(page(db, id));
-    const run = found(db, id);
-    const primary = [...html.matchAll(/<a[^>]*data-variant="primary"[^>]*>(.*?)<\/a>/gs)];
-    expect(primary.map((m) => text(m[1] ?? ""))).toEqual([runJson.failedBand.retry]);
-    expect(primary[0]?.[0]).toContain(
-      `href="${href("/tickets", { ws: run.workspace.id, sel: run.ticketId }).replaceAll("&", "&amp;")}"`,
-    );
-    expect(buttonsOf(html).filter((b) => b.variant === "primary")).toEqual([]);
+    if (id === undefined) throw new Error("no ACME-20");
+    const run = { ...found(db, id), continueOffer: null };
+    const html = render({ kind: "found", run }, undefined, undefined, await readyRetry());
+    expect(buttonsOf(failedBandOf(html, run))).toEqual([
+      { label: runJson.failedRun.retry, variant: "primary" },
+    ]);
+    expect(buttonsOf(html).filter((b) => b.variant === "primary")).toHaveLength(1);
+    expect(text(failedBandOf(html, run))).toContain(runJson.failedBand.next.retry);
   });
+
+  it("이전 에이전트가 떠 있으면 이어서 맡기기는 막힌 보조, 처음부터 다시 맡기기가 주다(GAN-144 Q2)", async () => {
+    const { db } = seedDatabase();
+    const extra = addExtraEnded(db);
+    const failed = failedWithOffer(db, extra.get("ACME-20"), "alive");
+    const html = render(failed, undefined, undefined, await readyRetry());
+    const band = failedBandOf(html, failed.run);
+    expect(buttonsOf(band)).toEqual([
+      { label: runJson.continue.trigger, variant: "secondary" },
+      { label: runJson.failedRun.retry, variant: "primary" },
+    ]);
+    expect(band).toContain('aria-disabled="true"');
+    expect(text(html)).toContain(runJson.continue.blocked.alive);
+  });
+
+  it.each(["parent-issue", "no-mapping", "active-run", "not-found"] as const)(
+    "다시 맡길 수 없는 티켓(%s)이면 처음부터 다시 맡기기 대신 이유 한 줄을 보이고 Tickets로 옮기지 않는다(GAN-144 Q5)",
+    (reason) => {
+      const { db } = seedDatabase();
+      const extra = addExtraEnded(db);
+      const failed = failedWithOffer(db, extra.get("ACME-20"), "gone");
+      const html = render(failed, undefined, undefined, { kind: "blocked", reason });
+      const band = failedBandOf(html, failed.run);
+      expect(labels(band)).toEqual([runJson.continue.trigger]);
+      expect(buttonsOf(band)[0]?.variant).toBe("primary");
+      expect(text(band)).toContain(runJson.failedRun.blocked[reason]);
+      expect(text(band)).toContain(runJson.failedBand.next.continueOnly);
+      expect(html).not.toContain('href="/tickets');
+
+      const plain = { ...failed.run, continueOffer: null };
+      const none = failedBandOf(
+        render({ kind: "found", run: plain }, undefined, undefined, { kind: "blocked", reason }),
+        plain,
+      );
+      expect(labels(none)).toEqual([]);
+      expect(text(none)).toContain(runJson.failedRun.blocked[reason]);
+      expect(text(none)).toContain(runJson.failedBand.next.none);
+    },
+  );
 
   it("머리 줄에 일한 시간이 있으면 상태 줄에 같은 시간을 다시 보이지 않는다(J5)", () => {
     const { db, ids } = seedDatabase();

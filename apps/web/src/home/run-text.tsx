@@ -89,10 +89,6 @@ export function runHref(run: { id: RunId; workspace: { id: string } }): string {
   return href(`/runs/${encodeURIComponent(run.id)}`, { ws: run.workspace.id });
 }
 
-export function ticketHref(run: HomeRun): string {
-  return href("/tickets", { ws: run.workspace.id, sel: run.ticketId });
-}
-
 export function href(path: string, search: Record<string, string>): string {
   return `${path}${defaultStringifySearch(search)}`;
 }

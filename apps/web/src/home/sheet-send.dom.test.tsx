@@ -16,6 +16,9 @@ import questionJson from "../../messages/ko/question.json" with { type: "json" }
 import { appMessages, defaultLocale } from "../i18n";
 import { MutationRejectedError } from "../query/mutation-error";
 import { toAgentId, toPermissionRequestId, toQuestionId, toRunId, toTicketKey } from "@ganger/core";
+import { FailedRunActions } from "../failed-run/failed-run-actions";
+import { PanelFailedRunContext } from "../failed-run/panel-failed-run-context";
+import type { PanelFailedRunProps } from "../failed-run/panel-failed-run-context";
 import { HomeScreen } from "./home-screen";
 import type { HomeScreenProps } from "./home-screen";
 import { homeMessages } from "./messages";
@@ -158,6 +161,19 @@ let root: Root;
 
 const resolved = () => Promise.resolve();
 
+function StubFailedRun({ leading, focusFallback }: PanelFailedRunProps) {
+  return (
+    <FailedRunActions
+      offer={null}
+      retry={{ kind: "loading" }}
+      onContinue={resolved}
+      onAssign={() => Promise.reject(new Error("not assigned in this test"))}
+      focusFallback={focusFallback}
+      leading={leading}
+    />
+  );
+}
+
 function draw(page: HomePage, actions: Partial<HomeScreenProps> = {}) {
   act(() => {
     root.render(
@@ -166,20 +182,22 @@ function draw(page: HomePage, actions: Partial<HomeScreenProps> = {}) {
         messages={{ ...appMessages, ...homeMessages }}
         timeZone={DEFAULT_TIME_ZONE}
       >
-        <HomeScreen
-          page={page}
-          onAnswer={resolved}
-          onHumanCheck={resolved}
-          onDeny={resolved}
-          onControl={() => Promise.resolve("requested")}
-          onMerge={() => Promise.resolve({ ok: true as const, replayed: false })}
-          onLoadCommits={() => Promise.resolve([])}
-          onLoadInputHistory={() => Promise.resolve([])}
-          onLoadTimeline={() => Promise.resolve(emptyTimeline)}
-          onClearTodo={resolved}
-          onCancel={resolved}
-          {...actions}
-        />
+        <PanelFailedRunContext value={StubFailedRun}>
+          <HomeScreen
+            page={page}
+            onAnswer={resolved}
+            onHumanCheck={resolved}
+            onDeny={resolved}
+            onControl={() => Promise.resolve("requested")}
+            onMerge={() => Promise.resolve({ ok: true as const, replayed: false })}
+            onLoadCommits={() => Promise.resolve([])}
+            onLoadInputHistory={() => Promise.resolve([])}
+            onLoadTimeline={() => Promise.resolve(emptyTimeline)}
+            onClearTodo={resolved}
+            onCancel={resolved}
+            {...actions}
+          />
+        </PanelFailedRunContext>
       </IntlProvider>,
     );
   });
@@ -667,6 +685,7 @@ function withEndedPr(page: HomePage, pullRequest: HomeRun["pullRequest"]): HomeP
 const sheet = homeJson.sheet;
 
 const waitingName = `${sheet.tabs.question} · ${sheet.questionDot.answer}`;
+const permissionName = `${sheet.tabs.question} · ${sheet.questionDot.permission}`;
 
 describe("Dashboard 패널 아이콘 탭(티켓 0199, GAN-17)", () => {
   it("「런」·「질문」·「PR」을 아이콘만으로 그리고 이름은 aria-label 로 읽는다", async () => {
@@ -741,9 +760,11 @@ describe("Dashboard 패널 아이콘 탭(티켓 0199, GAN-17)", () => {
     draw(page);
     await openSummary(targetRun(page).id);
     expect(selectedTab()).toBe(sheet.tabs.run);
-    const question = tabNamed(waitingName);
+    const question = tabNamed(permissionName);
     expect(question.querySelector("[data-tab-dot]")?.getAttribute("data-tab-dot")).toBe("answer");
-    expect(panelOf(tabNamed(sheet.tabs.run)).textContent).toContain(sheet.timeline.waitingAnswer);
+    const runText = panelOf(tabNamed(sheet.tabs.run)).textContent;
+    expect(runText).toContain(sheet.timeline.waitingPermission);
+    expect(runText).not.toContain(sheet.timeline.waitingAnswer);
     await press(question);
     expect(panelOf(question).textContent).toContain(homeJson.permission.sendWithoutReason);
     expect(panelOf(tabNamed(sheet.tabs.run)).textContent).not.toContain(
@@ -879,17 +900,18 @@ describe("Dashboard 패널의 확인했어요(티켓 0235)", () => {
     return { ...loadSeededPage(), attention: [], endedRecently: [cleared] };
   };
 
-  it("Failed 패널의 버튼 줄에 다시 맡기기와 확인했어요를 함께 둔다", async () => {
+  it("Failed 패널의 버튼 줄에 처음부터 다시 맡기기와 확인했어요를 함께 둔다(GAN-144 Q1)", async () => {
     draw(failedPage());
     await openSummary(failedRun.id);
-    const retry = [...(dialog()?.querySelectorAll("a") ?? [])].find(
-      (link) => link.textContent === homeJson.sheet.retry,
+    const retry = [...(dialog()?.querySelectorAll("button") ?? [])].find(
+      (button) => shownText(button) === runJson.failedRun.retry,
     );
     expect(retry).toBeDefined();
     expect(retry?.parentElement).toBe(clearButton().parentElement);
+    expect(dialog()?.querySelector('a[href^="/tickets"]')).toBeNull();
   });
 
-  it("Failed 패널 행동 줄은 확인했어요(보조) 다음 다시 맡기기(주) 순서이고 주 버튼은 하나다(GAN-137 H6)", async () => {
+  it("Failed 패널 행동 줄은 확인했어요(보조) 다음 처음부터 다시 맡기기(주) 순서이고 주 버튼은 하나다(GAN-137 H6, GAN-144 Q2)", async () => {
     draw(failedPage());
     await openSummary(failedRun.id);
     const row = dialog()?.querySelector("[data-run-actions]");
@@ -900,7 +922,7 @@ describe("Dashboard 패널의 확인했어요(티켓 0235)", () => {
     }));
     expect(items).toEqual([
       { name: homeJson.sheet.clearTodo, variant: "secondary" },
-      { name: homeJson.sheet.retry, variant: "primary" },
+      { name: runJson.failedRun.retry, variant: "primary" },
     ]);
     expect(dialog()?.querySelectorAll('[data-variant="primary"]')).toHaveLength(1);
   });
@@ -1854,10 +1876,10 @@ describe("「런」 탭의 지나온 일(GAN-44)", () => {
     expect(panel.querySelector('[data-event="failed"]')?.textContent).toContain(
       timeline.ended["reported-failure"],
     );
-    const links = [...panel.querySelectorAll("a")].map((link) => link.textContent);
-    expect(links).toContain(sheet.retry);
     const timelineBlock = panel.querySelector("[data-run-timeline]");
-    const retry = [...panel.querySelectorAll("a")].find((link) => link.textContent === sheet.retry);
+    const retry = [...panel.querySelectorAll("button")].find(
+      (button) => shownText(button) === runJson.failedRun.retry,
+    );
     if (timelineBlock === null || retry === undefined) throw new Error("no timeline or retry");
     expect(timelineBlock.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1944,7 +1966,7 @@ describe("Dashboard 런 패널 행동(GAN-122)", () => {
     const tail = lastEvent();
     expect(tail?.getAttribute("data-event")).toBe("disconnected");
     expect(tail?.textContent).toContain(timeline.disconnectedNow);
-    expect(tail?.textContent).toContain("27분");
+    expect(tail?.textContent).not.toContain("27분");
     const runners = [...actionRow().querySelectorAll("a")].find(
       (link) => link.textContent === sheet.viewRunners,
     );
@@ -1976,7 +1998,7 @@ describe("Dashboard 런 패널 행동(GAN-122)", () => {
     expect(events[2]?.textContent).toContain(timeline.unpaused);
     const tail = lastEvent();
     expect(tail?.textContent).toContain(timeline.pausedNow);
-    expect(tail?.textContent).toContain("8분");
+    expect(tail?.textContent).not.toContain("8분");
     expect(tail?.textContent).toContain(domain.pauseSource.runner);
   });
 
@@ -2013,18 +2035,21 @@ describe("Dashboard 런 패널 행동(GAN-122)", () => {
     });
   }
 
-  it("재개가 끝나 멈추기 버튼이 생기면 포커스가 멈추기로 간다(B7)", async () => {
+  it("재개하는 동안 포커스는 재개하는 중 버튼에 남고, 재개가 끝나 멈추기가 되면 그 버튼에 그대로 있다(B7, GAN-145 R4)", async () => {
     const page = drawWith(pausedRun, { onControl: () => Promise.resolve("requested") });
     await openSummary(pausedRun.id);
-    await press(dialogButton(homeJson.card.resume));
+    const resume = dialogButton(homeJson.card.resume);
+    resume.focus();
+    await press(resume);
     const pending: HomeRun = {
       ...pausedRun,
       control: { control: "resume", status: "pending" },
     };
     draw({ ...page, running: [pending] }, { onControl: () => Promise.resolve("requested") });
     await settle();
-    const status = actionRow().querySelector('[role="status"]');
-    expect(document.activeElement).toBe(status);
+    expect(document.activeElement).toBe(resume);
+    expect(resume.getAttribute("aria-busy")).toBe("true");
+    expect(actionRow().querySelector('[role="status"]')?.textContent).toBe(homeJson.card.resuming);
     draw(
       { ...page, running: [{ ...baseRun("run-paused", "ACME-61"), state: "running" }] },
       { onControl: () => Promise.resolve("requested") },
@@ -2121,7 +2146,7 @@ describe("Dashboard 런 패널 행동(GAN-122)", () => {
     expect(timelineText.split(timeline.paused).length - 1).toBe(1);
     const tail = lastEvent();
     expect(tail?.textContent).toContain(timeline.pausedNow);
-    expect(tail?.textContent).toContain("8분");
+    expect(tail?.textContent).not.toContain("8분");
   });
 
   function headStatus(): Element | null | undefined {

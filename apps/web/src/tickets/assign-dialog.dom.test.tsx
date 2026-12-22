@@ -108,6 +108,7 @@ describe("할당 대화상자(GAN-124 D6·D14)", () => {
                 assignmentBlocked: false,
                 projects: ["github:acme/web"],
                 blockedProjects: [],
+                free: 1,
                 usageLimits: [],
               },
             ]}

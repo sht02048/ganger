@@ -102,10 +102,10 @@
       "unreachable": "{elapsed} 닿지 않아요"
     },
     "openPr": "PR {pr} 보기",
-    "retry": "다시 맡기기",
     "clearTodo": "확인했어요",
     "clearingTodo": "보내는 중…",
     "cancelling": "런을 취소하고 있어요",
+    "cancellingDisconnected": "러너가 다시 연결되면 취소돼요",
     "viewRunners": "Runners에서 보기",
     "clearTodoFailed": "처리할 일에서 빼지 못했어요. 다시 눌러 주세요.",
     "newTab": "새 탭에서 열려요",
@@ -129,6 +129,7 @@
     },
     "questionDot": {
       "answer": "답을 기다려요",
+      "permission": "허용을 기다려요",
       "check": "Human Check를 기다려요"
     },
     "worked": "일한 시간",
@@ -286,6 +287,7 @@
       "logTail": "터미널 끝부분 보기",
       "working": "일하고 있어요",
       "waitingAnswer": "답을 기다려요",
+      "waitingPermission": "허용을 기다려요",
       "notStarted": "시작 전"
     }
   },

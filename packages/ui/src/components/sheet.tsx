@@ -47,12 +47,21 @@ export function Sheet({
   }, []);
   useIgnoreRepeatPressWhileClosing(headRef);
   useToastClearance(popup);
+  const lastInput = useLastInput();
+  const focusTitleQuietlyAfterPointer = useCallback((): HTMLElement | null => {
+    const title = headRef.current
+      ?.closest('[role="dialog"]')
+      ?.querySelector<HTMLElement>(SHEET_TITLE);
+    if (title === null || title === undefined) return null;
+    if (lastInput.current === "pointer") title.focus({ preventScroll: true, focusVisible: false });
+    return title;
+  }, [lastInput]);
   return (
     <SdkDialog open={open} modal={open} onOpenChange={(next: boolean) => onOpenChange(next)}>
       <DialogBackdrop {...windowRegion("no-drag")} className={cx(styles.backdrop)} />
       <DialogContent
         {...windowRegion("no-drag")}
-        initialFocus={initialFocus ?? SHEET_TITLE}
+        initialFocus={initialFocus ?? focusTitleQuietlyAfterPointer}
         {...(finalFocus === undefined ? {} : { finalFocus })}
         className={cx(styles.content)}
       >
@@ -79,6 +88,27 @@ export function Sheet({
 }
 
 const SHEET_TITLE = "[data-sheet-title]";
+
+type InputKind = "pointer" | "keyboard";
+
+function useLastInput(): RefObject<InputKind> {
+  const last = useRef<InputKind>("pointer");
+  useEffect(() => {
+    const pointer = () => {
+      last.current = "pointer";
+    };
+    const keyboard = () => {
+      last.current = "keyboard";
+    };
+    document.addEventListener("pointerdown", pointer, true);
+    document.addEventListener("keydown", keyboard, true);
+    return () => {
+      document.removeEventListener("pointerdown", pointer, true);
+      document.removeEventListener("keydown", keyboard, true);
+    };
+  }, []);
+  return last;
+}
 
 type SheetPhase = "closed" | "open" | "closing";
 

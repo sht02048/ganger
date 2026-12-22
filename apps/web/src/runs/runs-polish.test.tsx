@@ -229,7 +229,7 @@ describe("런 상세의 취소 안내(0178)", () => {
     const failed = endedCases.find((c) => c.summary === "failed");
     const id = must(failed === undefined ? undefined : ids.get(failed.key));
     const body = detailText(db, id, { cancelPending: true });
-    expect(body).toContain(domainJson.runNextStep.body.failed);
+    expect(body).toContain(runJson.failedBand.next.retry);
     expect(body).not.toContain(runJson.reason.cancelling);
   });
 });

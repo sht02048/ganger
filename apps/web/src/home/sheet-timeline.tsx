@@ -365,17 +365,16 @@ function PrStateLine({ pr }: { pr: HomePullRequest }) {
 function useTailEntry(run: HomeRun): EventEntry | null {
   const t = useTranslations("home.sheet.timeline");
   const domain = useTranslations("domain");
-  const { elapsed } = useTime();
   const text = useRunText();
   switch (run.state) {
     case "running":
       return {
         id: "tail",
+        time: null,
         live: true,
         icon: "started",
         tone: "progress",
         title: t("working"),
-        time: run.executionMs === null ? null : elapsed(run.executionMs),
       };
     case "waiting-for-input": {
       const input = run.input;
@@ -384,11 +383,11 @@ function useTailEntry(run: HomeRun): EventEntry | null {
       if (!waiting) return null;
       return {
         id: "tail",
+        time: null,
         live: true,
         icon: input.kind,
         tone: input.kind === "human-check" ? "check" : "answer",
-        title: t("waitingAnswer"),
-        time: run.waitingMs === null ? null : elapsed(run.waitingMs),
+        title: t(input.kind === "permission" ? "waitingPermission" : "waitingAnswer"),
       };
     }
     case "queued": {
@@ -396,11 +395,11 @@ function useTailEntry(run: HomeRun): EventEntry | null {
       const blockers = waiting === null ? [] : allBlockersOf(waiting);
       return {
         id: "tail",
+        time: null,
         live: true,
         icon: "assigned",
         tone: "idle",
         title: t("notStarted"),
-        time: elapsed(run.waitMs),
         body: (
           <div {...stylex.props(styles.queued)}>
             {blockers.length === 0 ? null : <BlockerChipList blockers={blockers} />}
@@ -412,10 +411,10 @@ function useTailEntry(run: HomeRun): EventEntry | null {
     case "paused":
       return {
         id: "tail",
+        time: null,
         icon: "paused",
         tone: "idle",
         title: t("pausedNow"),
-        time: run.pausedMs === null ? null : elapsed(run.pausedMs),
         ...(run.pauseSource === "operator"
           ? {}
           : { body: domain(`pauseSource.${run.pauseSource}`) }),
@@ -423,10 +422,10 @@ function useTailEntry(run: HomeRun): EventEntry | null {
     case "disconnected":
       return {
         id: "tail",
+        time: null,
         icon: "disconnected",
         tone: "problem",
         title: t("disconnectedNow"),
-        time: run.unreachableMs === null ? null : elapsed(run.unreachableMs),
       };
     case "ended":
       return null;

@@ -51,7 +51,14 @@ beforeAll(async () => {
     cacheDir: join(dir, "vite-cache"),
   }));
   browser = await chromium.launch({ channel: "chrome" });
-}, 120_000);
+
+  const warm = await browser.newPage({ baseURL: baseUrl, locale: "ko-KR" });
+  warm.setDefaultTimeout(110_000);
+  await warm.goto("/ds");
+  await warm.waitForFunction(() => "__TSR_ROUTER__" in globalThis);
+  await warm.waitForLoadState("networkidle");
+  await warm.close();
+}, 240_000);
 
 afterAll(async () => {
   await browser?.close();

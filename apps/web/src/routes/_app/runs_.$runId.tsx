@@ -22,6 +22,8 @@ import { runDetailRunnerHref } from "../../runs/hrefs";
 import { runDetailQuery } from "../../runs/queries";
 import type { RunDetailPage } from "@ganger/app/run-detail/model";
 import { ScreenError } from "../../shell/screen-error";
+import { useAssignTicket, useRetryOption } from "../../failed-run/failed-run-data";
+import type { RetryTarget } from "../../failed-run/failed-run-data";
 import { workspaceQuery, workspaceSearch } from "../../shell/all-view";
 
 const t = createTranslator({ locale: defaultLocale, messages: runMessages, namespace: "run" });
@@ -54,6 +56,13 @@ function controlPending(page: RunDetailPage): boolean {
   return page.kind === "found" && page.run.control?.status === "pending";
 }
 
+function failedRetryTarget(page: RunDetailPage): RetryTarget | null {
+  if (page.kind !== "found") return null;
+  const { run } = page;
+  if (run.status.state !== "ended" || run.status.summary !== "failed") return null;
+  return { workspaceId: run.workspace.id, ticketId: run.ticketId };
+}
+
 function RunDetailRoute() {
   const { runId } = Route.useParams();
   return <RunDetail key={runId} runId={runId} />;
@@ -72,6 +81,8 @@ function RunDetail({ runId }: { runId: string }) {
         : runDetailPollMs(query.state.data, fetchCountOf(query.state) - logPollsFrom),
   });
   const { actions, openLog } = useRunDetailMutations(runId, logRequested);
+  const retry = useRetryOption(failedRetryTarget(page));
+  const onAssign = useAssignTicket();
 
   useEffect(() => {
     openLog();
@@ -96,6 +107,8 @@ function RunDetail({ runId }: { runId: string }) {
         runHref={(id) => `/runs/${encodeURIComponent(id)}${query}`}
         runnerHref={(id) => runDetailRunnerHref(page, search, id)}
         logStalled={!controlPending(page) && fetchCount() - logPollsFrom >= LOG_POLL_LIMIT}
+        retry={retry}
+        onAssign={onAssign}
         {...actions}
       />
     </ScreenMessages>

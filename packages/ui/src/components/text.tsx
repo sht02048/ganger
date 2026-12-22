@@ -45,6 +45,7 @@ export interface TextProps {
   mono?: boolean;
   truncate?: boolean;
   wrap?: "anywhere" | "pre";
+  reserveLine?: boolean;
   id?: string;
   role?: "status" | "alert";
   tabIndex?: -1;
@@ -60,6 +61,7 @@ export function Text({
   mono,
   truncate,
   wrap,
+  reserveLine,
   ref,
   children,
   ...attributes
@@ -76,6 +78,7 @@ export function Text({
         truncate === true && styles.truncate,
         wrap === "anywhere" && styles.anywhere,
         wrap === "pre" && styles.preWrap,
+        reserveLine === true && styles.reserveLine,
         attributes.tabIndex === -1 && focusStyles.ring,
       )}
     >
@@ -177,6 +180,7 @@ const styles = stylex.create({
   mono: { fontFamily: fonts.mono, fontSize: "0.92em" },
   anywhere: { whiteSpace: "normal", overflowWrap: "anywhere" },
   preWrap: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+  reserveLine: { minHeight: "1lh" },
   truncate: {
     display: "block",
     overflow: "hidden",

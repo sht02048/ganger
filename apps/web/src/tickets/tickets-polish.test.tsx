@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PanelList, PanelListRow, ProgressRing } from "@ganger/ui";
 import { renderToString } from "react-dom/server";
-import home from "../../messages/ko/home.json" with { type: "json" };
+import run from "../../messages/ko/run.json" with { type: "json" };
 import { renderWithMessages } from "../testing/render";
 import { AssignForm, AUTO_RUNNER, runnerRowsFor } from "./assign-dialog";
 import { loadTicketsPage } from "@ganger/app/tickets/load";
@@ -110,14 +110,14 @@ describe("행동 이름(GAN-124 D1·D2)", () => {
     expect(messages.panel.answer).toBe(messages.row.answer);
   });
 
-  it("처음 맡기기는 행·패널·대화상자 모두 할당하기, 다시 맡기기는 행·패널·Runs 패널 모두 다시 맡기기다", async () => {
+  it("처음 맡기기는 행·패널·대화상자 모두 할당하기, 새 런으로 다시 맡기기는 행·패널·런 패널·Run 상세 모두 처음부터 다시 맡기기다(GAN-144 Q1)", async () => {
     const page = await loaded();
     expect(messages.row.assign).toBe("할당하기");
     expect(messages.panel.assign).toBe(messages.row.assign);
     expect(messages.assign.submit).toBe(messages.row.assign);
-    expect(messages.row.newRun).toBe("다시 맡기기");
+    expect(messages.row.newRun).toBe("처음부터 다시 맡기기");
     expect(messages.panel.reassign).toBe(messages.row.newRun);
-    expect(home.sheet.retry).toBe(messages.row.newRun);
+    expect(run.failedRun.retry).toBe(messages.row.newRun);
 
     const unassigned = render(page, { selectedId: idOf(page, "ACME-6") });
     expect(buttonsOf(rowOf(unassigned, "ACME-6"))).toContain(messages.row.assign);
@@ -295,6 +295,7 @@ describe("할당 대화상자의 러너(GAN-124 D12)", () => {
     projects: ["p"],
     blockedProjects: [],
     usageLimits: [],
+    free: 1,
     ...overrides,
   });
 

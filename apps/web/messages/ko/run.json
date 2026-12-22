@@ -72,9 +72,24 @@
     "workedLabel": "일한 시간"
   },
   "cancelPending": "취소 중",
+  "cancelPendingDisconnected": "취소 중 · 러너가 다시 연결되면 취소돼요",
   "failedBand": {
-    "title": "{cause} · {next}",
-    "retry": "다시 맡기기"
+    "title": "{cause} · 런이 실패했어요",
+    "next": {
+      "continue": "같은 브랜치에서 이어서 맡기거나 처음부터 다시 맡길 수 있어요.",
+      "continueOnly": "같은 브랜치에서 이어서 맡길 수 있어요.",
+      "retry": "처음부터 다시 맡길 수 있어요.",
+      "none": "로그와 지나온 일에서 원인을 확인해 주세요."
+    }
+  },
+  "failedRun": {
+    "retry": "처음부터 다시 맡기기",
+    "blocked": {
+      "parent-issue": "상위 이슈라 처음부터 다시 맡길 수 없어요. 하위 티켓을 맡겨 주세요.",
+      "no-mapping": "이 트래커 프로젝트에 Mapping이 없어 처음부터 다시 맡길 수 없어요.",
+      "active-run": "이 티켓에 진행 중인 런이 있어 처음부터 다시 맡길 수 없어요.",
+      "not-found": "트래커에서 이 티켓을 읽지 못해 처음부터 다시 맡길 수 없어요."
+    }
   },
   "reason": {
     "cancelling": "취소를 요청했어요. 오케스트레이터가 처리하면 런이 끝나요.",
@@ -183,6 +198,7 @@
     "sending": "취소하는 중",
     "title": "이 런을 취소할까요?",
     "body": "에이전트를 멈추고 런을 끝내요. 끝낸 런은 되돌릴 수 없어요.",
+    "bodyDisconnected": "러너에 닿지 않아서 지금은 멈출 수 없어요. 러너가 다시 연결되면 취소돼요. 끝낸 런은 되돌릴 수 없어요.",
     "confirm": "런 취소하기",
     "dismiss": "그대로 두기",
     "requested": "취소를 요청했어요."

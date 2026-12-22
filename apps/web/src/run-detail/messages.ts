@@ -1,5 +1,6 @@
 import run from "../../messages/ko/run.json" with { type: "json" };
 import { questionMessages } from "../question/messages";
+import { ticketsMessages } from "../tickets/messages";
 
 declare module "../i18n" {
   interface AppMessages {
@@ -7,4 +8,4 @@ declare module "../i18n" {
   }
 }
 
-export const runMessages = { run, ...questionMessages };
+export const runMessages = { run, ...questionMessages, ...ticketsMessages };
