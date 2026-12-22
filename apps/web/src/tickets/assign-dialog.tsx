@@ -34,6 +34,7 @@ export interface AssignDialogProps {
   agents: ReadonlyArray<string>;
   triggerLabel: string;
   triggerInRow?: boolean;
+  triggerSecondary?: boolean;
   onAssign: (input: AssignInput) => Promise<AssignResult>;
   onAssigned: () => void;
   onShowInProgress?: () => void;
@@ -46,6 +47,7 @@ export function AssignDialog({
   agents,
   triggerLabel,
   triggerInRow = false,
+  triggerSecondary = false,
   onAssign,
   onAssigned,
   onShowInProgress,
@@ -102,7 +104,7 @@ export function AssignDialog({
   return (
     <Dialog
       trigger={triggerLabel}
-      triggerVariant={triggerInRow ? "secondary" : "primary"}
+      triggerVariant={triggerInRow || triggerSecondary ? "secondary" : "primary"}
       triggerCompact={triggerInRow}
       title={t("title", { key: ticket.key })}
       description={ticket.title}

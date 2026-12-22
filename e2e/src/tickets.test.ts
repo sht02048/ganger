@@ -1078,17 +1078,14 @@ describe("Tickets 툴바·키보드·할당 뒤(브라우저, GAN-124)", () => {
     const crowded = await lineOf();
     expect(crowded.tabsFirst).toBe(true);
     expect(crowded.searchByGroup).toBe(true);
-    expect(crowded.searchWidth).toBeGreaterThanOrEqual(32);
+    expect(crowded.searchWidth).toBeGreaterThanOrEqual(160);
 
     await search.fill("number 10");
     await expect
       .poll(() => page.getByRole("tab", { name: tickets.filter.all }).textContent())
       .toBe(`${tickets.filter.all}12`);
-    await expect
-      .poll(lineOf)
-      .toMatchObject({ tabsFirst: true, sameLine: true, searchByGroup: true });
-    expect((await lineOf()).searchWidth).toBeGreaterThanOrEqual(32);
-    expect((await box(search)).x).toBeGreaterThan((await box(tabs)).x + (await box(tabs)).w);
+    await expect.poll(lineOf).toMatchObject({ tabsFirst: true, searchByGroup: true });
+    expect((await lineOf()).searchWidth).toBeGreaterThanOrEqual(160);
     await search.fill("");
 
     await page.setViewportSize({ width: 900, height: 800 });
@@ -1220,6 +1217,79 @@ describe("Tickets 툴바·키보드·할당 뒤(브라우저, GAN-124)", () => {
       page.getByRole("region", { name: panelLabel }).locator(":scope > div > :first-child"),
     );
     expect({ x: emptyStart.x, y: emptyStart.y }).toEqual({ x: panelStart.x, y: panelStart.y });
+  });
+
+  it("1100px 에서 검색 칸이 160px 이상이라 placeholder 가 잘리지 않고, 1440·900px 배치는 GAN-139 와 같다(GAN-146 S4)", async () => {
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await page.goto(`/tickets?ws=${workspaceId}`);
+    await hydrated(page);
+    const tabs = page.getByRole("tablist", { name: tickets.filter.label });
+    const search = page.getByRole("searchbox", { name: tickets.search.label });
+    const layoutAt = async (width: number) => {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(async () => Math.round((await box(search)).w)).toBeGreaterThan(0);
+      const tabsBox = await box(tabs);
+      const searchBox = await box(search);
+      const placeholderFits = await search.evaluate((input) => {
+        if (!(input instanceof HTMLInputElement)) return false;
+        const style = getComputedStyle(input);
+        const context = document.createElement("canvas").getContext("2d");
+        if (context === null) return false;
+        context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const room =
+          input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        return context.measureText(input.placeholder).width <= room;
+      });
+      return {
+        sameLine:
+          Math.round(tabsBox.y + tabsBox.h / 2) === Math.round(searchBox.y + searchBox.h / 2),
+        width: Math.round(searchBox.w),
+        placeholderFits,
+      };
+    };
+    expect(await layoutAt(1440)).toEqual({ sameLine: true, width: 216, placeholderFits: true });
+    const narrow = await layoutAt(900);
+    expect(narrow).toMatchObject({ sameLine: true, placeholderFits: true });
+    expect(narrow.width).toBeGreaterThanOrEqual(160);
+    const middle = await layoutAt(1100);
+    expect(middle.placeholderFits).toBe(true);
+    expect(middle.width).toBeGreaterThanOrEqual(160);
+  });
+
+  it("주소에 sel 이 없으면 자동으로 고른 첫 티켓을 replace 로 sel 에 적고, 고를 티켓이 없으면 sel 없이 빈 안내를 보인다(GAN-146 S10)", async () => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/tickets?ws=${workspaceId}`);
+    await hydrated(page);
+    const historyLength = await page.evaluate(() => history.length);
+    const sel = () => new URL(page.url()).searchParams.get("sel");
+    const panel = page.getByRole("region", { name: panelLabel });
+    const shownMatchesAddress = async () => {
+      const id = sel();
+      if (id === null) return false;
+      const title = (await panel.getByRole("heading").first().textContent()) ?? "";
+      const rowText = await page.evaluate(
+        (key) =>
+          [...document.querySelectorAll<HTMLElement>("[data-row-key]")].find(
+            (row) => JSON.stringify(row.dataset["rowKey"]) === key,
+          )?.textContent ?? "",
+        id,
+      );
+      return title !== "" && rowText.includes(title);
+    };
+    await expect.poll(sel).not.toBeNull();
+    await expect.poll(shownMatchesAddress).toBe(true);
+    expect(await page.evaluate(() => history.length)).toBe(historyLength);
+
+    await page.getByRole("tab", { name: tickets.filter.assignable }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("f")).toBe("assignable");
+    await expect.poll(shownMatchesAddress).toBe(true);
+
+    await page.getByRole("tab", { name: tickets.filter.done }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("f")).toBe("done");
+    await page.getByText(tickets.panel.empty, { exact: true }).waitFor();
+    await page.waitForLoadState("networkidle");
+    expect(sel()).toBeNull();
+    expect(await page.evaluate(() => history.length)).toBe(historyLength);
   });
 
   it("할당하면 토스트에 진행 중에서 보기가 있고, 목록에서 빠진 티켓의 패널은 빈 안내로 바뀐다(D6)", async () => {

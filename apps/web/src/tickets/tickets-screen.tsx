@@ -384,6 +384,12 @@ function TicketsList({
     effectiveId !== undefined && (listedIds.has(effectiveId) || effectiveId === panelPickedId)
       ? effectiveId
       : undefined;
+  const autoSelectedId = selectionExists ? undefined : panelId;
+  const selectRef = useRef(onSelect);
+  selectRef.current = onSelect;
+  useEffect(() => {
+    if (autoSelectedId !== undefined) selectRef.current(autoSelectedId);
+  }, [autoSelectedId]);
   const selectedGroup = panelId === undefined ? null : (issueGroups.get(panelId) ?? null);
   const selectedTicket =
     panelId === undefined ? undefined : page.tickets.find((ticket) => ticket.id === panelId);
@@ -1763,6 +1769,7 @@ function TicketPanel({
                 runners={page.runners}
                 agents={page.agents}
                 triggerLabel={run === undefined ? t("assign") : t("reassign")}
+                triggerSecondary={isWorkDone(ticket, run)}
                 onAssign={onAssign}
                 onAssigned={onAssigned}
                 {...(onShowInProgress === undefined ? {} : { onShowInProgress })}
@@ -1793,6 +1800,10 @@ function TicketPanel({
       <AssignmentSetup ticket={ticket} />
     </DetailPanel>
   );
+}
+
+function isWorkDone(ticket: TicketView, run: TicketRun | undefined): boolean {
+  return isClosedInTracker(ticket) || (run?.state === "ended" && run.summary === "succeeded");
 }
 
 function RunPullRequest({ run }: { run: TicketRun & { state: "ended" } }) {
