@@ -59,6 +59,7 @@ import { RUN_ANSWER_HASH } from "../navigation/back-target";
 import type { BackOrigin } from "../navigation/back-target";
 import { isPlainLinkClick } from "../navigation/in-app-links";
 import { answerRejection } from "../home/rejection";
+import { href } from "../home/run-text";
 import { ActionFailed, ConfirmDanger } from "./confirm-danger";
 import type { AnswerRejectReason } from "../home/rejection";
 import { HumanCheckAnswer, HumanCheckRequest } from "../question/human-check-answer";
@@ -642,7 +643,7 @@ function Reason({ run }: { run: RunDetail }) {
         ? t("disconnected")
         : t("disconnectedSince", { time: clock(status.unreachableSince) });
     case "ended":
-      return t(status.summary);
+      return status.summary === "failed" ? t(`failedBy.${status.agentResult}`) : t(status.summary);
   }
 }
 
@@ -703,6 +704,7 @@ function NextStepBand({
   resume: ReactNode;
 }) {
   const t = useTranslations("run");
+  const domain = useTranslations("domain");
   const prText = useTranslations("run.pr");
   const nextStepText = useRunNextStepText()(step);
   if (nextStepText === null) return null;
@@ -715,7 +717,12 @@ function NextStepBand({
   const title =
     step === "kept-worktree" && kept !== null
       ? t(`keptWorktree.${kept.reason}`)
-      : nextStepText.body;
+      : step === "failed" && run.status.state === "ended"
+        ? t("failedBand.title", {
+            cause: domain(`agentResult.${run.status.agentResult}`),
+            next: nextStepText.body,
+          })
+        : nextStepText.body;
   const stepDetail: ReactNode =
     step === "pr-ci-failed" ? (
       signals === null || signals.checkTotal === null ? null : (
@@ -742,10 +749,24 @@ function NextStepBand({
       )}
     </>
   );
-  const action = bandAction(step, nextStepText.action, pr?.url ?? null, onGoToInput, resume);
+  const action =
+    step === "failed" ? (
+      <a
+        href={href("/tickets", { ws: run.workspace.id, sel: run.ticketId })}
+        data-variant="primary"
+        {...stylex.props(...buttonStyles("primary"))}
+      >
+        {t("failedBand.retry")}
+      </a>
+    ) : (
+      bandAction(step, nextStepText.action, pr?.url ?? null, onGoToInput, resume)
+    );
   if (isProblemStep(step)) {
     return (
-      <ProblemCallout title={title} {...(action === null ? {} : { actions: action })}>
+      <ProblemCallout
+        title={title}
+        {...(action === null ? {} : { actions: action, actionsPlacement: "end" as const })}
+      >
         {stepDetail === null && (kept === null || step === "kept-worktree") ? undefined : details}
       </ProblemCallout>
     );
@@ -1247,7 +1268,7 @@ function PermissionWait({
                 variant="danger"
                 busy={{ active: submit.kind === "sending", label: t("permission.denying") }}
               >
-                {t("permission.deny")}
+                {reason.trim() === "" ? t("permission.denyWithoutReason") : t("permission.deny")}
               </Button>
             </Actions>
           </form>
@@ -2239,11 +2260,14 @@ function useStatusLine(): (run: RunDetail) => { status: PillStatus; when: ReactN
       case "disconnected":
         return {
           status: runStatus(status),
-          when: (
-            <LabeledDuration label={t("workedLabel")}>
-              {elapsed(run.executionMs ?? 0)}
-            </LabeledDuration>
-          ),
+          when:
+            !isChained(run) && run.executionMs !== null ? (
+              ""
+            ) : (
+              <LabeledDuration label={t("workedLabel")}>
+                {elapsed(run.executionMs ?? 0)}
+              </LabeledDuration>
+            ),
         };
       case "paused":
         return {

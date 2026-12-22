@@ -220,6 +220,7 @@ export interface ContinueOffer {
 export interface RunDetail {
   id: string;
   now: string;
+  ticketId: string;
   ticketKey: string;
   ticketTitle: string | null;
   trackerProject: string;
