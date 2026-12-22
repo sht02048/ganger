@@ -9,12 +9,20 @@ export interface ProblemCalloutProps {
   children?: ReactNode;
   steps?: ReadonlyArray<ReactNode>;
   actions?: ReactNode;
+  actionsPlacement?: "below" | "end";
 }
 
-export function ProblemCallout({ title, children, steps, actions }: ProblemCalloutProps) {
+export function ProblemCallout({
+  title,
+  children,
+  steps,
+  actions,
+  actionsPlacement = "below",
+}: ProblemCalloutProps) {
   const titleId = useId();
-  return (
-    <section aria-labelledby={titleId} {...stylex.props(surfaceStyles("problem"), styles.callout)}>
+  const actionsAtEnd = actionsPlacement === "end" && actions !== undefined;
+  const content = (
+    <>
       <div {...stylex.props(styles.head)}>
         <span aria-hidden="true" {...stylex.props(styles.dot)} />
         <h3 id={titleId} {...stylex.props(textStyles("title"), styles.title)}>
@@ -36,13 +44,48 @@ export function ProblemCallout({ title, children, steps, actions }: ProblemCallo
           ))}
         </ol>
       )}
-      {actions === undefined ? null : <div {...stylex.props(styles.actions)}>{actions}</div>}
+    </>
+  );
+  const actionRow =
+    actions === undefined ? null : (
+      <div
+        data-callout-actions={actionsPlacement}
+        {...stylex.props(styles.actions, actionsAtEnd && styles.actionsEnd)}
+      >
+        {actions}
+      </div>
+    );
+  if (actionsAtEnd) {
+    return (
+      <section
+        aria-labelledby={titleId}
+        {...stylex.props(surfaceStyles("problem"), styles.calloutRow)}
+      >
+        <div data-callout-text="" {...stylex.props(styles.callout, styles.calloutText)}>
+          {content}
+        </div>
+        {actionRow}
+      </section>
+    );
+  }
+  return (
+    <section aria-labelledby={titleId} {...stylex.props(surfaceStyles("problem"), styles.callout)}>
+      {content}
+      {actionRow}
     </section>
   );
 }
 
 const styles = stylex.create({
   callout: { display: "flex", flexDirection: "column", gap: space.s3 },
+  calloutRow: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: space.s4,
+  },
+  calloutText: { flexGrow: 1, flexBasis: 0, minWidth: 0 },
   head: { display: "flex", alignItems: "center", gap: space.s2 },
   dot: {
     flexShrink: 0,
@@ -77,4 +120,5 @@ const styles = stylex.create({
   },
   stepText: { color: colors.textSecondary, fontSize: fontSize.body },
   actions: { display: "flex", flexWrap: "wrap", gap: space.s2 },
+  actionsEnd: { marginInlineStart: "auto", justifyContent: "flex-end" },
 });

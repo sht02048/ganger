@@ -46,7 +46,9 @@ export function ExchangeLane({
       </ol>
       {footer === undefined || footer === null ? null : (
         <div data-lane-footer="" {...stylex.props(styles.row, styles.footer)}>
-          <div {...stylex.props(styles.slot, styles.operatorColumn)}>{footer}</div>
+          <div {...stylex.props(styles.slot, styles.operatorColumn, styles.footerSlot)}>
+            {footer}
+          </div>
         </div>
       )}
     </div>
@@ -280,6 +282,7 @@ const styles = stylex.create({
   head: { minWidth: 0, overflowWrap: "anywhere" },
   agentHead: { textAlign: "end" },
   footer: { paddingTop: space.s3 },
+  footerSlot: { maxWidth: "none" },
   list: { display: "flex", flexDirection: "column", margin: 0, padding: 0, listStyle: "none" },
   item: { position: "relative", paddingBlock: space.px6 },
   axis: {
