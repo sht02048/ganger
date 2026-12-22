@@ -175,18 +175,26 @@ describe("온보딩 포커스(브라우저, 0052)", () => {
     });
     await tracker.waitFor();
 
-    const name = tracker.getByText("Tracker", { exact: true });
-    expect(await nameShown(name)).toBe(false);
+    const tip = page.getByRole("tooltip");
     await tracker.hover();
-    await expect.poll(() => nameShown(name)).toBe(true);
+    await expect.poll(() => tip.textContent()).toBe("Tracker");
+    expect(await tracker.getAttribute("aria-describedby")).toBe("");
+    await page.keyboard.press("Escape");
+    await tip.waitFor({ state: "hidden" });
     await page.mouse.move(890, 890);
-    await expect.poll(() => nameShown(name)).toBe(false);
     await page.evaluate(() => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });
     await page.keyboard.press("Tab");
     await expect.poll(focused).toBe(`1Tracker${onboarding.stepDone}`);
-    await expect.poll(() => nameShown(name)).toBe(true);
+    await expect.poll(() => tip.textContent()).toBe("Tracker");
+    await page.keyboard.press("Escape");
+    await tip.waitFor({ state: "hidden" });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await tracker.hover();
+    await page.waitForTimeout(800);
+    expect(await tip.isVisible()).toBe(false);
   });
 
   it("러너 단계의 단계 안 주 행동은 줄 오른쪽 끝, 카드 안쪽 끝에 있고, 그 동안 노란 주 버튼은 하나뿐이다(GAN-142 P4, GAN-148 U1)", async () => {
@@ -587,13 +595,6 @@ async function headingGeometry(
     nameCenter: (nameBox.top + nameBox.bottom) / 2,
     iconCenter: (iconBox.top + iconBox.bottom) / 2,
   };
-}
-
-async function nameShown(name: Locator): Promise<boolean> {
-  return name.evaluate((el) => {
-    const rect = el.getBoundingClientRect();
-    return getComputedStyle(el).clipPath === "none" && rect.width > 1 && rect.height > 1;
-  });
 }
 
 async function focusOutline(): Promise<string> {

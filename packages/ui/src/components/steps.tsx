@@ -1,5 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
+import { useSyncExternalStore } from "react";
+import { cx } from "../cx";
 import {
   breakpoints,
   colors,
@@ -7,13 +9,13 @@ import {
   lineHeight,
   motion,
   radius,
-  shadow,
   size,
   space,
 } from "../tokens.stylex";
 import { focusStyles } from "./focus";
 import { CheckIcon } from "./icons";
 import { textStyles } from "./text";
+import { Tooltip } from "./tooltip";
 import { VisuallyHidden } from "./visually-hidden";
 
 export type StepState = "todo" | "current" | "done";
@@ -42,9 +44,25 @@ export function StepActions({ start, children }: { start?: ReactNode; children: 
   );
 }
 
+export const STEPS_STACKED_QUERY = "(max-width: 900px)";
+
+function subscribeStepsStacked(onChange: () => void): () => void {
+  const query = window.matchMedia(STEPS_STACKED_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function useStepsStacked(): boolean {
+  return useSyncExternalStore(
+    subscribeStepsStacked,
+    () => window.matchMedia(STEPS_STACKED_QUERY).matches,
+    () => false,
+  );
+}
+
 export interface StepNavItemProps {
   number: number;
-  name: ReactNode;
+  name: string;
   state: StepState;
   doneLabel: string;
   onSelect?: () => void;
@@ -52,6 +70,7 @@ export interface StepNavItemProps {
 
 export function StepNavItem({ number, name, state, doneLabel, onSelect }: StepNavItemProps) {
   const done = state === "done";
+  const stacked = useStepsStacked();
   const content = (
     <>
       <StepMarker state={state}>
@@ -64,14 +83,7 @@ export function StepNavItem({ number, name, state, doneLabel, onSelect }: StepNa
           number
         )}
       </StepMarker>
-      <span
-        {...stylex.props(
-          state !== "current" && styles.nameNarrowHidden,
-          state !== "current" && onSelect !== undefined && styles.nameNarrowTip,
-        )}
-      >
-        {name}
-      </span>
+      <span {...stylex.props(state !== "current" && styles.nameNarrowHidden)}>{name}</span>
       {done ? <VisuallyHidden>{doneLabel}</VisuallyHidden> : null}
     </>
   );
@@ -85,19 +97,21 @@ export function StepNavItem({ number, name, state, doneLabel, onSelect }: StepNa
           {content}
         </span>
       ) : (
-        <button
-          type="button"
-          onClick={onSelect}
-          {...stylex.props(
-            stylex.defaultMarker(),
-            styles.step,
-            styles.button,
-            focusStyles.ring,
-            done && styles.done,
-          )}
+        <Tooltip
+          content={name}
+          side="bottom"
+          silent
+          disabled={!stacked}
+          render={
+            <button
+              type="button"
+              onClick={onSelect}
+              className={cx(styles.step, styles.button, focusStyles.ring, done && styles.done)}
+            />
+          }
         >
           {content}
-        </button>
+        </Tooltip>
       )}
     </li>
   );
@@ -240,43 +254,6 @@ const styles = stylex.create({
     clipPath: { default: null, [breakpoints.stepsStacked]: "inset(50%)" },
     whiteSpace: { default: null, [breakpoints.stepsStacked]: "nowrap" },
   },
-  nameNarrowTip: {
-    top: { default: null, [breakpoints.stepsStacked]: `calc(100% + ${space.s1})` },
-    insetInlineStart: { default: null, [breakpoints.stepsStacked]: 0 },
-    zIndex: { default: null, [breakpoints.stepsStacked]: 2 },
-    width: {
-      default: null,
-      [breakpoints.stepsStacked]: {
-        default: 1,
-        [stylex.when.ancestor(":hover")]: "auto",
-        [stylex.when.ancestor(":focus-visible")]: "auto",
-      },
-    },
-    height: {
-      default: null,
-      [breakpoints.stepsStacked]: {
-        default: 1,
-        [stylex.when.ancestor(":hover")]: "auto",
-        [stylex.when.ancestor(":focus-visible")]: "auto",
-      },
-    },
-    clipPath: {
-      default: null,
-      [breakpoints.stepsStacked]: {
-        default: "inset(50%)",
-        [stylex.when.ancestor(":hover")]: "none",
-        [stylex.when.ancestor(":focus-visible")]: "none",
-      },
-    },
-    paddingBlock: { default: null, [breakpoints.stepsStacked]: space.s1 },
-    paddingInline: { default: null, [breakpoints.stepsStacked]: space.s2 },
-    borderRadius: { default: null, [breakpoints.stepsStacked]: radius.pill },
-    backgroundColor: { default: null, [breakpoints.stepsStacked]: colors.bgRaised },
-    boxShadow: { default: null, [breakpoints.stepsStacked]: shadow.popover },
-    color: { default: null, [breakpoints.stepsStacked]: colors.textPrimary },
-    fontSize: { default: null, [breakpoints.stepsStacked]: fontSize.small },
-    pointerEvents: "none",
-  },
   list: {
     display: "flex",
     flexDirection: { default: "column", [breakpoints.stepsStacked]: "row" },
@@ -299,7 +276,6 @@ const styles = stylex.create({
     boxSizing: "border-box",
   },
   button: {
-    position: { default: null, [breakpoints.stepsStacked]: "relative" },
     borderWidth: 0,
     backgroundColor: {
       default: "transparent",

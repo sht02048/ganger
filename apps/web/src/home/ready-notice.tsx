@@ -79,6 +79,7 @@ export function ReadyNotice({ ticketsHref, hasRuns }: { ticketsHref: string; has
   useEffect(() => {
     const storage = savedFlags();
     const shown = storage !== null && readyNoticeShown(storage, hasRuns);
+    if (!shown) focusWhenShown = false;
     setState(shown ? { shown: true, labels: readyNoticeLabels(storage) } : { shown: false });
   }, [hasRuns]);
   useEffect(() => {

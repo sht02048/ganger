@@ -799,6 +799,30 @@ describe("서버 렌더", () => {
     expect(html).not.toContain("지울까요?");
   });
 
+  it("Tooltip 은 silent 이면 트리거에 툴팁 내용을 설명(aria-describedby)으로 잇지 않는다(GAN-148)", () => {
+    const linked = renderToString(
+      <Tooltip content="Tracker" render={<button type="button" />}>
+        Tracker
+      </Tooltip>,
+    );
+    expect(linked).toMatch(/<button [^>]*aria-describedby="[^"]+-content"/);
+    for (const html of [
+      renderToString(
+        <Tooltip content="Tracker" silent render={<button type="button" />}>
+          Tracker
+        </Tooltip>,
+      ),
+      renderToString(
+        <Tooltip content="Tracker" silent>
+          Tracker
+        </Tooltip>,
+      ),
+    ]) {
+      expect(html).toMatch(/<button [^>]*aria-describedby=""/);
+      expect(html).toContain('role="tooltip"');
+    }
+  });
+
   it("Tooltip 의 render 는 링크를 트리거로 쓰고, shortcut 은 aria-keyshortcuts 와 키 표시를 더한다(0102)", () => {
     const html = renderToString(
       <Tooltip content="Runs" labelsTrigger shortcut="Mod+3" render={<a href="/runs" />}>

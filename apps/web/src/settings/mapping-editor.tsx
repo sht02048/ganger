@@ -205,11 +205,13 @@ export function MappingEditor({
     return result.ok;
   };
   const agentFieldRef = useRef<HTMLSpanElement>(null);
+  const fieldsRef = useRef<HTMLDivElement>(null);
   const missingField = () =>
     editorRef.current?.querySelector<HTMLElement>(
-      `[aria-describedby="${CSS.escape(missingId)}"]`,
+      `[aria-describedby~="${CSS.escape(missingId)}"]`,
     ) ??
     agentFieldRef.current?.querySelector<HTMLElement>("button") ??
+    fieldsRef.current?.querySelector<HTMLElement>("button") ??
     null;
   useReportUnsaved(
     isUnsavedDraft(bound, draft) || holdsUnsavedRepos(bound, draft) || model.trim() !== draft.model,
@@ -460,17 +462,12 @@ export function MappingEditor({
             </div>
             {routes}
           </div>
-          <div {...stylex.props(styles.fields)}>
+          <div ref={fieldsRef} {...stylex.props(styles.fields)}>
             <Field
               label={t("agent")}
-              {...(missing === null || draft.agent !== null
-                ? {}
-                : { description: <span id={missingId}>{missing}</span> })}
+              {...(missing === null || draft.agent !== null ? {} : { description: missing })}
             >
               <Select
-                {...(draft.agent === null && missing !== null
-                  ? { "aria-describedby": missingId }
-                  : {})}
                 options={agents.map((a) => ({ value: a, label: agentName(a) }))}
                 value={draft.agent}
                 onValueChange={chooseAgent}
