@@ -376,12 +376,14 @@ export function MappingEditor({
     />
   );
   const incomplete = holdsUnsavedRepos(bound, draft);
+  const droppedText =
+    labelDropped === null || failure !== null ? null : t("labelDropped", labelDropped);
   const routes = (
     <>
       {statusTarget === MAPPING_TARGET ? failureLine : null}
-      <Text variant="meta" role="status">
-        {labelDropped === null || failure !== null ? null : t("labelDropped", labelDropped)}
-      </Text>
+      <span role="status" {...stylex.props(droppedText === null && visuallyHiddenStyles.hidden)}>
+        {droppedText === null ? null : <Text variant="meta">{droppedText}</Text>}
+      </span>
       {bound.labels.ok ? null : (
         <Text variant="ui" as="p" tone="problem">
           {t("labelsFailed", { reason: mappingReason(bound.labels.error) })}
