@@ -1052,6 +1052,7 @@ describe("Tickets 툴바·키보드·할당 뒤(브라우저, GAN-124)", () => {
     expect(new Set(headHeights)).toEqual(new Set([30]));
 
     await page.getByRole("tab", { name: tickets.filter.all }).click();
+    await page.setViewportSize({ width: 1440, height: 800 });
     const searchX = (await box(search)).x;
     await search.fill("number 1000");
     await expect
@@ -1060,18 +1061,41 @@ describe("Tickets 툴바·키보드·할당 뒤(브라우저, GAN-124)", () => {
     expect((await box(search)).x).toBe(searchX);
     await search.fill("");
 
+    const lineOf = async () => {
+      const tabsBox = await box(tabs);
+      const searchBox = await box(search);
+      const groupBox = await box(viewGroup);
+      const center = (target: { y: number; h: number }) => Math.round(target.y + target.h / 2);
+      return {
+        tabsFirst: tabsBox.y <= searchBox.y,
+        sameLine: center(searchBox) === center(tabsBox),
+        searchByGroup: center(groupBox) === center(searchBox),
+        searchWidth: Math.round(searchBox.w),
+      };
+    };
+
     await page.setViewportSize({ width: 1100, height: 800 });
-    const tabsAtNarrow = await box(tabs);
-    const searchAtNarrow = await box(search);
-    expect(tabsAtNarrow.y).toBeLessThanOrEqual(searchAtNarrow.y);
-    expect(Math.round(searchAtNarrow.y + searchAtNarrow.h / 2)).toBe(
-      Math.round(tabsAtNarrow.y + tabsAtNarrow.h / 2),
-    );
-    expect(searchAtNarrow.x).toBeGreaterThan(tabsAtNarrow.x + tabsAtNarrow.w);
+    const crowded = await lineOf();
+    expect(crowded.tabsFirst).toBe(true);
+    expect(crowded.searchByGroup).toBe(true);
+    expect(crowded.searchWidth).toBeGreaterThanOrEqual(32);
+
+    await search.fill("number 10");
+    await expect
+      .poll(() => page.getByRole("tab", { name: tickets.filter.all }).textContent())
+      .toBe(`${tickets.filter.all}12`);
+    await expect
+      .poll(lineOf)
+      .toMatchObject({ tabsFirst: true, sameLine: true, searchByGroup: true });
+    expect((await lineOf()).searchWidth).toBeGreaterThanOrEqual(32);
+    expect((await box(search)).x).toBeGreaterThan((await box(tabs)).x + (await box(tabs)).w);
+    await search.fill("");
+
     await page.setViewportSize({ width: 900, height: 800 });
     expect(Math.round((await box(viewGroup)).y + 16)).toBe(
       Math.round((await box(search)).y + (await box(search)).h / 2),
     );
+    expect((await lineOf()).tabsFirst).toBe(true);
   });
 
   it("행 안 PR 링크·버튼은 Tab 정지가 아니고 방향키로 들어가며, Tab 한 번에 패널로 간다(D10)", async () => {
