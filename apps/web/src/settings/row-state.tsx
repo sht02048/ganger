@@ -186,14 +186,19 @@ function useLeaveConfirm(blockedSelector: string) {
     const choice = await new Promise<LeaveChoice>((resolve) => setAsking(() => resolve));
     switch (choice) {
       case "discard":
+        setAsking(null);
         for (const handlers of dirty.current.values()) handlers.discard?.();
+        dirty.current.clear();
         return true;
       case "keep":
+        setAsking(null);
         showBlockedEditor(blockedSelector);
         return false;
       case "save": {
         const saved = await saveAll();
-        if (!saved) showBlockedEditor(blockedSelector);
+        setAsking(null);
+        if (saved) dirty.current.clear();
+        else showBlockedEditor(blockedSelector);
         return saved;
       }
     }
@@ -202,7 +207,6 @@ function useLeaveConfirm(blockedSelector: string) {
     (choice: LeaveChoice) => {
       lastChoice.current = choice;
       asking?.(choice);
-      setAsking(null);
     },
     [asking],
   );

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import settings from "../../messages/ko/settings.json" with { type: "json" };
 import { appMessages, defaultLocale } from "../i18n";
 import { SAVED_FADE_MS, SAVED_VISIBLE_MS } from "@ganger/ui";
+import { warnAboutUnsavedEdits } from "./blocked-editor";
 import { EditableRow, type EditableRowProps } from "./editable-row";
 import { settingsMessages } from "./messages";
 import { parseMinutes } from "./workspace-pages";
@@ -334,6 +335,25 @@ describe("공통 바꾸기 줄(0240)", () => {
     await chooseLeave(settings.leave.discard);
     expect(row("name-row").querySelector("input")).toBeNull();
     expect(row("max-run-row").querySelector("input")).not.toBeNull();
+  });
+
+  it("Workspace 를 만든 뒤 옮길 때 버리고 옮기기를 고르면 한 번만 묻고 바로 옮긴다(F13)", async () => {
+    draw([nameRow(() => Promise.resolve({ ok: true }))]);
+    act(() => button(row("name-row"), "이름 바꾸기").click());
+    type(input(row("name-row")), "Acme 메인");
+    const moves: string[] = [];
+    let asking = false;
+    act(() => {
+      asking = warnAboutUnsavedEdits(() => moves.push("moved"));
+    });
+    expect(asking).toBe(true);
+    await chooseLeave(settings.leave.discard);
+    expect(moves).toEqual(["moved"]);
+    let again = true;
+    act(() => {
+      again = warnAboutUnsavedEdits(() => moves.push("again"));
+    });
+    expect(again).toBe(false);
   });
 
   it("확인 대화상자에서 저장을 고르면 고친 값을 저장하고 다른 줄을 연다(F13)", async () => {

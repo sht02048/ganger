@@ -396,12 +396,15 @@ export function MappingEditor({
               }
             }}
             onRemove={() => {
-              const before = draft;
               setFocusAfter({ kind: "add" });
               change(withRepoRemoved(draft, repo.id), repo.id);
               showToast(t("removedRepo", { repo: nameOf(repo.id) }), {
                 label: t("undo"),
-                onAction: () => change(before, MAPPING_TARGET),
+                onAction: () => {
+                  const current = latestDraft.current;
+                  if (current.repos.some((r) => r.id === repo.id)) return;
+                  change({ ...current, repos: [...current.repos, repo] }, MAPPING_TARGET);
+                },
               });
             }}
           />
