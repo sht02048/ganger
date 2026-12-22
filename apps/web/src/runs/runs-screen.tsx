@@ -278,9 +278,7 @@ function ListTools({
           value: view,
           label: t(`views.${view}`),
           count: page.counts[view],
-          ...(view === "problem"
-            ? { attention: true, ...(problemHint === null ? {} : { hint: problemHint }) }
-            : {}),
+          ...(view === "problem" ? { attention: true, hint: problemHint } : {}),
         }))}
       />
       <span {...stylex.props(styles.menus)}>

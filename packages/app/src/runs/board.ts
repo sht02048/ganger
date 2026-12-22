@@ -6,7 +6,7 @@ import type { RunConditions } from "./conditions.js";
 import { currentPrState } from "./model.js";
 import type { RunCondition, RunView } from "./model.js";
 import { DAY_MS, calendarDay } from "../time-zone.js";
-import type { AgentResult } from "@ganger/core";
+import type { AgentResult, SummaryOutcome } from "@ganger/core";
 
 export const RUN_BOARD_DAYS = [1, ...STATS_PERIOD_DAYS] as const;
 export type RunBoardDays = (typeof RUN_BOARD_DAYS)[number];
@@ -159,14 +159,16 @@ export function medianOf(values: ReadonlyArray<number>): number | null {
   return Math.round((lower + upper) / 2);
 }
 
+function summaryOf(run: BoardRun): SummaryOutcome | null {
+  return run.state === "ended" ? run.summary : null;
+}
+
 export function problemKindsOf(ended: ReadonlyArray<BoardRun>): ProblemKinds {
   const problems = ended.filter(isProblemRun);
   return {
-    failed: problems.filter((run) => run.state === "ended" && run.summary === "failed").length,
-    canceled: problems.filter((run) => run.state === "ended" && run.summary === "canceled").length,
-    ciFailed: problems.filter(
-      (run) => run.state === "ended" && run.summary === "succeeded" && isPrCiFailed(run),
-    ).length,
+    failed: problems.filter((run) => summaryOf(run) === "failed").length,
+    canceled: problems.filter((run) => summaryOf(run) === "canceled").length,
+    ciFailed: problems.filter((run) => summaryOf(run) === "succeeded").length,
   };
 }
 

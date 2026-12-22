@@ -1086,6 +1086,7 @@ describe("Tickets 툴바·키보드·할당 뒤(브라우저, GAN-124)", () => {
       .toBe(`${tickets.filter.all}12`);
     await expect.poll(lineOf).toMatchObject({ tabsFirst: true, searchByGroup: true });
     expect((await lineOf()).searchWidth).toBeGreaterThanOrEqual(160);
+    expect((await lineOf()).sameLine).toBe(crowded.sameLine);
     await search.fill("");
 
     await page.setViewportSize({ width: 900, height: 800 });

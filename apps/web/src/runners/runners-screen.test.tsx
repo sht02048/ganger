@@ -302,13 +302,29 @@ describe("Runners 목록", () => {
     });
     const rows = rowsOf(render({ runners: [limited] }));
     expect(textOf(rows[0]?.html ?? "")).toContain(
-      "1자리가 비었지만 Claude 한도라 1시간 10분 뒤 받아요.",
+      "1자리가 비었지만 Claude 한도라 Claude 런은 1시간 10분 뒤 받아요.",
+    );
+    const both = rowsOf(
+      render({
+        runners: [
+          {
+            ...limited,
+            usageLimits: [
+              { provider: "claude", resetsInMs: 70 * 60_000 },
+              { provider: "codex", resetsInMs: 3 * 60 * 60_000 },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(textOf(both[0]?.html ?? "")).toContain(
+      "1자리가 비었지만 Claude·Codex 한도라 Claude 런은 1시간 10분 뒤, Codex 런은 3시간 뒤 받아요.",
     );
     expect(textOf(rows[0]?.html ?? "")).not.toContain("1자리가 비어 있어요.");
-    for (const words of ["{provider} 한도", "{duration} 뒤"]) {
-      expect(runnersJson.row.freeLimited).toContain(words);
-      expect(ticketsJson.assign.runnerLimited).toContain(words);
-    }
+    expect(runnersJson.row.freeLimited).toContain("한도라");
+    expect(ticketsJson.assign.runnerLimited).toContain("{provider} 한도");
+    expect(runnersJson.row.limitWait).toContain("{duration} 뒤");
+    expect(ticketsJson.assign.runnerLimited).toContain("{duration} 뒤");
   });
 
   it("문제 있는 러너가 있어도 머리는 제목과 러너 추가뿐이고 요약 문장이 없다(GAN-29)", () => {

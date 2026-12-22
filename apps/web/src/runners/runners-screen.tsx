@@ -346,7 +346,6 @@ function RowSentence({
       : t("offlineFor", { duration: duration(runner.offlineMs) });
   if (runner.assignmentBlocked) return t("assignmentBlocked");
   const limits = runner.usageLimits ?? [];
-  const [soonest] = limits;
   const waiting = runner.queued.length;
   const here =
     workspaceId === undefined
@@ -356,12 +355,21 @@ function RowSentence({
     over > 0 && runner.capacity > 0
       ? t("over", { count: over })
       : free > 0
-        ? soonest === undefined
+        ? limits.length === 0
           ? t("free", { free })
           : t("freeLimited", {
               free,
-              provider: limits.map((limit) => names.provider(limit.provider)).join("·"),
-              duration: duration(soonest.resetsInMs),
+              providers: limits
+                .map((limit) => names.provider(limit.provider))
+                .join(t("providerSeparator")),
+              waits: limits
+                .map((limit) =>
+                  t("limitWait", {
+                    provider: names.provider(limit.provider),
+                    duration: duration(limit.resetsInMs),
+                  }),
+                )
+                .join(t("waitSeparator")),
             })
         : waiting === 0
           ? t("full")

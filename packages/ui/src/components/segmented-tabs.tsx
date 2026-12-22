@@ -11,7 +11,7 @@ export interface SegmentedTabsItem<T extends string> {
   label: ReactNode;
   count?: number;
   attention?: boolean;
-  hint?: string;
+  hint?: string | null;
 }
 
 export interface SegmentedTabsProps<T extends string> {
@@ -60,7 +60,8 @@ export function SegmentedTabs<T extends string>({
           ) : (
             <Tooltip
               key={item.value}
-              content={item.hint}
+              content={item.hint ?? ""}
+              disabled={item.hint === null}
               side="bottom"
               render={<TabsTab value={item.value} className={segmentClass} />}
             >

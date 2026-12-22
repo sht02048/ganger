@@ -185,7 +185,7 @@ function RailLink({
           to={to}
           current={current}
           opening={opening}
-          {...stylex.props(railLinkStyles(current, opening))}
+          {...stylex.props(railLinkStyles(current))}
         />
       }
     >

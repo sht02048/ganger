@@ -289,6 +289,25 @@ describe("Runs 한 목록(GAN-43)", () => {
   });
 });
 
+describe("Runs 문제 탭 내역(GAN-146 S1)", () => {
+  it("문제 탭은 내역이 없어도 같은 툴팁 트리거로 그려, 내역이 생기고 없어질 때 탭을 다시 만들지 않는다", () => {
+    const { db } = seedDatabase();
+    const page = loadRunsBoard(db, undefined, now);
+    const problemTab = (html: string) =>
+      /<button[^>]*role="tab"[^>]*id="[^"]*-tab-problem"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(page.summary.problem).toBeGreaterThan(0);
+    const withKinds = problemTab(render(page));
+    const none = problemTab(
+      render({
+        ...page,
+        summary: { ...page.summary, problemKinds: { failed: 0, canceled: 0, ciFailed: 0 } },
+      }),
+    );
+    expect(withKinds).toContain("aria-describedby");
+    expect(none).toContain("aria-describedby");
+  });
+});
+
 describe("Runs 자리 기다림 순서(GAN-146 S6)", () => {
   it("같은 러너에 걸린 Queued 런은 이유 문구가 같고 순서를 붙인다", () => {
     const { db } = seedDatabase();

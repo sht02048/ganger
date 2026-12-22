@@ -140,13 +140,8 @@ export function RailNavList({ children }: { children: ReactNode }) {
   return <ul {...stylex.props(styles.navList)}>{children}</ul>;
 }
 
-export function railLinkStyles(current: boolean, opening = false): ReadonlyArray<StyleArg> {
-  return [
-    styles.navLink,
-    focusStyles.ringInset,
-    current && styles.navLinkCurrent,
-    opening && !current && styles.navLinkOpening,
-  ];
+export function railLinkStyles(current: boolean): ReadonlyArray<StyleArg> {
+  return [styles.navLink, focusStyles.ringInset, current && styles.navLinkCurrent];
 }
 
 export type RailBadgeKind = "problem" | "todo";
@@ -336,10 +331,6 @@ const styles = stylex.create({
   navLinkCurrent: {
     backgroundColor: { default: colors.bgSelected, ":hover": colors.bgSelected },
     color: { default: colors.accentText, ":hover": colors.accentText },
-  },
-  navLinkOpening: {
-    backgroundColor: colors.bgHover,
-    color: colors.textPrimary,
   },
   openingTrack: {
     position: "absolute",
