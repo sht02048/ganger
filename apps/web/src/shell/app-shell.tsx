@@ -18,9 +18,9 @@ import {
   WorkspaceBadge,
   railLinkStyles,
 } from "@ganger/ui";
-import { Link } from "@tanstack/react-router";
+import { createLink } from "@tanstack/react-router";
 import { useRef } from "react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import type { RailBadgeKind } from "@ganger/ui";
 import { useTranslations } from "use-intl";
 import { ALL_WORKSPACES, todoCountOf } from "@ganger/app/shell/model";
@@ -118,7 +118,16 @@ interface RailBadge {
   count: number;
 }
 
-const RAIL_LINK_SELF_ONLY = { exact: true, includeSearch: false } as const;
+const RailAnchor = createLink(function RailAnchor({
+  "aria-current": _routerCurrent,
+  "data-status": _routerStatus,
+  current,
+  ...anchor
+}: ComponentProps<"a"> & { "data-status"?: string; current: boolean }) {
+  return (
+    <a {...anchor} {...(current ? { "aria-current": "page", "data-rail-current": "" } : {})} />
+  );
+});
 
 function RailLink({
   item,
@@ -148,11 +157,10 @@ function RailLink({
       disabled={!showShortcut && count === 0}
       {...(showShortcut ? { shortcut: item.shortcut } : {})}
       render={
-        <Link
+        <RailAnchor
           ref={linkRef}
           to={item.path}
-          activeOptions={RAIL_LINK_SELF_ONLY}
-          {...(current ? { "aria-current": "page", "data-rail-current": "" } : {})}
+          current={current}
           {...stylex.props(railLinkStyles(current))}
         />
       }
