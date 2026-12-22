@@ -15,7 +15,6 @@ import {
   Text,
   TextLink,
   VisuallyHidden,
-  buttonStyles,
   focusStyles,
 } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
@@ -29,6 +28,8 @@ import type { RunnerId } from "@ganger/core";
 import { AppFlow } from "./app-flow";
 import type { AppFlowActions } from "./app-flow";
 import { CommandFlow } from "./command-flow";
+import { useNow } from "../format/use-now";
+import { ENROLLMENT_TICK_MS } from "./enrollment";
 import type { CommandFlowActions } from "./command-flow";
 
 export interface RunnerSetupActions extends CommandFlowActions, AppFlowActions {
@@ -122,15 +123,14 @@ function useFocusOnSwitch(open: boolean) {
   return { titleRef, linkRef };
 }
 
-export function canOpenSharingSettings(userAgent: string, hostname: string): boolean {
-  const loopback = hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
-  return loopback && /\bElectron\//.test(userAgent);
+export function canOpenSharingSettings(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
 }
 
 function useCanOpenSharing(): boolean {
   const [can, setCan] = useState(false);
   useEffect(() => {
-    setCan(canOpenSharingSettings(navigator.userAgent, window.location.hostname));
+    setCan(canOpenSharingSettings(window.location.hostname));
   }, []);
   return can;
 }
@@ -138,7 +138,7 @@ function useCanOpenSharing(): boolean {
 type StatusState =
   | { kind: "loading" }
   | { kind: "failed" }
-  | { kind: "ready"; status: ThisMacStatus };
+  | { kind: "ready"; status: ThisMacStatus; readAt: number };
 
 function useThisMacStatus(
   read: RunnerSetupActions["thisMacStatus"],
@@ -155,7 +155,7 @@ function useThisMacStatus(
       read().then(
         (status) => {
           if (!alive) return;
-          setState({ kind: "ready", status });
+          setState({ kind: "ready", status, readAt: Date.now() });
           if (pollRef.current(status)) timer = setTimeout(load, STATUS_POLL_MS);
         },
         () => {
@@ -240,6 +240,7 @@ export function RunnerSetup({
       ) : flow === "thisMac" && status.kind === "ready" ? (
         <ThisMacFlow
           status={status.status}
+          readAt={status.readAt}
           actions={actions}
           titleRef={flowTitle}
           onBack={() => setFlow(null)}
@@ -486,6 +487,7 @@ function initialRows(): Record<FlowStep, StepRow> {
 
 function ThisMacFlow({
   status,
+  readAt,
   actions,
   titleRef,
   onBack,
@@ -495,6 +497,7 @@ function ThisMacFlow({
   onRegistered,
 }: {
   status: ThisMacStatus;
+  readAt: number;
   actions: RunnerSetupActions;
   titleRef: RefObject<HTMLSpanElement | null>;
   onBack: () => void;
@@ -514,6 +517,7 @@ function ThisMacFlow({
   }, [registeredId]);
   const running = useRef(false);
   const ready = status.remoteLogin && status.orcaPath !== null;
+  const waitingForRemoteLogin = !status.remoteLogin && status.orcaPath !== null;
 
   const runFrom = useCallback(
     async (start: number) => {
@@ -582,9 +586,11 @@ function ThisMacFlow({
           </ChecklistItem>
           <ChecklistItem
             done={status.remoteLogin}
+            running={waitingForRemoteLogin}
             label={status.remoteLogin ? t("state.done") : t("state.waiting")}
           >
             {status.remoteLogin ? t("remoteLoginOn") : t("remoteLoginTitle")}
+            {waitingForRemoteLogin ? <LastChecked readAt={readAt} /> : null}
           </ChecklistItem>
         </Checklist>
         {status.orcaPath === null ? (
@@ -595,7 +601,7 @@ function ThisMacFlow({
             </Actions>
           </div>
         ) : status.remoteLogin ? null : (
-          <RemoteLoginGuide account={status.account} primary={primary} />
+          <RemoteLoginGuide account={status.account} />
         )}
         <StepRows rows={rows} />
         {failedAt === -1 ? null : (
@@ -650,7 +656,18 @@ function ThisMacFlow({
   );
 }
 
-function RemoteLoginGuide({ account, primary }: { account: string; primary: boolean }) {
+function LastChecked({ readAt }: { readAt: number }) {
+  const t = useTranslations("runnerSetup.thisMac");
+  const now = useNow(true, ENROLLMENT_TICK_MS);
+  const seconds = now === null ? 0 : Math.max(0, Math.floor((now - readAt) / 1000));
+  return (
+    <Text variant="meta" numeric>
+      {t("checking")} · {t("lastChecked", { seconds })}
+    </Text>
+  );
+}
+
+function RemoteLoginGuide({ account }: { account: string }) {
   const t = useTranslations("runnerSetup.thisMac");
   const canOpen = useCanOpenSharing();
   return (
@@ -664,17 +681,12 @@ function RemoteLoginGuide({ account, primary }: { account: string; primary: bool
         ]}
       />
       {canOpen ? (
-        <Actions>
-          <a
-            href={SHARING_SETTINGS_URL}
-            target="_blank"
-            rel="noreferrer"
-            data-variant={primary ? "primary" : "secondary"}
-            {...stylex.props(...buttonStyles(primary ? "primary" : "secondary"))}
-          >
+        <span>
+          <TextLink href={SHARING_SETTINGS_URL} tone="action">
             {t("openSharing")}
-          </a>
-        </Actions>
+            <span aria-hidden>→</span>
+          </TextLink>
+        </span>
       ) : null}
       <Text variant="meta" role="status">
         {t("waiting")}

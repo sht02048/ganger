@@ -74,7 +74,7 @@ import {
   stepToPin,
 } from "./model";
 import type { OnboardingStep } from "./model";
-import { OnboardingScreen } from "./onboarding-screen";
+import { OnboardingScreen, runnerEditChanged } from "./onboarding-screen";
 import type { OnboardingActions } from "./onboarding-screen";
 
 const now = new Date("2026-11-18T09:00:00Z");
@@ -448,7 +448,7 @@ describe("확인이 실패한 단계", () => {
     expect(shown).toContain("runner-a 러너가 준비됐어요");
     expect(shown).toContain("GitHub push · 1개 중 0개 통과");
     expect(shown).toContain("push가 안 되는 저장소가 있어요");
-    expect(shown).toContain("acme/web 인증 실패 · Permission to acme/web.git denied to someone.");
+    expect(shown).toContain("acme/web · 인증 실패 · Permission to acme/web.git denied to someone.");
     expect(shown).toContain("gh auth login --insecure-storage");
     expect(shown).toContain("gh auth setup-git");
     expect(shown).toContain("push가 안 되는 저장소의 티켓만 이 러너에 맡기지 않아요.");
@@ -501,7 +501,7 @@ describe("확인이 실패한 단계", () => {
     expect(stepPassed(settings, "runner")).toBe(true);
     const shown = text(html);
     expect(shown).toContain("push를 확인하지 못한 저장소가 있어요");
-    expect(shown).toContain("acme/web 확인하지 못했어요 · 시간 초과");
+    expect(shown).toContain("acme/web · 확인하지 못했어요 · 시간 초과");
     expect(shown).not.toContain("push가 안 되는 저장소가 있어요");
     expect(html).not.toContain('aria-label="일부만 통과"');
   });
@@ -661,26 +661,23 @@ describe("다섯 단계를 마치기", () => {
       const html = render(await page(f), "mapping");
       expect(isDisabled(nextButton(html, "설정 마치기"))).toBe(true);
       expect(isOnboardingComplete(f.context.db, f.context.secretBox)).toBe(false);
-      expect(html).toMatch(/<div class="[^"]*"><p[^>]*>설정을 마치려면 이것을 정해요.</);
-      const shown = text(html);
-      for (const part of ["mapping", "progress", "label"] as const) {
-        const guide = onboardingMessages.onboarding.mapping.missing[part];
-        expect({ part, shown: shown.includes(guide) }).toEqual({
-          part,
-          shown: missing.includes(part),
-        });
-      }
+      expect(mappingChecklist(html)).toEqual([
+        { name: mappingPartNames.mapping, done: !missing.includes("mapping") },
+        { name: mappingPartNames.progress, done: !missing.includes("progress") },
+        { name: mappingPartNames.label, done: !missing.includes("label") },
+      ]);
     };
     await locked(["mapping", "progress", "label"]);
     const table = render(await page(f), "mapping");
     const shown = text(table);
     expect(shown).toContain(settingsMessages.settings.mapping.repos);
     expect(shown).toContain(settingsMessages.settings.mapping.agent);
-    expect(shown).toContain("시작하면 옮길 상태");
-    expect(shown).toContain("Auto-assign Label");
+    expect(shown).toContain(settingsMessages.settings.project.state);
+    expect(shown).toContain(settingsMessages.settings.projects.autoLabel);
+    expect(shown).not.toContain("Auto-assign Label");
     expect(table).toContain('aria-label="Web Mapping"');
     expect(table).toContain('aria-label="Web의 기본 저장소 고르기"');
-    expect(table).toContain('aria-label="Acme의 Auto-assign Label"');
+    expect(table).toContain('aria-label="Acme의 바로 할당 라벨"');
     expect(table).not.toContain('name="model"');
     expect(shown).not.toContain(settingsMessages.settings.mapping.model);
     expect(
@@ -705,8 +702,7 @@ describe("다섯 단계를 마치기", () => {
 
     const settings = await page(f);
     const ready = render(settings, "mapping");
-    expect(ready).toMatch(/<div class="[^"]*"><p[^>]*>라벨만 붙이면/);
-    expect(text(ready)).toContain(onboardingMessages.onboarding.mapping.ready);
+    expect(mappingChecklist(ready).every((item) => item.done)).toBe(true);
     expect(ONBOARDING_STEPS.every((step) => stepPassed(settings, step))).toBe(true);
     expect(isDisabled(nextButton(render(settings, "mapping"), "설정 마치기"))).toBe(false);
     expect(HOME_PATH).toBe("/");
@@ -937,7 +933,8 @@ describe("다섯 단계를 마치기", () => {
     });
     const html = render(await page(f), "github", [], github);
     const shown = text(html);
-    expect(shown).toContain("gh로 연결했어요");
+    expect(shown).toContain(settingsMessages.settings.githubAuth.foundTitle);
+    expect(shown).not.toContain(settingsMessages.settings.githubAuth.connectedTitle);
     expect(shown).toContain("acme-bot 활성");
     expect(shown).toContain("볼 수 있는 곳 · acme-bot, acme");
     expect(html).not.toContain(GH_TOKEN);
@@ -1136,5 +1133,41 @@ describe("다섯 단계를 마치기", () => {
     expect(step).toBe(1);
     await connectTracker(f);
     expect(resolveStep(await page(f), step ?? undefined)).toBe(0);
+  });
+});
+
+const mappingPartNames = {
+  mapping: onboardingMessages.onboarding.mapping.parts.mapping,
+  progress: settingsMessages.settings.project.state,
+  label: settingsMessages.settings.projects.autoLabel,
+};
+
+function mappingChecklist(html: string): Array<{ name: string; done: boolean }> {
+  const label = onboardingMessages.onboarding.mapping.checklist;
+  const start = html.indexOf(`<ul aria-label="${label}"`);
+  if (start === -1) return [];
+  const list = html.slice(start, html.indexOf("</ul>", start));
+  return list
+    .split("<li")
+    .slice(1)
+    .map((item) => ({
+      name: text(`<li${item}`).trim(),
+      done: item.includes(`aria-label="${onboardingMessages.onboarding.mapping.rowDone}"`),
+    }));
+}
+
+describe("러너 단계의 열린 폼(GAN-127)", () => {
+  it("한 러너의 수정 폼을 닫는 일은 그 러너의 폼만 닫고 다른 러너의 폼이나 등록 폼은 그대로 둔다", () => {
+    expect(runnerEditChanged(null, "runner-a", true)).toEqual({ kind: "edit", id: "runner-a" });
+    expect(runnerEditChanged({ kind: "add" }, "runner-a", true)).toEqual({
+      kind: "edit",
+      id: "runner-a",
+    });
+    expect(runnerEditChanged({ kind: "edit", id: "runner-a" }, "runner-a", false)).toBeNull();
+    expect(runnerEditChanged({ kind: "add" }, "runner-a", false)).toEqual({ kind: "add" });
+    expect(runnerEditChanged({ kind: "edit", id: "runner-b" }, "runner-a", false)).toEqual({
+      kind: "edit",
+      id: "runner-b",
+    });
   });
 });

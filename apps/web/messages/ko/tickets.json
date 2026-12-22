@@ -18,7 +18,8 @@
   },
   "search": {
     "label": "키나 제목으로 찾기",
-    "placeholder": "키나 제목으로 찾기"
+    "placeholder": "키나 제목으로 찾기",
+    "clear": "검색어 지우기"
   },
   "columns": {
     "key": "키",
@@ -43,7 +44,7 @@
     "expand": "{key} 하위 티켓 펼치기",
     "collapse": "{key} 하위 티켓 접기",
     "noParent": "상위 이슈 없음",
-    "progress": "하위 티켓 {total, number}개 중 {done, number}개 Done",
+    "progress": "하위 티켓 {summary}",
     "count": "{done, number}/{total, number}",
     "noActiveRuns": "도는 런 없음",
     "ownRun": "{status} · 상위",
@@ -51,10 +52,11 @@
   },
   "row": {
     "pullRequest": "PR {pr}",
-    "assign": "할당",
-    "newRun": "새 런",
+    "assign": "할당하기",
+    "newRun": "다시 맡기기",
     "answer": "답하기",
-    "openRun": "런 보기"
+    "openRun": "런 보기",
+    "check": "확인하기"
   },
   "empty": "이 조건에 맞는 티켓이 없어요.",
   "noMatch": "‘{query}’와 맞는 티켓이 없어요.",
@@ -76,7 +78,6 @@
     "parentIssue": "상위 이슈",
     "parentLink": "상위 이슈",
     "childrenTitle": "하위 티켓",
-    "childrenProgress": "{total, number}개 중 {done, number}개 Done · {inProgress, number}개 진행 중 · {remaining, number}개 남았어요",
     "outOfScope": "다른 트래커 프로젝트에 있거나 읽은 범위 밖의 이슈예요. 자세한 내용은 Linear에서 확인해 주세요.",
     "openInLinear": "Linear에서 열기",
     "ticketInfo": "티켓 정보",
@@ -93,15 +94,15 @@
       "no-mapping": "이 트래커 프로젝트에 Mapping이 없어 할당할 수 없어요. Settings에서 Mapping을 만들면 할당할 수 있어요.",
       "queued": "러너에 자리가 나기를 기다려요. 시작하면 진행 중으로 바뀌어요.",
       "running": "에이전트가 작업하고 있어요. 끝나면 결과가 여기에 보여요.",
-      "waiting-for-input": "에이전트가 운영자를 기다려요. 런 보기에서 답하거나 확인해 주세요.",
+      "waiting-for-input": "에이전트가 운영자를 기다려요. 답하거나 확인해 주세요.",
       "paused": "멈춰 둔 런이에요. 런 보기에서 재개할 수 있어요.",
       "disconnected": "러너에 닿지 않아요. 런 보기에서 러너 상태를 확인해 주세요.",
       "succeeded": "에이전트가 성공을 보고했어요. 사람이 더 확인할 것이 없어요.",
-      "failed": "마지막 런이 Failed예요. 자동으로 다시 시도하지 않아요. 새 런을 시작할 수 있어요.",
-      "canceled": "운영자가 취소한 런이에요. 새 런을 시작할 수 있어요."
+      "failed": "마지막 런이 Failed예요. 자동으로 다시 시도하지 않아요. 다시 맡길 수 있어요.",
+      "canceled": "운영자가 취소한 런이에요. 다시 맡길 수 있어요."
     },
     "assign": "할당하기",
-    "reassign": "새 런 시작",
+    "reassign": "다시 맡기기",
     "openRun": "런 보기",
     "labels": "라벨",
     "autoAssign": "자동 할당",
@@ -134,7 +135,18 @@
     },
     "waiting": "이 티켓을 기다리는 티켓",
     "waitingNone": "없어요",
-    "relationsNote": "관계는 Linear의 blocked by에서 읽어요. 바꾸려면 Linear에서 고쳐요."
+    "relationsNote": "관계는 Linear의 blocked by에서 읽어요. 바꾸려면 Linear에서 고쳐요.",
+    "empty": "티켓을 고르면 여기에 보여요",
+    "progress": {
+      "of": "{total, number}개 중 {parts}",
+      "allDone": "{total, number}개 모두 Done이에요",
+      "done": "{count, number}개 Done",
+      "inProgress": "{count, number}개 진행 중",
+      "remaining": "{count, number}개 남았어요",
+      "none": "아직 없어요"
+    },
+    "answer": "답하기",
+    "check": "확인하기"
   },
   "bulkAssign": {
     "trigger": "하위 {count, number}개 할당",
@@ -182,7 +194,7 @@
     "runner": "러너",
     "runnerAuto": "자동",
     "runnerAutoNote": "여유가 가장 많은 러너",
-    "runnerOffline": "Offline",
+    "runnerOffline": "Offline이라 고를 수 없어요",
     "runnerBlocked": "GitHub 인증이 깨졌어요",
     "runnerRepoBlocked": "이 저장소에 push할 수 없어요",
     "runnerLimited": "{provider} 한도 · {duration} 뒤 풀려요",
@@ -210,6 +222,7 @@
     "repoLabel": "라벨 {label}",
     "repoNoRunners": "러너 없음",
     "repoBlocked": "push가 막혀 맡길 러너가 없어요",
-    "repoBlockedChosen": "이 저장소는 지금 맡길 수 있는 러너가 없어요. 할당하면 러너의 push가 풀릴 때까지 Queued로 기다려요."
+    "repoBlockedChosen": "이 저장소는 지금 맡길 수 있는 러너가 없어요. 할당하면 러너의 push가 풀릴 때까지 Queued로 기다려요.",
+    "showInProgress": "진행 중에서 보기"
   }
 }

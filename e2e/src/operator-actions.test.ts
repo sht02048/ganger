@@ -169,7 +169,10 @@ describe("운영자 핵심 동작(브라우저)", () => {
       .getByRole("list", { name: tickets.listLabel })
       .getByRole("button", { name: unassignedTicket.title })
       .click();
-    await page.getByRole("button", { name: tickets.panel.assign }).click();
+    await page
+      .getByRole("region", { name: tickets.panel.label })
+      .getByRole("button", { name: tickets.panel.assign })
+      .click();
     const dialog = page.getByRole("dialog", { name: fill(tickets.assign.title, { key }) });
     await dialog.getByRole("button", { name: tickets.assign.submit }).click();
 

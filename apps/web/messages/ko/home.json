@@ -100,7 +100,7 @@
       "paused": "{elapsed} 멈춰 있어요"
     },
     "openPr": "PR {pr} 보기",
-    "retry": "Tickets에서 다시 맡기기",
+    "retry": "다시 맡기기",
     "clearTodo": "확인했어요",
     "clearingTodo": "보내는 중…",
     "clearTodoFailed": "처리할 일에서 빼지 못했어요. 다시 눌러 주세요.",
@@ -326,5 +326,12 @@
     "stateChanged": "{key} 런의 상태가 그사이 바뀌었어요. 지금 상태를 확인해 주세요",
     "pauseFailed": "{key} 런을 멈추지 못했어요. {reason}",
     "resumeFailed": "{key} 런을 재개하지 못했어요. {reason}"
+  },
+  "ready": {
+    "title": "준비됐어요",
+    "label": "티켓에 바로 할당 라벨을 붙이면 Ganger가 런을 만들어 이 화면에 보여요.",
+    "tickets": "라벨 없이 맡기려면 Tickets에서 할당해요.",
+    "ticketsLink": "Tickets에서 할당하기",
+    "close": "닫기"
   }
 }

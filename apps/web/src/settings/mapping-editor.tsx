@@ -8,7 +8,6 @@ import {
   SettingsGroup,
   SettingsRow,
   Text,
-  showToast,
 } from "@ganger/ui";
 import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -36,7 +35,7 @@ import {
   mappingProgressOf,
   type MappingProgress,
 } from "./mapping-draft-store";
-import { useReason, useReportUnsaved } from "./settings-screen";
+import { useReason, useReportUnsaved, useSuccessToast } from "./settings-screen";
 import type { ActionResult, SettingsActions } from "./settings-screen";
 import { useSyncedSave } from "./synced-save";
 import { LabeledRouteRow, RepoAdd, RepoRoutes, routeOrder } from "./repo-routes";
@@ -477,8 +476,9 @@ export function ReloadFromTracker({ onReload }: { onReload: () => Promise<void> 
 
 export function useLabelCreatedToast(): (result: { name: string; created: boolean }) => void {
   const t = useTranslations("settings.label");
+  const toast = useSuccessToast();
   return (result) =>
-    showToast(
+    toast(
       result.created ? t("created", { name: result.name }) : t("picked", { name: result.name }),
     );
 }
