@@ -1853,6 +1853,27 @@ describe("직접 입력 러너 폼(0095 M2b)", () => {
     expect(plain).not.toContain("BatchMode");
     expect(plain).toMatch(/type="submit"[^>]*>(?:<span[^>]*>)+등록하고 확인/);
   });
+
+  it("직접 입력 모양의 수정 폼은 같은 라벨(자리)을 쓰지만 orca 경로를 비우면 찾아 준다고 하지 않는다(GAN-127)", () => {
+    const html = renderWithMessages(
+      <RunnerForm
+        runner={{
+          id: "runner-a",
+          name: "runner-a",
+          sshTarget: "dev@runner-a.example.com",
+          orcaPath: "/opt/orca/bin/orca",
+          capacity: 2,
+        }}
+        actions={noopActions}
+        direct
+      />,
+      settingsMessages,
+    );
+    const shown = textOf(html);
+    expect(shown).toContain(settingsJson.runners.direct.capacity);
+    expect(shown).toContain(settingsJson.runners.orcaPathDescription);
+    expect(shown).not.toContain(settingsJson.runners.direct.orcaPathDescription);
+  });
 });
 
 describe("Workspace 앞뒤 지시 (0146)", () => {

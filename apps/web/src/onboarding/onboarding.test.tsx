@@ -74,7 +74,7 @@ import {
   stepToPin,
 } from "./model";
 import type { OnboardingStep } from "./model";
-import { OnboardingScreen } from "./onboarding-screen";
+import { OnboardingScreen, runnerEditChanged } from "./onboarding-screen";
 import type { OnboardingActions } from "./onboarding-screen";
 
 const now = new Date("2026-11-18T09:00:00Z");
@@ -1155,3 +1155,19 @@ function mappingChecklist(html: string): Array<{ name: string; done: boolean }> 
       done: item.includes(`aria-label="${onboardingMessages.onboarding.mapping.rowDone}"`),
     }));
 }
+
+describe("러너 단계의 열린 폼(GAN-127)", () => {
+  it("한 러너의 수정 폼을 닫는 일은 그 러너의 폼만 닫고 다른 러너의 폼이나 등록 폼은 그대로 둔다", () => {
+    expect(runnerEditChanged(null, "runner-a", true)).toEqual({ kind: "edit", id: "runner-a" });
+    expect(runnerEditChanged({ kind: "add" }, "runner-a", true)).toEqual({
+      kind: "edit",
+      id: "runner-a",
+    });
+    expect(runnerEditChanged({ kind: "edit", id: "runner-a" }, "runner-a", false)).toBeNull();
+    expect(runnerEditChanged({ kind: "add" }, "runner-a", false)).toEqual({ kind: "add" });
+    expect(runnerEditChanged({ kind: "edit", id: "runner-b" }, "runner-a", false)).toEqual({
+      kind: "edit",
+      id: "runner-b",
+    });
+  });
+});

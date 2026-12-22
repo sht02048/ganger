@@ -585,7 +585,16 @@ function GitHubGuide() {
   );
 }
 
-type OpenRunnerForm = { kind: "add" } | { kind: "edit"; id: string } | null;
+export type OpenRunnerForm = { kind: "add" } | { kind: "edit"; id: string } | null;
+
+export function runnerEditChanged(
+  current: OpenRunnerForm,
+  runnerId: string,
+  open: boolean,
+): OpenRunnerForm {
+  if (open) return { kind: "edit", id: runnerId };
+  return current?.kind === "edit" && current.id === runnerId ? null : current;
+}
 
 function RunnerStep({
   runners,
@@ -638,7 +647,8 @@ function RunnerStep({
                 primary={!stepPassedHere && runner.id === newest}
                 edit={{
                   open: open?.kind === "edit" && open.id === runner.id,
-                  onChange: (next) => setOpen(next ? { kind: "edit", id: runner.id } : null),
+                  onChange: (next) =>
+                    setOpen((current) => runnerEditChanged(current, runner.id, next)),
                 }}
               />
             </li>
@@ -650,7 +660,10 @@ function RunnerStep({
           <Button
             variant="ghost"
             aria-expanded={adding}
-            onClick={() => setOpen(adding ? null : { kind: "add" })}
+            onClick={() => {
+              setOpen(adding ? null : { kind: "add" });
+              if (adding) closeDirect?.(false);
+            }}
           >
             {adding ? t("close") : t("addRunner")}
           </Button>

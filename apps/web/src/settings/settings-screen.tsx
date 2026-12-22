@@ -311,6 +311,8 @@ export function RunnerForm({
     hints === "info"
       ? { info: <InfoTip label={t("infoLabel", { label })} content={text} /> }
       : { description: text };
+  const isNew = runner === null;
+  const findsOrca = direct && isNew;
   const blankOrcaPath = direct ? DEFAULT_ORCA_PATH : "";
   const [name, setName] = useState(runner?.name ?? "");
   const [nameEdited, setNameEdited] = useState(false);
@@ -318,13 +320,12 @@ export function RunnerForm({
   const [orcaPath, setOrcaPath] = useState(runner?.orcaPath ?? blankOrcaPath);
   const [capacity, setCapacity] = useState(String(runner?.capacity ?? 1));
   const submit = useSubmit();
-  const isNew = runner === null;
   const capacityValue = parseWholeNumber(capacity);
   const capacityOk = capacityValue !== null && capacityValue >= 1 && capacityValue <= 100;
   const ready =
     name.trim() !== "" &&
     sshTarget.trim() !== "" &&
-    (direct || orcaPath.trim() !== "") &&
+    (findsOrca || orcaPath.trim() !== "") &&
     capacityOk;
   const validation = useValidateAfterBlur();
   useReportUnsaved(
@@ -396,10 +397,10 @@ export function RunnerForm({
   const orcaPathField = (
     <Field
       label={t("runners.orcaPath")}
-      error={direct ? undefined : required("orcaPath", orcaPath)}
+      error={findsOrca ? undefined : required("orcaPath", orcaPath)}
       {...hint(
         t("runners.orcaPath"),
-        direct ? t("runners.direct.orcaPathDescription") : t("runners.orcaPathDescription"),
+        findsOrca ? t("runners.direct.orcaPathDescription") : t("runners.orcaPathDescription"),
       )}
     >
       <Input name="orcaPath" value={orcaPath} onValueChange={setOrcaPath} autoComplete="off" mono />
