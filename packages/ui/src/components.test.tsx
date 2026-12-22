@@ -1743,6 +1743,18 @@ describe("새 컴포넌트(티켓 0073)", () => {
     expect(plain).not.toContain("<button");
   });
 
+  it("ProblemCallout 의 actionsPlacement end 는 행동을 글 묶음 다음 같은 줄 끝에 둔다", () => {
+    const html = renderToString(
+      <ProblemCallout title="실패" actions={<Button>다시 맡기기</Button>} actionsPlacement="end">
+        다시 맡길 수 있어요.
+      </ProblemCallout>,
+    );
+    expect(html).toContain('data-callout-actions="end"');
+    expect(html.indexOf("다시 맡길 수 있어요.")).toBeLessThan(html.indexOf("data-callout-actions"));
+    const below = renderToString(<ProblemCallout title="실패" actions={<Button>확인</Button>} />);
+    expect(below).toContain('data-callout-actions="below"');
+  });
+
   it("StatTile 은 뜻으로 이름 붙은 묶음이고, 비교 줄은 좋아짐·나빠짐에 따라 색이 다르다", () => {
     const tile = (trend?: "better" | "worse") =>
       renderToString(
