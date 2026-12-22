@@ -16,7 +16,13 @@ export function usePushSummaryText(): (summary: PushSummary) => string {
   };
 }
 
-export function PushProblems({ summary }: { summary: PushSummary }) {
+export function PushProblems({
+  summary,
+  inline = false,
+}: {
+  summary: PushSummary;
+  inline?: boolean;
+}) {
   const t = useTranslations("domain.pushCheck");
   const problems = [...summary.failed, ...summary.unknown];
   if (problems.length === 0) return null;
@@ -29,10 +35,10 @@ export function PushProblems({ summary }: { summary: PushSummary }) {
     <div {...stylex.props(styles.stack)}>
       <ul aria-label={t("problemsLabel")} {...stylex.props(styles.list)}>
         {summary.failed.map((problem) => (
-          <ProblemLine key={problem.id} problem={problem} broken />
+          <ProblemLine key={problem.id} problem={problem} broken inline={inline} />
         ))}
         {summary.unknown.map((problem) => (
-          <ProblemLine key={problem.id} problem={problem} broken={false} />
+          <ProblemLine key={problem.id} problem={problem} broken={false} inline={inline} />
         ))}
       </ul>
       {summary.failedKinds.map((kind) => (
@@ -49,7 +55,15 @@ export function PushProblems({ summary }: { summary: PushSummary }) {
   );
 }
 
-function ProblemLine({ problem, broken }: { problem: PushProblem; broken: boolean }) {
+function ProblemLine({
+  problem,
+  broken,
+  inline,
+}: {
+  problem: PushProblem;
+  broken: boolean;
+  inline: boolean;
+}) {
   const t = useTranslations("domain.pushCheck");
   const kind = problem.failure === null ? null : t(`failure.${problem.failure.kind}`);
   const reason = problem.failure?.reason ?? null;
@@ -64,11 +78,15 @@ function ProblemLine({ problem, broken }: { problem: PushProblem; broken: boolea
   else if (reason === null) detail = kind;
   else detail = t.rich("failedReason", { kind, reason, code: reasonCode });
   return (
-    <li data-push={broken ? "broken" : "unknown"} {...stylex.props(styles.line)}>
+    <li
+      data-push={broken ? "broken" : "unknown"}
+      {...stylex.props(styles.line, inline && styles.lineInline)}
+    >
       <Text variant="ui" tone={broken ? "problem" : "strong"} as="span" wrap="anywhere">
         {problem.project}
       </Text>
       <Text variant="meta" as="span" wrap="anywhere">
+        {inline ? <span aria-hidden>{"· "}</span> : null}
         {detail}
       </Text>
     </li>
@@ -112,5 +130,11 @@ const styles = stylex.create({
     flexDirection: "column",
     gap: space.px2,
     minWidth: 0,
+  },
+  lineInline: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    columnGap: space.s1,
   },
 });

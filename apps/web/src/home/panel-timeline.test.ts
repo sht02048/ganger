@@ -156,6 +156,26 @@ describe("loadRunPanelTimeline(GAN-44)", () => {
     expect(kinds).toEqual(["assigned", "started", "ended"]);
   });
 
+  it("멈춤과 재개를 시각 순서로 담는다(GAN-122)", () => {
+    const { db } = seedDatabase();
+    const id = assign(db, "ACME-42", 50);
+    walk(db, id, 50, [
+      startedOn("ACME-42"),
+      { to: "paused", source: "runner" },
+      { to: "running" },
+      { to: "paused", source: "unreported" },
+    ]);
+    const events = timeline(db, id).events;
+    expect(events.map((event) => event.kind)).toEqual([
+      "assigned",
+      "started",
+      "paused",
+      "unpaused",
+      "paused",
+    ]);
+    expect(events[2]?.at).toBe(minutes(52).toISOString());
+  });
+
   it("실패로 끝난 런은 끝남 사건에 실패 결과와 보고 본문을 붙이고, 선행 티켓이 없으면 맡김에 키가 없다", () => {
     const { db } = seedDatabase();
     const id = assign(db, "ACME-42", 50);

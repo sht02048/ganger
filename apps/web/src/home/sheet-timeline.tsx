@@ -131,9 +131,10 @@ function useTimelineEntries(
   const tail = useTailEntry(run);
   const pr = run.pullRequest;
   if (timeline === null) return null;
+  const now = new Date(timeline.now);
   const time = (at: string) => (
     <LabeledTime dateTime={at} label={t("timeLabel")}>
-      {stamp(at, new Date())}
+      {stamp(at, now)}
     </LabeledTime>
   );
   const clampLabels = { expand: t("expand"), collapse: t("collapse") };
@@ -171,6 +172,10 @@ function useTimelineEntries(
         return t("prOpened", { pr: event.displayId });
       case "merged":
         return t("merged", { pr: event.displayId });
+      case "paused":
+        return t("paused");
+      case "unpaused":
+        return t("unpaused");
       case "ended":
         return t(`ended.${event.agentResult}`);
     }
@@ -245,6 +250,8 @@ function useTimelineEntries(
           ? {}
           : { body: <PrStateLine pr={pr} /> };
       case "merged":
+      case "paused":
+      case "unpaused":
         return {};
       case "ended": {
         const report = event.report?.trim() ?? "";
@@ -313,6 +320,10 @@ function lookOf(event: PanelTimelineEvent): { icon: EventIcon; tone?: EventTone 
       return { icon: "pull-request" };
     case "merged":
       return { icon: "merged", tone: "merged" };
+    case "paused":
+      return { icon: "paused", tone: "idle" };
+    case "unpaused":
+      return { icon: "started", tone: "progress" };
     case "ended":
       return endedLook(event.outcome);
   }
@@ -353,6 +364,7 @@ function PrStateLine({ pr }: { pr: HomePullRequest }) {
 
 function useTailEntry(run: HomeRun): EventEntry | null {
   const t = useTranslations("home.sheet.timeline");
+  const domain = useTranslations("domain");
   const { elapsed } = useTime();
   const text = useRunText();
   switch (run.state) {
@@ -398,7 +410,22 @@ function useTailEntry(run: HomeRun): EventEntry | null {
       };
     }
     case "paused":
+      return {
+        id: "tail",
+        icon: "paused",
+        tone: "idle",
+        title: t("pausedNow"),
+        time: run.pausedMs === null ? null : elapsed(run.pausedMs),
+        body: domain(`pauseSource.${run.pauseSource}`),
+      };
     case "disconnected":
+      return {
+        id: "tail",
+        icon: "disconnected",
+        tone: "problem",
+        title: t("disconnectedNow"),
+        time: run.unreachableMs === null ? null : elapsed(run.unreachableMs),
+      };
     case "ended":
       return null;
   }

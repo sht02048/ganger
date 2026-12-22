@@ -41,6 +41,7 @@ function render(page: HomePage, stale = false) {
       onLoadInputHistory={reject}
       onLoadTimeline={reject}
       onClearTodo={reject}
+      onCancel={reject}
     />,
     homeMessages,
   );
@@ -60,6 +61,7 @@ function renderView(page: HomePage, view: DashboardView) {
       onLoadInputHistory={reject}
       onLoadTimeline={reject}
       onClearTodo={reject}
+      onCancel={reject}
     />,
     homeMessages,
   );
@@ -289,10 +291,16 @@ describe("Dashboard 칸반(티켓 0100)", () => {
     );
   });
 
-  it("Permission 카드는 명령을 보이고 카드에 거절 버튼을 두지 않는다", () => {
+  it("Permission 카드는 명령을 보이고 Question 카드 답하기와 같은 자리·크기의 보조 버튼 거절하기를 단다(GAN-122)", () => {
     const card = row(section(render(withPermission(seededPage())), "Running"), "ACME-22");
     expect(text(card)).toContain("git push --force");
-    expect(actionsOf(card)).toEqual([]);
+    expect(actionsOf(card)).toEqual([{ variant: "secondary", label: homeJson.card.deny }]);
+    const questionCard = row(render(withInput(seededPage(), question)), "ACME-11");
+    expect(actionClasses(card, "secondary").slot).toBe(actionClasses(questionCard, "answer").slot);
+    expect(actionClasses(card, "secondary").slot).not.toBe("");
+    expect(/<button[^>]*data-variant="secondary"[^>]*>/.exec(card)?.[0]).toContain(
+      "aria-describedby=",
+    );
   });
 
   it("Disconnected 카드는 닿지 않은 러너와 경과를 보인다", () => {
@@ -326,7 +334,7 @@ describe("Dashboard 칸반(티켓 0100)", () => {
   it("끝난 카드는 소제목 없이 꼬리표 카드 뒤에 모으고, 결과를 아래 줄 상태 알약으로 보인다", () => {
     const done = section(render(seededPage()), "Done");
     expect(done).not.toContain("처리할 일 없이 끝났어요");
-    expect(done).not.toContain("<p");
+    expect(done).not.toMatch(/<p[\s>]/);
     const settled = done.indexOf("data-settled");
     expect(settled).toBeGreaterThan(0);
     const merged = row(done, "ACME-1");
@@ -1410,7 +1418,7 @@ describe("Dashboard 멈추기·재개(0118)", () => {
     const paused = row(section(render(page), homeJson.column.running), "ACME-10");
     expect(pillsOf(paused)).toEqual([{ status: "paused", label: domain.runState.paused }]);
     expect(buttonsOf(paused).map((button) => button.label)).toContain(homeJson.card.resume);
-    expect(paused).toMatch(/data-variant="secondary"[^>]*>재개하기</);
+    expect(actionsOf(paused)).toEqual([{ variant: "secondary", label: homeJson.card.resume }]);
     const fullWidthCard = renderToString(
       <KanbanCard
         ticketKey="ACME-10"

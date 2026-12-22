@@ -183,13 +183,11 @@ describe("Ganger 앱으로 등록(0099)", () => {
   });
 });
 
-describe("공유 설정 열기 버튼", () => {
-  it("이 맥에서 도는 데스크톱 앱에서만 연다", () => {
-    const electron = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Electron/38.0.0 Safari/537.36";
-    const chrome = "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/140.0 Safari/537.36";
-    expect(canOpenSharingSettings(electron, "127.0.0.1")).toBe(true);
-    expect(canOpenSharingSettings(electron, "localhost")).toBe(true);
-    expect(canOpenSharingSettings(electron, "server.example.ts.net")).toBe(false);
-    expect(canOpenSharingSettings(chrome, "127.0.0.1")).toBe(false);
+describe("시스템 설정 열기 링크", () => {
+  it("이 맥에서 연 화면(loopback 주소)에서만 보인다(GAN-127)", () => {
+    expect(canOpenSharingSettings("127.0.0.1")).toBe(true);
+    expect(canOpenSharingSettings("localhost")).toBe(true);
+    expect(canOpenSharingSettings("[::1]")).toBe(true);
+    expect(canOpenSharingSettings("server.example.ts.net")).toBe(false);
   });
 });

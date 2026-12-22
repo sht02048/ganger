@@ -76,6 +76,7 @@
     },
     "answer": "답하기",
     "check": "확인하기",
+    "deny": "거절하기",
     "answered": "답을 보냈어요",
     "denied": "거절을 보냈어요",
     "openPr": "PR 보기",
@@ -103,6 +104,8 @@
     "retry": "다시 맡기기",
     "clearTodo": "확인했어요",
     "clearingTodo": "보내는 중…",
+    "cancelling": "런을 취소하고 있어요",
+    "viewRunners": "Runners에서 보기",
     "clearTodoFailed": "처리할 일에서 빼지 못했어요. 다시 눌러 주세요.",
     "newTab": "새 탭에서 열려요",
     "runner": "러너",
@@ -264,6 +267,10 @@
       "prOpened": "PR {pr}을 열었어요",
       "prState": "CI {ci} · 충돌 {conflict}",
       "merged": "PR {pr} 머지됐어요",
+      "paused": "멈췄어요",
+      "unpaused": "재개했어요",
+      "pausedNow": "멈춰 있어요",
+      "disconnectedNow": "러너와 연결이 끊겼어요",
       "ended": {
         "reported-success": "완료를 보고했어요",
         "reported-failure": "실패 보고",
@@ -301,6 +308,7 @@
     "reasonLabel": "거절 이유",
     "reasonDescription": "에이전트가 대신 할 일을 적으면 함께 전해요",
     "send": "거절 보내기",
+    "sendWithoutReason": "이유 없이 거절하기",
     "denying": "거절하는 중…",
     "denied": "거절을 보냈어요. 곧 에이전트에게 전해요.",
     "failed": "거절을 보내지 못했어요. 다시 보내 주세요.",
@@ -327,5 +335,12 @@
     "stateChanged": "{key} 런의 상태가 그사이 바뀌었어요. 지금 상태를 확인해 주세요.",
     "pauseFailed": "{key} 런을 멈추지 못했어요. {reason}",
     "resumeFailed": "{key} 런을 재개하지 못했어요. {reason}"
+  },
+  "ready": {
+    "title": "준비됐어요",
+    "label": "티켓에 바로 할당 라벨을 붙이면 Ganger가 런을 만들어 이 화면에 보여요.",
+    "tickets": "라벨 없이 맡기려면 Tickets에서 할당해요.",
+    "ticketsLink": "Tickets에서 할당하기",
+    "close": "닫기"
   }
 }

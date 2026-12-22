@@ -95,6 +95,10 @@ const styles = stylex.create({
   },
   accent: { color: colors.accentText },
   quiet: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: space.s1,
+    minHeight: size.control,
     color: { default: colors.textTertiary, ":hover": colors.textSecondary },
     textDecoration: "none",
   },
@@ -112,6 +116,7 @@ const styles = stylex.create({
   action: {
     display: "inline-flex",
     alignItems: "center",
+    minHeight: size.control,
     gap: space.px6,
     color: colors.accentText,
     fontWeight: fontWeight.medium,
