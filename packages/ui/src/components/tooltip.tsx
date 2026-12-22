@@ -8,7 +8,7 @@ import {
 import type { ReactElement, ReactNode, Ref } from "react";
 import { buttonStyles, type ButtonVariant } from "./button";
 import { cx } from "../cx";
-import { ExternalIcon, InfoIcon } from "./icons";
+import { ChevronLeftIcon, ExternalIcon, InfoIcon } from "./icons";
 import {
   colors,
   fontSize,
@@ -139,7 +139,7 @@ export function BackLink({ label, render }: BackLinkProps) {
         className: cx(...buttonStyles("ghost"), styles.iconAction),
       })}
     >
-      <span aria-hidden="true">‹</span>
+      <ChevronLeftIcon />
     </Tooltip>
   );
 }

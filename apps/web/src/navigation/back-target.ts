@@ -82,3 +82,18 @@ export type BackTarget = { kind: "history"; origin: BackOrigin } | { kind: "runs
 export function backTargetOf(origin: BackOrigin | null): BackTarget {
   return origin === null ? { kind: "runs", origin: "runs" } : { kind: "history", origin };
 }
+
+const RAIL_PATH_OF_ORIGIN: Record<BackOrigin, string> = {
+  dashboard: "/",
+  tickets: "/tickets",
+  runs: "/runs",
+  run: "/runs",
+  runners: "/runners",
+  stats: "/stats",
+  settings: "/settings",
+};
+
+export function railPathnameOf(pathname: string, origin: BackOrigin | null): string {
+  if (originOfPath(pathname) !== "run" || origin === null) return pathname;
+  return RAIL_PATH_OF_ORIGIN[origin];
+}
