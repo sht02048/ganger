@@ -416,7 +416,9 @@ function useTailEntry(run: HomeRun): EventEntry | null {
         tone: "idle",
         title: t("pausedNow"),
         time: run.pausedMs === null ? null : elapsed(run.pausedMs),
-        body: domain(`pauseSource.${run.pauseSource}`),
+        ...(run.pauseSource === "operator"
+          ? {}
+          : { body: domain(`pauseSource.${run.pauseSource}`) }),
       };
     case "disconnected":
       return {
