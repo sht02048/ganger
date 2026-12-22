@@ -4,7 +4,6 @@ import {
   use,
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -161,6 +160,15 @@ export type LeaveChoice = "save" | "discard" | "keep";
 interface LeaveQuestion {
   answer: (choice: LeaveChoice) => void;
   blocked: UnsavedBlock | null;
+  subject: LeaveSubject;
+}
+
+export type LeaveSubject = { kind: "one"; label: string | null } | { kind: "many"; count: number };
+
+function subjectOf(handlers: ReadonlyArray<UnsavedHandlers>): LeaveSubject {
+  return handlers.length > 1
+    ? { kind: "many", count: handlers.length }
+    : { kind: "one", label: savedLabelOf(handlers) };
 }
 
 function savedLabelOf(handlers: ReadonlyArray<UnsavedHandlers>): string | null {
@@ -216,8 +224,9 @@ function useLeaveConfirm(blockedSelector: string) {
     if (dirty.current.size === 0) return true;
     const blocked = blockOf(dirty.current.values());
     lastBlocked.current = blocked;
+    const subject = subjectOf([...dirty.current.values()]);
     const choice = await new Promise<LeaveChoice>((resolve) =>
-      setAsking({ answer: resolve, blocked }),
+      setAsking({ answer: resolve, blocked, subject }),
     );
     switch (choice) {
       case "discard":
@@ -273,9 +282,22 @@ function useLeaveConfirm(blockedSelector: string) {
     choose,
     asking: asking !== null,
     blockedReason: asking?.blocked?.reason ?? null,
+    subject: asking?.subject ?? null,
     saving,
     hasUnsaved,
     finalFocus,
+  };
+}
+
+function useLeaveBody(): (blockedReason: string | null, subject: LeaveSubject | null) => string {
+  const t = useTranslations("settings.leave");
+  return (blockedReason, subject) => {
+    if (blockedReason !== null) return t("blockedBody", { reason: blockedReason });
+    if (subject?.kind === "many") return t("bodyMany", { count: String(subject.count) });
+    const label = subject?.label ?? null;
+    return label === null
+      ? t("body")
+      : t("bodyNamed", { label, final: endsWithFinalConsonant(label) ? "yes" : "no" });
   };
 }
 
@@ -283,17 +305,19 @@ export function LeaveConfirmDialog({
   open,
   saving,
   blockedReason = null,
+  subject = null,
   onChoose,
   finalFocus,
 }: {
   open: boolean;
   saving: boolean;
   blockedReason?: string | null;
+  subject?: LeaveSubject | null;
   onChoose: (choice: LeaveChoice) => void;
   finalFocus?: () => HTMLElement | null;
 }) {
   const t = useTranslations("settings.leave");
-  const reasonId = useId();
+  const body = useLeaveBody();
   return (
     <Dialog
       open={open}
@@ -302,34 +326,25 @@ export function LeaveConfirmDialog({
         if (!next) onChoose("keep");
       }}
       title={t("title")}
-      description={t("body")}
+      description={body(blockedReason, subject)}
       actions={
         <>
           <Button onClick={() => onChoose("keep")}>{t("keep")}</Button>
           <Button variant="danger" onClick={() => onChoose("discard")}>
             {t("discard")}
           </Button>
-          <Button
-            variant="primary"
-            {...(blockedReason === null
-              ? {}
-              : { "aria-disabled": true, "aria-describedby": reasonId })}
-            busy={{ active: saving, label: t("saving") }}
-            onClick={() => {
-              if (blockedReason === null) onChoose("save");
-            }}
-          >
-            {t("save")}
-          </Button>
+          {blockedReason === null ? (
+            <Button
+              variant="primary"
+              busy={{ active: saving, label: t("saving") }}
+              onClick={() => onChoose("save")}
+            >
+              {t("save")}
+            </Button>
+          ) : null}
         </>
       }
-    >
-      {blockedReason === null ? null : (
-        <Text variant="meta" as="p" id={reasonId}>
-          {blockedReason}
-        </Text>
-      )}
-    </Dialog>
+    />
   );
 }
 
@@ -389,6 +404,7 @@ export function EditorProvider({
           open={leave.asking}
           saving={leave.saving}
           blockedReason={leave.blockedReason}
+          subject={leave.subject}
           onChoose={leave.choose}
           finalFocus={leave.finalFocus}
         />

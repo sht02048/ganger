@@ -4,6 +4,7 @@ import {
   DialogClose,
   Expand,
   buttonStyles,
+  focusStyles,
   InfoTip,
   Select,
   SettingsGroup,
@@ -14,7 +15,7 @@ import {
   linkStyles,
 } from "@ganger/ui";
 import { breakpoints, size } from "@ganger/ui/tokens.stylex";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import type { BoundProject, SettingsPage, WorkspaceSettings } from "@ganger/app/settings/model";
 import type { UnsavedGuard } from "./navigation-guard";
@@ -217,24 +218,30 @@ export function ProgressLine({
   const t = useTranslations("settings.project");
   const missing = missingOf(progress);
   const visible = missing !== null || justAdded;
+  const bandRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (justAdded) bandRef.current?.focus({ preventScroll: true });
+  }, [justAdded]);
   return (
     <div role="status" {...stylex.props(styles.progress)}>
       <Expand open={visible}>
-        <SettingsGroup>
-          <SettingsRow
-            label={
-              missing === null
-                ? t("progressReady")
-                : [
-                    justAdded ? t("progressAdded", { project }) : null,
-                    t("progressNext", { missing }),
-                  ]
-                    .filter((part) => part !== null)
-                    .join(" ")
-            }
-            detail={`${t("progressAgent", { done: String(progress.agent) })} · ${t("progressRepo", { done: String(progress.repo) })}`}
-          />
-        </SettingsGroup>
+        <div ref={bandRef} tabIndex={-1} {...stylex.props(focusStyles.target)}>
+          <SettingsGroup>
+            <SettingsRow
+              label={
+                missing === null
+                  ? t("progressReady")
+                  : [
+                      justAdded ? t("progressAdded", { project }) : null,
+                      t("progressNext", { missing }),
+                    ]
+                      .filter((part) => part !== null)
+                      .join(" ")
+              }
+              detail={`${t("progressAgent", { done: String(progress.agent) })} · ${t("progressRepo", { done: String(progress.repo) })}`}
+            />
+          </SettingsGroup>
+        </div>
       </Expand>
     </div>
   );

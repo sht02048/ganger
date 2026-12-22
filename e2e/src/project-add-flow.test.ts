@@ -255,7 +255,7 @@ describe("트래커 프로젝트 넣기 목록(브라우저, 0239)", () => {
     expect(acmeTracker.reads).toBeGreaterThan(reads);
   }, 120_000);
 
-  it("넣으면 그 프로젝트 상세로 옮기고 맨 위에 진행 줄을 보인다", async (context) => {
+  it("넣으면 그 프로젝트 상세로 옮기고 맨 위에 진행 줄을 보이며, 같은 말의 토스트를 띄우지 않고 포커스를 진행 줄(링 없음)에 두고, 빈 저장소 카드의 위·아래 안쪽 여백이 같다(GAN-147 T2·T5)", async (context) => {
     const page = await newPage(context);
     const list = await openCandidates(page);
     const acme = list.getByRole("region", {
@@ -274,6 +274,43 @@ describe("트래커 프로젝트 넣기 목록(브라우저, 0239)", () => {
     expect(await progress.innerText()).toContain(
       "저장소와 에이전트를 고르면 티켓을 맡길 수 있어요",
     );
+    await expect
+      .poll(() =>
+        progress.evaluate((band) => {
+          const active = document.activeElement;
+          return active !== null && active !== document.body && band.contains(active);
+        }),
+      )
+      .toBe(true);
+    expect(
+      await page.evaluate(() =>
+        document.activeElement === null
+          ? null
+          : getComputedStyle(document.activeElement).outlineStyle,
+      ),
+    ).toBe("none");
+    await page.waitForTimeout(500);
+    expect(
+      await page
+        .getByRole("region", { name: "알림" })
+        .getByText(fill(projects.added, { project: "Docs" }))
+        .count(),
+    ).toBe(0);
+
+    const empty = page.getByText(mapping.noRepoYet, { exact: true });
+    await empty.waitFor();
+    const padding = await empty.evaluate((node) => {
+      let card = node.parentElement;
+      while (card !== null && getComputedStyle(card).backgroundColor === "rgba(0, 0, 0, 0)") {
+        card = card.parentElement;
+      }
+      if (card === null) throw new Error("카드가 없다");
+      const outer = card.getBoundingClientRect();
+      const content = node.getBoundingClientRect();
+      return { top: content.top - outer.top, bottom: outer.bottom - content.bottom };
+    });
+    expect(padding.top).toBeGreaterThan(0);
+    expect(Math.abs(padding.top - padding.bottom)).toBeLessThanOrEqual(1);
   }, 120_000);
 });
 

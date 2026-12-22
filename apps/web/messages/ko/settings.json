@@ -594,6 +594,7 @@
     "repoLabelRejected": "그 라벨은 Mapping에서 저장소를 가르는 데 쓰고 있어요. 다른 라벨을 고르거나 Mapping에서 라벨을 떼어 주세요.",
     "confirmTitle": "바로 할당 라벨을 바꿀까요?",
     "confirmBody": "{name} 라벨이 붙은 티켓이 바로 할당돼요.",
+    "confirmReplaceBody": "이제 {previous} 대신 {name} 라벨이 붙은 티켓이 바로 할당돼요.",
     "confirmKeep": "그대로 두기",
     "confirmChange": "{name}{particle, select, euro {으로} other {로}} 바꾸기"
   },
@@ -948,12 +949,15 @@
   "leave": {
     "title": "저장하지 않은 변경이 있어요",
     "body": "고친 값을 저장하고 옮길까요?",
+    "bodyNamed": "{label}{final, select, yes {을} other {를}} 저장하고 옮길까요?",
+    "bodyMany": "고친 값 {count}개를 저장하고 옮길까요?",
+    "blockedBody": "{reason} 지금 옮기면 고친 값은 버려져요.",
     "save": "저장",
     "saving": "저장하는 중…",
     "discard": "버리고 옮기기",
     "keep": "계속 고치기",
     "saved": "{label}{final, select, yes {을} other {를}} 저장했어요",
-    "needAgent": "에이전트를 고르면 저장할 수 있어요",
-    "needRepo": "저장소를 고르면 저장할 수 있어요"
+    "needAgent": "에이전트를 고르면 저장할 수 있어요.",
+    "needRepo": "저장소를 고르면 저장할 수 있어요."
   }
 }
