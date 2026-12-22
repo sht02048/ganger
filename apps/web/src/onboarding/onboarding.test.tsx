@@ -538,7 +538,7 @@ describe("확인이 실패한 단계", () => {
     expect(isDisabled(nextButton(html, "다음"))).toBe(false);
     const shown = text(html);
     expect(shown).toContain("runner-a 러너가 준비됐어요");
-    expect(shown).toContain("factory@runner-a.example.com · capacity 2");
+    expect(shown).toContain("factory@runner-a.example.com · 자리 2");
     expect(shown).toContain("러너에 닿았어요 · orca 1.4.258");
     expect(html).not.toContain('name="sshTarget"');
     const labels = buttonsOf(html).map((b) => `${b.variant}:${b.label}`);
@@ -947,6 +947,11 @@ describe("다섯 단계를 마치기", () => {
     expect(after.install.githubToken).toBe(false);
     expect(stepPassed(after, "github")).toBe(true);
     const connected = render(after, "github", [], github);
+    const connectedText = text(connected);
+    expect(connectedText).toContain(settingsMessages.settings.githubAuth.connectedTitle);
+    expect(connectedText).toContain("계정을 Ganger가 알아서 써요");
+    expect(connectedText).not.toMatch(/계정을 골라요|계정을 고르/u);
+    expect(connected).not.toMatch(/<select|role="combobox"/u);
     expect(buttonsOf(connected).find((b) => b.label === "다시 확인")?.variant).toBe("secondary");
     expect(isDisabled(nextButton(connected, "다음"))).toBe(false);
   });

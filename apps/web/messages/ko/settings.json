@@ -832,7 +832,7 @@
   "githubAuth": {
     "loading": "이 서버 기계의 gh 로그인을 확인하는 중…",
     "connectedTitle": "GitHub에 연결했어요",
-    "connectedBody": "이 서버 기계의 GitHub CLI(gh) 로그인을 써요. 저장소마다 그 저장소를 볼 수 있는 계정을 골라요.",
+    "connectedBody": "이 서버 기계의 GitHub CLI(gh) 로그인을 써요. 저장소마다 그 저장소를 볼 수 있는 계정을 Ganger가 알아서 써요.",
     "accountsLabel": "gh 계정",
     "active": "활성",
     "owners": "볼 수 있는 곳 · {owners}",
