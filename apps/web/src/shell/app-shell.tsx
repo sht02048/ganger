@@ -71,11 +71,7 @@ export function AppShell({
     to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
   return (
     <AppFrame
-      pending={{
-        active: pending.active,
-        label: t(pending.label),
-        dimsContent: navigationPending,
-      }}
+      pending={{ active: pending.active, label: t(pending.label) }}
       notice={<FreshnessNotice />}
       rail={
         <>
@@ -152,7 +148,7 @@ function RailLink({
         <Link
           ref={linkRef}
           to={item.path}
-          {...(current ? { "aria-current": "page" } : {})}
+          {...(current ? { "data-rail-current": "" } : {})}
           {...stylex.props(railLinkStyles(current))}
         />
       }

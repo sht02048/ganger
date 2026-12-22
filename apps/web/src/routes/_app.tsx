@@ -23,7 +23,9 @@ export const Route = createFileRoute("/_app")({
 function AppLayout() {
   const shell = useShell();
   const { ws } = Route.useSearch();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const pathname = useRouterState({
+    select: (state) => (state.resolvedLocation ?? state.location).pathname,
+  });
   const navigate = useNavigate();
   return (
     <ChangeEventsProvider>
