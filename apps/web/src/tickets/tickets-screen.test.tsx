@@ -7,7 +7,7 @@ import {
   runnerWarningFor,
   startWaits,
 } from "./assign-dialog";
-import { loadTicketsPage, ticketId } from "@ganger/app/tickets/load";
+import { loadTicketRunHistory, loadTicketsPage, ticketId } from "@ganger/app/tickets/load";
 import type { TicketListView } from "@ganger/app/tickets/groups";
 import { ticketsMessages } from "./messages";
 import type {
@@ -19,8 +19,9 @@ import type {
   TicketsPage,
 } from "@ganger/app/tickets/model";
 import { TICKET_FILTERS } from "@ganger/app/tickets/model";
-import { commerce, labs, now, setupTickets } from "./test-fixtures";
+import { commerce, labs, mapRun, now, setupTickets } from "./test-fixtures";
 import type { WorkspacePick } from "../shell/workspace-picker";
+import { WithRunHistories } from "./test-query";
 import { TicketRelations, TicketsScreen } from "./tickets-screen";
 import type { BlockerRead } from "./tickets-screen";
 
@@ -31,26 +32,29 @@ interface RenderOptions {
   selectedId?: string;
   view?: TicketListView;
   allView?: WorkspacePick;
+  histories?: Readonly<Record<string, ReadonlyArray<TicketRun>>>;
 }
 
 function screen(page: TicketsPage, options: RenderOptions = {}) {
   return (
-    <TicketsScreen
-      page={page}
-      {...(options.allView === undefined ? {} : { allView: options.allView })}
-      filter={options.filter ?? "all"}
-      view={options.view ?? "grouped"}
-      selectedId={options.selectedId}
-      onFilterChange={noop}
-      onSelect={noop}
-      onOpenRun={noop}
-      onOpenRuns={noop}
-      onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
-      onAssignMany={() => Promise.resolve({ results: [] })}
-      onAssigned={noop}
-      onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
-      onReread={() => Promise.resolve()}
-    />
+    <WithRunHistories page={page} histories={options.histories ?? {}}>
+      <TicketsScreen
+        page={page}
+        {...(options.allView === undefined ? {} : { allView: options.allView })}
+        filter={options.filter ?? "all"}
+        view={options.view ?? "grouped"}
+        selectedId={options.selectedId}
+        onFilterChange={noop}
+        onSelect={noop}
+        onOpenRun={noop}
+        onOpenRuns={noop}
+        onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
+        onAssignMany={() => Promise.resolve({ results: [] })}
+        onAssigned={noop}
+        onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
+        onReread={() => Promise.resolve()}
+      />
+    </WithRunHistories>
   );
 }
 
@@ -112,7 +116,7 @@ describe("끝난 런의 PR 번호 링크(0184)", () => {
       ticket.key === key
         ? {
             ...ticket,
-            runs: ticket.runs.map((run) =>
+            lastRun: mapRun(ticket.lastRun, (run) =>
               run.state === "ended"
                 ? {
                     ...run,
@@ -176,7 +180,7 @@ describe("끝난 런의 PR 번호 링크(0184)", () => {
         ticket.key === "ACME-1"
           ? {
               ...ticket,
-              runs: ticket.runs.map((run) =>
+              lastRun: mapRun(ticket.lastRun, (run) =>
                 run.state === "ended" ? { ...run, prState: "none" as const } : run,
               ),
             }
@@ -482,7 +486,14 @@ describe("Tickets 화면", () => {
     const { context } = setupTickets();
     const page = await loadTicketsPage(context, undefined, now);
     const acme1 = page.tickets.find((t) => t.key === "ACME-1");
-    const panel = panelText(render(page, { selectedId: acme1?.id ?? "" }));
+    const runs = loadTicketRunHistory(
+      context.db,
+      { ws: undefined, connection: "conn-acme", key: "ACME-1" },
+      now,
+    );
+    const panel = panelText(
+      render(page, { selectedId: acme1?.id ?? "", histories: { "ACME-1": runs } }),
+    );
     expect(panel).toContain(ticketsMessages.tickets.panel.reassign);
     expect(panel).toContain("런 보기");
     expect(panel).toContain("런 2");
@@ -508,7 +519,7 @@ describe("Tickets 화면", () => {
         t.key === "ACME-2"
           ? {
               ...t,
-              runs: t.runs.map((run) =>
+              lastRun: mapRun(t.lastRun, (run) =>
                 run.state === "ended"
                   ? {
                       ...run,
@@ -658,10 +669,15 @@ describe("Tickets 상세 패널(0164)", () => {
       />,
       ticketsMessages,
     );
-  const withTicket = (page: TicketsPage, key: string, change: Partial<TicketView>) => {
+  const withTicket = (
+    page: TicketsPage,
+    key: string,
+    change: Partial<TicketView>,
+    histories: RenderOptions["histories"] = {},
+  ) => {
     const tickets = page.tickets.map((t) => (t.key === key ? { ...t, ...change } : t));
     const changed = { ...page, tickets };
-    return panelText(render(changed, { selectedId: ticketOf(changed, key).id }));
+    return panelText(render(changed, { selectedId: ticketOf(changed, key).id, histories }));
   };
 
   it("읽기 전에는 그 사실과 읽기 버튼을 보인다", async () => {
@@ -759,14 +775,19 @@ describe("Tickets 상세 패널(0164)", () => {
 
   it("런이 여섯이면 최근 다섯만 보이고 Runs에서 모두 보기를 둔다", async () => {
     const page = await loaded();
-    const base = ticketOf(page, "ACME-3").runs[0];
-    if (base === undefined) throw new Error("no run");
+    const base = ticketOf(page, "ACME-3").lastRun;
+    if (base === null) throw new Error("no run");
     const runs: TicketRun[] = Array.from({ length: 6 }, (_, i) => ({
       ...base,
       id: `run-${i}`,
       runnerName: `runner-${i}`,
     }));
-    const panel = withTicket(page, "ACME-3", { runs });
+    const panel = withTicket(
+      page,
+      "ACME-3",
+      { lastRun: base, runCount: runs.length },
+      { "ACME-3": runs },
+    );
     expect(panel).toContain("런 6");
     expect(panel).toContain("Running · runner-4");
     expect(panel).not.toContain("Running · runner-5");
@@ -836,13 +857,13 @@ describe("상위 이슈로 묶기(0171)", () => {
 
   it("상위 이슈 자기 런이 돌면 하위 요약보다 먼저 보이고, 끝난 자기 런은 줄에 없다", async () => {
     const page = await grouped();
-    const running = page.tickets.find((ticket) => ticket.key === "ACME-3")?.runs[0];
-    const ended = page.tickets.find((ticket) => ticket.key === "ACME-2")?.runs[0];
+    const running = page.tickets.find((ticket) => ticket.key === "ACME-3")?.lastRun ?? undefined;
+    const ended = page.tickets.find((ticket) => ticket.key === "ACME-2")?.lastRun ?? undefined;
     if (running === undefined || ended === undefined) throw new Error("no run");
     const withOwn = (run: TicketRun) => ({
       ...page,
       tickets: page.tickets.map((ticket) =>
-        ticket.key === "ACME-6" ? { ...ticket, runs: [run] } : ticket,
+        ticket.key === "ACME-6" ? { ...ticket, lastRun: run, runCount: 1 } : ticket,
       ),
     });
     const active = rowTexts(listOf(render(withOwn(running)))).get("ACME-6") ?? "";
@@ -853,7 +874,7 @@ describe("상위 이슈로 묶기(0171)", () => {
 
   it("상위 이슈 자기 런이 답을 기다리면 상위 줄에 답하기를 두고, 할당 버튼은 두지 않는다", async () => {
     const page = await grouped();
-    const waiting = page.tickets.find((ticket) => ticket.key === "ACME-5")?.runs[0];
+    const waiting = page.tickets.find((ticket) => ticket.key === "ACME-5")?.lastRun ?? undefined;
     if (waiting === undefined) throw new Error("no run");
     const withOwn = {
       ...page,
@@ -861,7 +882,8 @@ describe("상위 이슈로 묶기(0171)", () => {
         ticket.key === "ACME-6"
           ? {
               ...ticket,
-              runs: [waiting],
+              lastRun: waiting,
+              runCount: 1,
               assignability: { kind: "active-run" as const, runId: waiting.id },
             }
           : ticket,
@@ -874,17 +896,28 @@ describe("상위 이슈로 묶기(0171)", () => {
   it("자기 런만 거르기에 맞는 가운데 이슈는 묶기 보기에서 숨고 모든 티켓 보기에는 남는다(0176)", async () => {
     const page = await grouped();
     const failedRun = page.tickets
-      .flatMap((ticket) => ticket.runs)
-      .find((run) => run.state === "ended" && run.summary === "failed");
+      .map((ticket) => ticket.lastRun ?? undefined)
+      .find((run) => run?.state === "ended" && run.summary === "failed");
     if (failedRun === undefined) throw new Error("no failed run");
     const nested: TicketsPage = {
       ...page,
       tickets: page.tickets.map((ticket) => {
         if (ticket.key === "ACME-5")
-          return { ...ticket, isParentIssue: true, runs: [failedRun], ancestors: [ref("ACME-6")] };
+          return {
+            ...ticket,
+            isParentIssue: true,
+            lastRun: failedRun,
+            runCount: 1,
+            ancestors: [ref("ACME-6")],
+          };
         if (ticket.key === "ACME-3")
-          return { ...ticket, runs: [failedRun], ancestors: [ref("ACME-5"), ref("ACME-6")] };
-        return ticket.runs[0] === failedRun ? { ...ticket, runs: [] } : ticket;
+          return {
+            ...ticket,
+            lastRun: failedRun,
+            runCount: 1,
+            ancestors: [ref("ACME-5"), ref("ACME-6")],
+          };
+        return ticket.lastRun === failedRun ? { ...ticket, lastRun: null, runCount: 0 } : ticket;
       }),
     };
     const groupedRows = rowTexts(listOf(render(nested, { filter: "todo" })));
@@ -897,14 +930,16 @@ describe("상위 이슈로 묶기(0171)", () => {
   it("거르기 탭 개수가 0이 아니면 목록이 보이고, 0이면 빈 목록 문구가 보인다(0208)", async () => {
     const page = await grouped();
     const waiting = page.tickets
-      .flatMap((ticket) => ticket.runs)
-      .find((run) => run.state === "waiting-for-input");
+      .map((ticket) => ticket.lastRun ?? undefined)
+      .find((run) => run?.state === "waiting-for-input");
     if (waiting === undefined) throw new Error("no waiting run");
     const parentOnlyTodo: TicketsPage = {
       ...page,
       tickets: page.tickets.map((ticket) => {
-        if (ticket.key === "ACME-6") return { ...ticket, runs: [waiting] };
-        return { ...ticket, runs: ticket.runs.filter((run) => !needsPerson(run)) };
+        if (ticket.key === "ACME-6") return { ...ticket, lastRun: waiting, runCount: 1 };
+        return ticket.lastRun !== null && needsPerson(ticket.lastRun)
+          ? { ...ticket, lastRun: null, runCount: 0 }
+          : ticket;
       }),
     };
     const tabCount = (html: string, filter: TicketFilter) =>

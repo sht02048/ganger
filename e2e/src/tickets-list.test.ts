@@ -135,6 +135,29 @@ describe("Tickets 목록의 PR 번호 링크(브라우저, 0184)", () => {
   });
 });
 
+describe("Tickets 패널의 런 목록(브라우저, GAN-173)", () => {
+  it("런 기록이 있는 티켓을 고르면 패널 런 구역에 그 런들이 보인다(C4)", async () => {
+    const key = toTicketKey("ACME-9");
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    for (const minutes of [30, 20]) {
+      endCanceled(assignQueued(key, minutesAgo(minutes)), minutesAgo(minutes - 5));
+    }
+    assignQueued(key, minutesAgo(1));
+    await page.goto(`/tickets?ws=${workspaceId}&f=in-progress`);
+    await hydrated(page);
+    await page
+      .getByRole("list", { name: tickets.listLabel })
+      .getByRole("button", { name: "ACME-9 Ticket number 9", exact: true })
+      .click();
+    const runs = page
+      .getByRole("region", { name: tickets.panel.label })
+      .getByRole("region", { name: tickets.panel.runs, exact: true });
+    await expect.poll(() => runs.getByRole("listitem").count()).toBe(3);
+    expect(await runs.getByRole("listitem").first().textContent()).toContain("Queued");
+    expect(await runs.getByRole("listitem").filter({ hasText: "Canceled" }).count()).toBe(2);
+  });
+});
+
 describe("Tickets 툴바·키보드·할당 뒤(브라우저, GAN-124)", () => {
   const filters = ["all", "assignable", "todo", "in-progress", "done"] as const;
   const panelLabel = tickets.panel.label;

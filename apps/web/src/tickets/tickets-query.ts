@@ -4,11 +4,13 @@ import type {
   FinishedTicketsCursor,
   FinishedTicketsData,
   TicketProjectFacts,
+  TicketView,
   TrackerTicketsData,
 } from "@ganger/app/tickets/model";
 import { DB_STALE_TIME_MS, queryNotificationsDelivered } from "../query/query-client";
 import {
   getFinishedTickets,
+  getTicketRunHistory,
   getTicketRuns,
   getTrackerTicketByKey,
   getTrackerTickets,
@@ -29,6 +31,16 @@ export function ticketRunsQuery(ws: string | undefined) {
   return queryOptions({
     queryKey: [...TICKET_RUNS_KEY, wsKey(ws)],
     queryFn: () => getTicketRuns({ data: { ws } }),
+  });
+}
+
+export function ticketRunHistoryQuery(
+  ws: string,
+  { connection, key }: Pick<TicketView, "connection" | "key">,
+) {
+  return queryOptions({
+    queryKey: [...TICKET_RUNS_KEY, ws, connection, key],
+    queryFn: () => getTicketRunHistory({ data: { ws, connection, key } }),
   });
 }
 

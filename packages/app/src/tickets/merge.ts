@@ -20,7 +20,13 @@ function projectKey(connection: string, projectId: string): string {
   return JSON.stringify([connection, projectId]);
 }
 
-const NO_RUNS: TicketRunFacts = { runs: [], activeRunId: null, retryRepo: null, blockerWait: null };
+const NO_RUNS: TicketRunFacts = {
+  lastRun: null,
+  runCount: 0,
+  activeRunId: null,
+  retryRepo: null,
+  blockerWait: null,
+};
 
 interface Names {
   labelNames: ReadonlyMap<string, string>;
@@ -166,7 +172,8 @@ export function mergeTicketsPage(
         name: label.name,
         autoAssign: label.id === project.autoAssignLabel,
       })),
-      runs: facts.runs,
+      lastRun: facts.lastRun,
+      runCount: facts.runCount,
       mapping: assignDefaultsOf(project, ticket, facts, names),
       assignability: assignabilityOf(project, ticket, facts, names),
     };

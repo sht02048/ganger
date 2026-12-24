@@ -11,7 +11,7 @@ import type { McpLaunch } from "@ganger/app/settings/mcp-launch";
 import type { RunnerSettingsView } from "@ganger/app/settings/model";
 import { loadStatsPage } from "@ganger/app/stats/load";
 import { DEFAULT_STATS_PERIOD_DAYS, statsPeriodDaysSchema } from "@ganger/app/stats/model";
-import { loadTicketsPage } from "@ganger/app/tickets/load";
+import { loadTicketsWithRuns } from "@ganger/app/tickets/load";
 import { TICKET_FILTERS, matchesRunFilter } from "@ganger/app/tickets/model";
 import type { AdapterRegistry } from "@ganger/core";
 import { RECENT_FINISHED_DAYS, toRunId, toTicketKey } from "@ganger/core";
@@ -214,19 +214,22 @@ export function createMcpServer(context: McpContext): GangerMcp {
     },
     ({ workspace, filter, limit }) =>
       inWorkspace(context, workspace, async (picked) => {
-        const page = await loadTicketsPage(context, picked.id, context.now());
+        const { page, runsByTicket } = await loadTicketsWithRuns(context, picked.id, context.now());
         const tickets = page.tickets.filter((ticket) => matchesRunFilter(ticket, filter ?? "all"));
         return result(context, {
           workspace: picked,
           scope: `open-or-recent-${RECENT_FINISHED_DAYS}d`,
           total: tickets.length,
-          tickets: tickets.slice(0, limit ?? 100).map(({ ancestors, ...ticket }) => ({
-            ...ticket,
-            parentIssue:
-              ancestors[0] === undefined
-                ? null
-                : { key: ancestors[0].key, title: ancestors[0].title },
-          })),
+          tickets: tickets
+            .slice(0, limit ?? 100)
+            .map(({ ancestors, lastRun: _lastRun, runCount: _runCount, ...ticket }) => ({
+              ...ticket,
+              runs: runsByTicket.get(ticket.id) ?? [],
+              parentIssue:
+                ancestors[0] === undefined
+                  ? null
+                  : { key: ancestors[0].key, title: ancestors[0].title },
+            })),
           trackerErrors: page.errors,
           truncated: page.truncated,
         });

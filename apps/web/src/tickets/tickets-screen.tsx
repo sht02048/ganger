@@ -47,6 +47,7 @@ import {
   useIssueGroupMotion,
 } from "@ganger/ui";
 import { size, space } from "@ganger/ui/tokens.stylex";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import type { IssueGroupPhase, IssueListMove, PillStatus } from "@ganger/ui";
@@ -102,6 +103,7 @@ import {
   withClosingGroupsOpen,
 } from "./ticket-rows";
 import type { TicketListBlock, TicketListRow } from "./ticket-rows";
+import { ticketRunHistoryQuery } from "./tickets-query";
 
 export type OpenRun = (runId: string, place?: "answer") => void;
 
@@ -188,7 +190,7 @@ function TicketsOne({ workspaceId, ...props }: TicketsScreenProps & { workspaceI
         />
       }
     >
-      <TicketsList key={workspaceId} {...props} reread={reread} />
+      <TicketsList key={workspaceId} {...props} workspaceId={workspaceId} reread={reread} />
     </ScreenLayout>
   );
 }
@@ -334,6 +336,7 @@ function OlderTicketsFooter({ older }: { older: OlderTickets }) {
 }
 
 function TicketsList({
+  workspaceId,
   page,
   older,
   trackerRead = TRACKER_LIST_READ,
@@ -354,7 +357,7 @@ function TicketsList({
   query: initialQuery = "",
   onQueryChange,
   onReadBlockers,
-}: TicketsScreenProps & { reread: Reread }) {
+}: TicketsScreenProps & { workspaceId: string; reread: Reread }) {
   const t = useTranslations("tickets");
   const waitingForTracker = !trackerRead.loaded && page.trackerProjectCount > 0;
   const [bulkTarget, setBulkTarget] = useState<{ group: TicketGroup; opening: number } | null>(
@@ -747,6 +750,7 @@ function TicketsList({
             <section aria-label={t("panel.label")}>
               <ParentIssuePanel
                 key={selectedGroup.id}
+                workspaceId={workspaceId}
                 group={selectedGroup}
                 titleRef={parentTitleRef}
                 onBulkAssign={openBulkAssign}
@@ -772,6 +776,7 @@ function TicketsList({
             <section aria-label={t("panel.label")}>
               <TicketPanel
                 key={selectedTicket.id}
+                workspaceId={workspaceId}
                 ticket={selectedTicket}
                 page={page}
                 onOpenRun={onOpenRun}
@@ -1222,6 +1227,7 @@ function TicketRowActionButton({
 }
 
 function ParentIssuePanel({
+  workspaceId,
   group,
   titleRef,
   onBulkAssign,
@@ -1231,6 +1237,7 @@ function ParentIssuePanel({
   focusTitle,
   onFocusedTitle,
 }: {
+  workspaceId: string;
   group: TicketGroup;
   titleRef: RefObject<HTMLHeadingElement | null>;
   onBulkAssign: (group: TicketGroup, opener: HTMLElement) => void;
@@ -1335,7 +1342,12 @@ function ParentIssuePanel({
               </DefinitionItem>
             </DefinitionList>
           </PanelSection>
-          <TicketRuns ticket={rootTicket} onOpenRun={onOpenRun} onOpenRuns={onOpenRuns} />
+          <TicketRuns
+            workspaceId={workspaceId}
+            ticket={rootTicket}
+            onOpenRun={onOpenRun}
+            onOpenRuns={onOpenRuns}
+          />
         </>
       )}
     </DetailPanel>
@@ -1614,21 +1626,56 @@ export function TicketRelations({
 export const VISIBLE_RUN_ROWS = 5;
 
 function TicketRuns({
+  workspaceId,
   ticket,
   onOpenRun,
   onOpenRuns,
 }: {
+  workspaceId: string;
   ticket: TicketView;
   onOpenRun: OpenRun;
   onOpenRuns: (ticket: TicketView) => void;
 }) {
   const t = useTranslations("tickets.panel");
   const statusName = useStatusName();
-  if (ticket.runs.length === 0) return null;
+  const {
+    data: runs,
+    isError,
+    isFetching,
+    refetch,
+  } = useQuery({ ...ticketRunHistoryQuery(workspaceId, ticket), enabled: ticket.runCount > 0 });
+  if (ticket.runCount === 0) return null;
+  if (runs === undefined)
+    return (
+      <PanelSection
+        title={t("runs")}
+        titleRole="subheading"
+        count={ticket.runCount}
+        {...(isError
+          ? {
+              meta: (
+                <Button
+                  compact
+                  busy={{ active: isFetching, label: t("runsRereading") }}
+                  onClick={() => void refetch()}
+                >
+                  {t("runsReread")}
+                </Button>
+              ),
+            }
+          : {})}
+      >
+        <div role="status">
+          <Text variant="meta" {...(isError ? { tone: "problem" as const } : {})}>
+            {isError ? t("runsFailed") : t("runsReading")}
+          </Text>
+        </div>
+      </PanelSection>
+    );
   return (
-    <PanelSection title={t("runs")} titleRole="subheading" count={ticket.runs.length}>
+    <PanelSection title={t("runs")} titleRole="subheading" count={runs.length}>
       <PanelList>
-        {ticket.runs.slice(0, VISIBLE_RUN_ROWS).map((run) => {
+        {runs.slice(0, VISIBLE_RUN_ROWS).map((run) => {
           const status = runDisplayStatus(run);
           return (
             <PanelListRow
@@ -1641,7 +1688,7 @@ function TicketRuns({
           );
         })}
       </PanelList>
-      {ticket.runs.length <= VISIBLE_RUN_ROWS ? null : (
+      {runs.length <= VISIBLE_RUN_ROWS ? null : (
         <div>
           <Button variant="ghost" compact onClick={() => onOpenRuns(ticket)}>
             {t("runsAll")}
@@ -1748,6 +1795,7 @@ function useNextSentence(ticket: TicketView, read: BlockerRead): string {
 }
 
 function TicketPanel({
+  workspaceId,
   ticket,
   page,
   onOpenRun,
@@ -1763,6 +1811,7 @@ function TicketPanel({
   onFocusedOpenRun,
   onShowInProgress,
 }: {
+  workspaceId: string;
   ticket: TicketView;
   page: TicketsPage;
   onOpenRun: OpenRun;
@@ -1902,7 +1951,12 @@ function TicketPanel({
         onRead={start}
         onSelectTicket={onSelectTicket}
       />
-      <TicketRuns ticket={ticket} onOpenRun={onOpenRun} onOpenRuns={onOpenRuns} />
+      <TicketRuns
+        workspaceId={workspaceId}
+        ticket={ticket}
+        onOpenRun={onOpenRun}
+        onOpenRuns={onOpenRuns}
+      />
       <AssignmentSetup ticket={ticket} />
     </DetailPanel>
   );

@@ -48,6 +48,7 @@ import {
 import {
   loadFinishedTickets,
   loadTicketBlockers,
+  loadTicketRunHistory,
   loadTicketRuns,
   loadTrackerTicketByKey,
   loadTrackerTickets,
@@ -212,6 +213,18 @@ export const controlRun = createServerFn({ method: "POST" })
 export const getTicketRuns = createServerFn({ method: "GET" })
   .validator(z.object({ ws: z.string().optional() }))
   .handler(({ data }) => loadTicketRuns(getDatabase(), data.ws, new Date()));
+
+export const getTicketRunHistory = createServerFn({ method: "GET" })
+  .validator(
+    z.object({ ws: z.string().optional(), connection: z.string().min(1), key: z.string().min(1) }),
+  )
+  .handler(({ data }) =>
+    loadTicketRunHistory(
+      getDatabase(),
+      { ws: data.ws, connection: data.connection, key: data.key },
+      new Date(),
+    ),
+  );
 
 export const getTicketBlockers = createServerFn({ method: "GET" })
   .validator(

@@ -16,8 +16,10 @@ import {
   loadFinishedTickets,
   loadTrackerTicketByKey,
   loadTicketBlockers,
+  loadTicketRunHistory,
   loadTicketRuns,
   loadTicketsPage,
+  loadTicketsWithRuns,
   loadTrackerTickets,
   ticketId,
 } from "@ganger/app/tickets/load";
@@ -92,12 +94,55 @@ describe("Tickets 읽기", () => {
     expect(ticketId("a", "b-c")).not.toBe(ticketId("a-b", "c"));
   });
 
-  it("런 이력은 새 것부터 둔다", async () => {
-    const { context, ids } = setupTickets();
-    const page = await loadTicketsPage(context, undefined, now);
-    const runs = byKey(page, "ACME-1").runs;
-    expect(runs.map((r) => r.id)).toEqual([ids.get("ACME-1"), ids.get("ACME-1:first")]);
-    expect(runs[1]).toMatchObject({ summary: "failed", agentResult: "timed-out" });
+  it("목록은 티켓마다 최근 런 하나와 런 개수만 담고, 런 목록은 그 티켓 것만 새 것부터 읽는다(GAN-173 C1)", () => {
+    const { db } = setupTickets();
+    const ticket = { connection, key: toTicketKey("ACME-1") };
+    const third = assignRun(db, {
+      ticket,
+      trackerProject: toTrackerProjectId("tp-web"),
+      runnerProject: toRunnerProjectId("github:acme/web"),
+      agent: toAgentId("claude"),
+      now,
+    });
+    if (!third.ok) throw new Error(third.reason);
+    const stored = listRuns(db, { ticket }).map((run) => run.id);
+    expect(stored).toHaveLength(3);
+
+    const facts = loadTicketRuns(db, undefined, now).runsByTicket[ticketId(connection, "ACME-1")];
+    expect(facts?.lastRun).toMatchObject({ id: third.run.id, state: "queued" });
+    expect(facts?.runCount).toBe(3);
+    expect(JSON.stringify(facts)).not.toContain(stored[0]);
+
+    const history = loadTicketRunHistory(db, { ws: undefined, connection, key: "ACME-1" }, now);
+    expect(history.map((run) => run.id)).toEqual(stored.toReversed());
+    expect(history[0]).toEqual(facts?.lastRun);
+    expect(history[2]).toMatchObject({ summary: "failed", agentResult: "timed-out" });
+  });
+
+  it("런 목록은 고른 Workspace의 런만 읽고, 전체 보기나 런 없는 티켓이면 비어 있다(GAN-173)", () => {
+    const { db } = setupTickets();
+    const read = (ws: string | undefined, key: string) =>
+      loadTicketRunHistory(db, { ws, connection, key }, now);
+    expect(read(undefined, "ACME-1")).toHaveLength(2);
+    expect(read(labs, "ACME-1")).toEqual([]);
+    expect(read("all", "ACME-1")).toEqual([]);
+    expect(read(undefined, "ACME-6")).toEqual([]);
+  });
+
+  it("MCP 목록에 쓰는 티켓별 런은 티켓마다 읽은 런 목록과 같다(GAN-173)", async () => {
+    const { context } = setupTickets();
+    const { page, runsByTicket } = await loadTicketsWithRuns(context, undefined, now);
+    expect(page).toEqual(await loadTicketsPage(context, undefined, now));
+    for (const ticket of page.tickets) {
+      const history = loadTicketRunHistory(
+        context.db,
+        { ws: undefined, connection: ticket.connection, key: ticket.key },
+        now,
+      );
+      expect(runsByTicket.get(ticket.id) ?? []).toEqual(history);
+      expect(ticket.runCount).toBe(history.length);
+      expect(lastRun(ticket)).toEqual(history[0]);
+    }
   });
 
   it("티켓 정보와 자동 할당 라벨, Mapping 기본값을 담는다", async () => {

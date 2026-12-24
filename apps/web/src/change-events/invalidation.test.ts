@@ -17,6 +17,7 @@ const SCREEN_KEYS: ReadonlyArray<QueryKey> = [
   ["runners", "checks-pending"],
   ["stats", "", 7, "Asia/Seoul"],
   ["tickets", "runs", ""],
+  ["tickets", "runs", "ws-1", "conn-1", "ACME-1"],
   ["tracker", "tickets", ""],
   ["tracker", "labels", "conn-1", "tp-1"],
   ["settings", "general", ""],
@@ -32,6 +33,7 @@ const EXPECTED: Record<ChangeKind, ReadonlyArray<string>> = {
     "runners.list",
     "stats",
     "tickets.runs",
+    "tickets.runs.history",
     "settings",
   ],
   assignment: [
@@ -43,6 +45,7 @@ const EXPECTED: Record<ChangeKind, ReadonlyArray<string>> = {
     "runners.list",
     "stats",
     "tickets.runs",
+    "tickets.runs.history",
     "settings",
   ],
   runner: [
@@ -54,6 +57,7 @@ const EXPECTED: Record<ChangeKind, ReadonlyArray<string>> = {
     "runners.list",
     "stats",
     "tickets.runs",
+    "tickets.runs.history",
     "settings",
   ],
   workspace: [
@@ -65,6 +69,7 @@ const EXPECTED: Record<ChangeKind, ReadonlyArray<string>> = {
     "runners.list",
     "stats",
     "tickets.runs",
+    "tickets.runs.history",
     "settings",
   ],
   settings: [
@@ -74,6 +79,7 @@ const EXPECTED: Record<ChangeKind, ReadonlyArray<string>> = {
     "runs.detail.run-2",
     "stats",
     "tickets.runs",
+    "tickets.runs.history",
     "settings",
   ],
   tracker: ["tracker.tickets", "tracker.labels"],
@@ -82,6 +88,7 @@ const EXPECTED: Record<ChangeKind, ReadonlyArray<string>> = {
 function label(key: QueryKey): string {
   const [first, second, third] = key;
   if (first === "runs" && second === "detail") return `runs.detail.${String(third)}`;
+  if (first === "tickets" && key.length > 3) return "tickets.runs.history";
   if (first === "runs" || first === "runners" || first === "tickets" || first === "tracker")
     return `${String(first)}.${String(second)}`;
   return String(first);

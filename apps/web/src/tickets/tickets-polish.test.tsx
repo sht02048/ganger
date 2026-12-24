@@ -15,8 +15,9 @@ import type {
   TicketsPage,
 } from "@ganger/app/tickets/model";
 import { ticketsMessages } from "./messages";
-import { now, setupTickets } from "./test-fixtures";
+import { mapRun, now, setupTickets } from "./test-fixtures";
 import { filterCounts } from "./ticket-rows";
+import { WithRunHistories } from "./test-query";
 import { TicketsScreen } from "./tickets-screen";
 
 const messages = ticketsMessages.tickets;
@@ -27,24 +28,26 @@ function render(
   options: { selectedId?: string; filter?: TicketFilter; query?: string } = {},
 ) {
   return renderWithMessages(
-    <TicketsScreen
-      page={page}
-      filter={options.filter ?? "all"}
-      view="grouped"
-      selectedId={options.selectedId}
-      query={options.query ?? ""}
-      onQueryChange={noop}
-      onFilterChange={noop}
-      onSelect={noop}
-      onOpenRun={noop}
-      onOpenRuns={noop}
-      onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
-      onAssignMany={() => Promise.resolve({ results: [] })}
-      onAssigned={noop}
-      onShowInProgress={noop}
-      onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
-      onReread={() => Promise.resolve()}
-    />,
+    <WithRunHistories page={page}>
+      <TicketsScreen
+        page={page}
+        filter={options.filter ?? "all"}
+        view="grouped"
+        selectedId={options.selectedId}
+        query={options.query ?? ""}
+        onQueryChange={noop}
+        onFilterChange={noop}
+        onSelect={noop}
+        onOpenRun={noop}
+        onOpenRuns={noop}
+        onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
+        onAssignMany={() => Promise.resolve({ results: [] })}
+        onAssigned={noop}
+        onShowInProgress={noop}
+        onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
+        onReread={() => Promise.resolve()}
+      />
+    </WithRunHistories>,
     ticketsMessages,
   );
 }
@@ -85,7 +88,7 @@ function change(page: TicketsPage, key: string, edit: (ticket: TicketView) => Ti
 function waitingOn(page: TicketsPage, wait: "question" | "human-check"): TicketsPage {
   return change(page, "ACME-5", (ticket) => ({
     ...ticket,
-    runs: ticket.runs.map((run) =>
+    lastRun: mapRun(ticket.lastRun, (run) =>
       run.state === "waiting-for-input" ? { ...run, waitingOn: wait } : run,
     ),
   }));

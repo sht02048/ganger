@@ -94,6 +94,7 @@ graph LR
 | 러너 점검이 끝났는지               | `["runners", "checks-pending"]`                            | `getRunnerChecksPending`   | 0         |
 | Stats                              | `["stats", ws \| null, days, timeZone]`                    | `getStatsPage`             | 30초      |
 | Tickets의 DB 부분(런, Mapping 등)  | `["tickets", "runs", ws]`                                  | `getTicketRuns`            | 30초      |
+| Tickets 패널의 런 목록(GAN-173)    | `["tickets", "runs", workspaceId, connectionId, key]`      | `getTicketRunHistory`      | 30초      |
 | Tickets의 트래커 티켓 목록         | `["tracker", "tickets", ws]`                               | `getTrackerTickets`        | 5분       |
 | 트래커 라벨(Tickets·Settings 함께) | `["tracker", "labels", connectionId, projectId]`           | 티켓·상태 읽기가 함께 채움 | 5분       |
 | Settings의 DB 설정(세 route 함께)  | `["settings", ws]`                                         | `getSettings`              | 30초      |

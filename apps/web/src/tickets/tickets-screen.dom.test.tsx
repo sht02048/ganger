@@ -1,16 +1,30 @@
 // @vitest-environment jsdom
+import { QueryClientProvider } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ticketId } from "@ganger/app/tickets/merge";
-import type { TicketFilter, TicketView, TicketsPage } from "@ganger/app/tickets/model";
+import type { TicketFilter, TicketRun, TicketView, TicketsPage } from "@ganger/app/tickets/model";
 import { DEFAULT_TIME_ZONE } from "@ganger/app/time-zone";
+import { invalidatedKeysOf } from "../change-events/invalidation";
+import { queryClientTarget } from "../change-events/subscription";
 import { appMessages, defaultLocale } from "../i18n";
+import { createQueryClient } from "../query/query-client";
 import { ticketsMessages } from "./messages";
 import { TicketsScreen } from "./tickets-screen";
 import type { OlderTickets, TrackerListRead } from "./tickets-screen";
+
+interface HistoryInput {
+  data: { ws: string; connection: string; key: string };
+}
+
+const server = vi.hoisted(() => ({
+  getTicketRunHistory: vi.fn<(input: HistoryInput) => Promise<TicketRun[]>>(),
+}));
+vi.mock("../server/functions", () => server);
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 Object.assign(Element.prototype, { getAnimations: () => [], scrollIntoView: () => {} });
@@ -40,8 +54,11 @@ const page: TicketsPage = {
 
 let container: HTMLDivElement;
 let root: Root;
+let queryClient: QueryClient;
 
 beforeEach(() => {
+  server.getTicketRunHistory.mockReset().mockResolvedValue([]);
+  queryClient = createQueryClient();
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -57,27 +74,29 @@ describe("전체 보기의 Workspace 탭 누르기(GAN-30)", () => {
     const onPick = vi.fn<(workspaceId: string) => void>();
     act(() => {
       root.render(
-        <IntlProvider
-          locale={defaultLocale}
-          messages={{ ...appMessages, ...ticketsMessages }}
-          timeZone={DEFAULT_TIME_ZONE}
-        >
-          <TicketsScreen
-            page={page}
-            allView={{ workspaces, workspaceId: "ws-labs", todo: {}, onPick }}
-            filter="all"
-            selectedId={undefined}
-            onFilterChange={noop}
-            onSelect={noop}
-            onOpenRun={noop}
-            onOpenRuns={noop}
-            onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
-            onAssignMany={() => Promise.resolve({ results: [] })}
-            onAssigned={noop}
-            onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
-            onReread={() => Promise.resolve()}
-          />
-        </IntlProvider>,
+        <QueryClientProvider client={queryClient}>
+          <IntlProvider
+            locale={defaultLocale}
+            messages={{ ...appMessages, ...ticketsMessages }}
+            timeZone={DEFAULT_TIME_ZONE}
+          >
+            <TicketsScreen
+              page={page}
+              allView={{ workspaces, workspaceId: "ws-labs", todo: {}, onPick }}
+              filter="all"
+              selectedId={undefined}
+              onFilterChange={noop}
+              onSelect={noop}
+              onOpenRun={noop}
+              onOpenRuns={noop}
+              onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
+              onAssignMany={() => Promise.resolve({ results: [] })}
+              onAssigned={noop}
+              onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
+              onReread={() => Promise.resolve()}
+            />
+          </IntlProvider>
+        </QueryClientProvider>,
       );
     });
     const tabs = [
@@ -97,26 +116,28 @@ describe("주소에 sel이 없을 때 고른 티켓(GAN-146 S10)", () => {
   ) {
     act(() => {
       root.render(
-        <IntlProvider
-          locale={defaultLocale}
-          messages={{ ...appMessages, ...ticketsMessages }}
-          timeZone={DEFAULT_TIME_ZONE}
-        >
-          <TicketsScreen
-            page={shown}
-            filter="all"
-            selectedId={selectedId}
-            onFilterChange={noop}
-            onSelect={onSelect}
-            onOpenRun={noop}
-            onOpenRuns={noop}
-            onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
-            onAssignMany={() => Promise.resolve({ results: [] })}
-            onAssigned={noop}
-            onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
-            onReread={() => Promise.resolve()}
-          />
-        </IntlProvider>,
+        <QueryClientProvider client={queryClient}>
+          <IntlProvider
+            locale={defaultLocale}
+            messages={{ ...appMessages, ...ticketsMessages }}
+            timeZone={DEFAULT_TIME_ZONE}
+          >
+            <TicketsScreen
+              page={shown}
+              filter="all"
+              selectedId={selectedId}
+              onFilterChange={noop}
+              onSelect={onSelect}
+              onOpenRun={noop}
+              onOpenRuns={noop}
+              onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
+              onAssignMany={() => Promise.resolve({ results: [] })}
+              onAssigned={noop}
+              onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
+              onReread={() => Promise.resolve()}
+            />
+          </IntlProvider>
+        </QueryClientProvider>,
       );
     });
   }
@@ -148,20 +169,19 @@ describe("오래된 끝난 티켓 더 보기(GAN-172)", () => {
       blockerWait: null,
       waitingTickets: [],
       labels: [],
-      runs: [
-        {
-          id: `run-${key}`,
-          runnerName: "runner-a",
-          state: "ended",
-          endedAt: "2026-11-18T00:00:00.000Z",
-          endedAgoMs: 0,
-          agentResult: "reported-success",
-          prState: "none",
-          laterPrState: null,
-          pullRequest: null,
-          summary: "succeeded",
-        },
-      ],
+      lastRun: {
+        id: `run-${key}`,
+        runnerName: "runner-a",
+        state: "ended",
+        endedAt: "2026-11-18T00:00:00.000Z",
+        endedAgoMs: 0,
+        agentResult: "reported-success",
+        prState: "none",
+        laterPrState: null,
+        pullRequest: null,
+        summary: "succeeded",
+      },
+      runCount: 1,
       mapping: null,
       assignability: { kind: "no-mapping" },
     };
@@ -181,38 +201,40 @@ describe("오래된 끝난 티켓 더 보기(GAN-172)", () => {
     const batches = [["ACME-1"], ["ACME-2", "ACME-3"], ["ACME-4"]];
     const [read, setRead] = useState(1);
     return (
-      <IntlProvider
-        locale={defaultLocale}
-        messages={{ ...appMessages, ...ticketsMessages }}
-        timeZone={DEFAULT_TIME_ZONE}
-      >
-        <TicketsScreen
-          page={{ ...page, tickets: batches.slice(0, read).flat().map(doneTicket) }}
-          older={{
-            readCount: read > 1 ? batches.slice(1, read).flat().length : null,
-            more: read < batches.length,
-            reading: false,
-            failed: false,
-            errors: [],
-            onMore: () => setRead((count) => count + 1),
-            ...change,
-          }}
-          filter={filter}
-          view="flat"
-          query={query}
-          onQueryChange={onQueryChange}
-          selectedId={ticketId("c", "ACME-1")}
-          onFilterChange={noop}
-          onSelect={noop}
-          onOpenRun={noop}
-          onOpenRuns={noop}
-          onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
-          onAssignMany={() => Promise.resolve({ results: [] })}
-          onAssigned={noop}
-          onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
-          onReread={() => Promise.resolve()}
-        />
-      </IntlProvider>
+      <QueryClientProvider client={queryClient}>
+        <IntlProvider
+          locale={defaultLocale}
+          messages={{ ...appMessages, ...ticketsMessages }}
+          timeZone={DEFAULT_TIME_ZONE}
+        >
+          <TicketsScreen
+            page={{ ...page, tickets: batches.slice(0, read).flat().map(doneTicket) }}
+            older={{
+              readCount: read > 1 ? batches.slice(1, read).flat().length : null,
+              more: read < batches.length,
+              reading: false,
+              failed: false,
+              errors: [],
+              onMore: () => setRead((count) => count + 1),
+              ...change,
+            }}
+            filter={filter}
+            view="flat"
+            query={query}
+            onQueryChange={onQueryChange}
+            selectedId={ticketId("c", "ACME-1")}
+            onFilterChange={noop}
+            onSelect={noop}
+            onOpenRun={noop}
+            onOpenRuns={noop}
+            onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
+            onAssignMany={() => Promise.resolve({ results: [] })}
+            onAssigned={noop}
+            onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
+            onReread={() => Promise.resolve()}
+          />
+        </IntlProvider>
+      </QueryClientProvider>
     );
   }
 
@@ -276,27 +298,29 @@ describe("트래커 목록을 읽는 동안의 머리와 목록(GAN-171)", () =>
   ) {
     act(() => {
       root.render(
-        <IntlProvider
-          locale={defaultLocale}
-          messages={{ ...appMessages, ...ticketsMessages }}
-          timeZone={DEFAULT_TIME_ZONE}
-        >
-          <TicketsScreen
-            page={shown}
-            trackerRead={trackerRead}
-            filter="all"
-            selectedId={undefined}
-            onFilterChange={noop}
-            onSelect={noop}
-            onOpenRun={noop}
-            onOpenRuns={noop}
-            onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
-            onAssignMany={() => Promise.resolve({ results: [] })}
-            onAssigned={noop}
-            onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
-            onReread={onReread}
-          />
-        </IntlProvider>,
+        <QueryClientProvider client={queryClient}>
+          <IntlProvider
+            locale={defaultLocale}
+            messages={{ ...appMessages, ...ticketsMessages }}
+            timeZone={DEFAULT_TIME_ZONE}
+          >
+            <TicketsScreen
+              page={shown}
+              trackerRead={trackerRead}
+              filter="all"
+              selectedId={undefined}
+              onFilterChange={noop}
+              onSelect={noop}
+              onOpenRun={noop}
+              onOpenRuns={noop}
+              onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
+              onAssignMany={() => Promise.resolve({ results: [] })}
+              onAssigned={noop}
+              onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
+              onReread={onReread}
+            />
+          </IntlProvider>
+        </QueryClientProvider>,
       );
     });
   }
@@ -374,5 +398,144 @@ describe("트래커 목록을 읽는 동안의 머리와 목록(GAN-171)", () =>
     );
     expect(skeletonRows()).toBe(0);
     expect(container.textContent).toContain(ticketsMessages.tickets.noProjects);
+  });
+});
+
+describe("패널의 런 목록 읽기(GAN-173)", () => {
+  const { panel } = ticketsMessages.tickets;
+  const runs = ["run-3", "run-2", "run-1"].map((id): TicketRun => ({
+    id,
+    runnerName: `runner of ${id}`,
+    state: "ended",
+    endedAt: "2026-11-18T00:00:00.000Z",
+    endedAgoMs: 0,
+    agentResult: "canceled",
+    prState: "none",
+    laterPrState: null,
+    pullRequest: null,
+    summary: "canceled",
+  }));
+  const ticket = (key: string, runCount: number): TicketView => ({
+    id: ticketId("c", key),
+    connection: "c",
+    key,
+    title: `${key} 제목`,
+    url: null,
+    trackerProject: { id: "web", name: "Web" },
+    trackerState: { name: "Todo", category: "unstarted" },
+    priority: "none",
+    ancestors: [],
+    isParentIssue: false,
+    blockerWait: null,
+    waitingTickets: [],
+    labels: [],
+    lastRun: runCount === 0 ? null : (runs[0] ?? null),
+    runCount,
+    mapping: null,
+    assignability: { kind: "no-mapping" },
+  });
+
+  async function open(key: string) {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <IntlProvider
+            locale={defaultLocale}
+            messages={{ ...appMessages, ...ticketsMessages }}
+            timeZone={DEFAULT_TIME_ZONE}
+          >
+            <TicketsScreen
+              page={{ ...page, tickets: [ticket("ACME-1", 3), ticket("ACME-2", 0)] }}
+              filter="all"
+              selectedId={ticketId("c", key)}
+              onFilterChange={noop}
+              onSelect={noop}
+              onOpenRun={noop}
+              onOpenRuns={noop}
+              onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
+              onAssignMany={() => Promise.resolve({ results: [] })}
+              onAssigned={noop}
+              onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
+              onReread={() => Promise.resolve()}
+            />
+          </IntlProvider>
+        </QueryClientProvider>,
+      ),
+    );
+  }
+
+  const section = () => {
+    const title = [...container.querySelectorAll("h3")].find(
+      (one) => one.textContent === panel.runs,
+    );
+    return title?.closest("section") ?? null;
+  };
+  const head = () => section()?.querySelector("h3")?.parentElement?.textContent;
+  const rows = () => [...(section()?.querySelectorAll("li") ?? [])].map((row) => row.textContent);
+
+  it("패널을 열면 그 티켓의 런 목록을 읽어 보이고, 읽는 동안 개수와 읽는 중을 보인다(C3)", async () => {
+    const reading = Promise.withResolvers<TicketRun[]>();
+    server.getTicketRunHistory.mockReturnValue(reading.promise);
+    await open("ACME-1");
+    expect(server.getTicketRunHistory.mock.calls).toEqual([
+      [{ data: { ws: "ws-labs", connection: "c", key: "ACME-1" } }],
+    ]);
+    expect(head()).toBe(`${panel.runs}3`);
+    expect(section()?.querySelector('[role="status"]')?.textContent).toBe(panel.runsReading);
+    expect(rows()).toEqual([]);
+
+    await act(async () => reading.resolve(runs));
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(rows()).toHaveLength(3);
+    });
+    expect(rows().map((row) => /runner of run-\d/u.exec(row)?.[0])).toEqual([
+      "runner of run-3",
+      "runner of run-2",
+      "runner of run-1",
+    ]);
+    expect(head()).toBe(`${panel.runs}3`);
+    expect(container.textContent).not.toContain(panel.runsReading);
+  });
+
+  it("런이 없는 티켓은 런 구역을 그리지 않고 읽지도 않는다", async () => {
+    await open("ACME-2");
+    expect(section()).toBeNull();
+    expect(server.getTicketRunHistory).not.toHaveBeenCalled();
+  });
+
+  it("런이 바뀌었다는 변경 기록이 오면 열린 패널의 런 목록을 다시 읽는다", async () => {
+    server.getTicketRunHistory.mockResolvedValue(runs.slice(1));
+    await open("ACME-1");
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(rows()).toHaveLength(2);
+    });
+    server.getTicketRunHistory.mockResolvedValue(runs);
+    await act(async () =>
+      queryClientTarget(queryClient).invalidate(
+        invalidatedKeysOf([{ kind: "run", targetId: "run-3", workspaceId: null, part: null }]),
+      ),
+    );
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(rows()).toHaveLength(3);
+    });
+  });
+
+  it("읽지 못하면 그 사실을 알리고 다시 읽을 수 있다", async () => {
+    queryClient.setDefaultOptions({ queries: { retry: false } });
+    server.getTicketRunHistory.mockRejectedValueOnce(new Error("offline"));
+    await open("ACME-1");
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(section()?.textContent).toContain(panel.runsFailed);
+    });
+    server.getTicketRunHistory.mockResolvedValue(runs);
+    await act(async () => section()?.querySelector("button")?.click());
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(rows()).toHaveLength(3);
+    });
   });
 });

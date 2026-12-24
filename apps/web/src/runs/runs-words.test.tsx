@@ -46,9 +46,9 @@ function shownStatuses(db: Database, id: RunId) {
   const panel = loadPanelRun(db, commerce, id, now);
   if (panel === null) throw new Error("no panel run");
   const ticketRun = Object.values(loadTicketRuns(db, commerce, now).runsByTicket)
-    .flatMap((facts) => facts.runs)
-    .find((candidate) => candidate.id === id);
-  if (ticketRun === undefined) throw new Error("no ticket run");
+    .map((facts) => facts.lastRun)
+    .find((candidate) => candidate?.id === id);
+  if (ticketRun === undefined || ticketRun === null) throw new Error("no ticket run");
   const page = loadRunsBoard(db, commerce, now);
   const row = renderWithMessages(
     <RunsScreen
