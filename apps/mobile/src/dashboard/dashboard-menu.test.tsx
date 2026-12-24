@@ -485,6 +485,24 @@ describe("시스템이 닫은 시트를 카드 버튼으로 다시 열기(GAN-16
     expect(systemSheets()).toBe(1);
   });
 
+  it.each(["확인하기", "답하기"])(
+    "닫히는 중에 누른 「%s」와 onDismiss가 한 묶음에 와도 시트를 연다",
+    async (next) => {
+      await showDashboard("running", demoRunPort);
+      vi.useFakeTimers();
+      await pressCard("확인하기");
+      startSystemClose();
+      const button = document.body.querySelector(`[role="button"][aria-label="${next}"]`);
+      act(() => {
+        const sheet = systemSheet();
+        button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        sheet.finishDismiss();
+      });
+      waitLong();
+      expect(systemSheets()).toBe(1);
+    },
+  );
+
   it("카드 버튼을 빠르게 두 번 눌러도 뜨는 시트를 내리지 않는다", async () => {
     await showDashboard("running", demoRunPort);
     vi.useFakeTimers();

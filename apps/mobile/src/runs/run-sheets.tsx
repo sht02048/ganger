@@ -583,11 +583,13 @@ function RetrySheet({
   port,
   disabled,
   onClose,
+  onSent = onClose,
 }: {
   run: DashboardRun;
   port: RunPort;
   disabled: boolean;
   onClose: () => void;
+  onSent?: (() => void) | undefined;
 }) {
   const { read, staleNotice } = useRunDetail(port, run, disabled);
   const [continuing, setContinuing] = useState(false);
@@ -611,7 +613,7 @@ function RetrySheet({
               disabled={disabled}
               sharedUnconfirmed={sharedUnconfirmed}
               onBack={() => setContinuing(false)}
-              onClose={onClose}
+              onClose={onSent}
             />
           ) : (
             <RetryForm
@@ -621,7 +623,7 @@ function RetrySheet({
               disabled={disabled}
               sharedUnconfirmed={sharedUnconfirmed}
               onContinue={() => setContinuing(true)}
-              onClose={onClose}
+              onClose={onSent}
             />
           )
         }
@@ -1301,6 +1303,7 @@ interface RunSheetsProps {
   port: RunPort;
   disabled: boolean;
   onClose: () => void;
+  onSent?: () => void;
 }
 
 export function RunSheets({ sheet, ...rest }: RunSheetsProps) {
@@ -1313,7 +1316,13 @@ export function RunSheets({ sheet, ...rest }: RunSheetsProps) {
   );
 }
 
-function OpenSheet({ sheet, port, disabled, onClose }: RunSheetsProps & { sheet: OpenRunSheet }) {
+function OpenSheet({
+  sheet,
+  port,
+  disabled,
+  onClose,
+  onSent,
+}: RunSheetsProps & { sheet: OpenRunSheet }) {
   switch (sheet.kind) {
     case "run":
       return (
@@ -1344,6 +1353,7 @@ function OpenSheet({ sheet, port, disabled, onClose }: RunSheetsProps & { sheet:
           port={port}
           disabled={disabled}
           onClose={onClose}
+          onSent={onSent}
         />
       );
     case "notice":

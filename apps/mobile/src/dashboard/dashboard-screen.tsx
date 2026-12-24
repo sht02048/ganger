@@ -22,6 +22,7 @@ import {
   usePullRefresh,
 } from "../design/components";
 import type { IconName } from "../design/icons";
+import type { SheetOpening } from "../design/system-sheet";
 import { Text } from "../design/text";
 import { floatingBar, maxFontScale, screen, size, space, topChrome } from "../design/tokens";
 import { dashboardSummary } from "../format";
@@ -240,6 +241,10 @@ function runIn(dashboard: AppDashboard | null, runId: string): DashboardRun | nu
   return runsOf(dashboard).find((run) => run.id === runId) ?? null;
 }
 
+interface OpenedSheet extends SheetOpening {
+  sheet: OpenRunSheet | null;
+}
+
 export function DashboardScreen({
   snapshot,
   view,
@@ -278,12 +283,13 @@ export function DashboardScreen({
   demo?: boolean;
 }) {
   const [picking, setPicking] = useState(false);
-  const [sheet, setSheet] = useState<OpenRunSheet | null>(null);
-  const [opening, setOpening] = useState({ request: 0, pressed: 0 });
-  const openSheet = useCallback((next: OpenRunSheet) => {
-    setSheet(next);
-    setOpening((current) => ({ ...current, request: current.request + 1 }));
-  }, []);
+  const [opened, setOpened] = useState<OpenedSheet>({ sheet: null, request: 0, pressed: 0 });
+  const { sheet } = opened;
+  const openSheet = useCallback(
+    (next: OpenRunSheet) =>
+      setOpened((current) => ({ ...current, sheet: next, request: current.request + 1 })),
+    [],
+  );
   const previewedOpenRun = useRef<{ id: string } | null>(null);
   const [noticeSheet, setNoticeSheet] = useState<OpenRunSheet | null>(null);
   const noticeCount = useRef(0);
@@ -292,8 +298,18 @@ export function DashboardScreen({
   };
   const openPressed = (next: OpenRunSheet) => {
     clearClosedNotice();
-    setSheet(next);
-    setOpening((current) => ({ ...current, pressed: current.pressed + 1 }));
+    setOpened((current) => ({ ...current, sheet: next, pressed: current.pressed + 1 }));
+  };
+  const closeShownSheet = () => {
+    if (sheet === null) {
+      setNoticeSheet((current) => (current === noticeSheet ? null : current));
+      return;
+    }
+    setOpened((current) =>
+      current.request === opened.request && current.pressed === opened.pressed
+        ? { ...current, sheet: null }
+        : current,
+    );
   };
   const [resumingRunIds, setResumingRunIds] = useState<ReadonlySet<string>>(new Set());
   const [confirmingRunIds, setConfirmingRunIds] = useState<ReadonlySet<string>>(new Set());
@@ -384,9 +400,11 @@ export function DashboardScreen({
     if (run !== undefined) {
       const tab = openedTabFor(run);
       if (previewed)
-        setSheet((current) => {
-          if (current?.kind !== "run" || current.run.id !== run.id) return current;
-          return current.tab === tab ? current : { kind: "run", run, tab };
+        setOpened((current) => {
+          if (current.sheet?.kind !== "run" || current.sheet.run.id !== run.id) return current;
+          return current.sheet.tab === tab
+            ? current
+            : { ...current, sheet: { kind: "run", run, tab } };
         });
       else openSheet({ kind: "run", run, tab });
     }
@@ -593,12 +611,13 @@ export function DashboardScreen({
           )}
         </View>
       </Sheet>
-      <SheetOpenRequest value={opening}>
+      <SheetOpenRequest value={opened}>
         <RunSheets
           sheet={sheet ?? noticeSheet}
           port={port}
           disabled={actionsDisabled}
-          onClose={() => (sheet === null ? setNoticeSheet(null) : setSheet(null))}
+          onClose={closeShownSheet}
+          onSent={() => setOpened((current) => ({ ...current, sheet: null }))}
         />
       </SheetOpenRequest>
     </View>
