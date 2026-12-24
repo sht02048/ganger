@@ -9,6 +9,7 @@ import { busySnapshot } from "../demo/data";
 import { demoRunPort } from "../runs/run-port";
 import type { RunPort } from "../runs/run-port";
 import type { MobileSnapshot } from "../screen-model";
+import { onIos, systemSheet, systemSheets } from "../testing/system-sheet";
 import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "./dashboard-screen";
 import type { ColumnKey, DashboardRun } from "./model";
 
@@ -358,5 +359,66 @@ describe("런 탭의 확인했어요(0235, GAN-37)", () => {
     expect(inSheet("확인했어요")).toBeNull();
     await press("다시 맡기기");
     expect(document.body.textContent).toContain("다시 맡길까요?");
+  });
+});
+
+describe("시스템이 닫은 시트를 카드 버튼으로 다시 열기(GAN-169)", () => {
+  onIos();
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const startSystemClose = () => act(() => systemSheet().startSystemClose());
+  const waitLong = () =>
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+  const pressCard = (label: string) => {
+    const button = document.body.querySelector(`[role="button"][aria-label="${label}"]`);
+    if (button === null) throw new Error(`no button: ${label}`);
+    return act(async () => {
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+  };
+
+  it.each(["확인하기", "답하기"])(
+    "onDismiss가 오지 않아도 쓸어 닫은 직후 누른 「%s」가 시트를 열고 그대로 둔다",
+    async (next) => {
+      await showDashboard("running", demoRunPort);
+      vi.useFakeTimers();
+      await pressCard("확인하기");
+      expect(systemSheets()).toBe(1);
+      startSystemClose();
+      expect(systemSheets()).toBe(0);
+      await pressCard(next);
+      expect(systemSheets()).toBe(1);
+      waitLong();
+      expect(systemSheets()).toBe(1);
+    },
+  );
+
+  it.each(["확인하기", "답하기"])(
+    "onDismiss가 끝내 오지 않은 뒤에 누른 「%s」도 시트를 연다",
+    async (next) => {
+      await showDashboard("running", demoRunPort);
+      vi.useFakeTimers();
+      await pressCard("확인하기");
+      startSystemClose();
+      waitLong();
+      expect(systemSheets()).toBe(0);
+      await pressCard(next);
+      expect(systemSheets()).toBe(1);
+    },
+  );
+
+  it("다시 연 뒤에 늦게 온 onDismiss가 새 시트를 닫지 않는다", async () => {
+    await showDashboard("running", demoRunPort);
+    await pressCard("확인하기");
+    startSystemClose();
+    await pressCard("확인하기");
+    act(() => systemSheet().finishDismiss());
+    expect(systemSheets()).toBe(1);
   });
 });

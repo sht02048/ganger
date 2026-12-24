@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
@@ -5,17 +6,31 @@ export function Host({ children }: { children: ReactNode }) {
   return <View testID="swift-ui-host">{children}</View>;
 }
 
-export function BottomSheet({
-  isPresented,
-  children,
-}: {
+interface BottomSheetProps {
   isPresented: boolean;
   onIsPresentedChange: (isPresented: boolean) => void;
   onDismiss?: () => void;
   fitToContents?: boolean;
   children: ReactNode;
-}) {
+}
+
+function PresentedSheet({ isPresented, children }: BottomSheetProps) {
   return <View testID="system-sheet">{isPresented ? children : null}</View>;
+}
+
+export function BottomSheet({ isPresented, onIsPresentedChange, ...rest }: BottomSheetProps) {
+  const [presented, setPresented] = useState(isPresented);
+  useEffect(() => setPresented(isPresented), [isPresented]);
+  return (
+    <PresentedSheet
+      {...rest}
+      isPresented={presented}
+      onIsPresentedChange={(next) => {
+        setPresented(next);
+        onIsPresentedChange(next);
+      }}
+    />
+  );
 }
 
 export function Group({ children }: { modifiers?: ReadonlyArray<unknown>; children: ReactNode }) {

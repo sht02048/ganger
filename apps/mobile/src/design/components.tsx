@@ -173,6 +173,8 @@ export type ButtonVariant = "primary" | "secondary" | "danger" | "answer" | "che
 
 export const ScreenShown = createContext(true);
 
+export const SheetOpenRequest = createContext(0);
+
 const buttonColors: Record<ButtonVariant, { surface: string; tone: TextTone }> = {
   primary: { surface: colors.accent, tone: "onAccent" },
   secondary: { surface: colors.bgControl, tone: "primary" },
@@ -1422,10 +1424,12 @@ function IosSheet({
   children,
 }: SheetProps) {
   const screenShown = useContext(ScreenShown);
+  const openRequest = useContext(SheetOpenRequest);
   const keyboard = useKeyboardVisible();
   return (
     <SystemSheet
       visible={visible}
+      openRequest={openRequest}
       screenShown={screenShown}
       fixed={fixed}
       fill={fill}

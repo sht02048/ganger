@@ -1,5 +1,5 @@
 import type { AppDashboard } from "@ganger/api";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentRef, ReactNode } from "react";
 import { AccessibilityInfo, Animated, Platform, StyleSheet, View } from "react-native";
 import type { ScrollView } from "react-native";
@@ -16,6 +16,7 @@ import {
   PickerButton,
   RadioRow,
   Sheet,
+  SheetOpenRequest,
   TabBar,
   TopEdgeFade,
   usePullRefresh,
@@ -278,6 +279,11 @@ export function DashboardScreen({
 }) {
   const [picking, setPicking] = useState(false);
   const [sheet, setSheet] = useState<OpenRunSheet | null>(null);
+  const [openRequest, setOpenRequest] = useState(0);
+  const openSheet = useCallback((next: OpenRunSheet) => {
+    setSheet(next);
+    setOpenRequest((count) => count + 1);
+  }, []);
   const previewedOpenRun = useRef<{ id: string } | null>(null);
   const [noticeSheet, setNoticeSheet] = useState<OpenRunSheet | null>(null);
   const [resumingRunIds, setResumingRunIds] = useState<ReadonlySet<string>>(new Set());
@@ -303,22 +309,22 @@ export function DashboardScreen({
       setNoticeSheet({ kind: "notice", title, message });
     }
   };
-  const openCard: RunOpenHandler = (run) => setSheet({ kind: "run", run, tab: "run" });
+  const openCard: RunOpenHandler = (run) => openSheet({ kind: "run", run, tab: "run" });
   const runAction = (run: DashboardRun, action: RunCardAction) => {
     switch (action) {
       case "resume":
         void resume(run);
         return;
       case "retry":
-        setSheet({ kind: "retry", run });
+        openSheet({ kind: "retry", run });
         return;
       case "answer":
       case "human-check":
       case "deny":
-        setSheet({ kind: "run", run, tab: sheetTabFor(run, "answer") });
+        openSheet({ kind: "run", run, tab: sheetTabFor(run, "answer") });
         return;
       case "detail":
-        setSheet({ kind: "run", run, tab: sheetTabFor(run, "summary") });
+        openSheet({ kind: "run", run, tab: sheetTabFor(run, "summary") });
         return;
     }
   };
@@ -359,21 +365,22 @@ export function DashboardScreen({
     if (!openRunSettled || waitingForActions) {
       if (run === undefined || !hasCachedDetail || previewedOpenRun.current === openRun) return;
       previewedOpenRun.current = openRun;
-      setSheet({ kind: "run", run, tab: "run" });
+      openSheet({ kind: "run", run, tab: "run" });
       return;
     }
     const previewed = previewedOpenRun.current === openRun;
     previewedOpenRun.current = null;
     if (run !== undefined) {
       const tab = openedTabFor(run);
-      setSheet((current) => {
-        if (!previewed) return { kind: "run", run, tab };
-        if (current?.kind !== "run" || current.run.id !== run.id) return current;
-        return current.tab === tab ? current : { kind: "run", run, tab };
-      });
+      if (previewed)
+        setSheet((current) => {
+          if (current?.kind !== "run" || current.run.id !== run.id) return current;
+          return current.tab === tab ? current : { kind: "run", run, tab };
+        });
+      else openSheet({ kind: "run", run, tab });
     }
     onOpenRunHandled?.();
-  }, [openRun, openRunSettled, dashboard, onOpenRunHandled, port, actionsDisabled]);
+  }, [openRun, openRunSettled, dashboard, onOpenRunHandled, port, actionsDisabled, openSheet]);
   const workspaceName =
     snapshot.workspaces.find((workspace) => workspace.id === workspaceId)?.name ??
     t("dashboard.allWorkspaces");
@@ -527,7 +534,7 @@ export function DashboardScreen({
               overview={notifications}
               workspaces={snapshot.workspaces}
               findRun={findRun ?? ((runId) => runIn(snapshot.dashboardFor(ALL_WORKSPACES), runId))}
-              onOpenRun={(run, sheetTab) => setSheet({ kind: "run", run, tab: sheetTab })}
+              onOpenRun={(run, sheetTab) => openSheet({ kind: "run", run, tab: sheetTab })}
               onOpenRunners={onOpenRunners}
               now={now}
             />
@@ -575,12 +582,14 @@ export function DashboardScreen({
           )}
         </View>
       </Sheet>
-      <RunSheets
-        sheet={sheet ?? noticeSheet}
-        port={port}
-        disabled={actionsDisabled}
-        onClose={() => (sheet === null ? setNoticeSheet(null) : setSheet(null))}
-      />
+      <SheetOpenRequest value={openRequest}>
+        <RunSheets
+          sheet={sheet ?? noticeSheet}
+          port={port}
+          disabled={actionsDisabled}
+          onClose={() => (sheet === null ? setNoticeSheet(null) : setSheet(null))}
+        />
+      </SheetOpenRequest>
     </View>
   );
 }

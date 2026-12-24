@@ -9,6 +9,7 @@ import { busySnapshot } from "../demo/data";
 import { demoRunDetail, demoRunPort } from "../runs/run-port";
 import type { RunPort } from "../runs/run-port";
 import type { MobileSnapshot } from "../screen-model";
+import { onIos, systemSheet, systemSheets } from "../testing/system-sheet";
 import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "./dashboard-screen";
 import type { DashboardRun } from "./model";
 
@@ -278,5 +279,45 @@ describe("알림 본문으로 런 시트 열기(M22)", () => {
       />,
     );
     expect(selectedTab()).toBe(tab);
+  });
+});
+
+describe("알림으로 연 시스템 시트를 쓸어 닫기(GAN-169)", () => {
+  onIos();
+
+  it("닫는 중에 새 Dashboard를 읽어도 닫힌 채로 두고, 카드 버튼은 시트를 다시 연다", async () => {
+    if (questionRun === undefined) throw new Error("데모에 Question 런이 없다");
+    const cachedDetail = demoRunDetail(questionRun);
+    const port: RunPort = {
+      ...demoRunPort,
+      cachedDetail: () => ({ data: cachedDetail, fetchedAt: NOW.getTime() }),
+      detail: () => Promise.resolve({ kind: "ok", value: cachedDetail }),
+    };
+    const openRun = { id: questionRun.id };
+    const render = mountScreen();
+    const screen = (settled: boolean) => (
+      <DashboardScreen
+        snapshot={snapshot}
+        view={{ ...INITIAL_DASHBOARD_VIEW, column: "running" }}
+        onViewChange={() => undefined}
+        onOpenRunners={() => undefined}
+        onOpenSettings={() => undefined}
+        port={port}
+        openRun={openRun}
+        openRunSettled={settled}
+      />
+    );
+    await render(screen(false));
+    expect(systemSheets()).toBe(1);
+    act(() => systemSheet().startSystemClose());
+    await render(screen(true));
+    expect(systemSheets()).toBe(0);
+    await act(async () => {
+      document.body
+        .querySelector('[role="button"][aria-label="답하기"]')
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(systemSheets()).toBe(1);
   });
 });
