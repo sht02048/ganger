@@ -90,7 +90,8 @@ export interface TicketView {
   blockerWait: BlockerReason | null;
   waitingTickets: ReadonlyArray<WaitingTicket>;
   labels: ReadonlyArray<{ name: string; autoAssign: boolean }>;
-  runs: ReadonlyArray<TicketRun>;
+  lastRun: TicketRun | null;
+  runCount: number;
   mapping: AssignDefaults | null;
   assignability: Assignability;
 }
@@ -166,7 +167,8 @@ export interface TicketProjectFacts {
 }
 
 export interface TicketRunFacts {
-  runs: TicketRun[];
+  lastRun: TicketRun | null;
+  runCount: number;
   activeRunId: string | null;
   retryRepo: string | null;
   blockerWait: BlockerReason | null;
@@ -252,7 +254,7 @@ export const TICKET_FILTERS = ["all", "assignable", "todo", "in-progress", "done
 export type TicketFilter = (typeof TICKET_FILTERS)[number];
 
 export function lastRun(ticket: TicketView): TicketRun | undefined {
-  return ticket.runs[0];
+  return ticket.lastRun ?? undefined;
 }
 
 export function isTodo(run: TicketRun): boolean {

@@ -58,7 +58,8 @@ const ticket: TicketView = {
   blockerWait: null,
   waitingTickets: [],
   labels: [],
-  runs: [],
+  lastRun: null,
+  runCount: 0,
   mapping: defaults,
   assignability: { kind: "ready", defaults },
 };

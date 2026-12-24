@@ -6,6 +6,7 @@ import {
   remainingCapacity,
   summarizeRunOutcome,
   toTicketKey,
+  toTrackerConnectionId,
   usageLimitsAt,
 } from "@ganger/core";
 import type {
@@ -94,6 +95,16 @@ export async function loadTicketsPage(
   const runs = loadTicketRuns(context.db, ws, now);
   const tracker = await loadTrackerTickets(context, ws);
   return mergeTicketsPage(runs, tracker);
+}
+
+export async function loadTicketsWithRuns(
+  context: TicketsContext,
+  ws: string | undefined,
+  now: Date,
+): Promise<{ page: TicketsPage; runsByTicket: ReadonlyMap<string, TicketRun[]> }> {
+  const runsByTicket = loadAllTicketRunHistories(context.db, ws, now);
+  const page = await loadTicketsPage(context, ws, now);
+  return { page, runsByTicket };
 }
 
 export async function loadTicketByKey(
@@ -216,7 +227,7 @@ export function loadTicketRuns(db: Database, ws: string | undefined, now: Date):
     return { ...base, projects: [], repoNames: {}, runsByTicket: {}, waitingByBlocker: {} };
 
   const workspaceId = toWorkspaceId(workspace.workspace.id);
-  const runnerNames = new Map(storedRunners.map((runner) => [runner.id, runner.name]));
+  const runnerNames = runnerNamesOf(storedRunners);
   const repoNames = Object.fromEntries(
     storedRunners.flatMap((runner) => runner.projects.map((p) => [p.id, p.displayName] as const)),
   );
@@ -247,6 +258,47 @@ export function loadTicketRuns(db: Database, ws: string | undefined, now: Date):
     }
   }
   return { ...base, projects, repoNames, runsByTicket, waitingByBlocker };
+}
+
+export function loadTicketRunHistory(
+  db: Database,
+  input: { ws: string | undefined; connection: string; key: string },
+  now: Date,
+): TicketRun[] {
+  const workspace = workspaceOf(db, input.ws);
+  if (workspace.kind !== "one") return [];
+  const runnerNames = runnerNamesOf(listRunners(db));
+  return listRunsWithRecords(db, {
+    workspaceId: toWorkspaceId(workspace.workspace.id),
+    ticket: { connection: toTrackerConnectionId(input.connection), key: toTicketKey(input.key) },
+    order: "newest",
+  }).map((run) => toTicketRun(db, run, runnerNames, now));
+}
+
+function loadAllTicketRunHistories(
+  db: Database,
+  ws: string | undefined,
+  now: Date,
+): Map<string, TicketRun[]> {
+  const workspace = workspaceOf(db, ws);
+  if (workspace.kind !== "one") return new Map();
+  const runnerNames = runnerNamesOf(listRunners(db));
+  const runs = listRunsWithRecords(db, {
+    workspaceId: toWorkspaceId(workspace.workspace.id),
+    order: "newest",
+  });
+  return new Map(
+    [...groupRuns(runs)].map(([id, entries]) => [
+      id,
+      entries.map((run) => toTicketRun(db, run, runnerNames, now)),
+    ]),
+  );
+}
+
+function runnerNamesOf(
+  runners: ReadonlyArray<{ id: RunnerId; name: string }>,
+): Map<RunnerId, string> {
+  return new Map(runners.map((runner) => [runner.id, runner.name]));
 }
 
 function blockerWaitOf(code: QueuedReasonCode | undefined): BlockerReason | null {
@@ -314,10 +366,12 @@ function runFacts(
   const check =
     first === undefined ? { ok: true } : checkAssignment({ ticket: first.ticket, runs: stored });
   const active = stored.findLast((run) => run.state !== "ended");
-  const last = stored.at(-1);
+  const lastEntry = runs.at(-1);
+  const last = lastEntry?.run;
   return {
     blockerWait: active?.state === "queued" ? blockerWaitOf(queueReasons.get(active.id)) : null,
-    runs: runs.toReversed().map((run) => toTicketRun(db, run, runnerNames, now)),
+    lastRun: lastEntry === undefined ? null : toTicketRun(db, lastEntry, runnerNames, now),
+    runCount: runs.length,
     activeRunId: check.ok ? null : (active?.id ?? ""),
     retryRepo:
       last !== undefined &&

@@ -44,6 +44,7 @@ import {
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import type { TicketsContext } from "@ganger/app/tickets/load";
+import type { TicketRun } from "@ganger/app/tickets/model";
 
 export const connection = toTrackerConnectionId("conn-acme");
 export const commerce = toWorkspaceId("ws-commerce");
@@ -248,4 +249,11 @@ function addRunner(
 
 function expectOk(result: { ok: boolean }): void {
   if (!result.ok) throw new Error(`state change failed: ${JSON.stringify(result)}`);
+}
+
+export function mapRun(
+  run: TicketRun | null,
+  edit: (run: TicketRun) => TicketRun,
+): TicketRun | null {
+  return run === null ? null : edit(run);
 }
