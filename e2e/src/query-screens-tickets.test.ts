@@ -152,11 +152,11 @@ describe("셸·Runners·Tickets 의 Query(브라우저, 0127)", () => {
       await railLink(page, shell.nav.tickets).hover();
       await preloading;
 
+      const clickedAt = Date.now();
       await railLink(page, shell.nav.tickets).click();
-      await page.waitForURL((url) => url.pathname === "/tickets", { timeout: OPENED_WITHIN_MS });
-      await page
-        .getByRole("heading", { level: 1, name: tickets.title })
-        .waitFor({ timeout: OPENED_WITHIN_MS });
+      await page.waitForURL((url) => url.pathname === "/tickets");
+      await page.getByRole("heading", { level: 1, name: tickets.title }).waitFor();
+      expect(Date.now() - clickedAt).toBeLessThan(OPENED_WITHIN_MS);
       expect(await page.locator("[data-issue-skeleton-row]").count()).toBeGreaterThan(0);
       expect(await page.getByText(tickets.trackerRead.reading).count()).toBe(1);
 
@@ -195,6 +195,28 @@ describe("셸·Runners·Tickets 의 Query(브라우저, 0127)", () => {
     } finally {
       tracker.delayMs = 0;
     }
+  });
+
+  it("주소로 바로 연 Tickets 는 hydration 전에 트래커가 답해도 서버가 그린 모양에서 이어 그린다(GAN-171)", async (context) => {
+    const ticket = addTicket("Opened by address");
+    const { page } = await newPage(context, { stream: false });
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    try {
+      for (const delayMs of [100, 200, 300]) {
+        const cold = addUnreadWorkspace(`direct-${delayMs}`);
+        tracker.addTicket({ ...ticket, project: { id: cold.project, name: "Web" } });
+        tracker.delayMs = delayMs;
+        await page.goto(`/tickets?ws=${cold.ws}`);
+        await page
+          .getByRole("list", { name: tickets.listLabel })
+          .getByRole("button", { name: `${ticket.key} ${ticket.title}` })
+          .waitFor();
+      }
+    } finally {
+      tracker.delayMs = 0;
+    }
+    expect(errors).toEqual([]);
   });
 
   it("트래커를 읽지 못한 결과는 5분이 아니라 30초 뒤 Tickets 에 다시 들어가면 다시 읽는다(가짜 시계)", async (context) => {

@@ -131,7 +131,11 @@ describe("트래커 목록을 읽는 동안의 머리와 목록(GAN-171)", () =>
   const NOW = new Date("2026-12-24T03:00:00Z");
   const { trackerRead: words, filter: tabs } = ticketsMessages.tickets;
 
-  function show(trackerRead: TrackerListRead, shown: TicketsPage = page) {
+  function show(
+    trackerRead: TrackerListRead,
+    shown: TicketsPage = page,
+    onReread: () => Promise<void> = () => Promise.resolve(),
+  ) {
     act(() => {
       root.render(
         <IntlProvider
@@ -152,7 +156,7 @@ describe("트래커 목록을 읽는 동안의 머리와 목록(GAN-171)", () =>
             onAssignMany={() => Promise.resolve({ results: [] })}
             onAssigned={noop}
             onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
-            onReread={() => Promise.resolve()}
+            onReread={onReread}
           />
         </IntlProvider>,
       );
@@ -198,6 +202,31 @@ describe("트래커 목록을 읽는 동안의 머리와 목록(GAN-171)", () =>
     show({ loaded: true, fetching: false, readAt: NOW.toISOString(), refreshing: false });
     expect(container.textContent).not.toContain("새로 읽는 중");
     expect(container.textContent).not.toContain(words.reading);
+  });
+
+  it("다시 읽는 사이 목록이 다시 그려져도 실패를 알리고, 더 새로 읽은 목록이 오면 지운다", async () => {
+    const past = { loaded: true, fetching: false, readAt: NOW.toISOString(), refreshing: false };
+    const { reread } = ticketsMessages.tickets;
+    let fail: () => void = noop;
+    const onReread = () =>
+      new Promise<void>((_resolve, reject) => {
+        fail = () => reject(new Error("network"));
+      });
+    show(past, page, onReread);
+    const button = [...container.querySelectorAll("button")].find((candidate) =>
+      candidate.textContent.startsWith(reread.action),
+    );
+    act(() => button?.click());
+    show({ ...past, refreshing: true }, { ...page }, onReread);
+    await act(async () => {
+      fail();
+      await Promise.resolve();
+    });
+    show(past, { ...page }, onReread);
+    expect(container.textContent).toContain(reread.failed);
+
+    show({ ...past, readAt: new Date(NOW.getTime() + 1_000).toISOString() }, page, onReread);
+    expect(container.textContent).not.toContain(reread.failed);
   });
 
   it("트래커 프로젝트가 없으면 빈 행 모양 대신 바로 안내를 보인다", () => {

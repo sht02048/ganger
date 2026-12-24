@@ -165,6 +165,18 @@ describe("트래커 읽기 담아 두기(0122)", () => {
     expect(await read()).toMatchObject({ state: "Done", refreshing: false });
   });
 
+  it("새것 시간보다 오래 걸린 읽기도 끝난 때부터 새것이라 다음 읽기가 다시 부르지 않는다(GAN-171)", async () => {
+    const { tracker, read, advance } = setup();
+    tracker.hold();
+    const reading = read();
+    advance(TRACKER_READ_FRESH_MS * 2);
+    tracker.release();
+    await reading;
+
+    expect(await read()).toMatchObject({ readAt: new Date(0), refreshing: false });
+    expect(tracker.ticketReads).toBe(1);
+  });
+
   it("새 값이 필요한 읽기는 세대가 바뀐 값을 쓰지 않고 트래커를 기다린다(GAN-171 A3)", async () => {
     const { db, tracker, read } = setup();
     await read();

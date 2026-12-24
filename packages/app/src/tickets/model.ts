@@ -196,6 +196,7 @@ export interface TrackerProjectLabels {
   connection: string;
   projectId: string;
   labels: Remote<TrackerLabel>;
+  past: boolean;
 }
 
 export interface TrackerTicketsData {

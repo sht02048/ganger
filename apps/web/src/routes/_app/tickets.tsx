@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect, useHydrated } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef } from "react";
 import { createTranslator } from "use-intl";
 import { z } from "zod";
@@ -73,8 +73,11 @@ export const Route = createFileRoute("/_app/tickets")({
       ? await load.context.queryClient.ensureQueryData(shellQuery)
       : undefined;
     const ws = shownWorkspaceId(shell?.workspaces ?? [], load.deps);
-    startCachedRouteQuery(load, trackerTicketsQuery(load.context.queryClient, ws));
+    const { queryClient } = load.context;
+    const trackerQuery = trackerTicketsQuery(queryClient, ws);
+    startCachedRouteQuery(load, trackerQuery);
     await loadRouteQuery(load, ticketRunsQuery(ws));
+    return { trackerLoaded: queryClient.getQueryData(trackerQuery.queryKey) !== undefined };
   },
   head: () => ({ meta: [{ title: t("documentTitle") }] }),
   component: TicketsRoute,
@@ -88,10 +91,13 @@ function TicketsRoute() {
   const allView = isAllView(search);
   const queryClient = useQueryClient();
   const { data: runs } = useSuspenseQuery(ticketRunsQuery(ws));
-  const { data: tracker, isFetching: trackerFetching } = useQuery({
+  const hydrated = useHydrated();
+  const { trackerLoaded } = Route.useLoaderData();
+  const { data: trackerData, isFetching } = useQuery({
     ...trackerTicketsQuery(queryClient, ws),
-    throwOnError: (_error, query) => query.state.data === undefined,
+    throwOnError: (_error, query) => hydrated && query.state.data === undefined,
   });
+  const tracker = hydrated || trackerLoaded ? trackerData : undefined;
   const page = useMemo(
     () => mergeTicketsPage(runs, tracker ?? NO_TRACKER_TICKETS),
     [runs, tracker],
@@ -128,7 +134,7 @@ function TicketsRoute() {
         page={page}
         trackerRead={{
           loaded: tracker !== undefined,
-          fetching: trackerFetching,
+          fetching: hydrated && isFetching,
           readAt: tracker?.readAt ?? null,
           refreshing: tracker?.refreshing ?? false,
         }}

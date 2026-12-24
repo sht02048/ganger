@@ -35,6 +35,7 @@ interface Failure {
 interface Entry<T> {
   value: T;
   fetchedAt: number;
+  finishedAt: number;
   generation: number;
   failure: Failure | null;
 }
@@ -101,7 +102,8 @@ class StaleWhileRevalidate<T> {
 
   #isFresh(entry: Entry<T>, generation: number): boolean {
     return (
-      entry.generation === generation && this.#timing.now() - entry.fetchedAt < this.#timing.freshMs
+      entry.generation === generation &&
+      this.#timing.now() - entry.finishedAt < this.#timing.freshMs
     );
   }
 
@@ -124,7 +126,13 @@ class StaleWhileRevalidate<T> {
     const promise = fetch()
       .then(
         (value) => {
-          const read: Entry<T> = { value, fetchedAt, generation, failure: null };
+          const read: Entry<T> = {
+            value,
+            fetchedAt,
+            finishedAt: this.#timing.now(),
+            generation,
+            failure: null,
+          };
           const current = this.#entries.get(key);
           if (current === undefined || current.generation <= generation)
             this.#entries.set(key, read);

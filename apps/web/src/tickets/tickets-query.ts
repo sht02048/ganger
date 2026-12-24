@@ -35,9 +35,8 @@ export function pollWhileRefreshing(query: {
 }
 
 export function shareTrackerLabels(queryClient: QueryClient, data: TrackerTicketsData): void {
-  if (data.refreshing) return;
   for (const project of data.labels) {
-    if (!project.labels.ok) continue;
+    if (!project.labels.ok || project.past) continue;
     queryClient.setQueryData(
       trackerLabelsKey(project.connection, project.projectId),
       project.labels,

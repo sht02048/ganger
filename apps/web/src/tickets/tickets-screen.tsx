@@ -156,7 +156,8 @@ export function TicketsScreen(props: TicketsScreenProps) {
 
 function TicketsOne({ workspaceId, ...props }: TicketsScreenProps & { workspaceId: string }) {
   const t = useTranslations("tickets");
-  const reread = useReread(props.onReread, props.page, workspaceId);
+  const readAt = props.trackerRead?.readAt ?? null;
+  const reread = useReread(props.onReread, props.page, readAt, workspaceId);
   return (
     <ScreenLayout
       header={
@@ -212,11 +213,20 @@ type RereadResult = "idle" | "reading" | "checking" | "failed" | "partial";
 
 type Reread = ReturnType<typeof useReread>;
 
-function useReread(onReread: () => Promise<void>, page: TicketsPage, workspaceId: string) {
+function useReread(
+  onReread: () => Promise<void>,
+  page: TicketsPage,
+  readAt: string | null,
+  workspaceId: string,
+) {
   const t = useTranslations("tickets.reread");
   const [result, setResult] = useState<RereadResult>("idle");
   const failedProjects = page.errors.length;
-  const [failedOn, setFailedOn] = useState<TicketsPage | null>(null);
+  const [failedOn, setFailedOn] = useState<{ readAt: string | null } | null>(null);
+  const latestReadAt = useRef(readAt);
+  useLayoutEffect(() => {
+    latestReadAt.current = readAt;
+  }, [readAt]);
   const [rereads, setRereads] = useState(0);
   const [rereadIn, setRereadIn] = useState(workspaceId);
   if (rereadIn !== workspaceId) {
@@ -224,7 +234,7 @@ function useReread(onReread: () => Promise<void>, page: TicketsPage, workspaceId
     setResult("idle");
     setFailedOn(null);
   }
-  if (result === "failed" && failedOn !== null && failedOn !== page) {
+  if (result === "failed" && failedOn !== null && failedOn.readAt !== readAt) {
     setResult("idle");
     setFailedOn(null);
   }
@@ -245,7 +255,7 @@ function useReread(onReread: () => Promise<void>, page: TicketsPage, workspaceId
         setResult("checking");
       },
       () => {
-        setFailedOn(page);
+        setFailedOn({ readAt: latestReadAt.current });
         setResult("failed");
       },
     );

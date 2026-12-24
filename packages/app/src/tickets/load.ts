@@ -296,6 +296,7 @@ export async function loadTrackerTickets(
           connection: project.connection,
           projectId: project.projectId,
           labels: labelsRead.labels,
+          past: labelsRead.past,
         });
         return tickets.map((ticket) => ({ project, ticket }));
       } catch (error) {
@@ -363,10 +364,10 @@ async function readLabels(
   tracker: Tracker,
   project: StoredWorkspaceTrackerProject,
   options: TrackerReadOptions,
-): Promise<{ labels: Remote<TrackerLabel>; refreshing: boolean }> {
+): Promise<{ labels: Remote<TrackerLabel>; refreshing: boolean; past: boolean }> {
   const fetch = () => tracker.listLabels(project.projectId);
   try {
-    const { value, refreshing } =
+    const { value, refreshing, failure } =
       context.trackerReads === undefined
         ? await readUncached(fetch)
         : await context.trackerReads.projectLabels(context.db, project, fetch, options);
@@ -378,9 +379,10 @@ async function readLabels(
           .toSorted((a, b) => a.name.localeCompare(b.name)),
       },
       refreshing,
+      past: refreshing || failure !== null,
     };
   } catch (error) {
-    return { labels: { ok: false, error: remoteErrorOf(error) }, refreshing: false };
+    return { labels: { ok: false, error: remoteErrorOf(error) }, refreshing: false, past: false };
   }
 }
 

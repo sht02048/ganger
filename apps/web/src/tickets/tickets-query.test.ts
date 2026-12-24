@@ -46,13 +46,14 @@ describe("지난 트래커 목록을 뒤에서 새로 읽는 동안(GAN-171)", (
   it("지난 라벨로 Settings 와 함께 쓰는 라벨을 덮지 않는다", () => {
     const queryClient = createQueryClient();
     const key = trackerLabelsKey("conn-acme", "tp-web");
-    const withLabel = (name: string, refreshing: boolean): TrackerTicketsData => ({
-      ...trackerData([], refreshing),
+    const withLabel = (name: string, past: boolean): TrackerTicketsData => ({
+      ...trackerData([]),
       labels: [
         {
           connection: "conn-acme",
           projectId: "tp-web",
           labels: { ok: true, items: [{ id: name, name }] },
+          past,
         },
       ],
     });
