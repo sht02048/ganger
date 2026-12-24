@@ -326,7 +326,8 @@ export function DashboardScreen({
   const dashboard = useMemo(() => snapshot.dashboardFor(workspaceId), [snapshot, workspaceId]);
   const board = useMemo(() => (dashboard === null ? null : buildBoard(dashboard)), [dashboard]);
   const notifications = snapshot.notifications?.supported === true ? snapshot.notifications : null;
-  const chosenTab = view.column === "notifications" && notifications === null ? null : view.column;
+  const showsNotifications = snapshot.notifications?.supported !== false;
+  const chosenTab = view.column === "notifications" && !showsNotifications ? null : view.column;
   const tab: DashboardTab = chosenTab ?? (board === null ? "running" : firstColumn(board));
   const todoOnly = view.todoOnly && tab !== "queued";
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -382,8 +383,9 @@ export function DashboardScreen({
   };
 
   const refreshControl = usePullRefresh(onRefresh, topChrome.contentTop);
-  const tabs: ReadonlyArray<DashboardTab> =
-    notifications === null ? COLUMNS : [...COLUMNS, "notifications"];
+  const tabs: ReadonlyArray<DashboardTab> = showsNotifications
+    ? [...COLUMNS, "notifications"]
+    : COLUMNS;
   const todoCountOf = (key: DashboardTab): number => {
     if (key === "notifications") return notifications?.todoCount ?? 0;
     return board === null ? 0 : columnTodoCount(board, key);
@@ -518,7 +520,9 @@ export function DashboardScreen({
           </View>
           {tab !== "notifications" ? (
             columnContent(tab)
-          ) : notifications === null ? null : (
+          ) : notifications === null ? (
+            <BusyText label={t("common.loading")} />
+          ) : (
             <NotificationsPanel
               overview={notifications}
               workspaces={snapshot.workspaces}
@@ -532,9 +536,7 @@ export function DashboardScreen({
         <BottomEdgeFade />
       </View>
       <TabBar
-        label={
-          notifications === null ? t("dashboard.tabBar") : t("dashboard.tabBarWithNotifications")
-        }
+        label={showsNotifications ? t("dashboard.tabBarWithNotifications") : t("dashboard.tabBar")}
         options={tabs.map((value) => {
           const todoCount = todoCountOf(value);
           const label = t(`dashboard.column.${value}`);

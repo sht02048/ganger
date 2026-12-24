@@ -4,7 +4,7 @@ import { AppState, StyleSheet, View } from "react-native";
 import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "../dashboard/dashboard-screen";
 import { Button, NoticeBand, Sheet } from "../design/components";
 import { Text } from "../design/text";
-import { space } from "../design/tokens";
+import { screen as screenTokens, space } from "../design/tokens";
 import { t } from "../i18n";
 import { ALL_WORKSPACES, runsOf } from "../dashboard/model";
 import { useAppBadge } from "../notifications/app-badge";
@@ -485,5 +485,11 @@ export function LiveScreens({
 
 const styles = StyleSheet.create({
   problemRoot: { flex: 1 },
-  problem: { flex: 1, padding: space.s4, gap: space.s3, justifyContent: "center" },
+  problem: {
+    flex: 1,
+    paddingHorizontal: screenTokens.margin,
+    paddingVertical: space.s4,
+    gap: space.s3,
+    justifyContent: "center",
+  },
 });

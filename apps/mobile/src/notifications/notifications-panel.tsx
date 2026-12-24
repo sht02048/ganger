@@ -7,7 +7,7 @@ import type {
 } from "@ganger/api";
 import { sheetTabs } from "@ganger/app/sheet-tabs";
 import type { SheetTab } from "@ganger/app/sheet-tabs";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -234,6 +234,8 @@ function isEmpty(overview: NotificationOverview): boolean {
   );
 }
 
+const AGE_REFRESH_MS = 60_000;
+
 export function NotificationsPanel({
   overview,
   workspaces,
@@ -251,6 +253,13 @@ export function NotificationsPanel({
 }) {
   const [read, setRead] = useState(() => ({ overview, at: now() }));
   if (read.overview !== overview) setRead({ overview, at: now() });
+  useEffect(() => {
+    const timer = setInterval(
+      () => setRead((current) => ({ ...current, at: now() })),
+      AGE_REFRESH_MS,
+    );
+    return () => clearInterval(timer);
+  }, [now]);
   const { at } = read;
   const openHistory = (item: AppNotificationHistoryItem): (() => void) | null => {
     const { target } = item;

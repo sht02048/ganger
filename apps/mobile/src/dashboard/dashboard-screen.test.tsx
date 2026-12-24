@@ -429,6 +429,34 @@ describe("알림 칸(GAN-168)", () => {
     expect(panel.textContent).toContain("Payments");
   });
 
+  it("아직 알림을 읽지 못했으면 알림 칸을 남겨 두고 배지 없이 불러오는 중으로 보인다", async () => {
+    const host = await mount({
+      snapshot: { ...busy, notifications: null },
+      column: "notifications",
+    });
+    expect(tabNames()).toHaveLength(4);
+    expect(bell()?.getAttribute("aria-label")).toBe("알림");
+    expect(bell()?.getAttribute("aria-selected")).toBe("true");
+    expect(host.textContent).toContain("불러오는 중이에요");
+  });
+
+  it("알림이 바뀌지 않아도 지난 시간은 1분마다 다시 센다", async () => {
+    let at = NOW.getTime();
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const host = await mount({ column: "notifications", now: () => at });
+      expect(host.textContent).toContain("해결됨 · 1시간 전");
+      at += 60 * 60_000;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(host.textContent).not.toContain("해결됨 · 1시간 전");
+      expect(host.textContent).toContain("해결됨 · 2시간 전");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("알림을 다시 읽으면 지난 시간도 그때를 기준으로 다시 센다", async () => {
     const overview = busy.notifications.supported ? busy.notifications : null;
     if (overview === null) throw new Error("demo overview missing");

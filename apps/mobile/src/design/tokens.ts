@@ -190,10 +190,12 @@ export const motion = {
   sheetSwipeOut: 250,
 } as const;
 
+const topActionTop = 18;
+
 export const topChrome = {
   contentTop: space.s3,
   eyebrowHeight: 32,
-  actionTop: 18,
-  fadeHeight: 78,
+  actionTop: topActionTop,
+  fadeHeight: topActionTop + size.touchTarget + space.s4,
   fadeDistance: space.s4,
 } as const;

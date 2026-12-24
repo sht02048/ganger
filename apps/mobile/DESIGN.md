@@ -89,7 +89,7 @@ Ganger iOS 앱의 토큰과 컴포넌트 규칙이다. 웹의 `packages/ui`를 �
 
 ## 안전 영역
 
-앱 루트 `SafeAreaView`는 위·왼쪽·오른쪽 가장자리만 맡는다. 아래 안전 영역은 아래에 붙은 것이 채운다. `TabBar`는 예외로 안전 영역과 상관없이 화면 맨 아래에서 `screen.margin`만큼 떠 있고, 그 아래로 스크롤 내용이 보인다. Dashboard는 스크롤 내용 아래에 막대 높이와 `screen.margin` 둘을 더한 여백을 두어 마지막 카드가 막대에 덮이지 않게 한다. 탭 막대가 없는 화면(연결·Runners·설정)은 스크롤 내용 아래에 `useBottomInset`을 더한다. 화면 좌우 여백은 머리·콘텐츠·막대 모두 `screen.margin`(20)이다. Dashboard 위쪽에 떠 있는 것은 「⋯」 원 하나이고, Workspace 줄과 큰 제목은 콘텐츠와 함께 스크롤된다. 당겨서 새로 고침 표시는 `progressViewOffset`으로 콘텐츠 시작 높이에 둔다. 큰 제목 접힘과 내비게이션 라이브러리는 쓰지 않는다. `Sheet`는 시트 안 아래 여백으로 채운다.
+앱 루트 `SafeAreaView`는 위·왼쪽·오른쪽 가장자리만 맡는다. 아래 안전 영역은 아래에 붙은 것이 채운다. `TabBar`는 예외로 안전 영역과 상관없이 화면 맨 아래에서 `screen.margin`만큼 떠 있고, 그 아래로 스크롤 내용이 보인다. Dashboard는 스크롤 내용 아래에 막대 높이와 `screen.margin` 둘을 더한 여백을 두어 마지막 카드가 막대에 덮이지 않게 한다. 탭 막대가 없는 화면(연결·Runners·설정)은 스크롤 내용 아래에 `useBottomInset`을 더한다. Dashboard·Runners·설정의 좌우 여백은 머리·콘텐츠·막대 모두 `screen.margin`(20)이다. Dashboard 위쪽에 떠 있는 것은 「⋯」 원 하나이고, Workspace 줄과 큰 제목은 콘텐츠와 함께 스크롤된다. 당겨서 새로 고침 표시는 `progressViewOffset`으로 콘텐츠 시작 높이에 둔다. 큰 제목 접힘과 내비게이션 라이브러리는 쓰지 않는다. `Sheet`는 시트 안 아래 여백으로 채운다.
 
 ## 키보드
 
