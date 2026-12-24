@@ -523,7 +523,7 @@ describe("패널의 런 목록 읽기(GAN-173)", () => {
     });
   });
 
-  it("읽지 못하면 그 사실을 알리고 다시 읽을 수 있다", async () => {
+  it("읽지 못하면 그 사실을 알리고, 다시 읽는 동안 버튼과 포커스를 지킨다", async () => {
     queryClient.setDefaultOptions({ queries: { retry: false } });
     server.getTicketRunHistory.mockRejectedValueOnce(new Error("offline"));
     await open("ACME-1");
@@ -531,8 +531,20 @@ describe("패널의 런 목록 읽기(GAN-173)", () => {
       await act(async () => {});
       expect(section()?.textContent).toContain(panel.runsFailed);
     });
-    server.getTicketRunHistory.mockResolvedValue(runs);
-    await act(async () => section()?.querySelector("button")?.click());
+    const again = Promise.withResolvers<TicketRun[]>();
+    server.getTicketRunHistory.mockReturnValue(again.promise);
+    const reread = section()?.querySelector("button");
+    reread?.focus();
+    await act(async () => reread?.click());
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(reread?.getAttribute("aria-busy")).toBe("true");
+    });
+    expect(document.activeElement).toBe(reread);
+    expect(section()?.textContent).toContain(panel.runsReading);
+    expect(section()?.textContent).not.toContain(panel.runsFailed);
+
+    await act(async () => again.resolve(runs));
     await vi.waitFor(async () => {
       await act(async () => {});
       expect(rows()).toHaveLength(3);

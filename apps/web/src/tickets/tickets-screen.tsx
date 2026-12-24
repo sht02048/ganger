@@ -1640,18 +1640,20 @@ function TicketRuns({
   const statusName = useStatusName();
   const {
     data: runs,
-    isError,
+    errorUpdateCount,
     isFetching,
     refetch,
   } = useQuery({ ...ticketRunHistoryQuery(workspaceId, ticket), enabled: ticket.runCount > 0 });
   if (ticket.runCount === 0) return null;
+  const readFailedBefore = errorUpdateCount > 0;
+  const showsFailure = readFailedBefore && !isFetching;
   if (runs === undefined)
     return (
       <PanelSection
         title={t("runs")}
         titleRole="subheading"
         count={ticket.runCount}
-        {...(isError
+        {...(readFailedBefore
           ? {
               meta: (
                 <Button
@@ -1666,8 +1668,8 @@ function TicketRuns({
           : {})}
       >
         <div role="status">
-          <Text variant="meta" {...(isError ? { tone: "problem" as const } : {})}>
-            {isError ? t("runsFailed") : t("runsReading")}
+          <Text variant="meta" {...(showsFailure ? { tone: "problem" as const } : {})}>
+            {showsFailure ? t("runsFailed") : t("runsReading")}
           </Text>
         </div>
       </PanelSection>
