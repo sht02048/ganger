@@ -485,10 +485,25 @@ describe("시스템이 닫은 시트를 카드 버튼으로 다시 열기(GAN-16
     expect(systemSheets()).toBe(1);
   });
 
+  it("카드 버튼을 빠르게 두 번 눌러도 뜨는 시트를 내리지 않는다", async () => {
+    await showDashboard("running", demoRunPort);
+    vi.useFakeTimers();
+    await pressCard("확인하기");
+    await pressCard("확인하기");
+    expect(systemSheets()).toBe(1);
+    act(() => {
+      vi.advanceTimersByTime(48);
+    });
+    expect(systemSheets()).toBe(1);
+    waitLong();
+    expect(systemSheets()).toBe(1);
+  });
+
   it("앱은 열려 있다고 알지만 네이티브 시트가 없으면 카드 버튼이 다시 띄운다", async () => {
     await showDashboard("running", demoRunPort);
     vi.useFakeTimers();
     await pressCard("확인하기");
+    waitLong();
     act(() => systemSheet().losePresentation());
     expect(systemSheets()).toBe(0);
     await pressCard("확인하기");
