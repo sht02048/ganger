@@ -214,6 +214,11 @@ export interface FinishedTicketsCursor {
   after: string | null;
 }
 
+export interface TrackerTicketByKey {
+  tickets: TrackerTicketView[];
+  errors: TrackerLoadError[];
+}
+
 export interface FinishedTicketsData {
   tickets: TrackerTicketView[];
   childProgress: Record<string, TicketProgress>;

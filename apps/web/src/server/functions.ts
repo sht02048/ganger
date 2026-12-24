@@ -49,6 +49,7 @@ import {
   loadFinishedTickets,
   loadTicketBlockers,
   loadTicketRuns,
+  loadTrackerTicketByKey,
   loadTrackerTickets,
 } from "@ganger/app/tickets/load";
 import { TIME_ZONE_COOKIE, parseTimeZone } from "@ganger/app/time-zone";
@@ -242,6 +243,16 @@ export const rereadTickets = createServerFn({ method: "POST" })
     markAllTrackersChanged(getDatabase());
     return loadTrackerTickets(trackerTicketsContext(), data.ws, { needNew: true });
   });
+
+export const getTrackerTicketByKey = createServerFn({ method: "GET" })
+  .validator(z.object({ ws: z.string().optional(), key: z.string().min(1) }))
+  .handler(({ data }) =>
+    loadTrackerTicketByKey(
+      { db: getDatabase(), secretBox: getSecretBox(), registry: getAdapterRegistry() },
+      data.ws,
+      data.key,
+    ),
+  );
 
 export const getFinishedTickets = createServerFn({ method: "GET" })
   .validator(

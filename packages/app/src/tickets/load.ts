@@ -53,7 +53,7 @@ import type {
   TrackerReads,
 } from "../tracker-reads.js";
 import { progressOf } from "./groups.js";
-import { mergeTicketsPage, ticketId } from "./merge.js";
+import { NO_TRACKER_TICKETS, mergeTicketsPage, ticketId } from "./merge.js";
 import type {
   FinishedTicketsCursor,
   FinishedTicketsData,
@@ -69,6 +69,7 @@ import type {
   TrackerLabel,
   TrackerLoadError,
   TrackerProjectLabels,
+  TrackerTicketByKey,
   TrackerTicketView,
   TrackerTicketsData,
   TrackerTruncation,
@@ -101,9 +102,18 @@ export async function loadTicketByKey(
   key: string,
   now: Date,
 ): Promise<TicketsPage> {
+  const runs = loadTicketRuns(context.db, ws, now);
+  const { tickets, errors } = await loadTrackerTicketByKey(context, ws, key);
+  return mergeTicketsPage(runs, { ...NO_TRACKER_TICKETS, tickets, errors });
+}
+
+export async function loadTrackerTicketByKey(
+  context: TicketsContext,
+  ws: string | undefined,
+  key: string,
+): Promise<TrackerTicketByKey> {
   const { db } = context;
-  const runs = loadTicketRuns(db, ws, now);
-  const { workspace } = runs;
+  const workspace = workspaceOf(db, ws);
   const projects =
     workspace.kind === "one"
       ? listWorkspaceTrackerProjects(db, toWorkspaceId(workspace.workspace.id))
@@ -130,13 +140,7 @@ export async function loadTicketByKey(
       },
     ),
   );
-  return mergeTicketsPage(runs, {
-    tickets: found.flat(),
-    childProgress: {},
-    labels: [],
-    errors,
-    truncated: [],
-  });
+  return { tickets: found.flat(), errors };
 }
 
 export async function loadFinishedTickets(

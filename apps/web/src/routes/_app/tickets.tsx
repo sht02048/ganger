@@ -109,7 +109,7 @@ function TicketsRoute() {
     throwOnError: (_error, query) => hydrated && query.state.data === undefined,
   });
   const tracker = hydrated || trackerLoaded ? trackerData : undefined;
-  const finished = useInfiniteQuery(finishedTicketsQuery(ws));
+  const finished = useInfiniteQuery(finishedTicketsQuery(ws, runs.projects));
   const finishedPages = finished.data?.pages;
   const page = useMemo(
     () =>

@@ -14,6 +14,7 @@ import {
   MAX_PAGES,
   PAGE_SIZE,
   loadFinishedTickets,
+  loadTrackerTicketByKey,
   loadTicketBlockers,
   loadTicketRuns,
   loadTicketsPage,
@@ -256,6 +257,14 @@ describe("읽는 범위(GAN-172)", () => {
       remaining: 1,
       total: 5,
     });
+  });
+
+  it("목록에 없는 오래된 끝난 티켓도 키로 읽고, 다른 Workspace 의 티켓은 주지 않는다", async () => {
+    const { context } = setupFamily();
+    const keysOf = async (ws: string) =>
+      (await loadTrackerTicketByKey(context, ws, "DOC-103")).tickets.map(({ key }) => key);
+    expect(await keysOf("ws-commerce")).toEqual(["DOC-103"]);
+    expect(await keysOf(labs)).toEqual([]);
   });
 
   it("오래된 끝난 티켓은 커서로 이어 읽고, 다 읽으면 커서를 남기지 않는다", async () => {

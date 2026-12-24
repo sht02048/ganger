@@ -3,12 +3,14 @@ import type { QueryClient } from "@tanstack/react-query";
 import type {
   FinishedTicketsCursor,
   FinishedTicketsData,
+  TicketProjectFacts,
   TrackerTicketsData,
 } from "@ganger/app/tickets/model";
 import { DB_STALE_TIME_MS, queryNotificationsDelivered } from "../query/query-client";
 import {
   getFinishedTickets,
   getTicketRuns,
+  getTrackerTicketByKey,
   getTrackerTickets,
   rereadTickets,
 } from "../server/functions";
@@ -34,7 +36,7 @@ export function trackerLabelsKey(connectionId: string, projectId: string) {
   return [...TRACKER_KEY, "labels", connectionId, projectId] as const;
 }
 
-export function trackerStaleTime(data: TrackerTicketsData | undefined): number {
+export function trackerStaleTime(data: Pick<TrackerTicketsData, "errors"> | undefined): number {
   return data !== undefined && data.errors.length > 0 ? DB_STALE_TIME_MS : TRACKER_STALE_TIME_MS;
 }
 
@@ -80,9 +82,23 @@ export function trackerTicketsQuery(queryClient: QueryClient, ws: string | undef
   });
 }
 
-export function finishedTicketsQuery(ws: string | undefined) {
+export function trackerTicketByKeyQuery(ws: string | undefined, key: string) {
+  return queryOptions({
+    queryKey: [...TRACKER_KEY, "ticket", wsKey(ws), key],
+    queryFn: () => getTrackerTicketByKey({ data: { ws, key } }),
+    staleTime: (query) => trackerStaleTime(query.state.data),
+  });
+}
+
+export function finishedTicketsQuery(
+  ws: string | undefined,
+  projects: ReadonlyArray<Pick<TicketProjectFacts, "connection" | "projectId">>,
+) {
+  const projectSet = projects
+    .map(({ connection, projectId }) => JSON.stringify([connection, projectId]))
+    .toSorted();
   return infiniteQueryOptions({
-    queryKey: [...FINISHED_TICKETS_KEY, wsKey(ws)],
+    queryKey: [...FINISHED_TICKETS_KEY, wsKey(ws), projectSet],
     queryFn: ({ pageParam }): Promise<FinishedTicketsData> =>
       getFinishedTickets({ data: { ws, cursors: pageParam } }),
     initialPageParam: null as FinishedTicketsCursor[] | null,
