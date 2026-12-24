@@ -14,22 +14,40 @@ interface BottomSheetProps {
   children: ReactNode;
 }
 
-function PresentedSheet({ isPresented, children }: BottomSheetProps) {
-  return <View testID="system-sheet">{isPresented ? children : null}</View>;
+function NativeSheet({ isPresented, children }: BottomSheetProps) {
+  return (
+    <View testID="system-sheet" style={isPresented ? null : { display: "none" }}>
+      {children}
+    </View>
+  );
 }
 
-export function BottomSheet({ isPresented, onIsPresentedChange, ...rest }: BottomSheetProps) {
+export function BottomSheet({
+  isPresented,
+  onIsPresentedChange,
+  onDismiss,
+  children,
+  ...rest
+}: BottomSheetProps) {
   const [presented, setPresented] = useState(isPresented);
+  const [contentMounted, setContentMounted] = useState(isPresented);
+  if (isPresented && !contentMounted) setContentMounted(true);
   useEffect(() => setPresented(isPresented), [isPresented]);
   return (
-    <PresentedSheet
+    <NativeSheet
       {...rest}
       isPresented={presented}
       onIsPresentedChange={(next) => {
         setPresented(next);
         onIsPresentedChange(next);
       }}
-    />
+      onDismiss={() => {
+        setContentMounted(false);
+        onDismiss?.();
+      }}
+    >
+      {contentMounted ? children : null}
+    </NativeSheet>
   );
 }
 

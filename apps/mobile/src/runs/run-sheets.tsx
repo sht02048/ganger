@@ -1348,18 +1348,14 @@ function OpenSheet({ sheet, port, disabled, onClose }: RunSheetsProps & { sheet:
       );
     case "notice":
       return (
-        <Sheet
-          key={sheet.id}
-          visible
-          title={sheet.title}
-          closeLabel={t("common.close")}
-          onClose={onClose}
-        >
-          <Text variant="body" accessibilityRole="alert">
-            {sheet.message}
-          </Text>
-          <Button label={t("common.close")} onPress={onClose} />
-        </Sheet>
+        <SheetOpenRequest value={sheet.id}>
+          <Sheet visible title={sheet.title} closeLabel={t("common.close")} onClose={onClose}>
+            <Text variant="body" accessibilityRole="alert">
+              {sheet.message}
+            </Text>
+            <Button label={t("common.close")} onPress={onClose} />
+          </Sheet>
+        </SheetOpenRequest>
       );
   }
 }

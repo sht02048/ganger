@@ -62,7 +62,14 @@ function useSystemClose({
   return {
     closedBySystem: phase !== "none",
     startClose: () => setPhase("closing"),
-    finishClose: () => setPhase(closedAfter),
+    finishClose: () => {
+      if (phase !== "closing") {
+        setPhase(closedAfter);
+        return;
+      }
+      setPhase("none");
+      if (visible) onSystemClose();
+    },
   };
 }
 

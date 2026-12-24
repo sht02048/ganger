@@ -5,7 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { onIos, systemSheet } from "../testing/system-sheet";
-import { Sheet } from "./components";
+import { Button, Sheet } from "./components";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -19,6 +19,11 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
   vi.useRealTimers();
 });
+
+function Draft() {
+  const [draft, setDraft] = useState("");
+  return <Button label={`쓴 글: ${draft}`} onPress={() => setDraft("쓰던 답")} />;
+}
 
 function mountSheet({ refusesClose = false }: { refusesClose?: boolean } = {}) {
   const onClose = vi.fn<() => void>();
@@ -39,6 +44,7 @@ function mountSheet({ refusesClose = false }: { refusesClose?: boolean } = {}) {
         onDismiss={onDismiss}
       >
         {run}
+        <Draft />
       </Sheet>
     );
   }
@@ -64,7 +70,10 @@ function mountSheet({ refusesClose = false }: { refusesClose?: boolean } = {}) {
   return { onClose, onDismiss, choose: (run: string | null) => act(() => choose(run)) };
 }
 
-const shownText = () => document.body.querySelector('[data-testid="sheet"]')?.textContent ?? null;
+const shownText = () =>
+  systemSheet().presented
+    ? (document.body.querySelector('[data-testid="sheet"]')?.textContent ?? null)
+    : null;
 const waitLong = () =>
   act(() => {
     vi.advanceTimersByTime(60_000);
@@ -133,6 +142,21 @@ describe("시스템이 닫은 시트(GAN-169)", () => {
     expect(onDismiss).toHaveBeenCalledOnce();
     choose("첫 런");
     expect(shownText()).toContain("첫 런");
+  });
+
+  it("닫기를 거절당한 시트는 쓰던 내용을 지닌 채 다시 뜬다", () => {
+    const { onClose } = mountSheet({ refusesClose: true });
+    act(() => {
+      document.body
+        .querySelector('[data-testid="sheet"] [role="button"]')
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(shownText()).toContain("쓴 글: 쓰던 답");
+    act(() => systemSheet().startSystemClose());
+    expect(document.body.textContent).toContain("쓴 글: 쓰던 답");
+    act(() => systemSheet().finishDismiss());
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(shownText()).toContain("쓴 글: 쓰던 답");
   });
 
   it("앱이 닫으면 onDismiss만 부르고 닫힘은 알리지 않는다", () => {
