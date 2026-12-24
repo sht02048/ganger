@@ -74,7 +74,19 @@ export function assignabilityOf(
   return { kind: "ready", defaults };
 }
 
-function labelNamesOf(tracker: TrackerTicketsData): Map<string, string> {
+export type TrackerTicketsContent = Pick<
+  TrackerTicketsData,
+  "tickets" | "labels" | "errors" | "truncated"
+>;
+
+export const NO_TRACKER_TICKETS: TrackerTicketsContent = {
+  tickets: [],
+  labels: [],
+  errors: [],
+  truncated: [],
+};
+
+function labelNamesOf(tracker: TrackerTicketsContent): Map<string, string> {
   const names = new Map<string, string>();
   for (const project of tracker.labels) {
     if (!project.labels.ok) continue;
@@ -86,7 +98,10 @@ function labelNamesOf(tracker: TrackerTicketsData): Map<string, string> {
   return names;
 }
 
-export function mergeTicketsPage(runs: TicketRunsData, tracker: TrackerTicketsData): TicketsPage {
+export function mergeTicketsPage(
+  runs: TicketRunsData,
+  tracker: TrackerTicketsContent,
+): TicketsPage {
   const base = {
     workspace: runs.workspace,
     runners: runs.runners,

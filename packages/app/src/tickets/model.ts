@@ -196,6 +196,7 @@ export interface TrackerProjectLabels {
   connection: string;
   projectId: string;
   labels: Remote<TrackerLabel>;
+  past: boolean;
 }
 
 export interface TrackerTicketsData {
@@ -204,6 +205,8 @@ export interface TrackerTicketsData {
   labels: TrackerProjectLabels[];
   errors: TrackerLoadError[];
   truncated: TrackerTruncation[];
+  readAt: string | null;
+  refreshing: boolean;
 }
 
 export const ASSIGN_REJECT_REASONS = [

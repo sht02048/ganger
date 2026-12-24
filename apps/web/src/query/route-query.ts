@@ -92,6 +92,14 @@ export async function loadRouteQuery<
   return data;
 }
 
+export function startCachedRouteQuery<
+  TQueryFnData,
+  TError = DefaultError,
+  TQueryKey extends QueryKey = QueryKey,
+>(load: RouteQueryLoad, options: RouteQueryOptions<TQueryFnData, TError, TQueryKey>): void {
+  loadCachedRouteQuery(load, options).catch(() => undefined);
+}
+
 export async function loadCachedRouteQuery<
   TQueryFnData,
   TError = DefaultError,
