@@ -17,6 +17,7 @@ import {
   IssueList,
   IssueListFrame,
   IssueListHead,
+  IssueListSkeleton,
   IssueRow,
   IssueStateIcon,
   ProgressRing,
@@ -2160,6 +2161,12 @@ describe("IssueList(티켓 0171)", () => {
     expect(html).toContain('aria-current="true"');
     expect(html).toContain('aria-expanded="true"');
     expect(html).not.toMatch(/<button(?:(?!<\/button>)[\s\S])*<button/);
+  });
+
+  it("읽는 동안의 빈 행은 받은 수만큼 그리고 화면 읽기에 알리지 않는다(GAN-171)", () => {
+    const html = renderToString(<IssueListSkeleton rows={3} indented />);
+    expect(html.match(/data-issue-skeleton-row/g)).toHaveLength(3);
+    expect(html).toMatch(/^<div aria-hidden="true"/);
   });
 
   it("단계 없이 그린 묶음 본문은 움직임 표시가 없다(0175)", () => {

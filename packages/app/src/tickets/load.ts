@@ -46,7 +46,12 @@ import { remoteErrorOf } from "../settings/load.js";
 import type { Remote } from "../settings/model.js";
 import { resolveWorkspace } from "../shell/model.js";
 import type { WorkspaceChoice } from "../shell/model.js";
-import type { TrackerReads } from "../tracker-reads.js";
+import type {
+  ProjectTickets,
+  TrackerRead,
+  TrackerReadOptions,
+  TrackerReads,
+} from "../tracker-reads.js";
 import { mergeTicketsPage, ticketId } from "./merge.js";
 import type {
   TicketBlockersResult,
@@ -234,11 +239,20 @@ function runFacts(
 export async function loadTrackerTickets(
   context: TicketsContext,
   ws: string | undefined,
+  options: TrackerReadOptions = {},
 ): Promise<TrackerTicketsData> {
   const { db } = context;
   const workspace = workspaceOf(db, ws);
-  const empty = { workspace, tickets: [], labels: [], errors: [], truncated: [] };
-  if (workspace.kind !== "one") return empty;
+  if (workspace.kind !== "one")
+    return {
+      workspace,
+      tickets: [],
+      labels: [],
+      errors: [],
+      truncated: [],
+      readAt: null,
+      refreshing: false,
+    };
 
   const projects = listWorkspaceTrackerProjects(db, toWorkspaceId(workspace.workspace.id));
   const trackers = new Map<TrackerConnectionId, Tracker | null>();
@@ -246,7 +260,7 @@ export async function loadTrackerTickets(
     let tracker = trackers.get(connection);
     if (tracker === undefined) {
       const stored = getTrackerConnection(db, context.secretBox, connection);
-      tracker = stored === null ? null : readingTracker(context, stored);
+      tracker = stored === null ? null : createTracker(context, stored);
       trackers.set(connection, tracker);
     }
     return tracker;
@@ -255,6 +269,8 @@ export async function loadTrackerTickets(
   const errors: TrackerLoadError[] = [];
   const truncated: TrackerTruncation[] = [];
   const labels: TrackerProjectLabels[] = [];
+  const readTimes: Date[] = [];
+  let refreshing = false;
   const results = await Promise.all(
     projects.map(async (project) => {
       try {
@@ -263,15 +279,23 @@ export async function loadTrackerTickets(
           errors.push({ trackerProject: project.name, reason: "unknown-connection" });
           return [];
         }
-        const [{ tickets, more }, projectLabels] = await Promise.all([
-          readProjectTickets(tracker, project),
-          readProjectLabels(tracker, project),
+        const [ticketsRead, labelsRead] = await Promise.all([
+          readTickets(context, tracker, project, options),
+          readLabels(context, tracker, project, options),
         ]);
+        const { tickets, more } = ticketsRead.value;
+        readTimes.push(ticketsRead.readAt);
+        refreshing ||= ticketsRead.refreshing || labelsRead.refreshing;
+        if (ticketsRead.failure !== null)
+          errors.push({
+            trackerProject: project.name,
+            reason: loadErrorReason(ticketsRead.failure.error),
+          });
         if (more) truncated.push({ trackerProject: project.name, limit: tickets.length });
         labels.push({
           connection: project.connection,
           projectId: project.projectId,
-          labels: projectLabels,
+          labels: labelsRead.labels,
         });
         return tickets.map((ticket) => ({ project, ticket }));
       } catch (error) {
@@ -307,42 +331,77 @@ export async function loadTrackerTickets(
   labels.sort(
     (a, b) => a.connection.localeCompare(b.connection) || a.projectId.localeCompare(b.projectId),
   );
-  return { workspace, tickets, labels, errors, truncated };
+  return {
+    workspace,
+    tickets,
+    labels,
+    errors,
+    truncated,
+    readAt: oldestOf(readTimes)?.toISOString() ?? null,
+    refreshing,
+  };
 }
 
-async function readProjectLabels(
+function oldestOf(times: ReadonlyArray<Date>): Date | undefined {
+  return times.toSorted((a, b) => a.getTime() - b.getTime())[0];
+}
+
+function readTickets(
+  context: TicketsContext,
   tracker: Tracker,
   project: StoredWorkspaceTrackerProject,
-): Promise<Remote<TrackerLabel>> {
+  options: TrackerReadOptions,
+): Promise<TrackerRead<ProjectTickets>> {
+  const fetch = () => fetchProjectTickets(tracker, project);
+  return context.trackerReads === undefined
+    ? readUncached(fetch)
+    : context.trackerReads.projectTickets(context.db, project, fetch, options);
+}
+
+async function readLabels(
+  context: TicketsContext,
+  tracker: Tracker,
+  project: StoredWorkspaceTrackerProject,
+  options: TrackerReadOptions,
+): Promise<{ labels: Remote<TrackerLabel>; refreshing: boolean }> {
+  const fetch = () => tracker.listLabels(project.projectId);
   try {
-    const labels = await tracker.listLabels(project.projectId);
+    const { value, refreshing } =
+      context.trackerReads === undefined
+        ? await readUncached(fetch)
+        : await context.trackerReads.projectLabels(context.db, project, fetch, options);
     return {
-      ok: true,
-      items: labels
-        .map((label) => ({ id: label.id, name: label.name }))
-        .toSorted((a, b) => a.name.localeCompare(b.name)),
+      labels: {
+        ok: true,
+        items: value
+          .map((label) => ({ id: label.id, name: label.name }))
+          .toSorted((a, b) => a.name.localeCompare(b.name)),
+      },
+      refreshing,
     };
   } catch (error) {
-    return { ok: false, error: remoteErrorOf(error) };
+    return { labels: { ok: false, error: remoteErrorOf(error) }, refreshing: false };
   }
 }
 
-function readingTracker(context: TicketsContext, stored: StoredTrackerConnection): Tracker {
-  const tracker = context.registry.createTracker(stored.kind, {
+async function readUncached<T>(fetch: () => Promise<T>): Promise<TrackerRead<T>> {
+  const readAt = new Date();
+  return { value: await fetch(), readAt, refreshing: false, failure: null };
+}
+
+function createTracker(context: TicketsContext, stored: StoredTrackerConnection): Tracker {
+  return context.registry.createTracker(stored.kind, {
     config: stored.config,
     secrets: stored.secrets,
   });
-  return context.trackerReads === undefined
-    ? tracker
-    : context.trackerReads.wrap(context.db, stored.id, tracker);
 }
 
 export { ticketId };
 
-async function readProjectTickets(
+async function fetchProjectTickets(
   tracker: Tracker,
   project: StoredWorkspaceTrackerProject,
-): Promise<{ tickets: TrackerTicket[]; more: boolean }> {
+): Promise<ProjectTickets> {
   const tickets: TrackerTicket[] = [];
   let after: string | null = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {

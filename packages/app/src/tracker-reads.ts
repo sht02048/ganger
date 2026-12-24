@@ -1,6 +1,4 @@
 import type {
-  Page,
-  Paged,
   Tracker,
   TrackerConnectionId,
   TrackerLabel,
@@ -21,14 +19,28 @@ export interface TrackerReadTiming {
   maxAgeMs: number;
 }
 
+export interface TrackerRead<T> {
+  value: T;
+  readAt: Date;
+  refreshing: boolean;
+  failure: { error: unknown } | null;
+}
+
+interface Failure {
+  error: unknown;
+  failedAt: number;
+  generation: number;
+}
+
 interface Entry<T> {
   value: T;
   fetchedAt: number;
   generation: number;
+  failure: Failure | null;
 }
 
 interface Running<T> {
-  promise: Promise<T>;
+  promise: Promise<Entry<T>>;
   generation: number;
 }
 
@@ -41,64 +53,142 @@ class StaleWhileRevalidate<T> {
     this.#timing = timing;
   }
 
-  refresh(key: string, generation: number, fetch: () => Promise<T>): Promise<T> {
-    return this.#fetch(key, generation, fetch);
+  async refresh(key: string, generation: number, fetch: () => Promise<T>): Promise<T> {
+    return (await this.#fetch(key, generation, fetch)).value;
   }
 
-  read(key: string, generation: number, fetch: () => Promise<T>): Promise<T> {
+  async readCurrent(key: string, generation: number, fetch: () => Promise<T>): Promise<T> {
     const entry = this.#entries.get(key);
     if (entry !== undefined && entry.generation === generation) {
       const age = this.#timing.now() - entry.fetchedAt;
-      if (age < this.#timing.freshMs) return Promise.resolve(entry.value);
+      if (age < this.#timing.freshMs) return entry.value;
       if (age < this.#timing.maxAgeMs) {
-        this.#fetch(key, generation, fetch).catch(() => undefined);
-        return Promise.resolve(entry.value);
+        this.#fetchBehind(key, generation, fetch);
+        return entry.value;
       }
     }
-    return this.#fetch(key, generation, fetch);
+    return (await this.#fetch(key, generation, fetch)).value;
   }
 
-  #fetch(key: string, generation: number, fetch: () => Promise<T>): Promise<T> {
-    const running = this.#running.get(key);
-    if (running !== undefined && running.generation === generation) return running.promise;
-    const startedAt = this.#timing.now();
-    const promise = fetch()
-      .then((value) => {
-        this.#forgetOutdated(generation);
-        const current = this.#entries.get(key);
-        if (current === undefined || current.generation <= generation)
-          this.#entries.set(key, { value, fetchedAt: startedAt, generation });
-        return value;
-      })
-      .finally(() => {
-        if (this.#running.get(key)?.promise === promise) this.#running.delete(key);
-      });
-    this.#running.set(key, { promise, generation });
-    return promise;
+  async readPastFirst(
+    key: string,
+    generation: number,
+    fetch: () => Promise<T>,
+  ): Promise<TrackerRead<T>> {
+    const entry = this.#entries.get(key);
+    if (entry === undefined) return toRead(await this.#fetch(key, generation, fetch), false);
+    if (this.#isFresh(entry, generation) || this.#failedJustNow(entry, generation))
+      return toRead(entry, false);
+    if (!this.#running.has(key)) this.#fetchBehind(key, generation, fetch);
+    return toRead(entry, true);
+  }
+
+  async readNew(key: string, generation: number, fetch: () => Promise<T>): Promise<TrackerRead<T>> {
+    const entry = this.#entries.get(key);
+    if (entry !== undefined && this.#isFresh(entry, generation)) return toRead(entry, false);
+    try {
+      return toRead(await this.#fetch(key, generation, fetch), false);
+    } catch (error) {
+      const past = this.#entries.get(key);
+      if (past === undefined) throw error;
+      return toRead(past, false);
+    }
   }
 
   get size(): number {
     return this.#entries.size;
   }
 
-  #forgetOutdated(generation: number): void {
-    const now = this.#timing.now();
-    for (const [key, entry] of this.#entries) {
-      if (entry.generation < generation || now - entry.fetchedAt >= this.#timing.maxAgeMs)
-        this.#entries.delete(key);
-    }
+  #isFresh(entry: Entry<T>, generation: number): boolean {
+    return (
+      entry.generation === generation && this.#timing.now() - entry.fetchedAt < this.#timing.freshMs
+    );
+  }
+
+  #failedJustNow({ failure }: Entry<T>, generation: number): boolean {
+    return (
+      failure !== null &&
+      failure.generation === generation &&
+      this.#timing.now() - failure.failedAt < this.#timing.freshMs
+    );
+  }
+
+  #fetchBehind(key: string, generation: number, fetch: () => Promise<T>): void {
+    this.#fetch(key, generation, fetch).catch(() => undefined);
+  }
+
+  #fetch(key: string, generation: number, fetch: () => Promise<T>): Promise<Entry<T>> {
+    const running = this.#running.get(key);
+    if (running !== undefined && running.generation === generation) return running.promise;
+    const fetchedAt = this.#timing.now();
+    const promise = fetch()
+      .then(
+        (value) => {
+          const read: Entry<T> = { value, fetchedAt, generation, failure: null };
+          const current = this.#entries.get(key);
+          if (current === undefined || current.generation <= generation)
+            this.#entries.set(key, read);
+          return read;
+        },
+        (error: unknown) => {
+          const past = this.#entries.get(key);
+          if (past !== undefined && past.generation <= generation)
+            this.#entries.set(key, {
+              ...past,
+              failure: { error, failedAt: this.#timing.now(), generation },
+            });
+          throw error;
+        },
+      )
+      .finally(() => {
+        if (this.#running.get(key)?.promise === promise) this.#running.delete(key);
+      });
+    this.#running.set(key, { promise, generation });
+    return promise;
   }
 }
 
+function toRead<T>(entry: Entry<T>, refreshing: boolean): TrackerRead<T> {
+  return {
+    value: entry.value,
+    readAt: new Date(entry.fetchedAt),
+    refreshing,
+    failure: entry.failure === null ? null : { error: entry.failure.error },
+  };
+}
+
+export interface ProjectTickets {
+  tickets: ReadonlyArray<TrackerTicket>;
+  more: boolean;
+}
+
+export interface TrackerReadTarget {
+  connection: TrackerConnectionId;
+  projectId: TrackerProjectId;
+}
+
+export interface TrackerReadOptions {
+  needNew?: boolean;
+}
+
 interface ConnectionReads {
-  tickets: StaleWhileRevalidate<Paged<TrackerTicket>>;
+  tickets: StaleWhileRevalidate<ProjectTickets>;
   projects: StaleWhileRevalidate<ReadonlyArray<TrackerProject>>;
   labels: StaleWhileRevalidate<ReadonlyArray<TrackerLabel>>;
   states: StaleWhileRevalidate<ReadonlyArray<TrackerState>>;
 }
 
-const pageKey = (projectId: TrackerProjectId, page: Page | undefined): string =>
-  JSON.stringify([projectId, page?.first ?? null, page?.after ?? null]);
+function readWith<T>(
+  reads: StaleWhileRevalidate<T>,
+  key: string,
+  generation: number,
+  fetch: () => Promise<T>,
+  { needNew = false }: TrackerReadOptions,
+): Promise<TrackerRead<T>> {
+  return needNew
+    ? reads.readNew(key, generation, fetch)
+    : reads.readPastFirst(key, generation, fetch);
+}
 
 export class TrackerReads {
   readonly #connections = new Map<TrackerConnectionId, ConnectionReads>();
@@ -123,27 +213,54 @@ export class TrackerReads {
     const readProjects = (fetch: () => Promise<ReadonlyArray<TrackerProject>>) =>
       options.fresh === true
         ? reads.projects.refresh("", generation(), fetch)
-        : reads.projects.read("", generation(), fetch);
+        : reads.projects.readCurrent("", generation(), fetch);
     return {
       kind: tracker.kind,
       checkConnection: () => tracker.checkConnection(),
       verifyWebhook: (input) => tracker.verifyWebhook(input),
       getTicket: (key) => tracker.getTicket(key),
-      listProjectTickets: (projectId, page) =>
-        reads.tickets.read(pageKey(projectId, page), generation(), () =>
-          tracker.listProjectTickets(projectId, page),
-        ),
+      listProjectTickets: (projectId, page) => tracker.listProjectTickets(projectId, page),
       listLabeledTickets: (input) => tracker.listLabeledTickets(input),
       listComments: (key, page) => tracker.listComments(key, page),
       listProjects: () => readProjects(() => tracker.listProjects()),
       listLabels: (projectId) =>
-        reads.labels.read(projectId, generation(), () => tracker.listLabels(projectId)),
+        reads.labels.readCurrent(projectId, generation(), () => tracker.listLabels(projectId)),
       createLabel: (input) => tracker.createLabel(input),
       listStates: (projectId) =>
-        reads.states.read(projectId, generation(), () => tracker.listStates(projectId)),
+        reads.states.readCurrent(projectId, generation(), () => tracker.listStates(projectId)),
       setState: (key, stateId) => tracker.setState(key, stateId),
       addComment: (key, body) => tracker.addComment(key, body),
     };
+  }
+
+  projectTickets(
+    db: Database,
+    { connection, projectId }: TrackerReadTarget,
+    fetch: () => Promise<ProjectTickets>,
+    options: TrackerReadOptions = {},
+  ): Promise<TrackerRead<ProjectTickets>> {
+    return readWith(
+      this.#readsOf(connection).tickets,
+      projectId,
+      trackerReadGeneration(db, connection),
+      fetch,
+      options,
+    );
+  }
+
+  projectLabels(
+    db: Database,
+    { connection, projectId }: TrackerReadTarget,
+    fetch: () => Promise<ReadonlyArray<TrackerLabel>>,
+    options: TrackerReadOptions = {},
+  ): Promise<TrackerRead<ReadonlyArray<TrackerLabel>>> {
+    return readWith(
+      this.#readsOf(connection).labels,
+      projectId,
+      trackerReadGeneration(db, connection),
+      fetch,
+      options,
+    );
   }
 
   entryCount(): number {

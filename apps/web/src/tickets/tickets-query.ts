@@ -1,10 +1,11 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import type { TrackerTicketsData } from "@ganger/app/tickets/model";
-import { DB_STALE_TIME_MS } from "../query/query-client";
-import { getTicketRuns, getTrackerTickets } from "../server/functions";
+import { DB_STALE_TIME_MS, queryNotificationsDelivered } from "../query/query-client";
+import { getTicketRuns, getTrackerTickets, rereadTickets } from "../server/functions";
 
 export const TRACKER_STALE_TIME_MS = 5 * 60_000;
+export const TRACKER_REFRESH_POLL_MS = 1_000;
 export const TRACKER_KEY = ["tracker"] as const;
 export const TICKET_RUNS_KEY = ["tickets", "runs"] as const;
 
@@ -27,20 +28,45 @@ export function trackerStaleTime(data: TrackerTicketsData | undefined): number {
   return data !== undefined && data.errors.length > 0 ? DB_STALE_TIME_MS : TRACKER_STALE_TIME_MS;
 }
 
+export function pollWhileRefreshing(query: {
+  state: { data: Pick<TrackerTicketsData, "refreshing"> | undefined };
+}): number | false {
+  return query.state.data?.refreshing === true ? TRACKER_REFRESH_POLL_MS : false;
+}
+
+export function shareTrackerLabels(queryClient: QueryClient, data: TrackerTicketsData): void {
+  if (data.refreshing) return;
+  for (const project of data.labels) {
+    if (!project.labels.ok) continue;
+    queryClient.setQueryData(
+      trackerLabelsKey(project.connection, project.projectId),
+      project.labels,
+    );
+  }
+}
+
+export async function rereadTrackerTickets(
+  queryClient: QueryClient,
+  ws: string | undefined,
+): Promise<void> {
+  const data = await rereadTickets({ data: { ws } });
+  const { queryKey } = trackerTicketsQuery(queryClient, ws);
+  await queryClient.invalidateQueries({ queryKey: TRACKER_KEY, refetchType: "none" });
+  await queryClient.cancelQueries({ queryKey });
+  shareTrackerLabels(queryClient, data);
+  queryClient.setQueryData(queryKey, data);
+  await queryNotificationsDelivered();
+}
+
 export function trackerTicketsQuery(queryClient: QueryClient, ws: string | undefined) {
   return queryOptions({
     queryKey: [...TRACKER_KEY, "tickets", wsKey(ws)],
     queryFn: async () => {
       const data = await getTrackerTickets({ data: { ws } });
-      for (const project of data.labels) {
-        if (!project.labels.ok) continue;
-        queryClient.setQueryData(
-          trackerLabelsKey(project.connection, project.projectId),
-          project.labels,
-        );
-      }
+      shareTrackerLabels(queryClient, data);
       return data;
     },
     staleTime: (query) => trackerStaleTime(query.state.data),
+    refetchInterval: pollWhileRefreshing,
   });
 }

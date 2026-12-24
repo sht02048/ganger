@@ -204,6 +204,8 @@ export interface TrackerTicketsData {
   labels: TrackerProjectLabels[];
   errors: TrackerLoadError[];
   truncated: TrackerTruncation[];
+  readAt: string | null;
+  refreshing: boolean;
 }
 
 export const ASSIGN_REJECT_REASONS = [

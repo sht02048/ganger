@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { toAgentRef, toWorktreeRef } from "@ganger/core";
 import type { RunId } from "@ganger/core";
-import { changeRunState, markAllTrackersChanged } from "@ganger/db";
+import { changeRunState } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
@@ -143,11 +143,17 @@ describe("원격에서 화면 옮기기(브라우저, 0122)", () => {
     expect(await seen()).toBe(false);
   });
 
-  it("트래커를 기다리는 늦은 이동은 본문 맨 위에 진행 표시와 상태 문장을 두고, 누른 레일 항목에 바로 여는 중 표시를 두며, 레일 현재 표시는 본문과 함께 바뀌고, 끝나면 걷는다(GAN-125 E10, GAN-146 S8)", async (context) => {
+  it("늦은 이동은 본문 맨 위에 진행 표시와 상태 문장을 두고, 누른 레일 항목에 바로 여는 중 표시를 두며, 레일 현재 표시는 본문과 함께 바뀌고, 끝나면 걷는다(GAN-125 E10, GAN-146 S8)", async (context) => {
     const page = await newPage(context);
     await open(page, "/runs", "runs");
     await page.mouse.move(0, 0);
-    markAllTrackersChanged(world.db);
+    await page.route(
+      (url) => url.pathname.startsWith("/_serverFn/") && serverFnName(url.href) === "getTicketRuns",
+      async (route) => {
+        await page.waitForTimeout(TRACKER_DELAY_MS);
+        await route.continue();
+      },
+    );
     await page.evaluate(() => {
       const marks: { clickedAt: number | null; openingAt: number | null } = {
         clickedAt: null,

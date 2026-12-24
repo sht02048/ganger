@@ -32,6 +32,8 @@ export const colors = stylex.defineVars({
   meterFill: "oklch(0.62 0 0)",
   meterTrack: "oklch(0.27 0 0)",
 
+  skeleton: "oklch(0.21 0 0)",
+
   qrForeground: "oklch(0.14 0 0)",
   qrBackground: "oklch(0.97 0 0)",
 

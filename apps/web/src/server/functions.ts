@@ -218,19 +218,25 @@ export const getTicketBlockers = createServerFn({ method: "GET" })
     ),
   );
 
+function trackerTicketsContext() {
+  return {
+    db: getDatabase(),
+    secretBox: getSecretBox(),
+    registry: getAdapterRegistry(),
+    trackerReads: getTrackerReads(),
+  };
+}
+
 export const getTrackerTickets = createServerFn({ method: "GET" })
   .validator(z.object({ ws: z.string().optional() }))
-  .handler(({ data }) =>
-    loadTrackerTickets(
-      {
-        db: getDatabase(),
-        secretBox: getSecretBox(),
-        registry: getAdapterRegistry(),
-        trackerReads: getTrackerReads(),
-      },
-      data.ws,
-    ),
-  );
+  .handler(({ data }) => loadTrackerTickets(trackerTicketsContext(), data.ws));
+
+export const rereadTickets = createServerFn({ method: "POST" })
+  .validator(z.object({ ws: z.string().optional() }))
+  .handler(({ data }) => {
+    markAllTrackersChanged(getDatabase());
+    return loadTrackerTickets(trackerTicketsContext(), data.ws, { needNew: true });
+  });
 
 export const rereadTrackers = createServerFn({ method: "POST" }).handler(() => {
   markAllTrackersChanged(getDatabase());

@@ -1,4 +1,5 @@
 import {
+  toLabelId,
   toTicketKey,
   toTrackerConnectionId,
   toTrackerKind,
@@ -16,23 +17,35 @@ import {
 } from "@ganger/db";
 import { describe, expect, it } from "vitest";
 import { TRACKER_READ_FRESH_MS, TRACKER_READ_MAX_AGE_MS, TrackerReads } from "./tracker-reads.js";
+import type { TrackerReadOptions } from "./tracker-reads.js";
 
 const connection = toTrackerConnectionId("conn-acme");
 const project = toTrackerProjectId("tp-web");
 
 class CountingTracker extends FakeTracker {
   ticketReads = 0;
-  release: (() => void) | null = null;
+  failure: Error | null = null;
+  #held: Promise<void> | null = null;
+  #release: () => void = () => undefined;
+
+  hold(): void {
+    this.#held = new Promise((resolve) => {
+      this.#release = resolve;
+    });
+  }
+
+  release(): void {
+    this.#release();
+    this.#held = null;
+  }
 
   override async listProjectTickets(
     projectId: TrackerProjectId,
     page?: Page,
   ): Promise<Paged<TrackerTicket>> {
     this.ticketReads += 1;
-    if (this.release === null) return super.listProjectTickets(projectId, page);
-    await new Promise<void>((resolve) => {
-      this.release = resolve;
-    });
+    if (this.failure !== null) throw this.failure;
+    if (this.#held !== null) await this.#held;
     return super.listProjectTickets(projectId, page);
   }
 }
@@ -64,11 +77,22 @@ function setup() {
   let clock = 0;
   const reads = new TrackerReads({ now: () => clock });
   const cached = reads.wrap(db, connection, tracker);
-  const stateName = async () =>
-    (await cached.listProjectTickets(project)).items[0]?.state.name ?? null;
+  const read = async (options: TrackerReadOptions = {}) => {
+    const { value, ...facts } = await reads.projectTickets(
+      db,
+      { connection, projectId: project },
+      async () => ({ tickets: (await tracker.listProjectTickets(project)).items, more: false }),
+      options,
+    );
+    return { ...facts, state: value.tickets[0]?.state.name ?? null };
+  };
+  const stateName = async () => (await read()).state;
   return {
     db,
     tracker,
+    reads,
+    cached,
+    read,
     stateName,
     advance: (ms: number) => {
       clock += ms;
@@ -101,38 +125,125 @@ describe("트래커 읽기 담아 두기(0122)", () => {
     expect(await stateName()).toBe("Done");
   });
 
-  it(`담은 지 ${TRACKER_READ_MAX_AGE_MS / 60_000}분이 지난 값은 주지 않고 트래커를 기다린다`, async () => {
-    const { tracker, stateName, advance } = setup();
-    await stateName();
+  it("최대 나이가 지난 값도 트래커를 기다리지 않고 바로 주고 트래커를 한 번 불러, 다음 읽기에 새 값을 준다(GAN-171 A1)", async () => {
+    const { tracker, read, advance } = setup();
+    await read();
     setState(tracker, "Done");
-    advance(TRACKER_READ_MAX_AGE_MS);
+    advance(TRACKER_READ_MAX_AGE_MS * 12);
+    tracker.hold();
 
-    expect(await stateName()).toBe("Done");
-  });
+    const past = await read();
+    expect(past).toEqual({
+      state: "Todo",
+      readAt: new Date(0),
+      refreshing: true,
+      failure: null,
+    });
+    expect((await read()).refreshing).toBe(true);
+    expect(tracker.ticketReads).toBe(2);
 
-  it("연결이 바뀌었다고 표시되면(webhook·할당·라벨 만들기·다시 읽기) 새것이어도 트래커를 기다린다", async () => {
-    const { db, tracker, stateName } = setup();
-    await stateName();
-    setState(tracker, "Done");
-    markTrackerChanged(db, connection);
-
-    expect(await stateName()).toBe("Done");
+    tracker.release();
+    await settle();
+    expect(await read()).toEqual({
+      state: "Done",
+      readAt: new Date(TRACKER_READ_MAX_AGE_MS * 12),
+      refreshing: false,
+      failure: null,
+    });
     expect(tracker.ticketReads).toBe(2);
   });
 
-  it("읽는 동안 바뀌었다고 표시되면 그 결과를 다음 읽기에 쓰지 않는다", async () => {
-    const { db, tracker, stateName } = setup();
-    tracker.release = () => undefined;
-    const reading = stateName();
+  it("세대가 바뀐 값은 새것이어도 지난 값으로 바로 주고 트래커를 한 번 부른다(GAN-171 A2)", async () => {
+    const { db, tracker, read } = setup();
+    await read();
+    setState(tracker, "Done");
+    markTrackerChanged(db, connection);
+
+    expect(await read()).toMatchObject({ state: "Todo", refreshing: true });
+    expect(tracker.ticketReads).toBe(2);
+    await settle();
+    expect(await read()).toMatchObject({ state: "Done", refreshing: false });
+  });
+
+  it("새 값이 필요한 읽기는 세대가 바뀐 값을 쓰지 않고 트래커를 기다린다(GAN-171 A3)", async () => {
+    const { db, tracker, read } = setup();
+    await read();
+    setState(tracker, "Done");
+    markTrackerChanged(db, connection);
+
+    expect(await read({ needNew: true })).toMatchObject({ state: "Done", refreshing: false });
+    expect(tracker.ticketReads).toBe(2);
+  });
+
+  it("뒤 읽기가 실패해도 담아 둔 값을 지우지 않고 실패를 함께 주며, 곧바로 다시 부르지 않는다(GAN-171 A4)", async () => {
+    const { db, tracker, read, advance } = setup();
+    await read();
+    markTrackerChanged(db, connection);
+    const error = new Error("network");
+    tracker.failure = error;
+    await read();
+    await settle();
+
+    expect(await read()).toEqual({
+      state: "Todo",
+      readAt: new Date(0),
+      refreshing: false,
+      failure: { error },
+    });
+    expect(tracker.ticketReads).toBe(2);
+
+    tracker.failure = null;
+    setState(tracker, "Done");
+    advance(TRACKER_READ_FRESH_MS);
+    expect(await read()).toMatchObject({ state: "Todo", refreshing: true });
+    await settle();
+    expect(await read()).toMatchObject({ state: "Done", refreshing: false, failure: null });
+  });
+
+  it("새 값이 필요한 읽기가 실패하면 담아 둔 값과 실패를 주고, 담아 둔 값이 없으면 실패한다", async () => {
+    const { db, tracker, read } = setup();
+    const error = new Error("network");
+    tracker.failure = error;
+    await expect(read({ needNew: true })).rejects.toBe(error);
+
+    tracker.failure = null;
+    await read();
+    markTrackerChanged(db, connection);
+    tracker.failure = error;
+    expect(await read({ needNew: true })).toMatchObject({ state: "Todo", failure: { error } });
+  });
+
+  it("뒤에서 읽는 동안 세대가 또 바뀌면 트래커를 겹쳐 부르지 않고, 끝난 뒤 다음 읽기가 다시 부른다", async () => {
+    const { db, tracker, read } = setup();
+    await read();
+    markTrackerChanged(db, connection);
+    tracker.hold();
+    await read();
+    markTrackerChanged(db, connection);
+    expect((await read()).refreshing).toBe(true);
+    expect(tracker.ticketReads).toBe(2);
+
+    tracker.release();
     await settle();
     setState(tracker, "Done");
-    markTrackerChanged(db, connection);
-    tracker.release();
-    await reading;
+    expect(await read()).toMatchObject({ state: "Todo", refreshing: true });
+    await settle();
+    expect(await read()).toMatchObject({ state: "Done", refreshing: false });
+    expect(tracker.ticketReads).toBe(3);
+  });
 
-    tracker.release = null;
-    expect(await stateName()).toBe("Done");
-    expect(tracker.ticketReads).toBe(2);
+  it("나이를 보이지 않는 Settings 읽기는 최대 나이가 지났거나 세대가 바뀐 값을 쓰지 않고 트래커를 기다린다", async () => {
+    const { db, tracker, cached, advance } = setup();
+    const labelNames = async () => (await cached.listLabels(project)).map((label) => label.name);
+    expect(await labelNames()).toEqual([]);
+
+    tracker.labels.set(project, [{ id: toLabelId("l-1"), name: "one" }]);
+    markTrackerChanged(db, connection);
+    expect(await labelNames()).toEqual(["one"]);
+
+    tracker.labels.set(project, [{ id: toLabelId("l-2"), name: "two" }]);
+    advance(TRACKER_READ_MAX_AGE_MS);
+    expect(await labelNames()).toEqual(["two"]);
   });
 
   it("같은 읽기가 겹치면 트래커를 한 번만 부르고, 실패는 담아 두지 않는다", async () => {
@@ -153,22 +264,14 @@ describe("트래커 읽기 담아 두기(0122)", () => {
     await expect(cached.listStates(project)).resolves.toEqual([]);
   });
 
-  it("새로 담을 때 세대가 지났거나 최대 시간을 넘긴 항목은 지워, 쪽 커서가 바뀌어도 쌓이지 않는다", async () => {
-    const { db, tracker } = setup();
-    let clock = 0;
-    const reads = new TrackerReads({ now: () => clock });
-    const cached = reads.wrap(db, connection, tracker);
-    await cached.listProjectTickets(project, { first: 1, after: "cursor-a" });
-    await cached.listProjectTickets(project, { first: 1, after: "cursor-b" });
-    expect(reads.entryCount()).toBe(2);
-
-    clock += TRACKER_READ_MAX_AGE_MS;
-    await cached.listProjectTickets(project, { first: 1, after: "cursor-c" });
+  it("세대가 바뀌고 시간이 지나 다시 읽어도 트래커 프로젝트마다 값 하나만 담는다", async () => {
+    const { db, reads, read, advance } = setup();
+    for (let round = 0; round < 3; round += 1) {
+      await read();
+      await settle();
+      markTrackerChanged(db, connection);
+      advance(TRACKER_READ_MAX_AGE_MS);
+    }
     expect(reads.entryCount()).toBe(1);
-
-    markTrackerChanged(db, connection);
-    await cached.listStates(project);
-    await cached.listProjectTickets(project, { first: 1, after: "cursor-d" });
-    expect(reads.entryCount()).toBe(2);
   });
 });
