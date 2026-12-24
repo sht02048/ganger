@@ -22,7 +22,7 @@ import type {
   TextInputProps,
   ViewProps,
 } from "react-native";
-import { GlassContainer, GlassView } from "expo-glass-effect";
+import { GlassView } from "expo-glass-effect";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BlockerChipState } from "@ganger/core/blockers";
@@ -46,6 +46,8 @@ import type { InputKindIconName } from "./icons";
 import type { CheckMark } from "./icons";
 import type { IconName } from "./icons";
 import { useKeyboardVisible } from "./keyboard";
+import { SystemMenu } from "./system-menu";
+import type { MenuItem } from "./menu-item";
 import { SystemSheet } from "./system-sheet";
 import { Text, toneColorOf } from "./text";
 import type { TextTone } from "./text";
@@ -59,6 +61,7 @@ import {
   maxFontScale,
   motion,
   radius,
+  screen,
   size,
   space,
   topChrome,
@@ -700,14 +703,14 @@ export function NoticeBand({
 
 export function BackButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Glass testID="back-button" style={styles.backButton}>
+    <Glass testID="back-button" style={styles.glassCircle}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
         onPress={onPress}
-        style={({ pressed }) => [styles.backButtonPress, pressed ? styles.pressed : null]}
+        style={({ pressed }) => [styles.glassCirclePress, pressed ? styles.pressed : null]}
       >
-        <BackIcon color={colors.textSecondary} iconSize={size.backIcon} />
+        <BackIcon color={colors.textPrimary} iconSize={size.backIcon} />
       </Pressable>
     </Glass>
   );
@@ -881,34 +884,90 @@ export function LinkButton({
   );
 }
 
-export function IconButton({
-  icon,
+export function MenuButton({
   accessibilityLabel,
+  title,
+  closeLabel,
   problemDot = false,
-  todoCount = 0,
-  onPress,
+  items,
 }: {
-  icon: IconName;
   accessibilityLabel: string;
+  title: string;
+  closeLabel: string;
   problemDot?: boolean;
-  todoCount?: number;
-  onPress: () => void;
+  items: ReadonlyArray<MenuItem>;
 }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
-      style={({ pressed }) => [styles.iconButton, pressed ? styles.pressed : null]}
-    >
-      <NamedIcon name={icon} color={colors.textSecondary} iconSize={size.iconButtonIcon} />
+  const face = (
+    <>
+      <NamedIcon name="more" color={colors.textPrimary} iconSize={size.iconButtonIcon} />
       {problemDot ? <View testID="problem-dot" style={styles.problemDot} /> : null}
-      {todoCount === 0 ? null : (
-        <View aria-hidden style={styles.iconButtonBadge}>
-          <TodoBadge count={todoCount} label={accessibilityLabel} />
-        </View>
+    </>
+  );
+  return (
+    <Glass testID="menu-button" style={styles.glassCircle}>
+      {Platform.OS === "ios" ? (
+        <SystemMenu accessibilityLabel={accessibilityLabel} items={items}>
+          <View style={styles.menuFace}>{face}</View>
+        </SystemMenu>
+      ) : (
+        <SheetMenu
+          accessibilityLabel={accessibilityLabel}
+          title={title}
+          closeLabel={closeLabel}
+          items={items}
+        >
+          {face}
+        </SheetMenu>
       )}
-    </Pressable>
+    </Glass>
+  );
+}
+
+function SheetMenu({
+  accessibilityLabel,
+  title,
+  closeLabel,
+  items,
+  children,
+}: {
+  accessibilityLabel: string;
+  title: string;
+  closeLabel: string;
+  items: ReadonlyArray<MenuItem>;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        onPress={() => setOpen(true)}
+        style={({ pressed }) => [styles.glassCirclePress, pressed ? styles.pressed : null]}
+      >
+        {children}
+      </Pressable>
+      <Sheet visible={open} title={title} closeLabel={closeLabel} onClose={() => setOpen(false)}>
+        {items.map((item) => (
+          <PressableRow
+            key={item.label}
+            accessibilityLabel={item.accessibilityLabel}
+            onPress={() => {
+              setOpen(false);
+              item.onPress();
+            }}
+          >
+            <NamedIcon
+              name={item.icon}
+              color={colors.textSecondary}
+              iconSize={size.iconButtonIcon}
+            />
+            <Text variant="title">{item.label}</Text>
+            {item.problemDot ? <View testID="problem-dot" style={styles.menuItemDot} /> : null}
+          </PressableRow>
+        ))}
+      </Sheet>
+    </>
   );
 }
 
@@ -922,19 +981,19 @@ export function PickerButton({
   onPress: () => void;
 }) {
   return (
-    <Glass testID="picker-capsule" style={styles.pickerCapsule}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-        onPress={onPress}
-        style={({ pressed }) => [styles.pickerButton, pressed ? styles.pressed : null]}
-      >
-        <Text variant="title" weight="semibold" numberOfLines={1}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({ pressed }) => [styles.pickerButton, pressed ? styles.pressed : null]}
+    >
+      <View style={styles.pickerLabel}>
+        <Text variant="meta" tone="secondary" weight="medium" numberOfLines={1}>
           {label}
         </Text>
-        <ExpandIcon color={colors.textSecondary} iconSize={size.chevron} />
-      </Pressable>
-    </Glass>
+      </View>
+      <ExpandIcon color={colors.textSecondary} iconSize={size.chevron} />
+    </Pressable>
   );
 }
 
@@ -1014,39 +1073,25 @@ export function Glass({ style, children, ...rest }: ViewProps) {
   );
 }
 
-export function GlassGroup({ children, ...rest }: ViewProps) {
-  const material = useChromeMaterial();
-  if (material === "glass") {
-    return (
-      <GlassContainer spacing={space.s2} {...rest}>
-        {children}
-      </GlassContainer>
-    );
-  }
-  return <View {...rest}>{children}</View>;
-}
-
-export function IconButtonGroup({ testID, children }: { testID?: string; children: ReactNode }) {
+export function TopEdgeFade({ scrollY }: { scrollY: Animated.Value }) {
+  const opacity = scrollY.interpolate({
+    inputRange: [0, topChrome.fadeDistance],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
   return (
-    <GlassGroup {...(testID === undefined ? {} : { testID })}>
-      <Glass style={styles.iconButtonGroup}>{children}</Glass>
-    </GlassGroup>
+    <Animated.View testID="top-edge-fade" style={[styles.topEdgeFade, { opacity }]}>
+      <LinearGradient colors={glass.edgeFade} style={styles.edgeFadeFill} />
+    </Animated.View>
   );
 }
 
-export function TopEdgeFade({ height }: { height: number }) {
+export function BottomEdgeFade() {
   return (
-    <LinearGradient
-      testID="top-edge-fade"
-      colors={glass.edgeFade}
-      style={[styles.topEdgeFade, { height: height + topChrome.fadeExtent }]}
-    />
+    <View testID="bottom-edge-fade" style={styles.bottomEdgeFade}>
+      <LinearGradient colors={glass.bottomEdgeFade} style={styles.edgeFadeFill} />
+    </View>
   );
-}
-
-export function useFloatingBarInset(): { paddingBottom: number } {
-  const insets = useContext(SafeAreaInsetsContext);
-  return { paddingBottom: floatingBar.height + floatingBar.float + (insets?.bottom ?? 0) };
 }
 
 export function TabBar<Value extends string>({
@@ -1060,7 +1105,6 @@ export function TabBar<Value extends string>({
   value: Value;
   onChange: (next: Value) => void;
 }) {
-  const insets = useSafeAreaInsets();
   const material = useChromeMaterial();
   const lens = material === "glass" ? glass.glassLens : glass.solidLens;
   return (
@@ -1068,7 +1112,7 @@ export function TabBar<Value extends string>({
       testID="tab-bar"
       accessibilityRole="tablist"
       accessibilityLabel={label}
-      style={[styles.tabBar, { bottom: insets.bottom + floatingBar.float }]}
+      style={styles.tabBar}
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -2088,19 +2132,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: space.s3,
-    paddingHorizontal: space.s4,
+    paddingHorizontal: screen.margin,
     paddingVertical: space.s2,
     backgroundColor: colors.problemSoft,
   },
   bandText: { flex: 1 },
   buttonCompact: { paddingHorizontal: space.s3 },
   buttonLarge: { minHeight: size.primaryAction, gap: space.s2 },
-  backButton: {
+  glassCircle: {
     width: size.touchTarget,
     height: size.touchTarget,
     borderRadius: radius.full,
   },
-  backButtonPress: {
+  glassCirclePress: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -2278,17 +2322,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   stepText: { flex: 1 },
-  iconButton: {
+  menuFace: {
     width: size.touchTarget,
     height: size.touchTarget,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: radius.button,
   },
-  iconButtonBadge: {
-    position: "absolute",
-    top: (size.touchTarget - size.iconButtonIcon) / 2 - space.s1,
-    left: (size.touchTarget + size.iconButtonIcon) / 2 - space.s2,
+  menuItemDot: {
+    width: size.issueDot,
+    height: size.issueDot,
+    borderRadius: radius.full,
+    backgroundColor: colors.problem,
   },
   problemDot: {
     position: "absolute",
@@ -2299,18 +2343,14 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: colors.problem,
   },
-  pickerCapsule: {
-    flexShrink: 1,
-    borderRadius: radius.full,
-  },
   pickerButton: {
     minHeight: size.touchTarget,
     flexDirection: "row",
     alignItems: "center",
-    gap: space.px6,
-    paddingHorizontal: space.s4,
+    gap: space.s1,
     flexShrink: 1,
   },
+  pickerLabel: { flexShrink: 1 },
   choiceChips: { flexDirection: "row", flexWrap: "wrap", gap: space.s2 },
   choiceChip: {
     minHeight: size.choiceChip,
@@ -2321,15 +2361,25 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   choiceChipSelected: { backgroundColor: colors.bgSelected, borderColor: colors.bgSelected },
-  iconButtonGroup: { flexDirection: "row", borderRadius: radius.full },
   topEdgeFade: {
     position: "absolute",
     zIndex: 1,
     top: 0,
     left: 0,
     right: 0,
+    height: topChrome.fadeHeight,
     pointerEvents: "none",
   },
+  bottomEdgeFade: {
+    position: "absolute",
+    zIndex: 1,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: floatingBar.fadeHeight,
+    pointerEvents: "none",
+  },
+  edgeFadeFill: { flex: 1 },
   glassSolid: {
     backgroundColor: glass.solidFace,
     borderWidth: StyleSheet.hairlineWidth,
@@ -2337,8 +2387,10 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     position: "absolute",
-    left: floatingBar.sideMargin,
-    right: floatingBar.sideMargin,
+    zIndex: 2,
+    left: screen.margin,
+    right: screen.margin,
+    bottom: screen.margin,
     height: floatingBar.height,
     flexDirection: "row",
     padding: floatingBar.inset,

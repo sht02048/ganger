@@ -39,24 +39,20 @@
     "unknown": "알 수 없는 상태"
   },
   "dashboard": {
-    "title": "Dashboard",
     "allWorkspaces": "모든 Workspace",
     "chooseWorkspace": "Workspace 고르기",
     "workspaceButton": "Workspace 고르기, {name}",
     "columnWithTodo": "{column}, 처리할 일 {count}개",
-    "notifications": "알림",
-    "notificationsWithTodo": "알림, 처리할 일 {count}개",
     "runners": "Runners",
     "runnersWithIssues": "Runners, 문제 러너 {count}대",
     "settings": "설정",
     "tabBar": "런 상태",
-    "count": "{count}개",
-    "countWithTodo": "{count}개 · 처리할 일 {todo}개",
     "filter": {
       "label": "보일 카드",
-      "all": "전체",
+      "all": "전체 {count}",
       "todo": "처리할 일만 {count}",
-      "todoLabel": "처리할 일만, {count}개"
+      "todoLabel": "처리할 일만, {count}개",
+      "allLabel": "전체, {count}개"
     },
     "todoCount": "처리할 일 {count}개",
     "humanCheckGroup": "확인해 주세요",
@@ -75,7 +71,8 @@
     "column": {
       "queued": "Queued",
       "running": "Running",
-      "done": "Done"
+      "done": "Done",
+      "notifications": "알림"
     },
     "columnEmpty": {
       "queued": "Queued 런이 없어요",
@@ -84,7 +81,10 @@
       "todo": "처리할 일이 없어요"
     },
     "empty": "에이전트가 묻거나 멈추면 알려 줄게요.",
-    "settledLimit": "최근 {count}개만 보여요"
+    "settledLimit": "최근 {count}개만 보여요",
+    "more": "더 보기",
+    "moreWithIssues": "더 보기, 문제 러너 {count}대",
+    "tabBarWithNotifications": "런 상태와 알림"
   },
   "card": {
     "cancelling": "취소 중",
@@ -212,7 +212,6 @@
     "usageListSeparator": ", "
   },
   "notifications": {
-    "title": "알림",
     "todo": "처리할 일 {count}",
     "runners": "러너",
     "history": "지난 알림 · {days}일",

@@ -1,30 +1,31 @@
+import type { AppDashboard } from "@ganger/api";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentRef, ReactNode } from "react";
-import { AccessibilityInfo, ScrollView, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Animated, Platform, StyleSheet, View } from "react-native";
+import type { ScrollView } from "react-native";
 
 import { useReduceMotion } from "../design/accessibility";
 import { RestingMascot } from "../design/brand";
 import {
+  BottomEdgeFade,
   BusyText,
   Button,
   Chip,
   ChoiceChips,
-  IconButton,
-  IconButtonGroup,
+  MenuButton,
   PickerButton,
   RadioRow,
   Sheet,
   TabBar,
   TopEdgeFade,
-  useBottomInset,
-  useFloatingBarInset,
   usePullRefresh,
 } from "../design/components";
 import type { IconName } from "../design/icons";
 import { Text } from "../design/text";
-import { space, topChrome } from "../design/tokens";
+import { floatingBar, maxFontScale, screen, size, space, topChrome } from "../design/tokens";
 import { dashboardSummary } from "../format";
 import { t } from "../i18n";
+import { NotificationsPanel } from "../notifications/notifications-panel";
 import { demoRunPort } from "../runs/run-port";
 import type { RunPort } from "../runs/run-port";
 import { RunSheets, outcomeMessage } from "../runs/run-sheets";
@@ -47,17 +48,20 @@ import type { RunCardAction } from "./run-card";
 
 const COLUMNS: ReadonlyArray<ColumnKey> = ["queued", "running", "done"];
 
-const COLUMN_ICONS: Record<ColumnKey, IconName> = {
+export type DashboardTab = ColumnKey | "notifications";
+
+const TAB_ICONS: Record<DashboardTab, IconName> = {
   queued: "queued",
   running: "running",
   done: "done",
+  notifications: "notifications",
 };
 
 type CardFilter = "all" | "todo";
 
 export interface DashboardView {
   workspaceId: string;
-  column: ColumnKey | null;
+  column: DashboardTab | null;
   todoOnly: boolean;
 }
 
@@ -67,12 +71,14 @@ export const INITIAL_DASHBOARD_VIEW: DashboardView = {
   todoOnly: false,
 };
 
-function countLine(board: Board, column: ColumnKey): string {
-  const todo = columnTodoCount(board, column);
-  const count = todo + columnRestCount(board, column);
-  return todo === 0
-    ? t("dashboard.count", { count })
-    : t("dashboard.countWithTodo", { count, todo });
+function columnCount(board: Board, column: ColumnKey): number {
+  return columnTodoCount(board, column) + columnRestCount(board, column);
+}
+
+function tabLabel(label: string, todoCount: number): string {
+  return todoCount === 0
+    ? label
+    : t("dashboard.columnWithTodo", { column: label, count: todoCount });
 }
 
 type RunActionHandler = (run: DashboardRun, action: RunCardAction) => void;
@@ -228,13 +234,19 @@ function ColumnBody({
   }
 }
 
+function runIn(dashboard: AppDashboard | null, runId: string): DashboardRun | null {
+  if (dashboard === null) return null;
+  return runsOf(dashboard).find((run) => run.id === runId) ?? null;
+}
+
 export function DashboardScreen({
   snapshot,
   view,
   onViewChange,
   onOpenRunners,
   onOpenSettings,
-  onOpenNotifications = () => undefined,
+  findRun,
+  now = Date.now,
   band = null,
   actionsDisabled = false,
   port = demoRunPort,
@@ -251,7 +263,8 @@ export function DashboardScreen({
   onViewChange: (next: DashboardView) => void;
   onOpenRunners: () => void;
   onOpenSettings: () => void;
-  onOpenNotifications?: () => void;
+  findRun?: (runId: string) => DashboardRun | null;
+  now?: () => number;
   band?: ReactNode;
   actionsDisabled?: boolean;
   port?: RunPort;
@@ -312,18 +325,26 @@ export function DashboardScreen({
   const { workspaceId } = view;
   const dashboard = useMemo(() => snapshot.dashboardFor(workspaceId), [snapshot, workspaceId]);
   const board = useMemo(() => (dashboard === null ? null : buildBoard(dashboard)), [dashboard]);
-  const column = view.column ?? (board === null ? "running" : firstColumn(board));
-  const todoOnly = view.todoOnly && column !== "queued";
+  const notifications = snapshot.notifications?.supported === true ? snapshot.notifications : null;
+  const showsNotifications = snapshot.notifications?.supported !== false;
+  const chosenTab = view.column === "notifications" && !showsNotifications ? null : view.column;
+  const tab: DashboardTab = chosenTab ?? (board === null ? "running" : firstColumn(board));
+  const todoOnly = view.todoOnly && tab !== "queued";
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const reduceMotion = useReduceMotion();
-  const chooseColumn = (next: ColumnKey) => {
-    scroll.current?.scrollTo({ y: 0, animated: next === column && !reduceMotion });
-    if (next !== column) onViewChange({ ...view, column: next });
+  const [scrollY] = useState(() => new Animated.Value(0));
+  const [trackScroll] = useState(() =>
+    Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+      useNativeDriver: Platform.OS !== "web",
+    }),
+  );
+  const chooseTab = (next: DashboardTab) => {
+    scroll.current?.scrollTo({ y: 0, animated: next === tab && !reduceMotion });
+    if (next !== tab) onViewChange({ ...view, column: next });
   };
   const issues = dashboard?.summary.runnerIssues ?? 0;
-  const notifications = snapshot.notifications ?? null;
   const openingColumn =
-    view.column === null && dashboard !== null && board !== null && !hasNoRuns(dashboard)
+    chosenTab === null && dashboard !== null && board !== null && !hasNoRuns(dashboard)
       ? firstColumn(board)
       : null;
   useEffect(() => {
@@ -361,168 +382,176 @@ export function DashboardScreen({
     setPicking(false);
   };
 
-  const showBoard = dashboard !== null && board !== null && !hasNoRuns(dashboard);
-  const bottomInset = useBottomInset();
-  const floatingBarInset = useFloatingBarInset();
-  const [headerHeight, setHeaderHeight] = useState<number>(topChrome.height);
-  const refreshControl = usePullRefresh(onRefresh, headerHeight);
+  const refreshControl = usePullRefresh(onRefresh, topChrome.contentTop);
+  const tabs: ReadonlyArray<DashboardTab> = showsNotifications
+    ? [...COLUMNS, "notifications"]
+    : COLUMNS;
+  const todoCountOf = (key: DashboardTab): number => {
+    if (key === "notifications") return notifications?.todoCount ?? 0;
+    return board === null ? 0 : columnTodoCount(board, key);
+  };
 
-  const header = (
-    <View
-      testID="dashboard-header"
-      style={styles.header}
-      onLayout={(event) => setHeaderHeight(Math.ceil(event.nativeEvent.layout.height))}
-    >
-      <View style={styles.workspace}>
-        <PickerButton
-          label={workspaceName}
-          accessibilityLabel={t("dashboard.workspaceButton", { name: workspaceName })}
-          onPress={() => setPicking(true)}
-        />
-      </View>
-      {demo ? <Chip label={t("common.demoBadge")} /> : null}
-      <IconButtonGroup testID="dashboard-actions">
-        {notifications?.supported === true ? (
-          <IconButton
-            icon="notifications"
-            accessibilityLabel={
-              notifications.todoCount === 0
-                ? t("dashboard.notifications")
-                : t("dashboard.notificationsWithTodo", { count: notifications.todoCount })
-            }
-            todoCount={notifications.todoCount}
-            onPress={onOpenNotifications}
+  const columnContent = (column: ColumnKey) => {
+    if (dashboard === null || board === null) {
+      return onRetry === undefined ? (
+        <BusyText label={t("common.loading")} />
+      ) : (
+        <>
+          <Text variant="meta" tone="secondary">
+            {t("connection.noWorkspaceData")}
+          </Text>
+          <Button
+            label={retrying ? t("connection.band.reading") : t("common.retry")}
+            disabled={retrying}
+            onPress={onRetry}
           />
-        ) : null}
-        <IconButton
-          icon="runners"
-          accessibilityLabel={
-            issues === 0
-              ? t("dashboard.runners")
-              : t("dashboard.runnersWithIssues", { count: issues })
-          }
-          problemDot={issues > 0}
-          onPress={onOpenRunners}
+        </>
+      );
+    }
+    if (hasNoRuns(dashboard)) {
+      return (
+        <>
+          <Text variant="meta" tone="secondary">
+            {dashboardSummary(dashboard)}
+          </Text>
+          <View style={styles.empty}>
+            <RestingMascot />
+            <Text variant="body">{t("dashboard.empty")}</Text>
+          </View>
+        </>
+      );
+    }
+    const count = columnCount(board, column);
+    const todoCount = columnTodoCount(board, column);
+    return (
+      <>
+        {column === "queued" ? null : (
+          <View style={styles.filter}>
+            <ChoiceChips<CardFilter>
+              label={t("dashboard.filter.label")}
+              options={[
+                {
+                  value: "all",
+                  label: t("dashboard.filter.all", { count }),
+                  accessibilityLabel: t("dashboard.filter.allLabel", { count }),
+                },
+                {
+                  value: "todo",
+                  label: t("dashboard.filter.todo", { count: todoCount }),
+                  accessibilityLabel: t("dashboard.filter.todoLabel", { count: todoCount }),
+                },
+              ]}
+              value={todoOnly ? "todo" : "all"}
+              onChange={(next) => onViewChange({ ...view, todoOnly: next === "todo" })}
+            />
+          </View>
+        )}
+        <ColumnBody
+          board={board}
+          column={column}
+          todoOnly={todoOnly}
+          showWorkspace={workspaceId === ALL_WORKSPACES}
+          actionsDisabled={actionsDisabled}
+          resumingRunIds={resumingRunIds}
+          confirmingRunIds={confirmingRunIds}
+          onAction={runAction}
+          onOpen={openCard}
         />
-        <IconButton
-          icon="settings"
-          accessibilityLabel={t("dashboard.settings")}
-          onPress={onOpenSettings}
-        />
-      </IconButtonGroup>
-    </View>
-  );
+      </>
+    );
+  };
 
   return (
     <View style={styles.root}>
       {band}
       <View style={styles.stage}>
-        {header}
-        <TopEdgeFade height={headerHeight} />
-        <ScrollView
+        <View testID="dashboard-more" style={styles.more}>
+          <MenuButton
+            accessibilityLabel={
+              issues === 0 ? t("dashboard.more") : t("dashboard.moreWithIssues", { count: issues })
+            }
+            title={t("dashboard.more")}
+            closeLabel={t("common.close")}
+            problemDot={issues > 0}
+            items={[
+              {
+                icon: "runners",
+                label: t("dashboard.runners"),
+                accessibilityLabel:
+                  issues === 0
+                    ? t("dashboard.runners")
+                    : t("dashboard.runnersWithIssues", { count: issues }),
+                problemDot: issues > 0,
+                onPress: onOpenRunners,
+              },
+              {
+                icon: "settings",
+                label: t("dashboard.settings"),
+                accessibilityLabel: t("dashboard.settings"),
+                problemDot: false,
+                onPress: onOpenSettings,
+              },
+            ]}
+          />
+        </View>
+        <TopEdgeFade scrollY={scrollY} />
+        <Animated.ScrollView
           ref={scroll}
-          contentContainerStyle={[
-            styles.content,
-            { paddingTop: headerHeight },
-            showBoard ? floatingBarInset : bottomInset,
-          ]}
-          scrollIndicatorInsets={{ top: headerHeight }}
+          testID="dashboard-scroll"
+          contentContainerStyle={styles.content}
+          onScroll={trackScroll}
+          scrollEventThrottle={16}
           {...(refreshControl === undefined ? {} : { refreshControl })}
         >
-          {showBoard ? (
-            <>
-              <View testID="dashboard-count-row" style={styles.heading}>
-                <Text variant="page" heading>
-                  {t(`dashboard.column.${column}`)}
-                </Text>
-                <Text variant="meta" tone="secondary">
-                  {countLine(board, column)}
-                </Text>
-              </View>
-              {column === "queued" ? null : (
-                <ChoiceChips<CardFilter>
-                  label={t("dashboard.filter.label")}
-                  options={[
-                    { value: "all", label: t("dashboard.filter.all") },
-                    {
-                      value: "todo",
-                      label: t("dashboard.filter.todo", { count: columnTodoCount(board, column) }),
-                      accessibilityLabel: t("dashboard.filter.todoLabel", {
-                        count: columnTodoCount(board, column),
-                      }),
-                    },
-                  ]}
-                  value={todoOnly ? "todo" : "all"}
-                  onChange={(next) => onViewChange({ ...view, todoOnly: next === "todo" })}
+          <View testID="dashboard-header" style={styles.header}>
+            <View testID="dashboard-eyebrow" style={styles.eyebrow}>
+              {tab === "notifications" ? null : (
+                <PickerButton
+                  label={workspaceName}
+                  accessibilityLabel={t("dashboard.workspaceButton", { name: workspaceName })}
+                  onPress={() => setPicking(true)}
                 />
               )}
-              <ColumnBody
-                board={board}
-                column={column}
-                todoOnly={todoOnly}
-                showWorkspace={workspaceId === ALL_WORKSPACES}
-                actionsDisabled={actionsDisabled}
-                resumingRunIds={resumingRunIds}
-                confirmingRunIds={confirmingRunIds}
-                onAction={runAction}
-                onOpen={openCard}
-              />
-            </>
+              {demo ? <Chip label={t("common.demoBadge")} /> : null}
+            </View>
+            <Text variant="largeTitle" heading maxFontSizeMultiplier={maxFontScale.largeTitle}>
+              {t(`dashboard.column.${tab}`)}
+            </Text>
+          </View>
+          {tab !== "notifications" ? (
+            columnContent(tab)
+          ) : notifications === null ? (
+            <BusyText label={t("common.loading")} />
           ) : (
-            <>
-              <View style={styles.heading}>
-                <Text variant="page" heading>
-                  {t("dashboard.title")}
-                </Text>
-                {dashboard === null && onRetry === undefined ? (
-                  <BusyText label={t("common.loading")} />
-                ) : (
-                  <Text variant="meta" tone="secondary">
-                    {dashboard === null
-                      ? t("connection.noWorkspaceData")
-                      : dashboardSummary(dashboard)}
-                  </Text>
-                )}
-              </View>
-              {dashboard === null && onRetry !== undefined ? (
-                <Button
-                  label={retrying ? t("connection.band.reading") : t("common.retry")}
-                  disabled={retrying}
-                  onPress={onRetry}
-                />
-              ) : null}
-              {dashboard === null ? null : (
-                <View style={styles.empty}>
-                  <RestingMascot />
-                  <Text variant="body">{t("dashboard.empty")}</Text>
-                </View>
-              )}
-            </>
+            <NotificationsPanel
+              overview={notifications}
+              workspaces={snapshot.workspaces}
+              findRun={findRun ?? ((runId) => runIn(snapshot.dashboardFor(ALL_WORKSPACES), runId))}
+              onOpenRun={(run, sheetTab) => setSheet({ kind: "run", run, tab: sheetTab })}
+              onOpenRunners={onOpenRunners}
+              now={now}
+            />
           )}
-        </ScrollView>
+        </Animated.ScrollView>
+        <BottomEdgeFade />
       </View>
-      {showBoard ? (
-        <TabBar
-          label={t("dashboard.tabBar")}
-          options={COLUMNS.map((value) => {
-            const todoCount = columnTodoCount(board, value);
-            const label = t(`dashboard.column.${value}`);
-            return {
-              value,
-              label,
-              icon: COLUMN_ICONS[value],
-              todoCount,
-              todoLabel: t("dashboard.todoCount", { count: todoCount }),
-              accessibilityLabel:
-                todoCount === 0
-                  ? label
-                  : t("dashboard.columnWithTodo", { column: label, count: todoCount }),
-            };
-          })}
-          value={column}
-          onChange={chooseColumn}
-        />
-      ) : null}
+      <TabBar
+        label={showsNotifications ? t("dashboard.tabBarWithNotifications") : t("dashboard.tabBar")}
+        options={tabs.map((value) => {
+          const todoCount = todoCountOf(value);
+          const label = t(`dashboard.column.${value}`);
+          return {
+            value,
+            label,
+            icon: TAB_ICONS[value],
+            todoCount,
+            todoLabel: t("dashboard.todoCount", { count: todoCount }),
+            accessibilityLabel: tabLabel(label, todoCount),
+          };
+        })}
+        value={tab}
+        onChange={chooseTab}
+      />
       <Sheet
         visible={picking}
         title={t("dashboard.chooseWorkspace")}
@@ -559,23 +588,23 @@ export function DashboardScreen({
 const styles = StyleSheet.create({
   root: { flex: 1 },
   stage: { flex: 1 },
-  header: {
-    position: "absolute",
-    zIndex: 2,
-    pointerEvents: "box-none",
-    top: 0,
-    left: 0,
-    right: 0,
-    minHeight: topChrome.height,
+  more: { position: "absolute", zIndex: 2, top: topChrome.actionTop, right: screen.margin },
+  content: {
+    paddingTop: topChrome.contentTop,
+    paddingHorizontal: screen.margin,
+    paddingBottom: floatingBar.height + screen.margin * 2,
+    gap: space.s3,
+  },
+  header: { paddingBottom: space.s1 },
+  eyebrow: {
+    minHeight: size.touchTarget,
+    marginVertical: -(size.touchTarget - topChrome.eyebrowHeight) / 2,
+    marginRight: size.touchTarget + space.s3,
     flexDirection: "row",
     alignItems: "center",
     gap: space.s2,
-    paddingHorizontal: space.s4,
-    paddingVertical: topChrome.inset,
   },
-  workspace: { flex: 1, alignItems: "flex-start", pointerEvents: "box-none" },
-  content: { padding: space.s4, gap: space.s3 },
-  heading: { gap: space.s1 },
+  filter: { paddingBottom: space.s2 },
   workspaceList: { gap: space.s2 },
   columnEmpty: { paddingVertical: space.s8, alignItems: "center" },
   empty: { alignItems: "center", gap: space.s4, paddingVertical: space.s8 },

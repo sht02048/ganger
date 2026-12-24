@@ -8,6 +8,7 @@ import ChevronUp from "lucide-react-native/icons/chevron-up";
 import CircleHelp from "lucide-react-native/icons/circle-help";
 import Clock from "lucide-react-native/icons/clock";
 import Dot from "lucide-react-native/icons/dot";
+import Ellipsis from "lucide-react-native/icons/ellipsis";
 import ExternalLink from "lucide-react-native/icons/external-link";
 import Pencil from "lucide-react-native/icons/pencil";
 import ScanLine from "lucide-react-native/icons/scan-line";
@@ -24,7 +25,8 @@ export type IconName =
   | "queued"
   | "running"
   | "done"
-  | "qr";
+  | "qr"
+  | "more";
 
 export const ICONS: Record<IconName, LucideIcon> = {
   notifications: Bell,
@@ -34,6 +36,7 @@ export const ICONS: Record<IconName, LucideIcon> = {
   running: Activity,
   done: Check,
   qr: ScanLine,
+  more: Ellipsis,
 };
 
 interface IconProps {

@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppScreens } from "./app-screens";
 import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "./dashboard/dashboard-screen";
 import { busySnapshot } from "./demo/data";
-import { topChrome } from "./design/tokens";
+import { screen, topChrome } from "./design/tokens";
 
 vi.mock("react-native", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-native")>();
@@ -47,7 +47,7 @@ Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 const NOW = new Date(2026, 10, 23, 12, 0, 0);
 const mounted: Array<() => void> = [];
 
-function mountApp(): HTMLElement {
+function mountApp(deviceNotifications = true): HTMLElement {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -59,7 +59,7 @@ function mountApp(): HTMLElement {
           insets: { top: 0, left: 0, right: 0, bottom: 0 },
         }}
       >
-        <AppScreens now={NOW} />
+        <AppScreens now={NOW} deviceNotifications={deviceNotifications} />
       </SafeAreaProvider>,
     );
   });
@@ -77,6 +77,18 @@ function press(element: Element | null | undefined) {
   });
 }
 
+const title = (host: ParentNode) =>
+  host.querySelector('[data-testid="dashboard-header"] [role="heading"]')?.textContent;
+const chipNames = (host: ParentNode) =>
+  [...host.querySelectorAll('[aria-label="보일 카드"] [role="radio"]')].map(
+    (chip) => chip.textContent,
+  );
+function openFromMenu(host: HTMLElement, item: string) {
+  press(host.querySelector('[role="button"][aria-label^="더 보기"]'));
+  press(byLabel(document.body, item));
+}
+const RUNNERS = "Runners, 문제 러너 2대";
+
 const byLabel = (host: ParentNode, label: string) => host.querySelector(`[aria-label="${label}"]`);
 const tab = (host: HTMLElement, name: string) =>
   [...host.querySelectorAll('[role="tab"]')].find((item) => item.textContent?.endsWith(name));
@@ -93,11 +105,11 @@ describe("Dashboard 데모", () => {
       "4",
     );
     expect(tab(host, "Queued")?.querySelector('[data-testid="todo-badge"]')).toBeNull();
-    const heading = host.querySelector('[data-testid="dashboard-count-row"]');
-    expect(heading?.textContent).toBe("Running8개 · 처리할 일 4개");
+    expect(title(host)).toBe("Running");
+    expect(chipNames(host)).toEqual(["전체 8", "처리할 일만 4"]);
   });
 
-  it("탭 막대는 목록 아래, 화면 맨 아래에 있고 탭을 누르면 큰 제목과 개수가 바뀐다", () => {
+  it("탭 막대는 목록 아래, 화면 맨 아래에 있고 탭을 누르면 큰 제목이 바뀐다", () => {
     const host = mountApp();
     const screen = host.querySelector('[data-testid="dashboard-screen"]');
     const bar = host.querySelector('[data-testid="tab-bar"]');
@@ -105,21 +117,27 @@ describe("Dashboard 데모", () => {
     expect(screen?.contains(bar ?? null)).toBe(true);
     expect(root?.lastElementChild).toBe(bar);
     press(tab(host, "Queued"));
-    expect(host.querySelector('[data-testid="dashboard-count-row"]')?.textContent).toMatch(
-      /^Queued\d+개$/,
-    );
+    expect(title(host)).toBe("Queued");
+    expect(chipNames(host)).toEqual([]);
   });
 
-  it("위쪽에는 Workspace 고르기와 알림·Runners·설정 아이콘 버튼만 둔다", () => {
+  it("위쪽에는 Workspace 줄과 큰 제목, 「더 보기」 버튼만 둔다(GAN-168)", () => {
     const host = mountApp();
-    expect(byLabel(host, "알림, 처리할 일 5개")?.textContent).toBe("5");
-    const workspace = byLabel(host, "Workspace 고르기, 모든 Workspace");
-    expect(workspace?.textContent).toBe("모든 Workspace");
-    expect(byLabel(host, "설정")?.textContent).toBe("");
-    expect(
-      byLabel(host, "Runners, 문제 러너 2대")?.querySelector('[data-testid="problem-dot"]'),
-    ).not.toBeNull();
+    expect(byLabel(host, "Workspace 고르기, 모든 Workspace")?.textContent).toBe("모든 Workspace");
+    const more = byLabel(host, "더 보기, 문제 러너 2대");
+    expect(more?.textContent).toBe("");
+    expect(more?.querySelector('[data-testid="problem-dot"]')).not.toBeNull();
+    expect(byLabel(host, RUNNERS)).toBeNull();
+    expect(byLabel(host, "설정")).toBeNull();
     expect(host.textContent).not.toContain("Dashboard");
+  });
+
+  it("기기 알림을 쓸 수 없으면(웹 데모) 알림 칸 없이 세 칸이다(GAN-168)", () => {
+    const host = mountApp(false);
+    const names = [...host.querySelectorAll('[data-testid="tab-bar"] [role="tab"]')].map((item) =>
+      item.getAttribute("aria-label"),
+    );
+    expect(names).toEqual(["Queued", "Running, 처리할 일 4개", "Done, 처리할 일 1개"]);
   });
 
   it("Running 칸에 확인해 주세요 묶음과 카드 행동을 보인다", () => {
@@ -162,14 +180,14 @@ describe("Dashboard 데모", () => {
   it("[처리할 일만 N] 칩을 고르면 꼬리표 없는 카드를 숨기고, [전체]로 돌아온다", () => {
     const host = mountApp();
     const chip = (label: string) => host.querySelector(`[role="radio"][aria-label="${label}"]`);
-    expect(chip("전체")?.getAttribute("aria-checked")).toBe("true");
+    expect(chip("전체, 8개")?.getAttribute("aria-checked")).toBe("true");
     expect(chip("처리할 일만, 4개")?.textContent).toBe("처리할 일만 4");
     expect(host.textContent).toContain("ACME-150");
     press(chip("처리할 일만, 4개"));
     expect(chip("처리할 일만, 4개")?.getAttribute("aria-checked")).toBe("true");
     expect(host.textContent).not.toContain("ACME-150");
     expect(host.textContent).toContain("ACME-138");
-    press(chip("전체"));
+    press(chip("전체, 8개"));
     expect(host.textContent).toContain("ACME-150");
   });
 
@@ -240,10 +258,10 @@ describe("당겨서 새로고침(GAN-7)", () => {
     expect(control()?.getAttribute("aria-busy")).toBe("false");
   });
 
-  it("Dashboard 새로고침 표시는 떠 있는 머리 아래에 나온다(GAN-63)", () => {
+  it("Dashboard 새로고침 표시는 콘텐츠가 시작하는 높이에 나온다(GAN-168)", () => {
     const host = mountDashboard(vi.fn<() => Promise<void>>(() => Promise.resolve()));
     expect(host.querySelector('[data-testid="pull-refresh"]')?.getAttribute("data-offset")).toBe(
-      String(topChrome.height),
+      String(topChrome.contentTop),
     );
   });
 
@@ -259,25 +277,59 @@ describe("화면 오가기", () => {
     press(byLabel(host, "Workspace 고르기, 모든 Workspace"));
     press(byLabel(document.body, "Growth"));
     press(tab(host, "Queued"));
-    press(byLabel(host, "Runners, 문제 러너 2대"));
+    openFromMenu(host, RUNNERS);
     press(byLabel(host, "뒤로"));
     expect(tab(host, "Queued")?.getAttribute("aria-selected")).toBe("true");
     expect(byLabel(host, "Workspace 고르기, Growth")).not.toBeNull();
   });
 
+  it.each([
+    [RUNNERS, "Runners"],
+    ["설정", "설정"],
+  ])("「⋯」에서 %s 화면을 열고, 뒤로 가면 보던 칸·Workspace로 돌아온다(GAN-168)", (item, name) => {
+    const host = mountApp();
+    press(byLabel(host, "Workspace 고르기, 모든 Workspace"));
+    press(byLabel(document.body, "Growth"));
+    press(tab(host, "Done"));
+    openFromMenu(host, item);
+    const header = host.querySelector('[data-testid="screen-header"]');
+    expect(header?.querySelector('[role="heading"]')?.textContent).toBe(name);
+    press(byLabel(host, "뒤로"));
+    expect(host.querySelector('[data-testid="screen-header"]')).toBeNull();
+    expect(tab(host, "Done")?.getAttribute("aria-selected")).toBe("true");
+    expect(byLabel(host, "Workspace 고르기, Growth")).not.toBeNull();
+  });
+
+  it.each([RUNNERS, "설정"])(
+    "%s 화면 머리는 뒤로 버튼과 큰 제목이 다른 줄이다(GAN-168)",
+    (item) => {
+      const host = mountApp();
+      openFromMenu(host, item);
+      const header = host.querySelector('[data-testid="screen-header"]');
+      const back = header?.querySelector('[data-testid="back-button"]');
+      const titleRow = header?.querySelector('[data-testid="screen-title"]');
+      if (!header || !back || !titleRow) throw new Error("screen header not found");
+      expect([...header.children]).toEqual([back, titleRow]);
+      expect(titleRow.contains(byLabel(header, "뒤로"))).toBe(false);
+      expect(getComputedStyle(header).flexDirection).toBe("column");
+      expect(getComputedStyle(header).paddingLeft).toBe(`${screen.margin}px`);
+      expect(getComputedStyle(header).paddingRight).toBe(`${screen.margin}px`);
+    },
+  );
+
   it("설정에서 끈 알림 종류가 다시 들어가도 꺼져 있다", () => {
     const host = mountApp();
-    press(byLabel(host, "설정"));
+    openFromMenu(host, "설정");
     const permission = () => host.querySelector('[role="switch"][aria-label="Permission"]');
     press(permission());
     expect(permission()?.getAttribute("aria-checked")).toBe("false");
     press(byLabel(host, "뒤로"));
-    press(byLabel(host, "설정"));
+    openFromMenu(host, "설정");
     expect(permission()?.getAttribute("aria-checked")).toBe("false");
   });
 });
 
-describe("알림 화면 데모(GAN-52)", () => {
+describe("알림 칸 데모(GAN-52, GAN-168)", () => {
   async function settle(element: Element | null | undefined) {
     if (element === null || element === undefined) throw new Error("element not found");
     await act(async () => {
@@ -304,17 +356,18 @@ describe("알림 화면 데모(GAN-52)", () => {
     return host;
   }
 
-  it("종을 누르면 「알림」 화면이 열리고, 뒤로 가면 보던 칸·Workspace의 Dashboard로 돌아간다", () => {
-    const host = mountApp();
-    press(tab(host, "Done"));
-    press(byLabel(host, "알림, 처리할 일 5개"));
-    expect(host.querySelector('[data-testid="screen-header"]')?.textContent).toContain("알림");
-    expect(
-      host.querySelector('[data-testid="dashboard-screen"]')?.getAttribute("aria-hidden"),
-    ).toBe("true");
-    press(byLabel(host, "뒤로"));
+  it("알림 탭을 누르면 알림 본문이 같은 화면에 보이고, 막대가 남으며, 뒤로 버튼 있는 화면 머리가 없다", () => {
+    const host = openNotifications();
+    const screenRoot = host.querySelector('[data-testid="dashboard-screen"]');
+    expect(screenRoot?.getAttribute("aria-hidden")).not.toBe("true");
+    expect(screenRoot?.querySelector('[data-testid="notifications-panel"]')).not.toBeNull();
+    expect(title(host)).toBe("알림");
+    expect(tab(host, "알림")?.getAttribute("aria-selected")).toBe("true");
     expect(host.querySelector('[data-testid="screen-header"]')).toBeNull();
-    expect(tab(host, "Done")?.getAttribute("aria-selected")).toBe("true");
+    expect(byLabel(host, "뒤로")).toBeNull();
+    press(tab(host, "Running"));
+    expect(title(host)).toBe("Running");
+    expect(host.querySelector('[data-testid="notifications-panel"]')).toBeNull();
   });
 
   it("처리할 일은 최신순으로 「처리할 일 N」 묶음에 둔다", () => {
@@ -332,7 +385,7 @@ describe("알림 화면 데모(GAN-52)", () => {
     const host = openNotifications();
     await settle(notificationCard(sectionOf(host, "처리할 일 5") ?? host, "ACME-138"));
     expect(selectedSheetTab()).toBe("질문, 답을 기다려요");
-    expect(host.querySelector('[data-testid="screen-header"]')?.textContent).toContain("알림");
+    expect(title(host)).toBe("알림");
   });
 
   it.each([
@@ -359,6 +412,7 @@ describe("알림 화면 데모(GAN-52)", () => {
     expect(host.textContent).toContain("고치기는 Ganger 웹이나 데스크톱 앱의 Runners에서 해요");
     press(byLabel(host, "뒤로"));
     expect(sectionOf(host, "러너")).not.toBeUndefined();
+    expect(tab(host, "알림")?.getAttribute("aria-selected")).toBe("true");
   });
 
   it("지난 알림은 회색 알약과 「해결됨 · 시각」을 보이고, 런이 있으면 그 런 시트를 연다", async () => {
@@ -376,7 +430,7 @@ describe("알림 화면 데모(GAN-52)", () => {
 
   it("알림이 하나도 없으면 빈 화면 문구를 보인다", () => {
     const host = mountApp();
-    press(byLabel(host, "설정"));
+    openFromMenu(host, "설정");
     press(host.querySelector('[role="switch"][aria-label="빈 화면 미리 보기"]'));
     press(byLabel(host, "뒤로"));
     press(byLabel(host, "알림"));
@@ -387,9 +441,9 @@ describe("알림 화면 데모(GAN-52)", () => {
 });
 
 describe("Runners 데모", () => {
-  it("문제 러너가 있으면 Runners 아이콘에 점을 두고, 화면에서 고치는 곳을 안내한다", () => {
+  it("「⋯」 메뉴에서 연 화면에서 고치는 곳을 안내한다", () => {
     const host = mountApp();
-    press(byLabel(host, "Runners, 문제 러너 2대"));
+    openFromMenu(host, RUNNERS);
     const text = host.textContent ?? "";
     expect(text).toContain("고치기는 Ganger 웹이나 데스크톱 앱의 Runners에서 해요");
     expect(text).toContain("GitHub 인증을 다시 해야 해요");
@@ -405,7 +459,7 @@ describe("Runners 데모", () => {
 describe("설정 데모", () => {
   it("알림 종류를 데스크톱과 같은 5묶음으로 보인다", () => {
     const host = mountApp();
-    press(byLabel(host, "설정"));
+    openFromMenu(host, "설정");
     for (const kind of [
       "Question",
       "Permission",
@@ -421,7 +475,7 @@ describe("설정 데모", () => {
 
   it("빈 화면 미리 보기를 켜면 Dashboard에 쉬는 마스코트가 나온다", () => {
     const host = mountApp();
-    press(byLabel(host, "설정"));
+    openFromMenu(host, "설정");
     const switches = host.querySelectorAll('input[type="checkbox"]');
     press(switches[switches.length - 1]);
     press(byLabel(host, "뒤로"));
@@ -449,19 +503,21 @@ describe("데모 표시와 외부 링크(GAN-11)", () => {
   const inSheet = (label: string) =>
     document.body.querySelector(`[data-testid="sheet"] [aria-label="${label}"]`);
 
-  it("Dashboard 머리에 데모 칩을 두되 글래스 캡슐 밖에 둔다", () => {
+  it("Dashboard 머리에 Workspace 줄 옆에 데모 칩을 두고 글래스 원에는 두지 않는다", () => {
     const host = mountApp();
     expect(demoChips(dashboardTop(host))).toHaveLength(1);
-    expect(demoChips(host.querySelector('[data-testid="dashboard-actions"]'))).toHaveLength(0);
-    expect(demoChips(host.querySelector('[data-testid="picker-capsule"]'))).toHaveLength(0);
+    const workspace = byLabel(host, "Workspace 고르기, 모든 Workspace");
+    expect(demoChips(workspace?.parentElement)).toHaveLength(1);
+    expect(demoChips(workspace)).toHaveLength(0);
+    expect(demoChips(host.querySelector('[data-testid="dashboard-more"]'))).toHaveLength(0);
   });
 
   it("Runners와 설정 머리에도 데모 칩을 둔다", () => {
     const host = mountApp();
-    press(byLabel(host, "Runners, 문제 러너 2대"));
+    openFromMenu(host, RUNNERS);
     expect(demoChips(host.querySelector('[data-testid="screen-header"]'))).toHaveLength(1);
     press(byLabel(host, "뒤로"));
-    press(byLabel(host, "설정"));
+    openFromMenu(host, "설정");
     expect(demoChips(host.querySelector('[data-testid="screen-header"]'))).toHaveLength(1);
   });
 

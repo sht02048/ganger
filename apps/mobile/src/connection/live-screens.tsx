@@ -4,18 +4,18 @@ import { AppState, StyleSheet, View } from "react-native";
 import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "../dashboard/dashboard-screen";
 import { Button, NoticeBand, Sheet } from "../design/components";
 import { Text } from "../design/text";
-import { space } from "../design/tokens";
+import { screen as screenTokens, space } from "../design/tokens";
 import { t } from "../i18n";
 import { ALL_WORKSPACES, runsOf } from "../dashboard/model";
 import { useAppBadge } from "../notifications/app-badge";
 import { destinationOf, pushOpenOf } from "../notifications/push-data";
-import { NotificationsScreen } from "../notifications/notifications-screen";
 import type { PushDevicePort, PushMemory, PushResponse } from "../notifications/push-port";
 import { useDeviceNotifications } from "../notifications/use-device-notifications";
 import type { PushNotice } from "../notifications/use-device-notifications";
 import { RunnersScreen } from "../runners/runners-screen";
 import { InputHandled, snapshotWithHandled, useHandledInputs } from "../runs/handled-inputs";
 import { createLiveRunPort } from "../runs/run-port";
+import { withDeviceNotifications } from "../screen-model";
 import type { MobileSnapshot } from "../screen-model";
 import { SettingsScreen } from "../settings/settings-screen";
 import { KeptScreen } from "../kept-screen";
@@ -137,7 +137,7 @@ function ConnectionBand({
   );
 }
 
-type Screen = "dashboard" | "notifications" | "runners" | "settings";
+type Screen = "dashboard" | "runners" | "settings";
 
 function pushNoticeText(notice: PushNotice | null): string | null {
   switch (notice) {
@@ -208,7 +208,6 @@ export function LiveScreens({
     [client, session, cache],
   );
   const [screen, setScreen] = useState<Screen>("dashboard");
-  const [runnersBack, setRunnersBack] = useState<Screen>("dashboard");
   const [view, setView] = useState(INITIAL_DASHBOARD_VIEW);
   const [disconnecting, setDisconnecting] = useState(false);
   const [disconnectFailed, setDisconnectFailed] = useState(false);
@@ -270,7 +269,6 @@ export function LiveScreens({
       }
       const reply = await client.notificationEvent(target.eventId);
       const destination = destinationOf(reply.ok ? reply.data : null);
-      setRunnersBack("dashboard");
       setScreen(destination.screen);
       if (destination.screen === "dashboard" && destination.run !== null) {
         setView((current) => ({
@@ -336,15 +334,10 @@ export function LiveScreens({
     },
     [state.dashboards],
   );
-  const notificationsUnsupported = state.notifications?.supported === false;
-  useEffect(() => {
-    if (notificationsUnsupported)
-      setScreen((current) => (current === "notifications" ? "dashboard" : current));
-  }, [notificationsUnsupported]);
-  const openRunners = (from: Screen) => {
-    setRunnersBack(from);
-    setScreen("runners");
-  };
+  const dashboardSnapshot = useMemo(
+    () => withDeviceNotifications(snapshot, pushDevice.supported),
+    [snapshot, pushDevice.supported],
+  );
 
   const leaving = useRef(false);
   const readingNow = useRef(false);
@@ -460,12 +453,12 @@ export function LiveScreens({
               (state.dashboards.get(view.workspaceId)?.fetchedAt ?? 0) >= openRun.requestedAt)
           }
           onOpenRunHandled={clearOpenRun}
-          snapshot={snapshot}
+          snapshot={dashboardSnapshot}
+          findRun={findRun}
           view={view}
           onViewChange={setView}
-          onOpenRunners={() => openRunners("dashboard")}
+          onOpenRunners={() => setScreen("runners")}
           onOpenSettings={() => setScreen("settings")}
-          onOpenNotifications={() => setScreen("notifications")}
           band={screen === "dashboard" ? band : null}
           actionsDisabled={state.phase !== "live" || !state.actionsReady}
           port={port}
@@ -476,26 +469,13 @@ export function LiveScreens({
         />
       </KeptScreen>
       {screen === "dashboard" ? askSheet : null}
-      {screen === "notifications" ? (
-        <NotificationsScreen
-          band={band}
-          overview={snapshot.notifications?.supported === true ? snapshot.notifications : null}
-          workspaces={state.workspaces}
-          findRun={findRun}
-          port={port}
-          actionsDisabled={state.phase !== "live" || !state.actionsReady}
-          onRefresh={() => session.refresh()}
-          onBack={() => setScreen("dashboard")}
-          onOpenRunners={() => openRunners("notifications")}
-        />
-      ) : null}
       {screen === "runners" ? (
         <RunnersScreen
           band={band}
           loading={state.phase === "loading"}
           unavailable={!state.runnersRead}
           runners={state.runners}
-          onBack={() => setScreen(runnersBack)}
+          onBack={() => setScreen("dashboard")}
         />
       ) : null}
       {screen === "settings" ? settings : null}
@@ -505,5 +485,11 @@ export function LiveScreens({
 
 const styles = StyleSheet.create({
   problemRoot: { flex: 1 },
-  problem: { flex: 1, padding: space.s4, gap: space.s3, justifyContent: "center" },
+  problem: {
+    flex: 1,
+    paddingHorizontal: screenTokens.margin,
+    paddingVertical: space.s4,
+    gap: space.s3,
+    justifyContent: "center",
+  },
 });

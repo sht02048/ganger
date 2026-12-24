@@ -121,7 +121,12 @@ export function AppRoot({
         />
       );
     case "demo":
-      return <AppScreens onExit={() => setRoute({ kind: "connect", notice: null })} />;
+      return (
+        <AppScreens
+          deviceNotifications={pushDevice.supported}
+          onExit={() => setRoute({ kind: "connect", notice: null })}
+        />
+      );
     case "live":
       return (
         <LiveScreens
