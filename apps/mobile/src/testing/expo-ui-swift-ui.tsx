@@ -14,7 +14,10 @@ interface BottomSheetProps {
   children: ReactNode;
 }
 
-function NativeSheet({ isPresented, children }: BottomSheetProps) {
+function NativeSheet({
+  isPresented,
+  children,
+}: BottomSheetProps & { onPresentationLost: () => void }) {
   return (
     <View testID="system-sheet" style={isPresented ? null : { display: "none" }}>
       {children}
@@ -41,6 +44,7 @@ export function BottomSheet({
         setPresented(next);
         onIsPresentedChange(next);
       }}
+      onPresentationLost={() => setPresented(false)}
       onDismiss={() => {
         setContentMounted(false);
         onDismiss?.();

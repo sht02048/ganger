@@ -49,6 +49,7 @@ import { useKeyboardVisible } from "./keyboard";
 import { SystemMenu } from "./system-menu";
 import type { MenuItem } from "./menu-item";
 import { SystemSheet } from "./system-sheet";
+import type { SheetOpening } from "./system-sheet";
 import { Text, toneColorOf } from "./text";
 import type { TextTone } from "./text";
 import {
@@ -173,7 +174,9 @@ export type ButtonVariant = "primary" | "secondary" | "danger" | "answer" | "che
 
 export const ScreenShown = createContext(true);
 
-export const SheetOpenRequest = createContext(0);
+const NOT_REOPENED: SheetOpening = { request: 0, pressed: 0 };
+
+export const SheetOpenRequest = createContext(NOT_REOPENED);
 
 const buttonColors: Record<ButtonVariant, { surface: string; tone: TextTone }> = {
   primary: { surface: colors.accent, tone: "onAccent" },
@@ -1424,12 +1427,12 @@ function IosSheet({
   children,
 }: SheetProps) {
   const screenShown = useContext(ScreenShown);
-  const openRequest = useContext(SheetOpenRequest);
+  const opening = useContext(SheetOpenRequest);
   const keyboard = useKeyboardVisible();
   return (
     <SystemSheet
       visible={visible}
-      openRequest={openRequest}
+      opening={opening}
       screenShown={screenShown}
       fixed={fixed}
       fill={fill}
@@ -1453,7 +1456,9 @@ function IosSheet({
           {header === undefined ? null : header}
         </View>
         <SheetFixed value={fixed}>
-          {composed ? children : <SheetBody>{children}</SheetBody>}
+          <SheetOpenRequest value={NOT_REOPENED}>
+            {composed ? children : <SheetBody>{children}</SheetBody>}
+          </SheetOpenRequest>
         </SheetFixed>
       </View>
     </SystemSheet>

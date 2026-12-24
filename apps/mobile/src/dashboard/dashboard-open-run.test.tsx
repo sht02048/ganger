@@ -328,6 +328,7 @@ describe("알림과 시스템 시트(GAN-169)", () => {
     await show(openRun, true);
     expect(systemSheets()).toBe(0);
     await click('[role="button"][aria-label="답하기"]');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
     expect(systemSheets()).toBe(1);
   });
 

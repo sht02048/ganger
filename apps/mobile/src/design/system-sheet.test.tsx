@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, useState } from "react";
+import type { ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { onIos, systemSheet } from "../testing/system-sheet";
-import { Button, Sheet } from "./components";
+import { onIos, systemSheet, systemSheets } from "../testing/system-sheet";
+import { Button, Sheet, SheetOpenRequest } from "./components";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -23,6 +24,30 @@ afterEach(() => {
 function Draft() {
   const [draft, setDraft] = useState("");
   return <Button label={`쓴 글: ${draft}`} onPress={() => setDraft("쓰던 답")} />;
+}
+
+function mountTree() {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  cleanups.push(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+  const render = (tree: ReactElement) =>
+    act(() => {
+      root.render(
+        <SafeAreaProvider
+          initialMetrics={{
+            frame: { x: 0, y: 0, width: 390, height: 844 },
+            insets: { top: 0, left: 0, right: 0, bottom: 0 },
+          }}
+        >
+          {tree}
+        </SafeAreaProvider>,
+      );
+    });
+  return { render };
 }
 
 function mountSheet({ refusesClose = false }: { refusesClose?: boolean } = {}) {
@@ -48,25 +73,7 @@ function mountSheet({ refusesClose = false }: { refusesClose?: boolean } = {}) {
       </Sheet>
     );
   }
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  cleanups.push(() => {
-    act(() => root.unmount());
-    host.remove();
-  });
-  act(() => {
-    root.render(
-      <SafeAreaProvider
-        initialMetrics={{
-          frame: { x: 0, y: 0, width: 390, height: 844 },
-          insets: { top: 0, left: 0, right: 0, bottom: 0 },
-        }}
-      >
-        <Parent />
-      </SafeAreaProvider>,
-    );
-  });
+  mountTree().render(<Parent />);
   return { onClose, onDismiss, choose: (run: string | null) => act(() => choose(run)) };
 }
 
@@ -77,6 +84,15 @@ const shownText = () =>
 const waitLong = () =>
   act(() => {
     vi.advanceTimersByTime(60_000);
+  });
+
+const waitFrames = () =>
+  act(() => {
+    vi.advanceTimersByTime(48);
+  });
+const waitReopen = () =>
+  act(() => {
+    vi.advanceTimersByTime(200);
   });
 
 describe("시스템이 닫은 시트(GAN-169)", () => {
@@ -91,6 +107,7 @@ describe("시스템이 닫은 시트(GAN-169)", () => {
       waitLong();
       expect(onClose).toHaveBeenCalledOnce();
       choose(next);
+      waitReopen();
       expect(shownText()).toContain(next);
     },
   );
@@ -100,6 +117,7 @@ describe("시스템이 닫은 시트(GAN-169)", () => {
     act(() => systemSheet().startSystemClose());
     waitLong();
     choose("다른 런");
+    waitReopen();
     act(() => systemSheet().finishDismiss());
     expect(onClose).toHaveBeenCalledOnce();
     expect(shownText()).toContain("다른 런");
@@ -121,7 +139,7 @@ describe("시스템이 닫은 시트(GAN-169)", () => {
     expect(shownText()).toContain("첫 런");
   });
 
-  it("두 이벤트가 한 묶음에 왔는데 부모가 닫기를 거절하면 시트를 다시 띄운다", () => {
+  it("두 이벤트가 한 묶음에 왔는데 부모가 닫기를 거절하면 네이티브가 볼 만큼 닫힌 값을 둔 뒤 다시 띄운다", () => {
     const { onClose } = mountSheet({ refusesClose: true });
     act(() => {
       const sheet = systemSheet();
@@ -129,6 +147,9 @@ describe("시스템이 닫은 시트(GAN-169)", () => {
       sheet.finishDismiss();
     });
     expect(onClose).toHaveBeenCalledOnce();
+    waitFrames();
+    expect(systemSheet().presented).toBe(false);
+    waitReopen();
     expect(shownText()).toContain("첫 런");
   });
 
@@ -178,5 +199,25 @@ describe("시스템이 닫은 시트(GAN-169)", () => {
     waitLong();
     expect(onClose).not.toHaveBeenCalled();
     expect(shownText()).toContain("다른 런");
+  });
+
+  it("바깥 시트의 열기 요청이 쓸어 닫는 중인 안쪽 시트를 다시 열지 않는다", () => {
+    const sheets = (request: number) => (
+      <SheetOpenRequest value={{ request, pressed: 0 }}>
+        <Sheet visible title="바깥" closeLabel="닫기" onClose={() => undefined}>
+          <Sheet visible title="안쪽" closeLabel="닫기" onClose={() => undefined}>
+            안쪽 내용
+          </Sheet>
+        </Sheet>
+      </SheetOpenRequest>
+    );
+    const { render } = mountTree();
+    render(sheets(0));
+    expect(systemSheets()).toBe(2);
+    act(() => systemSheet().startSystemClose());
+    expect(systemSheets()).toBe(1);
+    render(sheets(1));
+    waitReopen();
+    expect(systemSheets()).toBe(1);
   });
 });

@@ -20,6 +20,12 @@ function systemSheetDetentOf(detent: PresentationDetent): SystemSheetDetent | nu
 }
 
 const DISMISS_WAIT_MS = 1000;
+const REOPEN_HOLD_MS = 100;
+
+export interface SheetOpening {
+  request: number;
+  pressed: number;
+}
 
 type ClosePhase = "none" | "closing" | "closed" | "reopening";
 
@@ -27,36 +33,51 @@ function closedAfter(phase: ClosePhase): ClosePhase {
   return phase === "closing" ? "closed" : phase;
 }
 
+function reopenedAfter(phase: ClosePhase): ClosePhase {
+  return phase === "reopening" ? "none" : phase;
+}
+
 function useSystemClose({
   visible,
-  openRequest,
+  opening,
   onOpen,
   onSystemClose,
 }: {
   visible: boolean;
-  openRequest: number;
+  opening: SheetOpening;
   onOpen: () => void;
   onSystemClose: () => void;
 }) {
   const [phase, setPhase] = useState<ClosePhase>("none");
   const [lastVisible, setLastVisible] = useState(visible);
-  const [lastRequest, setLastRequest] = useState(openRequest);
-  if (lastVisible !== visible || lastRequest !== openRequest) {
+  const [lastRequest, setLastRequest] = useState(opening.request);
+  const [lastPressed, setLastPressed] = useState(opening.pressed);
+  const pressedBehind = lastPressed !== opening.pressed && visible && lastVisible;
+  if (
+    lastVisible !== visible ||
+    lastRequest !== opening.request ||
+    lastPressed !== opening.pressed
+  ) {
     setLastVisible(visible);
-    setLastRequest(openRequest);
-    if (phase !== "none") setPhase("reopening");
-    if (visible && (phase !== "none" || !lastVisible)) onOpen();
+    setLastRequest(opening.request);
+    setLastPressed(opening.pressed);
+    const reopening = phase !== "none" || pressedBehind;
+    if (reopening) setPhase("reopening");
+    if (visible && (reopening || !lastVisible)) onOpen();
   }
-  const settle = useEffectEvent(() => {
-    setPhase("none");
-    if (phase === "closed" && visible) onSystemClose();
+  const reportClosed = useEffectEvent(() => {
+    setPhase("reopening");
+    if (visible) onSystemClose();
   });
   useEffect(() => {
-    if (phase === "closed" || phase === "reopening") settle();
+    if (phase === "closed") reportClosed();
   }, [phase]);
   useEffect(() => {
-    if (phase !== "closing") return undefined;
-    const timer = setTimeout(() => setPhase(closedAfter), DISMISS_WAIT_MS);
+    if (phase !== "closing" && phase !== "reopening") return undefined;
+    const timer =
+      phase === "closing"
+        ? setTimeout(() => setPhase(closedAfter), DISMISS_WAIT_MS)
+        : setTimeout(() => setPhase(reopenedAfter), REOPEN_HOLD_MS);
     return () => clearTimeout(timer);
   }, [phase]);
   return {
@@ -75,7 +96,7 @@ function useSystemClose({
 
 export function SystemSheet({
   visible,
-  openRequest,
+  opening,
   screenShown,
   fixed,
   fill,
@@ -85,7 +106,7 @@ export function SystemSheet({
   children,
 }: {
   visible: boolean;
-  openRequest: number;
+  opening: SheetOpening;
   screenShown: boolean;
   fixed: boolean;
   fill: boolean;
@@ -98,7 +119,7 @@ export function SystemSheet({
   const [detent, setDetent] = useState<SystemSheetDetent>("medium");
   const { closedBySystem, startClose, finishClose } = useSystemClose({
     visible,
-    openRequest,
+    opening,
     onOpen: () => setDetent("medium"),
     onSystemClose,
   });

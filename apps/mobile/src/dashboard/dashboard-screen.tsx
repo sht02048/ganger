@@ -279,19 +279,21 @@ export function DashboardScreen({
 }) {
   const [picking, setPicking] = useState(false);
   const [sheet, setSheet] = useState<OpenRunSheet | null>(null);
-  const [openRequest, setOpenRequest] = useState(0);
+  const [opening, setOpening] = useState({ request: 0, pressed: 0 });
   const openSheet = useCallback((next: OpenRunSheet) => {
     setSheet(next);
-    setOpenRequest((count) => count + 1);
+    setOpening((current) => ({ ...current, request: current.request + 1 }));
   }, []);
   const previewedOpenRun = useRef<{ id: string } | null>(null);
   const [noticeSheet, setNoticeSheet] = useState<OpenRunSheet | null>(null);
   const noticeCount = useRef(0);
-  const [pressCount, setPressCount] = useState(0);
-  const openPressed = (next: OpenRunSheet) => {
-    setPressCount((count) => count + 1);
+  const clearClosedNotice = () => {
     if (sheet === null) setNoticeSheet(null);
-    openSheet(next);
+  };
+  const openPressed = (next: OpenRunSheet) => {
+    clearClosedNotice();
+    setSheet(next);
+    setOpening((current) => ({ ...current, pressed: current.pressed + 1 }));
   };
   const [resumingRunIds, setResumingRunIds] = useState<ReadonlySet<string>>(new Set());
   const [confirmingRunIds, setConfirmingRunIds] = useState<ReadonlySet<string>>(new Set());
@@ -321,6 +323,7 @@ export function DashboardScreen({
   const runAction = (run: DashboardRun, action: RunCardAction) => {
     switch (action) {
       case "resume":
+        clearClosedNotice();
         void resume(run);
         return;
       case "retry":
@@ -590,10 +593,9 @@ export function DashboardScreen({
           )}
         </View>
       </Sheet>
-      <SheetOpenRequest value={openRequest}>
+      <SheetOpenRequest value={opening}>
         <RunSheets
           sheet={sheet ?? noticeSheet}
-          pressCount={pressCount}
           port={port}
           disabled={actionsDisabled}
           onClose={() => (sheet === null ? setNoticeSheet(null) : setSheet(null))}
