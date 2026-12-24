@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { ReactElement } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { BottomSheet, Group, Host, RNHostView } from "@expo/ui/swift-ui";
@@ -19,8 +19,102 @@ function systemSheetDetentOf(detent: PresentationDetent): SystemSheetDetent | nu
   return detent === "medium" || detent === "large" ? detent : null;
 }
 
+const DISMISS_WAIT_MS = 1000;
+const REOPEN_HOLD_MS = 100;
+const PRESENT_SETTLE_MS = 1000;
+
+export interface SheetOpening {
+  request: number;
+  pressed: number;
+}
+
+type ClosePhase = "none" | "closing" | "closed" | "reopening";
+
+function closedAfter(phase: ClosePhase): ClosePhase {
+  return phase === "closing" ? "closed" : phase;
+}
+
+function reopenedAfter(phase: ClosePhase): ClosePhase {
+  return phase === "reopening" ? "none" : phase;
+}
+
+function useSettled(presented: boolean): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!presented) return undefined;
+    const timer = setTimeout(() => setSettled(true), PRESENT_SETTLE_MS);
+    return () => {
+      clearTimeout(timer);
+      setSettled(false);
+    };
+  }, [presented]);
+  return settled;
+}
+
+function useSystemClose({
+  visible,
+  screenShown,
+  opening,
+  onOpen,
+  onSystemClose,
+}: {
+  visible: boolean;
+  screenShown: boolean;
+  opening: SheetOpening;
+  onOpen: () => void;
+  onSystemClose: () => void;
+}) {
+  const [phase, setPhase] = useState<ClosePhase>("none");
+  const [lastVisible, setLastVisible] = useState(visible);
+  const [lastRequest, setLastRequest] = useState(opening.request);
+  const [lastPressed, setLastPressed] = useState(opening.pressed);
+  const presented = visible && screenShown && phase === "none";
+  const settled = useSettled(presented);
+  const pressedBehind = settled && presented && lastPressed !== opening.pressed;
+  if (
+    lastVisible !== visible ||
+    lastRequest !== opening.request ||
+    lastPressed !== opening.pressed
+  ) {
+    setLastVisible(visible);
+    setLastRequest(opening.request);
+    setLastPressed(opening.pressed);
+    const reopening = phase !== "none" || pressedBehind;
+    if (reopening) setPhase("reopening");
+    if (visible && (reopening || !lastVisible)) onOpen();
+  }
+  const reportClosed = useEffectEvent(() => {
+    setPhase("reopening");
+    if (visible) onSystemClose();
+  });
+  useEffect(() => {
+    if (phase === "closed") reportClosed();
+  }, [phase]);
+  useEffect(() => {
+    if (phase !== "closing" && phase !== "reopening") return undefined;
+    const timer =
+      phase === "closing"
+        ? setTimeout(() => setPhase(closedAfter), DISMISS_WAIT_MS)
+        : setTimeout(() => setPhase(reopenedAfter), REOPEN_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [phase]);
+  return {
+    presented,
+    startClose: () => setPhase("closing"),
+    finishClose: () => {
+      if (phase !== "closing") {
+        setPhase(closedAfter);
+        return;
+      }
+      setPhase("none");
+      if (visible) onSystemClose();
+    },
+  };
+}
+
 export function SystemSheet({
   visible,
+  opening,
   screenShown,
   fixed,
   fill,
@@ -30,6 +124,7 @@ export function SystemSheet({
   children,
 }: {
   visible: boolean;
+  opening: SheetOpening;
   screenShown: boolean;
   fixed: boolean;
   fill: boolean;
@@ -40,12 +135,13 @@ export function SystemSheet({
 }) {
   const { width } = useWindowDimensions();
   const [detent, setDetent] = useState<SystemSheetDetent>("medium");
-  const [wasVisible, setWasVisible] = useState(visible);
-  const [closedBySystem, setClosedBySystem] = useState(false);
-  if (wasVisible !== visible) {
-    setWasVisible(visible);
-    if (visible) setDetent("medium");
-  }
+  const { presented, startClose, finishClose } = useSystemClose({
+    visible,
+    screenShown,
+    opening,
+    onOpen: () => setDetent("medium"),
+    onSystemClose,
+  });
   const shownDetent: SystemSheetDetent = fill ? "large" : detent;
   const modifiers = [
     ...(fixed
@@ -66,16 +162,13 @@ export function SystemSheet({
   return (
     <Host colorScheme="dark" style={[styles.host, { width }]} pointerEvents="none">
       <BottomSheet
-        isPresented={visible && screenShown && !closedBySystem}
+        isPresented={presented}
         fitToContents={!fixed}
-        onIsPresentedChange={(presented) => {
-          if (!presented) setClosedBySystem(true);
+        onIsPresentedChange={(next) => {
+          if (!next) startClose();
         }}
         onDismiss={() => {
-          if (closedBySystem) {
-            setClosedBySystem(false);
-            onSystemClose();
-          }
+          finishClose();
           onDismiss?.();
         }}
       >

@@ -25,6 +25,10 @@ export default defineProject({
         replacement: fileURLToPath(new URL("./src/design/system-sheet.tsx", import.meta.url)),
       },
       {
+        find: /^\.\/system-menu$/,
+        replacement: fileURLToPath(new URL("./src/design/system-menu.tsx", import.meta.url)),
+      },
+      {
         find: /^@expo\/ui\/swift-ui$/,
         replacement: fileURLToPath(new URL("./src/testing/expo-ui-swift-ui.tsx", import.meta.url)),
       },

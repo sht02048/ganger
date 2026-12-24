@@ -76,7 +76,6 @@ export async function startNavigationWorld(
   process.env[TRACKER_DELAY_ENV] = String(trackerDelayMs);
   const { server: web, baseUrl } = await startWebServer({
     plugins: [slowAdapters],
-    cacheDir: join(dir, "vite-cache"),
   });
   return {
     db,

@@ -7,31 +7,19 @@ import type {
 } from "@ganger/api";
 import { sheetTabs } from "@ganger/app/sheet-tabs";
 import type { SheetTab } from "@ganger/app/sheet-tabs";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import type { DashboardRun } from "../dashboard/model";
-import {
-  BusyText,
-  Card,
-  CardInfo,
-  StatusPill,
-  useBottomInset,
-  usePullRefresh,
-} from "../design/components";
+import { Card, CardInfo, StatusPill } from "../design/components";
 import type { PillStatus } from "../design/components";
 import { Text } from "../design/text";
 import { space } from "../design/tokens";
 import { formatAgo } from "../format";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
-import { demoRunPort } from "../runs/run-port";
-import type { RunPort } from "../runs/run-port";
-import { RunSheets } from "../runs/run-sheets";
-import type { OpenRunSheet } from "../runs/run-sheets";
 import { openedTabFor } from "../runs/sheet-tab";
-import { ScreenHeader } from "../screen-header";
 import type { WorkspaceOption } from "../screen-model";
 
 export type NotificationOverview = Extract<AppNotificationOverview, { supported: true }>;
@@ -246,101 +234,82 @@ function isEmpty(overview: NotificationOverview): boolean {
   );
 }
 
-export function NotificationsScreen({
+const AGE_REFRESH_MS = 60_000;
+
+export function NotificationsPanel({
   overview,
   workspaces,
   findRun,
-  onBack,
+  onOpenRun,
   onOpenRunners,
-  now = Date.now,
-  band = null,
-  port = demoRunPort,
-  actionsDisabled = false,
-  onRefresh,
-  demo = false,
+  now,
 }: {
-  overview: NotificationOverview | null;
+  overview: NotificationOverview;
   workspaces: ReadonlyArray<WorkspaceOption>;
   findRun: (runId: string) => DashboardRun | null;
-  onBack: () => void;
+  onOpenRun: (run: DashboardRun, tab: SheetTab) => void;
   onOpenRunners: () => void;
-  now?: () => number;
-  band?: ReactNode;
-  port?: RunPort;
-  actionsDisabled?: boolean;
-  onRefresh?: () => Promise<void>;
-  demo?: boolean;
+  now: () => number;
 }) {
-  const [sheet, setSheet] = useState<OpenRunSheet | null>(null);
-  const refreshControl = usePullRefresh(onRefresh);
-  const bottomInset = useBottomInset();
-  const at = now();
+  const [read, setRead] = useState(() => ({ overview, at: now() }));
+  if (read.overview !== overview) setRead({ overview, at: now() });
+  useEffect(() => {
+    const timer = setInterval(
+      () => setRead((current) => ({ ...current, at: now() })),
+      AGE_REFRESH_MS,
+    );
+    return () => clearInterval(timer);
+  }, [now]);
+  const { at } = read;
   const openHistory = (item: AppNotificationHistoryItem): (() => void) | null => {
     const { target } = item;
     if (target.kind === "runner") return onOpenRunners;
     if (target.kind !== "run") return null;
     const run = findRun(target.runId);
-    return run === null ? null : () => setSheet({ kind: "run", run, tab: openedTabFor(run) });
+    return run === null ? null : () => onOpenRun(run, openedTabFor(run));
   };
   return (
-    <View style={styles.root}>
-      {band}
-      <ScreenHeader title={t("notifications.title")} onBack={onBack} demo={demo} />
-      <ScrollView
-        contentContainerStyle={[styles.content, bottomInset]}
-        {...(refreshControl === undefined ? {} : { refreshControl })}
-      >
-        {overview === null ? <BusyText label={t("common.loading")} /> : null}
-        {overview !== null && isEmpty(overview) ? (
-          <Text variant="body">{t("notifications.empty")}</Text>
-        ) : null}
-        {overview === null || overview.todo.length === 0 ? null : (
-          <Section title={t("notifications.todo", { count: overview.todoCount })}>
-            {overview.todo.map((todo) => (
-              <NotificationCard
-                key={todo.run.id}
-                view={todoView(todo, at)}
-                onPress={() => setSheet({ kind: "run", run: todo.run, tab: todoSheetTab(todo) })}
-              />
-            ))}
-          </Section>
-        )}
-        {overview === null || overview.runners.length === 0 ? null : (
-          <Section title={t("notifications.runners")}>
-            {overview.runners.map((record) => (
-              <NotificationCard
-                key={record.id}
-                view={runnerView(record, at)}
-                onPress={onOpenRunners}
-              />
-            ))}
-          </Section>
-        )}
-        {overview === null || overview.history.length === 0 ? null : (
-          <Section title={t("notifications.history", { days: NOTIFICATION_HISTORY_DAYS })}>
-            {overview.history.map((item) => (
-              <NotificationCard
-                key={item.id}
-                view={historyView(item, at, workspaces)}
-                onPress={openHistory(item)}
-              />
-            ))}
-          </Section>
-        )}
-      </ScrollView>
-      <RunSheets
-        sheet={sheet}
-        port={port}
-        disabled={actionsDisabled}
-        onClose={() => setSheet(null)}
-      />
+    <View testID="notifications-panel" style={styles.panel}>
+      {isEmpty(overview) ? <Text variant="body">{t("notifications.empty")}</Text> : null}
+      {overview.todo.length === 0 ? null : (
+        <Section title={t("notifications.todo", { count: overview.todoCount })}>
+          {overview.todo.map((todo) => (
+            <NotificationCard
+              key={todo.run.id}
+              view={todoView(todo, at)}
+              onPress={() => onOpenRun(todo.run, todoSheetTab(todo))}
+            />
+          ))}
+        </Section>
+      )}
+      {overview.runners.length === 0 ? null : (
+        <Section title={t("notifications.runners")}>
+          {overview.runners.map((record) => (
+            <NotificationCard
+              key={record.id}
+              view={runnerView(record, at)}
+              onPress={onOpenRunners}
+            />
+          ))}
+        </Section>
+      )}
+      {overview.history.length === 0 ? null : (
+        <Section title={t("notifications.history", { days: NOTIFICATION_HISTORY_DAYS })}>
+          {overview.history.map((item) => (
+            <NotificationCard
+              key={item.id}
+              view={historyView(item, at, workspaces)}
+              onPress={openHistory(item)}
+            />
+          ))}
+        </Section>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  content: { padding: space.s4, gap: space.s6 },
+  panel: { gap: space.s6 },
   section: { gap: space.s2 },
   cards: { gap: space.s3 },
   head: { flexDirection: "row", alignItems: "center", gap: space.s2 },

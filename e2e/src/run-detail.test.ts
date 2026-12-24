@@ -120,7 +120,6 @@ beforeAll(async () => {
   process.env[EXTRA_TRACKER_TICKETS] = extraTrackerTicketsEnv([{ key: "ACME-48" }]);
   ({ server: web, baseUrl } = await startWebServer({
     plugins: [fakeAdapters],
-    cacheDir: join(dir, "vite-cache"),
   }));
 
   browser = await chromium.launch({ channel: "chrome" });

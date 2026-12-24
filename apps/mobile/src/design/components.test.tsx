@@ -7,6 +7,7 @@ import Activity from "lucide-react-native/icons/activity";
 import Bell from "lucide-react-native/icons/bell";
 import Check from "lucide-react-native/icons/check";
 import Clock from "lucide-react-native/icons/clock";
+import Ellipsis from "lucide-react-native/icons/ellipsis";
 import ScanLine from "lucide-react-native/icons/scan-line";
 import Server from "lucide-react-native/icons/server";
 import Settings from "lucide-react-native/icons/settings";
@@ -32,14 +33,13 @@ import {
   CheckList,
   Chip,
   Glass,
-  GlassGroup,
   ChoiceChips,
   HistoryEntry,
   HistoryRow,
   TagList,
-  IconButton,
   LinkButton,
   LinkCard,
+  MenuButton,
   NoticeBand,
   PickerButton,
   PressableRow,
@@ -70,7 +70,7 @@ import { fakeKeyboard } from "../testing/keyboard";
 import { onIos, systemSheet } from "../testing/system-sheet";
 import { nativePropOf } from "../testing/native-props";
 import { Text, toneColorOf } from "./text";
-import { colors, floatingBar, glass, radius, size } from "./tokens";
+import { colors, floatingBar, glass, radius, screen, size } from "./tokens";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -233,48 +233,116 @@ describe("TabBar", () => {
   });
 });
 
-describe("IconButton", () => {
-  it("처리할 일 수가 있으면 노란 배지를 달고 수는 버튼 접근 이름으로 읽힌다", () => {
-    const host = mount(
-      <>
-        <IconButton
-          icon="notifications"
-          accessibilityLabel="알림, 처리할 일 3개"
-          todoCount={3}
-          onPress={() => {}}
-        />
-        <IconButton icon="notifications" accessibilityLabel="알림" onPress={() => {}} />
-      </>,
-    );
-    const [withTodo, without] = [...host.querySelectorAll('[role="button"]')];
-    expect(withTodo?.querySelector('[data-testid="todo-badge"]')?.textContent).toBe("3");
-    expect(withTodo?.getAttribute("aria-label")).toBe("알림, 처리할 일 3개");
-    expect(without?.querySelector('[data-testid="todo-badge"]')).toBeNull();
+describe("MenuButton(GAN-168)", () => {
+  const itemsWith = (problemDot: boolean) => {
+    const onRunners = vi.fn<() => void>();
+    const onSettings = vi.fn<() => void>();
+    const items = [
+      {
+        icon: "runners",
+        label: "Runners",
+        accessibilityLabel: problemDot ? "Runners, 문제 러너 2대" : "Runners",
+        problemDot,
+        onPress: onRunners,
+      },
+      {
+        icon: "settings",
+        label: "설정",
+        accessibilityLabel: "설정",
+        problemDot: false,
+        onPress: onSettings,
+      },
+    ] as const;
+    return { items, onRunners, onSettings };
+  };
+  const menuOf = (problemDot: boolean, items: ReturnType<typeof itemsWith>["items"]) => (
+    <MenuButton
+      accessibilityLabel={problemDot ? "더 보기, 문제 러너 2대" : "더 보기"}
+      title="더 보기"
+      closeLabel="닫기"
+      problemDot={problemDot}
+      items={items}
+    />
+  );
+
+  it("44 글래스 원이고 solid일 때 단색 면이며, 문제가 있으면 빨간 점을 둔다", () => {
+    const { items } = itemsWith(true);
+    const host = mount(menuOf(true, items));
+    const face = getComputedStyle(element(host, '[data-testid="menu-button"]'));
+    expect(face.width).toBe(`${size.touchTarget}px`);
+    expect(face.height).toBe(`${size.touchTarget}px`);
+    expect(face.borderTopLeftRadius).toBe(`${radius.full}px`);
+    expect(face.backgroundColor).toBe(cssColor(glass.solidFace));
+    const dot = element(host, '[data-testid="menu-button"] [data-testid="problem-dot"]');
+    expect(getComputedStyle(dot).backgroundColor).toBe(cssColor(colors.problem));
+    expect(
+      mount(menuOf(false, itemsWith(false).items)).querySelector('[data-testid="problem-dot"]'),
+    ).toBeNull();
   });
 
-  it("접근 이름을 가진 44 버튼이고 문제가 있으면 점을 둔다", () => {
-    const onPress = vi.fn<() => void>();
-    const host = mount(
-      <>
-        <IconButton
-          icon="runners"
-          accessibilityLabel="Runners, 문제 러너 2대"
-          problemDot
-          onPress={onPress}
-        />
-        <IconButton icon="settings" accessibilityLabel="설정" onPress={() => {}} />
-      </>,
-    );
-    const [runners, settings] = [...host.querySelectorAll('[role="button"]')];
-    if (!(runners instanceof HTMLElement) || settings === undefined) {
-      throw new Error("buttons not found");
-    }
-    expect(runners.getAttribute("aria-label")).toBe("Runners, 문제 러너 2대");
-    expect(getComputedStyle(runners).width).toBe(`${size.touchTarget}px`);
-    expect(runners.querySelector('[data-testid="problem-dot"]')).not.toBeNull();
-    expect(settings.querySelector('[data-testid="problem-dot"]')).toBeNull();
-    press(runners);
-    expect(onPress).toHaveBeenCalledOnce();
+  it("웹에서는 누르면 두 줄짜리 시트를 열고, 줄을 누르면 시트를 닫고 부른다", async () => {
+    const { items, onRunners } = itemsWith(true);
+    const host = mount(menuOf(true, items));
+    press(element(host, '[role="button"][aria-label="더 보기, 문제 러너 2대"]'));
+    const rows = [...document.body.querySelectorAll('[data-testid="pressable-row"]')];
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
+      "Runners, 문제 러너 2대",
+      "설정",
+    ]);
+    expect(rows.map((row) => row.querySelector('[data-testid="problem-dot"]') !== null)).toEqual([
+      true,
+      false,
+    ]);
+    press(rows[0] ?? null);
+    expect(onRunners).toHaveBeenCalledOnce();
+    await act(async () => {
+      for (
+        let layer = rows[0]?.parentElement ?? null;
+        layer !== null;
+        layer = layer.parentElement
+      ) {
+        layer.dispatchEvent(new Event("webkitAnimationEnd", { bubbles: true }));
+      }
+      await Promise.resolve();
+    });
+    expect(document.body.querySelector('[data-testid="pressable-row"]')).toBeNull();
+  });
+
+  describe("iPhone 시스템 메뉴", () => {
+    onIos();
+
+    const menuItems = (host: HTMLElement) => [
+      ...host.querySelectorAll('[data-testid="system-menu-item"]'),
+    ];
+
+    it("메뉴와 항목에 이름을 주고, 문제 러너가 있으면 Runners 아이콘 자리에 빨간 점을 둔다", () => {
+      const host = mount(menuOf(true, itemsWith(true).items));
+      const menu = element(host, '[data-testid="system-menu"]');
+      expect(nativePropOf(menu, "modifiers")).toEqual([
+        { $type: "accessibilityLabel", label: "더 보기, 문제 러너 2대" },
+      ]);
+      const [runners, settings] = menuItems(host);
+      if (runners === undefined || settings === undefined) throw new Error("items not found");
+      expect(nativePropOf(runners, "systemImage")).toBe("circle.fill");
+      expect(nativePropOf(runners, "modifiers")).toEqual([
+        { $type: "accessibilityLabel", label: "Runners, 문제 러너 2대" },
+        { $type: "tint", color: colors.problem },
+      ]);
+      expect(nativePropOf(settings, "systemImage")).toBe("gearshape");
+      expect(document.body.querySelector('[data-testid="system-sheet"]')).toBeNull();
+    });
+
+    it("문제 러너가 없으면 서버 아이콘이고, 항목을 누르면 부른다", () => {
+      const { items, onRunners, onSettings } = itemsWith(false);
+      const host = mount(menuOf(false, items));
+      const [runners, settings] = menuItems(host);
+      if (runners === undefined || settings === undefined) throw new Error("items not found");
+      expect(nativePropOf(runners, "systemImage")).toBe("server.rack");
+      press(runners);
+      press(settings);
+      expect(onRunners).toHaveBeenCalledOnce();
+      expect(onSettings).toHaveBeenCalledOnce();
+    });
   });
 });
 
@@ -296,21 +364,32 @@ describe("Lucide 아이콘(GAN-34)", () => {
       running: Activity,
       done: Check,
       qr: ScanLine,
+      more: Ellipsis,
     });
   });
 
-  it("아이콘 버튼의 알림·설정·Runners는 종·톱니·서버다", () => {
+  it("더 보기 버튼은 점 셋이고 메뉴 줄은 서버·톱니다", () => {
+    const item = { problemDot: false, onPress: () => {} };
     const host = mount(
-      <>
-        <IconButton icon="notifications" accessibilityLabel="알림" onPress={() => {}} />
-        <IconButton icon="settings" accessibilityLabel="설정" onPress={() => {}} />
-        <IconButton icon="runners" accessibilityLabel="Runners" onPress={() => {}} />
-      </>,
+      <MenuButton
+        accessibilityLabel="더 보기"
+        title="더 보기"
+        closeLabel="닫기"
+        items={[
+          { ...item, icon: "runners", label: "Runners", accessibilityLabel: "Runners" },
+          { ...item, icon: "settings", label: "설정", accessibilityLabel: "설정" },
+        ]}
+      />,
     );
-    expect(drawnIcons(host)).toEqual(["bell", "settings", "server"]);
+    expect(drawnIcons(host)).toEqual(["ellipsis"]);
+    press(element(host, '[role="button"]'));
+    expect(drawnIcons(element(document.body, '[data-testid="sheet"]'))).toEqual([
+      "server",
+      "settings",
+    ]);
   });
 
-  it("Queued·Running·Done 탭은 시계·활동·체크다", () => {
+  it("Queued·Running·Done·알림 탭은 시계·활동·체크·종이다", () => {
     const tab = { todoCount: 0, todoLabel: "" };
     const host = mount(
       <TabBar
@@ -333,10 +412,17 @@ describe("Lucide 아이콘(GAN-34)", () => {
             accessibilityLabel: "Running",
           },
           { ...tab, value: "done", label: "Done", icon: "done", accessibilityLabel: "Done" },
+          {
+            ...tab,
+            value: "notifications",
+            label: "알림",
+            icon: "notifications",
+            accessibilityLabel: "알림",
+          },
         ]}
       />,
     );
-    expect(drawnIcons(host)).toEqual(["clock", "activity", "check"]);
+    expect(drawnIcons(host)).toEqual(["clock", "activity", "check", "bell"]);
   });
 
   it("바깥 링크·뒤로·QR·펼침·다음도 Lucide 아이콘이다", () => {
@@ -377,9 +463,6 @@ describe("Lucide 아이콘(GAN-34)", () => {
         24,
     ).toBe(1.5);
     expect(strokeOf(<BackButton label="뒤로" onPress={onPress} />)).toBe(2);
-    expect(
-      strokeOf(<IconButton icon="settings" accessibilityLabel="설정" onPress={onPress} />),
-    ).toBe(1.8);
   });
 });
 
@@ -1587,12 +1670,10 @@ describe("떠 있는 TabBar(GAN-62)", () => {
       </SafeAreaInsetsContext.Provider>,
     );
 
-  it("아래 안전 영역 위에 띄우고 좌우 20, 캡슐 모서리다", () => {
+  it("아래 안전 영역과 상관없이 좌우와 화면 아래에서 같은 토큰만큼 떨어지고 캡슐 모서리다(GAN-168)", () => {
     const bar = getComputedStyle(element(renderBar(), '[data-testid="tab-bar"]'));
     expect(bar.position).toBe("absolute");
-    expect(bar.bottom).toBe(`${34 + floatingBar.float}px`);
-    expect(bar.left).toBe("20px");
-    expect(bar.right).toBe("20px");
+    for (const gap of [bar.bottom, bar.left, bar.right]) expect(gap).toBe(`${screen.margin}px`);
     expect(bar.height).toBe(`${floatingBar.height}px`);
     expect(floatingBar.radius * 2).toBe(floatingBar.height);
     expect(bar.borderTopLeftRadius).toBe(`${floatingBar.radius}px`);
@@ -1634,7 +1715,7 @@ describe("떠 있는 TabBar(GAN-62)", () => {
   });
 });
 
-describe("Glass와 GlassGroup(GAN-62)", () => {
+describe("Glass(GAN-62)", () => {
   it("solid일 때 Glass는 단색 면과 hairline 테두리를 그린다", () => {
     const host = mount(
       <Glass testID="glass" style={{ borderRadius: radius.full }}>
@@ -1648,24 +1729,9 @@ describe("Glass와 GlassGroup(GAN-62)", () => {
     expect(face.borderTopLeftRadius).toBe(`${radius.full}px`);
     expect(face.opacity === "" || face.opacity === "1").toBe(true);
   });
-
-  it("solid일 때 GlassGroup 안의 Glass마다 단색 면과 테두리를 그린다", () => {
-    const host = mount(
-      <GlassGroup testID="glass-group">
-        <Glass testID="glass-a" />
-        <Glass testID="glass-b" />
-      </GlassGroup>,
-    );
-    const group = element(host, '[data-testid="glass-group"]');
-    for (const id of ["glass-a", "glass-b"]) {
-      const piece = element(group, `[data-testid="${id}"]`);
-      expect(getComputedStyle(piece).backgroundColor).toBe(cssColor(glass.solidFace));
-      expect(getComputedStyle(piece).borderTopColor).toBe(cssColor(glass.solidBorder));
-    }
-  });
 });
 
-describe("글래스 뒤로 버튼과 Workspace 캡슐(GAN-63)", () => {
+describe("글래스 뒤로 버튼과 Workspace 줄(GAN-63, GAN-168)", () => {
   it("BackButton은 44×44 원형이고 solid일 때 단색 면이며 누르면 onPress를 부른다", () => {
     const onPress = vi.fn<() => void>();
     const host = mount(<BackButton label="뒤로" onPress={onPress} />);
@@ -1679,18 +1745,23 @@ describe("글래스 뒤로 버튼과 Workspace 캡슐(GAN-63)", () => {
     expect(onPress).toHaveBeenCalledOnce();
   });
 
-  it("PickerButton은 solid일 때 단색 면의 캡슐 안에 있다", () => {
+  it("PickerButton은 면 없는 한 줄이고 누르는 곳은 44, 긴 이름은 한 줄에서 말줄임한다", () => {
+    const onPress = vi.fn<() => void>();
+    const name = "acme-gateway-platform-experiments-with-a-very-long-name";
     const host = mount(
-      <PickerButton
-        label="acme"
-        accessibilityLabel="Workspace acme"
-        onPress={vi.fn<() => void>()}
-      />,
+      <PickerButton label={name} accessibilityLabel={`Workspace ${name}`} onPress={onPress} />,
     );
-    const capsule = element(host, '[data-testid="picker-capsule"]');
-    expect(getComputedStyle(capsule).borderTopLeftRadius).toBe(`${radius.full}px`);
-    expect(getComputedStyle(capsule).backgroundColor).toBe(cssColor(glass.solidFace));
-    expect(capsule.querySelector('[role="button"][aria-label="Workspace acme"]')).not.toBeNull();
+    const button = element(host, `[role="button"][aria-label="Workspace ${name}"]`);
+    expect(getComputedStyle(button).minHeight).toBe(`${size.touchTarget}px`);
+    expect(getComputedStyle(button).backgroundColor).not.toBe(cssColor(glass.solidFace));
+    const label = [...button.querySelectorAll("*")].find(
+      (node) => node.textContent === name && node.children.length === 0,
+    );
+    if (label === undefined) throw new Error("label not found");
+    expect(getComputedStyle(label).whiteSpace).toBe("nowrap");
+    expect(getComputedStyle(label).textOverflow).toBe("ellipsis");
+    press(button);
+    expect(onPress).toHaveBeenCalledOnce();
   });
 });
 

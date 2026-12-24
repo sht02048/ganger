@@ -8,7 +8,7 @@ import type {
 } from "@ganger/api";
 import { questionTabDot, sheetTabs } from "@ganger/app/sheet-tabs";
 import type { QuestionTabDot, SheetTab } from "@ganger/app/sheet-tabs";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native";
 
@@ -31,6 +31,7 @@ import {
   SheetBody,
   SheetEmpty,
   SheetFooter,
+  SheetOpenRequest,
   SheetSpacer,
   SplitButton,
   StatusPill,
@@ -62,7 +63,7 @@ export { outcomeMessage } from "./run-write";
 export type OpenRunSheet =
   | { kind: "run"; run: DashboardRun; tab: SheetTab }
   | { kind: "cancel" | "retry"; run: DashboardRun }
-  | { kind: "notice"; title: string; message: string };
+  | { kind: "notice"; id: number; title: string; message: string };
 
 interface RunDetailView {
   read: RunRead<AppRunDetail> | null;
@@ -582,11 +583,13 @@ function RetrySheet({
   port,
   disabled,
   onClose,
+  onSent = onClose,
 }: {
   run: DashboardRun;
   port: RunPort;
   disabled: boolean;
   onClose: () => void;
+  onSent?: (() => void) | undefined;
 }) {
   const { read, staleNotice } = useRunDetail(port, run, disabled);
   const [continuing, setContinuing] = useState(false);
@@ -610,7 +613,7 @@ function RetrySheet({
               disabled={disabled}
               sharedUnconfirmed={sharedUnconfirmed}
               onBack={() => setContinuing(false)}
-              onClose={onClose}
+              onClose={onSent}
             />
           ) : (
             <RetryForm
@@ -620,7 +623,7 @@ function RetrySheet({
               disabled={disabled}
               sharedUnconfirmed={sharedUnconfirmed}
               onContinue={() => setContinuing(true)}
-              onClose={onClose}
+              onClose={onSent}
             />
           )
         }
@@ -1071,8 +1074,11 @@ function RunSheet({
   const keyboard = useKeyboardVisible();
   const [tab, setTab] = useState<SheetTab>(openedTab);
   const [lastOpened, setLastOpened] = useState<SheetTab>(openedTab);
-  if (lastOpened !== openedTab) {
+  const { pressed } = useContext(SheetOpenRequest);
+  const [lastPressed, setLastPressed] = useState(pressed);
+  if (lastOpened !== openedTab || lastPressed !== pressed) {
     setLastOpened(openedTab);
+    setLastPressed(pressed);
     setTab(openedTab);
   }
   const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
@@ -1297,6 +1303,7 @@ interface RunSheetsProps {
   port: RunPort;
   disabled: boolean;
   onClose: () => void;
+  onSent?: () => void;
 }
 
 export function RunSheets({ sheet, ...rest }: RunSheetsProps) {
@@ -1309,7 +1316,13 @@ export function RunSheets({ sheet, ...rest }: RunSheetsProps) {
   );
 }
 
-function OpenSheet({ sheet, port, disabled, onClose }: RunSheetsProps & { sheet: OpenRunSheet }) {
+function OpenSheet({
+  sheet,
+  port,
+  disabled,
+  onClose,
+  onSent,
+}: RunSheetsProps & { sheet: OpenRunSheet }) {
   switch (sheet.kind) {
     case "run":
       return (
@@ -1340,16 +1353,19 @@ function OpenSheet({ sheet, port, disabled, onClose }: RunSheetsProps & { sheet:
           port={port}
           disabled={disabled}
           onClose={onClose}
+          onSent={onSent}
         />
       );
     case "notice":
       return (
-        <Sheet visible title={sheet.title} closeLabel={t("common.close")} onClose={onClose}>
-          <Text variant="body" accessibilityRole="alert">
-            {sheet.message}
-          </Text>
-          <Button label={t("common.close")} onPress={onClose} />
-        </Sheet>
+        <SheetOpenRequest value={{ request: sheet.id, pressed: 0 }}>
+          <Sheet visible title={sheet.title} closeLabel={t("common.close")} onClose={onClose}>
+            <Text variant="body" accessibilityRole="alert">
+              {sheet.message}
+            </Text>
+            <Button label={t("common.close")} onPress={onClose} />
+          </Sheet>
+        </SheetOpenRequest>
       );
   }
 }

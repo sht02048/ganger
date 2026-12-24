@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { Platform, StyleSheet, Text as NativeText } from "react-native";
 
-import { colors, fontFamily, fontSize, lineHeight } from "./tokens";
+import { colors, fontFamily, fontSize, letterSpacing, lineHeight } from "./tokens";
 
 export type TextVariant =
+  | "largeTitle"
   | "page"
   | "headline"
   | "panel"
@@ -44,6 +45,7 @@ export function toneColorOf(tone: TextTone): string {
 }
 
 const variantTone: Record<TextVariant, TextTone> = {
+  largeTitle: "primary",
   page: "primary",
   headline: "primary",
   panel: "primary",
@@ -73,7 +75,7 @@ export function Text({
 }: {
   variant?: TextVariant;
   tone?: TextTone;
-  weight?: "semibold";
+  weight?: "medium" | "semibold";
   numberOfLines?: number;
   heading?: boolean;
   underline?: boolean;
@@ -95,7 +97,7 @@ export function Text({
       {...(accessibilityRole === undefined ? {} : { accessibilityRole })}
       style={[
         styles[variant],
-        weight === "semibold" ? styles.semibold : null,
+        weight === undefined ? null : styles[weight],
         underline ? styles.link : null,
         strikethrough ? styles.struck : null,
         tabular ? styles.tabular : null,
@@ -126,7 +128,14 @@ const styles = StyleSheet.create({
   struck: { textDecorationLine: "line-through" },
   tabular: { fontVariant: ["tabular-nums"] },
   center: { textAlign: "center" },
+  medium: { fontFamily: fontFamily.medium },
   semibold: { fontFamily: fontFamily.semibold },
+  largeTitle: {
+    fontFamily: fontFamily.semibold,
+    fontSize: fontSize.largeTitle,
+    lineHeight: lineHeight.largeTitle,
+    letterSpacing: letterSpacing.largeTitle,
+  },
   page: { fontFamily: fontFamily.semibold, fontSize: fontSize.page, lineHeight: lineHeight.page },
   headline: {
     fontFamily: fontFamily.semibold,

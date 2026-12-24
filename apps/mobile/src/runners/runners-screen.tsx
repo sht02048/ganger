@@ -11,7 +11,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 
 import { Card, Meter, StatusPill, useBottomInset } from "../design/components";
 import { Text } from "../design/text";
-import { space } from "../design/tokens";
+import { screen, space } from "../design/tokens";
 import { formatDuration, providerName } from "../format";
 import { t } from "../i18n";
 import { ScreenHeader } from "../screen-header";
@@ -277,7 +277,7 @@ function RunnerSection({ title, children }: { title: string; children: ReactNode
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  content: { padding: space.s4, gap: space.s6 },
+  content: { paddingHorizontal: screen.margin, paddingVertical: space.s4, gap: space.s6 },
   section: { gap: space.s2 },
   cards: { gap: space.s3 },
   runnerHead: {

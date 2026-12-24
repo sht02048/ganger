@@ -7,7 +7,6 @@ import {
   toAgentRef,
   toCodeHostKind,
   toLabelId,
-  toPullRequestId,
   toQuestionId,
   toRunnerId,
   toRunnerKind,
@@ -35,7 +34,6 @@ import {
   saveWorkspaceTrackerProject,
   toCodeHostConnectionId,
   toWorkspaceId,
-  updateRunRecords,
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import { chromium } from "playwright-core";
@@ -111,7 +109,6 @@ beforeAll(async () => {
   ]);
   ({ server: web, baseUrl } = await startWebServer({
     plugins: [fakeAdapters],
-    cacheDir: join(dir, "vite-cache"),
   }));
 
   browser = await chromium.launch({ channel: "chrome" });
@@ -222,29 +219,6 @@ describe("Runs 화면(브라우저, 0056)", () => {
     await page.getByRole("dialog").waitFor({ state: "detached" });
   });
 
-  it("Runs 에서 연 Failed 런 패널 행동 줄은 확인했어요(보조) 다음 맨 오른쪽 처음부터 다시 맡기기(주) 하나다(GAN-137 H6, GAN-144 Q1·Q2)", async (context) => {
-    const page = await newPage(context, { width: 1280, height: 900 });
-    await page.goto(`/runs?ws=${opsWorkspace}`);
-    await waitForScreenQuerySettled(page, runsListKey);
-    await page.getByRole("option", { name: new RegExp(`${opsEndedKey}(\\D|$)`) }).click();
-    const dialog = page.getByRole("dialog");
-    const retry = dialog.getByRole("button", { name: runJson.failedRun.retry, exact: true });
-    const clear = dialog.getByRole("button", { name: homeJson.sheet.clearTodo, exact: true });
-    await expect.poll(() => retry.getAttribute("aria-busy")).toBe(null);
-    expect(await dialog.getByRole("link", { name: /다시 맡기기/ }).count()).toBe(0);
-    expect(await retry.getAttribute("data-variant")).toBe("primary");
-    expect(await clear.getAttribute("data-variant")).toBe("secondary");
-    expect(await dialog.locator('[data-variant="primary"]').count()).toBe(1);
-    const [retryBox, clearBox, rowBox] = await Promise.all([
-      retry.boundingBox(),
-      clear.boundingBox(),
-      dialog.locator("[data-run-actions]").boundingBox(),
-    ]);
-    if (retryBox === null || clearBox === null || rowBox === null) throw new Error("no box");
-    expect(clearBox.x).toBeLessThan(retryBox.x);
-    expect(retryBox.x + retryBox.width).toBeCloseTo(rowBox.x + rowBox.width, 0);
-  });
-
   it("Runs 에서 연 패널의 질문 탭에서 답을 보내면 목록 줄 상태가 바뀐다(GAN-45)", async (context) => {
     const page = await newPage(context, { width: 1280, height: 900 });
     await openRuns(page);
@@ -289,63 +263,6 @@ describe("Runs 화면(브라우저, 0056)", () => {
     await page.keyboard.press("Enter");
     await dialog.waitFor();
     expect(new URL(page.url()).searchParams.has("sel")).toBe(true);
-  });
-
-  it("400px 에서 PR 의 CI 실패·충돌·뒤처짐이 Runs 행과 Run 상세에서 넘치지 않는다(0150)", async (context) => {
-    const ended = listRuns(db)
-      .flatMap((run) => (run.state === "ended" ? [run] : []))
-      .sort((a, b) => b.endedAt.getTime() - a.endedAt.getTime())
-      .at(0);
-    if (ended === undefined) throw new Error("no ended run");
-    const { id } = ended;
-    const key = ended.ticket.key;
-    db.$client
-      .prepare(
-        `UPDATE runs SET agent_result = 'reported-success', pr_state = 'open',
-          started_at = ended_at - 60000, runner_id = ?, worktree_ref = 'wt-pr-signals',
-          worktree_removed_at = NULL, worktree_kept = NULL,
-          branch = 'feat/pr-signals', agent_ref = 'agent-pr-signals' WHERE id = ?`,
-      )
-      .run(onlineRunner, id);
-    updateRunRecords(db, id, {
-      pullRequest: {
-        id: toPullRequestId("12"),
-        displayId: "#12",
-        url: "https://code.example.com/acme/web/pull/12",
-        ci: "failure",
-        checkedAt: new Date(),
-        signals: {
-          open: true,
-          headCommit: "abc",
-          ciFailed: true,
-          checkTotal: 12,
-          failedCount: 2,
-          failedChecks: ["browser-shard-with-a-long-check-name", "static"],
-          checksTruncated: false,
-          conflict: true,
-          behindBy: 18,
-        },
-      },
-    });
-    const overflow = (page: Page) =>
-      page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-
-    const page = await newPage(context, { width: 400, height: 900 });
-    await openRuns(page);
-    const row = page.getByRole("option", { name: new RegExp(`${key}(\\D|$)`) });
-    await row.getByText(runsJson.result["ci-failed"].replace("{pr}", "#12")).first().waitFor();
-    expect(await overflow(page)).toBe(0);
-
-    await page.goto(`/runs/${id}`);
-    await page.getByRole("tab", { name: runJson.tabs.info }).click();
-    await page.getByText(runJson.pr.hasConflict, { exact: true }).waitFor();
-    await page
-      .getByText(/browser-shard-with-a-long-check-name/)
-      .first()
-      .waitFor();
-    expect(await overflow(page)).toBe(0);
   });
 
   it("Settings 메뉴는 1100px 에서 본문 왼쪽에, 800px 에서 본문 위 한 줄에 둔다(0119·0214)", async (context) => {

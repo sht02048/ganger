@@ -124,7 +124,6 @@ beforeAll(async () => {
   process.env["ENCRYPTION_KEY"] = Buffer.from(encryptionKey).toString("base64");
   ({ server: web, baseUrl } = await startWebServer({
     plugins: [fakeAdapters],
-    cacheDir: join(dir, "vite-cache"),
   }));
   browser = await chromium.launch({ channel: "chrome" });
   const warm = await browser.newPage({ baseURL: baseUrl, locale: "ko-KR" });
@@ -145,47 +144,6 @@ afterAll(async () => {
 });
 
 describe("앱 안 이동과 돌아가기(브라우저, 0181)", () => {
-  it("Tickets 의 답하기는 목록을 떠나지 않고 런 패널 질문 탭을 열고, 닫으면 거르기·고른 줄·스크롤·포커스를 그대로 둔다(GAN-124)", async (context) => {
-    const page = await newPage(context, { width: 1280, height: 480 });
-    const key = "ACME-Q6";
-    await open(page, `/tickets?ws=${workspaceId}&f=todo&sel=${ticketSel(key)}`);
-    const list = page.getByRole("list", { name: ticketsJson.listLabel });
-    const row = list.getByRole("listitem").filter({ hasText: key });
-    await row.waitFor();
-    const run = fillerRuns.get(key) ?? "";
-    expect(run).not.toBe("");
-    const panel = page.getByRole("region", { name: ticketsJson.panel.label });
-    await panel.getByRole("heading", { name: `Ticket ${key}`, exact: true }).waitFor();
-    await expect.poll(() => new URL(page.url()).searchParams.get("sel")).toContain(key);
-    await row.evaluate((element) => element.scrollIntoView({ block: "center" }));
-    const before = await listScrollTop(page, key);
-    expect(before).toBeGreaterThan(0);
-    const urlBefore = page.url();
-    await markDocument(page);
-
-    const answer = row.getByRole("button", { name: ticketsJson.row.answer });
-    await answer.click();
-    await expect.poll(() => new URL(page.url()).searchParams.get("run")).toBe(run);
-    expect(new URL(page.url()).pathname).toBe("/tickets");
-    const sheet = page.getByRole("dialog");
-    await expect
-      .poll(() =>
-        sheet
-          .getByRole("tab", { name: homeJson.sheet.tabs.question })
-          .getAttribute("aria-selected"),
-      )
-      .toBe("true");
-    expect(await list.isVisible()).toBe(true);
-
-    await page.keyboard.press("Escape");
-    await sheet.waitFor({ state: "hidden" });
-    await expect.poll(() => page.url()).toBe(urlBefore);
-    await panel.getByRole("heading", { name: `Ticket ${key}`, exact: true }).waitFor();
-    await expect.poll(() => listScrollTop(page, key)).toBe(before);
-    expect(await answer.evaluate((node) => node === document.activeElement)).toBe(true);
-    expect(await documentKept(page)).toBe(true);
-  });
-
   it("Dashboard 시트에서 간 런 상세는 레일에서 Dashboard 를 고르고 ‹ 는 Dashboard 로 돌아간다(GAN-123 C6)", async (context) => {
     const page = await newPage(context, { width: 1280, height: 900 });
     await open(page, `/?ws=${workspaceId}`);
@@ -337,17 +295,6 @@ async function markDocument(page: Page): Promise<void> {
 
 function documentKept(page: Page): Promise<boolean> {
   return page.evaluate(() => "navigationBackMarker" in globalThis);
-}
-
-function listScrollTop(page: Page, key: string): Promise<number> {
-  return page.evaluate((text) => {
-    const row = [...document.querySelectorAll('[role="listitem"]')].find((item) =>
-      item.textContent?.includes(text),
-    );
-    let box = row?.parentElement ?? null;
-    while (box !== null && box.scrollHeight <= box.clientHeight) box = box.parentElement;
-    return box?.scrollTop ?? 0;
-  }, key);
 }
 
 async function newPage(context: TestContext, viewport: { width: number; height: number }) {

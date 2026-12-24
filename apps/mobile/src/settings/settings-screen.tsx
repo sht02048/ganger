@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 
 import { Button, Card, LinkButton, Sheet, SwitchRow, useBottomInset } from "../design/components";
 import { Text } from "../design/text";
-import { size, space } from "../design/tokens";
+import { screen, size, space } from "../design/tokens";
 import { t } from "../i18n";
 import type { BadgeFailure, BadgeSync } from "../notifications/push-port";
 import { openWebLink } from "../runs/open-link";
@@ -362,7 +362,7 @@ export function SettingsScreen({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  content: { padding: space.s4, gap: space.s3 },
+  content: { paddingHorizontal: screen.margin, paddingVertical: space.s4, gap: space.s3 },
   infoRow: { gap: space.s1 },
   switchPlaceholder: { minHeight: size.touchTarget, justifyContent: "center" },
 });

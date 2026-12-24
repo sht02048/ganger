@@ -122,7 +122,6 @@ beforeAll(async () => {
   process.env["ENCRYPTION_KEY"] = Buffer.from(encryptionKey).toString("base64");
   ({ server: web, baseUrl } = await startWebServer({
     plugins: [fakeAdapters],
-    cacheDir: join(h.dbPath, "..", "vite-cache"),
   }));
   const warm = await fetch(new URL(V1_NOTIFICATION_PATHS.overview, baseUrl));
   if (warm.status !== 401) throw new Error(`warm-up failed: ${warm.status}`);
