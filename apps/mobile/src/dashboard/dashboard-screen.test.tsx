@@ -6,14 +6,13 @@ import { SafeAreaInsetsContext, SafeAreaProvider } from "react-native-safe-area-
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { busySnapshot, emptySnapshot } from "../demo/data";
-import { floatingBar, space, topChrome } from "../design/tokens";
+import { floatingBar, screen, size, topChrome } from "../design/tokens";
 import { InputHandled, snapshotWithHandled, useHandledInputs } from "../runs/handled-inputs";
 import { demoRunDetail, demoRunPort } from "../runs/run-port";
 import type { RunPort, RunWriteOutcome } from "../runs/run-port";
 import type { MobileSnapshot } from "../screen-model";
 import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "./dashboard-screen";
-import type { DashboardView } from "./dashboard-screen";
-import type { ColumnKey } from "./model";
+import type { DashboardTab, DashboardView } from "./dashboard-screen";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -52,12 +51,14 @@ function Harness({
   port,
   bottomInset,
   todoOnly,
+  now = () => NOW.getTime(),
 }: {
   snapshot: MobileSnapshot;
-  column: ColumnKey;
+  column: DashboardTab;
   port: RunPort;
   bottomInset: number;
   todoOnly: boolean;
+  now?: () => number;
 }) {
   const [view, setView] = useState<DashboardView>({
     ...INITIAL_DASHBOARD_VIEW,
@@ -81,6 +82,7 @@ function Harness({
             onOpenRunners={() => undefined}
             onOpenSettings={() => undefined}
             port={port}
+            now={now}
           />
         </InputHandled.Provider>
       </SafeAreaInsetsContext.Provider>
@@ -88,18 +90,20 @@ function Harness({
   );
 }
 
-async function mount({
+async function mountRendering({
   snapshot = busy,
   column = "running",
   port = demoRunPort,
   bottomInset = 0,
   todoOnly = true,
+  now = () => NOW.getTime(),
 }: {
   snapshot?: MobileSnapshot;
-  column?: ColumnKey;
+  column?: DashboardTab;
   port?: RunPort;
   bottomInset?: number;
   todoOnly?: boolean;
+  now?: () => number;
 } = {}) {
   const host = document.createElement("div");
   document.body.append(host);
@@ -108,19 +112,26 @@ async function mount({
     act(() => root.unmount());
     host.remove();
   });
-  await act(async () => {
-    root.render(
-      <Harness
-        snapshot={snapshot}
-        column={column}
-        port={port}
-        bottomInset={bottomInset}
-        todoOnly={todoOnly}
-      />,
-    );
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-  return host;
+  const render = (next: MobileSnapshot) =>
+    act(async () => {
+      root.render(
+        <Harness
+          snapshot={next}
+          column={column}
+          port={port}
+          bottomInset={bottomInset}
+          todoOnly={todoOnly}
+          now={now}
+        />,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  await render(snapshot);
+  return { host, render };
+}
+
+async function mount(options: Parameters<typeof mountRendering>[0] = {}) {
+  return (await mountRendering(options)).host;
 }
 
 async function press(element: Element | null | undefined) {
@@ -136,80 +147,123 @@ const tab = (name: string) =>
     item.textContent.includes(name),
   );
 
+const allChip = () => document.body.querySelector('[role="radio"][aria-label^="전체, "]');
+
+const tabNames = () =>
+  [...document.body.querySelectorAll('[data-testid="tab-bar"] [role="tab"]')].map((item) =>
+    item.getAttribute("aria-label"),
+  );
+
 const byLabel = (label: string) => document.body.querySelector(`[aria-label="${label}"]`);
 
-const scrollContentOf = (host: HTMLElement, heading: string) => {
-  const title = [...host.querySelectorAll('[role="heading"]')].find(
-    (node) => node.textContent === heading,
-  );
-  const content = title?.parentElement?.parentElement;
+const contentOf = (host: HTMLElement) => {
+  const content = host.querySelector('[data-testid="dashboard-header"]')?.parentElement;
   if (!(content instanceof HTMLElement)) throw new Error("scroll content not found");
   return content;
 };
 
-describe("떠 있는 막대와 스크롤 아래 여백(GAN-62)", () => {
-  it("막대가 있으면 아래 여백은 막대 높이와 띄움 간격, 안전 영역을 더한 값이라 마지막 카드가 덮이지 않는다", async () => {
+const found = (host: ParentNode, selector: string): HTMLElement => {
+  const element = host.querySelector(selector);
+  if (!(element instanceof HTMLElement)) throw new Error(`${selector} not found`);
+  return element;
+};
+
+const withoutIssues: MobileSnapshot = {
+  ...busy,
+  dashboardFor: (workspaceId) => {
+    const dashboard = busy.dashboardFor(workspaceId);
+    return dashboard === null
+      ? null
+      : { ...dashboard, summary: { ...dashboard.summary, runnerIssues: 0 } };
+  },
+};
+
+describe("떠 있는 막대와 스크롤 아래 여백(GAN-62, GAN-168)", () => {
+  it("막대의 좌우·아래 거리와 콘텐츠 좌우 여백은 같은 토큰이고, 콘텐츠 아래 여백은 막대를 넘어 마지막 카드가 덮이지 않는다", async () => {
     const host = await mount({ column: "running", bottomInset: 34 });
-    expect(host.querySelector('[data-testid="tab-bar"]')).not.toBeNull();
-    const content = getComputedStyle(scrollContentOf(host, "Running"));
-    const covered = floatingBar.height + floatingBar.float + 34;
-    expect(content.paddingBottom).toBe(`${covered}px`);
-    const bar = getComputedStyle(host.querySelector('[data-testid="tab-bar"]') ?? host);
-    expect(parseFloat(bar.bottom) + parseFloat(bar.height)).toBe(covered);
+    const bar = getComputedStyle(found(host, '[data-testid="tab-bar"]'));
+    const content = getComputedStyle(contentOf(host));
+    for (const gap of [
+      bar.left,
+      bar.right,
+      bar.bottom,
+      content.paddingLeft,
+      content.paddingRight,
+    ]) {
+      expect(gap).toBe(`${screen.margin}px`);
+    }
+    const covered = parseFloat(bar.bottom) + parseFloat(bar.height);
+    expect(covered).toBe(floatingBar.height + screen.margin);
+    expect(parseFloat(content.paddingBottom)).toBe(covered + screen.margin);
   });
 
-  it("막대가 없으면 지금처럼 안전 영역에 16을 더한다", async () => {
-    const host = await mount({ snapshot: emptySnapshot(), bottomInset: 34 });
-    expect(host.querySelector('[data-testid="tab-bar"]')).toBeNull();
-    const content = getComputedStyle(scrollContentOf(host, "Dashboard"));
-    expect(content.paddingBottom).toBe(`${34 + space.s4}px`);
+  it("막대 뒤 아래 가장자리에 누름을 받지 않는 페이드를 깐다", async () => {
+    const fade = getComputedStyle(found(await mount(), '[data-testid="bottom-edge-fade"]'));
+    expect(fade.bottom).toBe("0px");
+    expect(fade.pointerEvents).toBe("none");
   });
 });
 
-describe("떠 있는 글래스 머리(GAN-63)", () => {
-  it("알림·Runners·설정 버튼은 한 묶음 안에 있고 이름과 배지·점은 그대로다", async () => {
-    const host = await mount();
-    const group = host.querySelector('[data-testid="dashboard-actions"]');
-    if (group === null) throw new Error("actions group not found");
-    const buttons = [...group.querySelectorAll('[role="button"]')];
-    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
-      "알림, 처리할 일 5개",
-      "Runners, 문제 러너 2대",
-      "설정",
-    ]);
-    expect(buttons[0]?.querySelector('[data-testid="todo-badge"]')?.textContent).toBe("5");
-    expect(buttons[1]?.querySelector('[data-testid="problem-dot"]')).not.toBeNull();
-    expect(group.querySelector('[aria-label^="Workspace"]')).toBeNull();
+describe("Workspace 줄과 큰 제목, 「⋯」 원(GAN-168)", () => {
+  it("위쪽 고정 요소는 「더 보기」 버튼 하나이고 알림·Runners·설정 버튼 묶음이 없다", async () => {
+    const host = await mount({ snapshot: withoutIssues });
+    const more = found(host, '[data-testid="dashboard-more"]');
+    const buttons = [...more.querySelectorAll('[role="button"]')];
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(["더 보기"]);
+    expect(more.querySelector('[data-testid="problem-dot"]')).toBeNull();
+    for (const label of ["Runners", "설정"]) expect(byLabel(label)).toBeNull();
+    const place = getComputedStyle(more);
+    expect(place.position).toBe("absolute");
+    expect(place.right).toBe(`${screen.margin}px`);
+    expect(place.top).toBe(`${topChrome.actionTop}px`);
+    expect(contentOf(host).contains(more)).toBe(false);
   });
 
-  it("머리는 읽는 순서로 스크롤 내용 앞이고 화면에서는 그 위에 떠 있으며 스크롤 내용의 첫 줄은 머리 아래에서 시작한다", async () => {
-    const host = await mount();
-    const header = host.querySelector('[data-testid="dashboard-header"]');
-    if (header === null) throw new Error("header not found");
-    const headerStyle = getComputedStyle(header);
-    expect(headerStyle.position).toBe("absolute");
-    expect(headerStyle.top).toBe("0px");
-    expect(headerStyle.minHeight).toBe(`${topChrome.height}px`);
-    const content = scrollContentOf(host, "Running");
-    expect(content.contains(header)).toBe(false);
-    expect(header.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(Number(headerStyle.zIndex)).toBeGreaterThan(0);
-    expect(headerStyle.pointerEvents).toBe("none");
-    const workspace = host.querySelector('[data-testid="picker-capsule"]')?.parentElement;
-    if (!(workspace instanceof HTMLElement)) throw new Error("workspace slot not found");
-    expect(getComputedStyle(workspace).pointerEvents).toBe("none");
-    expect(getComputedStyle(content).paddingTop).toBe(`${topChrome.height}px`);
+  it("문제 러너가 있으면 이름이 「더 보기, 문제 러너 N대」이고 빨간 점이 있다", async () => {
+    await mount();
+    const more = byLabel("더 보기, 문제 러너 2대");
+    expect(more?.getAttribute("role")).toBe("button");
+    expect(more?.querySelector('[data-testid="problem-dot"]')).not.toBeNull();
   });
 
-  it("머리 뒤 위 가장자리에 머리보다 조금 긴 페이드를 깐다", async () => {
+  it("Workspace 줄은 큰 제목 위에서 콘텐츠와 함께 스크롤되고 누르는 곳은 44다", async () => {
+    const host = await mount();
+    const header = found(host, '[data-testid="dashboard-header"]');
+    const workspace = found(
+      header,
+      '[role="button"][aria-label="Workspace 고르기, 모든 Workspace"]',
+    );
+    expect(workspace.textContent).toBe("모든 Workspace");
+    expect(getComputedStyle(workspace).minHeight).toBe(`${size.touchTarget}px`);
+    const title = found(header, '[role="heading"]');
+    expect(title.textContent).toBe("Running");
+    expect(
+      workspace.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(getComputedStyle(contentOf(host)).paddingTop).toBe(`${topChrome.contentTop}px`);
+  });
+
+  it("런이 하나도 없어도 Workspace 줄과 칸 이름 큰 제목, 막대가 같다", async () => {
     const host = await mount({ snapshot: emptySnapshot() });
-    const fade = host.querySelector('[data-testid="top-edge-fade"]');
-    if (fade === null) throw new Error("fade not found");
-    const style = getComputedStyle(fade);
-    expect(style.position).toBe("absolute");
-    expect(style.top).toBe("0px");
-    expect(style.height).toBe(`${topChrome.height + topChrome.fadeExtent}px`);
-    expect(style.pointerEvents).toBe("none");
+    const header = found(host, '[data-testid="dashboard-header"]');
+    expect(header.querySelector('[aria-label="Workspace 고르기, 모든 Workspace"]')).not.toBeNull();
+    expect(header.querySelector('[role="heading"]')?.textContent).toBe("Running");
+    expect(tabNames()).toEqual(["Queued", "Running", "Done", "알림"]);
+  });
+
+  it("위 가장자리 페이드는 맨 위에서는 보이지 않고 스크롤하면 나타난다", async () => {
+    const host = await mount();
+    const fade = found(host, '[data-testid="top-edge-fade"]');
+    expect(getComputedStyle(fade).pointerEvents).toBe("none");
+    expect(getComputedStyle(fade).height).toBe(`${topChrome.fadeHeight}px`);
+    expect(getComputedStyle(fade).opacity).toBe("0");
+    const scroller = found(host, '[data-testid="dashboard-scroll"]');
+    await act(async () => {
+      Reflect.set(scroller, "scrollTop", 200);
+      scroller.dispatchEvent(new Event("scroll"));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(getComputedStyle(fade).opacity).toBe("1");
   });
 });
 
@@ -227,16 +281,27 @@ describe("Dashboard 탭과 목록(GAN-40)", () => {
     expect(host.querySelector('[role="radiogroup"][aria-label="보일 카드"]')).not.toBeNull();
   });
 
+  it("개수 줄은 없고 칩이 「전체 N」·「처리할 일만 N」으로 센다(GAN-168)", async () => {
+    const host = await mount({ column: "running" });
+    const chips = [...host.querySelectorAll('[aria-label="보일 카드"] [role="radio"]')];
+    expect(chips.map((chip) => chip.textContent)).toEqual(["전체 8", "처리할 일만 4"]);
+    expect(chips.map((chip) => chip.getAttribute("aria-label"))).toEqual([
+      "전체, 8개",
+      "처리할 일만, 4개",
+    ]);
+    expect(host.textContent).not.toContain("개 · 처리할 일");
+  });
+
   it("Done에 끝난 런이 5개를 넘으면 목록 끝에 「최근 5개만 보여요」를 두고 개수는 전체를 센다", async () => {
     const host = await mount({ snapshot: withDone(sixEnded), column: "done" });
-    await press(byLabel("전체"));
+    await press(byLabel("전체, 7개"));
     expect(host.textContent).toContain("최근 5개만 보여요");
-    expect(host.querySelector('[data-testid="dashboard-count-row"]')?.textContent).toContain("7개");
+    expect(byLabel("전체, 7개")?.textContent).toBe("전체 7");
   });
 
   it("Done에 끝난 런이 5개 이하이면 「최근 5개만 보여요」를 두지 않는다", async () => {
     const host = await mount({ snapshot: withDone(busyDone), column: "done" });
-    await press(byLabel("전체"));
+    await press(allChip());
     expect(host.textContent).not.toContain("최근 5개만 보여요");
   });
 
@@ -266,7 +331,7 @@ describe("Dashboard 탭과 목록(GAN-40)", () => {
       snapshot: withDone([failing, ...busyDone.slice(1)]),
       column: "done",
     });
-    await press(byLabel("전체"));
+    await press(allChip());
     const row = [...host.querySelectorAll("[aria-label]")].find((element) =>
       (element.getAttribute("aria-label") ?? "").startsWith(first.ticketKey),
     );
@@ -307,21 +372,22 @@ describe("Dashboard 첫 로딩(GAN-40)", () => {
   });
 });
 
-describe("Dashboard 종 아이콘(GAN-52)", () => {
-  const bell = () =>
-    [...document.body.querySelectorAll('[role="button"][aria-label]')].find((button) =>
-      (button.getAttribute("aria-label") ?? "").startsWith("알림"),
-    );
+describe("알림 칸(GAN-168)", () => {
+  const bell = () => tab("알림");
 
-  it("처리할 일이 5면 Runners 왼쪽 종 아이콘에 노란 배지 5를 단다", async () => {
+  it("기기 알림을 지원하면 탭이 넷이고 알림 탭 이름은 「알림, 처리할 일 5개」, 배지는 5다", async () => {
     await mount();
-    expect(busy.notifications.supported && busy.notifications.todoCount).toBe(5);
-    expect(bell()?.getAttribute("aria-label")).toBe("알림, 처리할 일 5개");
+    expect(tabNames()).toEqual([
+      "Queued",
+      "Running, 처리할 일 4개",
+      "Done, 처리할 일 1개",
+      "알림, 처리할 일 5개",
+    ]);
     expect(bell()?.querySelector('[data-testid="todo-badge"]')?.textContent).toBe("5");
-    expect(bell()?.nextElementSibling?.getAttribute("aria-label")).toBe("Runners, 문제 러너 2대");
+    expect(byLabel("런 상태와 알림")?.getAttribute("role")).toBe("tablist");
   });
 
-  it("처리할 일이 0이면 종 아이콘에 숫자를 달지 않는다", async () => {
+  it("처리할 일이 0이면 이름이 「알림」이고 배지가 없다", async () => {
     await mount({
       snapshot: {
         ...busy,
@@ -332,17 +398,47 @@ describe("Dashboard 종 아이콘(GAN-52)", () => {
     expect(bell()?.querySelector('[data-testid="todo-badge"]')).toBeNull();
   });
 
-  it("종 숫자는 Dashboard 칸 수가 아니라 서버 todoCount를 쓴다", async () => {
+  it("배지는 칸 수의 합이 아니라 서버 todoCount를 쓴다", async () => {
     const overview = busy.notifications.supported ? busy.notifications : null;
     if (overview === null) throw new Error("demo overview missing");
     await mount({ snapshot: { ...busy, notifications: { ...overview, todoCount: 12 } } });
     expect(bell()?.querySelector('[data-testid="todo-badge"]')?.textContent).toBe("12");
   });
 
-  it("예전 서버(계약 8 이하)면 종 아이콘이 없다", async () => {
-    await mount({ snapshot: { ...busy, notifications: { supported: false } } });
-    expect(bell()).toBeUndefined();
-    expect(byLabel("Runners, 문제 러너 2대")).not.toBeNull();
+  it("지원하지 않으면 탭이 셋이고, 알림 칸을 보던 중이면 처음 여는 칸으로 옮긴다", async () => {
+    const host = await mount({
+      snapshot: { ...busy, notifications: { supported: false } },
+      column: "notifications",
+    });
+    expect(tabNames()).toEqual(["Queued", "Running, 처리할 일 4개", "Done, 처리할 일 1개"]);
+    expect(tab("Running")?.getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector('[data-testid="notifications-panel"]')).toBeNull();
+    expect(byLabel("런 상태")?.getAttribute("role")).toBe("tablist");
+  });
+
+  it("알림 칸은 Workspace 줄 없이 큰 제목 「알림」만 두고, 고른 Workspace와 상관없이 모든 알림을 보인다", async () => {
+    const host = await mount();
+    await press(byLabel("Workspace 고르기, 모든 Workspace"));
+    await press(byLabel("Growth"));
+    await press(bell());
+    const header = found(host, '[data-testid="dashboard-header"]');
+    expect(header.textContent).toBe("알림");
+    expect(found(header, '[role="heading"]').textContent).toBe("알림");
+    const panel = found(host, '[data-testid="notifications-panel"]');
+    expect(panel.textContent).toContain("처리할 일 5");
+    expect(panel.textContent).toContain("Payments");
+  });
+
+  it("알림을 다시 읽으면 지난 시간도 그때를 기준으로 다시 센다", async () => {
+    const overview = busy.notifications.supported ? busy.notifications : null;
+    if (overview === null) throw new Error("demo overview missing");
+    let at = NOW.getTime();
+    const { host, render } = await mountRendering({ column: "notifications", now: () => at });
+    expect(host.textContent).toContain("해결됨 · 1시간 전");
+    at += 60 * 60_000;
+    await render({ ...busy, notifications: { ...overview } });
+    expect(host.textContent).not.toContain("해결됨 · 1시간 전");
+    expect(host.textContent).toContain("해결됨 · 2시간 전");
   });
 });
 
@@ -368,10 +464,7 @@ describe("답을 보내면 처리할 일을 먼저 내린다(GAN-69)", () => {
       head.textContent.includes(question.ticketKey),
     );
   const card = () => cardHead()?.parentElement?.parentElement;
-  const bellBadge = () =>
-    document.body
-      .querySelector('[data-testid="dashboard-actions"] [role="button"]')
-      ?.querySelector('[data-testid="todo-badge"]')?.textContent;
+  const bellBadge = () => tab("알림")?.querySelector('[data-testid="todo-badge"]')?.textContent;
   const runningTodo = () =>
     tab("Running")?.querySelector('[data-testid="todo-badge"]')?.textContent ?? null;
 
@@ -447,27 +540,7 @@ describe("답을 보내면 처리할 일을 먼저 내린다(GAN-69)", () => {
 
   it("서버가 답을 기록했지만 아직 처리할 일로 두면 내린 숫자를 지키고, 답하지 않았다고 하면 서버 값으로 덮는다", async () => {
     const { port } = portWith({ kind: "sent" });
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
-    cleanups.push(() => {
-      act(() => root.unmount());
-      host.remove();
-    });
-    const render = (snapshot: MobileSnapshot) =>
-      act(async () => {
-        root.render(
-          <Harness
-            snapshot={snapshot}
-            column="running"
-            port={port}
-            bottomInset={0}
-            todoOnly={false}
-          />,
-        );
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
-    await render(busy);
+    const { render } = await mountRendering({ port, todoOnly: false });
     await answerFirstChoice();
     expect(bellBadge()).toBe(String(bellCount - 1));
     await render(answeredOnServer());

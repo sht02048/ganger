@@ -2,7 +2,7 @@ import { StyleSheet, View } from "react-native";
 
 import { BackButton, Chip } from "./design/components";
 import { Text } from "./design/text";
-import { space } from "./design/tokens";
+import { maxFontScale, screen, space } from "./design/tokens";
 import { t } from "./i18n";
 
 export function ScreenHeader({
@@ -17,20 +17,17 @@ export function ScreenHeader({
   return (
     <View testID="screen-header" style={styles.header}>
       <BackButton label={t("common.back")} onPress={onBack} />
-      <Text variant="page" heading>
-        {title}
-      </Text>
-      {demo ? <Chip label={t("common.demoBadge")} /> : null}
+      <View testID="screen-title" style={styles.title}>
+        <Text variant="largeTitle" heading maxFontSizeMultiplier={maxFontScale.largeTitle}>
+          {title}
+        </Text>
+        {demo ? <Chip label={t("common.demoBadge")} /> : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.s1,
-    paddingHorizontal: space.s2,
-    paddingVertical: space.s2,
-  },
+  header: { gap: space.s1, paddingHorizontal: screen.margin },
+  title: { flexDirection: "row", alignItems: "center", gap: space.s2 },
 });

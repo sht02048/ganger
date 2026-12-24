@@ -18,6 +18,7 @@ import { colors, fontFamily } from "../design/tokens";
 import { pushDevice as webPushDevice } from "../notifications/push-device.web";
 import { todoCountOf } from "../notifications/app-badge";
 import { FirstPaintReady } from "../startup/first-paint";
+import type { PushResponse } from "../notifications/push-port";
 import { fakePushDevice } from "../testing/fake-push-device";
 import { SPLASH_MAX_MS, createSplashGate } from "../startup/splash-gate";
 import { EMPTY_PUSH_MEMORY } from "../notifications/push-port";
@@ -241,6 +242,12 @@ function memoryCacheFiles() {
 
 const mounted: Array<() => void> = [];
 
+async function pressInMenu(item: string) {
+  const more = document.body.querySelector('[role="button"][aria-label^="더 보기"]');
+  await press(more?.getAttribute("aria-label") ?? "더 보기");
+  await press(item);
+}
+
 async function mount(
   store: ConnectionStore,
   fetcher: FetchLike,
@@ -441,7 +448,7 @@ describe("디스크 캐시(M56)", () => {
     const cache = await seededCache();
     const server = fakeServer();
     await mount(memoryStore(STORED).store, server.fetcher, null, cache.files);
-    await press("설정");
+    await pressInMenu("설정");
     await press("이 기기 연결 끊기");
     await press("연결 끊기");
     await advance(0);
@@ -454,6 +461,11 @@ describe("디스크 캐시(M56)", () => {
     server.state.mode = "offline";
     const host = await mount(memoryStore(STORED).store, server.fetcher, null, cache.files);
     await advance(OUTAGE_REVEAL.delayMs);
+    await press(
+      document.body
+        .querySelector('[role="button"][aria-label^="더 보기"]')
+        ?.getAttribute("aria-label") ?? "더 보기",
+    );
     const runners = document.body.querySelector('[aria-label^="Runners"]');
     if (runners === null) throw new Error("no Runners button");
     await act(async () => {
@@ -537,7 +549,7 @@ describe("연결 끊기와 거절", () => {
     const server = fakeServer();
     const memory = memoryStore(STORED);
     const host = await mount(memory.store, server.fetcher);
-    await press("설정");
+    await pressInMenu("설정");
     await press("이 기기 연결 끊기");
     await press("연결 끊기");
     expect(server.state.requests).toContainEqual({ path: V1_PATHS.thisDevice, method: "DELETE" });
@@ -549,7 +561,7 @@ describe("연결 끊기와 거절", () => {
     const server = fakeServer();
     const memory = memoryStore(STORED);
     const host = await mount(memory.store, server.fetcher);
-    await press("설정");
+    await pressInMenu("설정");
     server.state.mode = "offline";
     await press("이 기기 연결 끊기");
     await press("연결 끊기");
@@ -565,7 +577,7 @@ describe("연결 끊기와 거절", () => {
     const server = fakeServer();
     const memory = memoryStore(STORED);
     const host = await mount(memory.store, server.fetcher);
-    await press("설정");
+    await pressInMenu("설정");
     server.state.mode = "offline";
     await press("이 기기 연결 끊기");
     await press("연결 끊기");
@@ -685,16 +697,15 @@ describe("다시 그리기 줄이기(티켓 0225)", () => {
     const server = fakeServer();
     const host = await mount(memoryStore(STORED).store, server.fetcher);
     const dashboard = host.querySelector('[data-testid="dashboard-screen"]');
-    const scroll = dashboard?.querySelector('[data-testid="dashboard-count-row"]');
+    const scroll = dashboard?.querySelector('[data-testid="dashboard-scroll"]');
     expect(dashboard?.getAttribute("aria-hidden")).not.toBe("true");
-    const runnersLabel = document.body.querySelector('[aria-label^="Runners"]')?.ariaLabel;
-    for (const away of [runnersLabel ?? "Runners", "설정"]) {
-      await press(away);
+    for (const away of ["Runners, 문제 러너 2대", "설정"]) {
+      await pressInMenu(away);
       expect(dashboard?.getAttribute("aria-hidden")).toBe("true");
       expect(byLabel("뒤로")).not.toBeNull();
       await press("뒤로");
       expect(host.querySelector('[data-testid="dashboard-screen"]')).toBe(dashboard);
-      expect(dashboard?.querySelector('[data-testid="dashboard-count-row"]')).toBe(scroll);
+      expect(dashboard?.querySelector('[data-testid="dashboard-scroll"]')).toBe(scroll);
       expect(dashboard?.getAttribute("aria-hidden")).not.toBe("true");
     }
   });
@@ -844,7 +855,7 @@ describe("앱 아이콘 배지", () => {
     const { device, counts } = badgeDevice();
     await mount(memoryStore(STORED).store, server.fetcher, null, undefined, undefined, device);
     expect(counts.at(-1)).toBeGreaterThan(0);
-    await press("설정");
+    await pressInMenu("설정");
     await press("이 기기 연결 끊기");
     await press("연결 끊기");
     expect(counts.at(-1)).toBe(0);
@@ -867,7 +878,7 @@ describe("앱 아이콘 배지", () => {
     const firstBadge = state.calls.findIndex(({ kind }) => kind === "badge");
     expect(state.calls.findIndex(({ kind }) => kind === "dismiss")).toBeLessThan(firstBadge);
     expect(state.badge).toBe(todo);
-    await press("설정");
+    await pressInMenu("설정");
     expect(document.body.textContent).toContain(`아이콘 숫자: 마지막 맞춤 ${todo} · `);
   });
 
@@ -876,7 +887,7 @@ describe("앱 아이콘 배지", () => {
     server.state.pushEnabled = true;
     const { device } = fakePushDevice({ badge: 1, applies: false, badgeAllowed: false });
     await mount(memoryStore(STORED).store, server.fetcher, null, undefined, undefined, device);
-    await press("설정");
+    await pressInMenu("설정");
     const line = document.body.querySelector('[data-testid="badge-sync"]')?.textContent;
     expect(line).toContain("실패");
     expect(line).toContain("iPhone 설정에서 Ganger 배지가 꺼져 있어요");
@@ -1030,34 +1041,49 @@ describe("첫 화면과 스플래시(티켓 0226)", () => {
   });
 });
 
-describe("연결한 앱의 종 아이콘과 알림 화면(GAN-52)", () => {
+describe("연결한 앱의 알림 칸(GAN-52, GAN-168)", () => {
   const overviewReads = (server: ReturnType<typeof fakeServer>) =>
     server.state.requests.filter(({ path }) => path === V1_NOTIFICATION_PATHS.overview).length;
   const screenTitle = () =>
-    document.body.querySelector('[data-testid="screen-header"]')?.textContent ?? "";
+    document.body.querySelector('[data-testid="dashboard-header"] [role="heading"]')?.textContent;
+  const mountWithPush = (server: ReturnType<typeof fakeServer>) =>
+    mount(
+      memoryStore(STORED).store,
+      server.fetcher,
+      null,
+      memoryCacheFiles().files,
+      undefined,
+      fakePushDevice().device,
+    );
+  const badge = (label: string) =>
+    byLabel(label)?.querySelector('[data-testid="todo-badge"]')?.textContent;
 
-  it("종 숫자는 서버 todoCount이고, 누르면 알림 화면에 「처리할 일 N」 묶음을 보인다", async () => {
+  it("알림 탭 배지는 서버 todoCount이고, 누르면 알림 칸에 「처리할 일 N」 묶음을 보인다", async () => {
     const server = fakeServer();
-    await mount(memoryStore(STORED).store, server.fetcher);
-    expect(byLabel("알림, 처리할 일 7개")?.textContent).toBe("7");
+    await mountWithPush(server);
+    expect(badge("알림, 처리할 일 7개")).toBe("7");
     await press("알림, 처리할 일 7개");
-    expect(screenTitle()).toContain("알림");
+    expect(screenTitle()).toBe("알림");
+    expect(document.body.querySelector('[data-testid="tab-bar"]')).not.toBeNull();
     expect(document.body.textContent).toContain("처리할 일 7");
     expect(document.body.textContent).toContain("ACME-138");
   });
 
   it("변경 스트림이 바뀜을 알리면 알림 모아보기를 저절로 다시 읽는다", async () => {
-    const { server } = await streamed();
+    const server = fakeServer();
+    server.state.liveStream = true;
+    await mountWithPush(server);
+    await advance(0);
     const before = overviewReads(server);
     server.state.todoCount = 2;
     await serverChanged(server);
     expect(overviewReads(server)).toBeGreaterThan(before);
-    expect(byLabel("알림, 처리할 일 2개")?.textContent).toBe("2");
+    expect(badge("알림, 처리할 일 2개")).toBe("2");
   });
 
   it("서버에 닿지 않으면 마지막 목록을 그대로 두고 끊김 띠를 보인다", async () => {
     const server = fakeServer();
-    await mount(memoryStore(STORED).store, server.fetcher);
+    await mountWithPush(server);
     await press("알림, 처리할 일 7개");
     server.state.mode = "offline";
     await advance(3 * 60_000);
@@ -1066,16 +1092,51 @@ describe("연결한 앱의 종 아이콘과 알림 화면(GAN-52)", () => {
     expect(document.body.textContent).toContain("ACME-138");
   });
 
-  it("예전 서버(계약 8)면 종 아이콘을 숨기고 알림 모아보기를 읽지 않는다", async () => {
+  it("예전 서버(계약 8)면 알림 칸을 숨기고 알림 모아보기를 읽지 않는다", async () => {
     const server = fakeServer();
     server.state.contractVersion = 8;
-    await mount(memoryStore(STORED).store, server.fetcher);
-    expect(byLabel("Runners, 문제 러너 2대")).not.toBeNull();
+    await mountWithPush(server);
+    expect(byLabel("더 보기, 문제 러너 2대")).not.toBeNull();
     expect(
       [...document.body.querySelectorAll("[aria-label]")].some((element) =>
         (element.getAttribute("aria-label") ?? "").startsWith("알림"),
       ),
     ).toBe(false);
     expect(overviewReads(server)).toBe(0);
+  });
+
+  it("기기 알림을 쓸 수 없으면 서버가 알림을 주어도 알림 칸을 두지 않는다", async () => {
+    const server = fakeServer();
+    await mount(memoryStore(STORED).store, server.fetcher);
+    expect(document.body.querySelectorAll('[data-testid="tab-bar"] [role="tab"]')).toHaveLength(3);
+  });
+
+  it("알림 칸을 보다가 푸시 알림을 누르면 런이 있는 칸으로 옮긴다", async () => {
+    const server = fakeServer();
+    let respond: (response: PushResponse) => void = () => undefined;
+    const { device } = fakePushDevice({
+      overrides: {
+        subscribeResponses: (listener) => {
+          respond = listener;
+          return () => undefined;
+        },
+      },
+    });
+    await mount(
+      memoryStore(STORED).store,
+      server.fetcher,
+      null,
+      memoryCacheFiles().files,
+      undefined,
+      device,
+    );
+    await press("알림, 처리할 일 7개");
+    expect(screenTitle()).toBe("알림");
+    await act(async () => {
+      respond({ data: { bundleId: "bundle-1", device: "d" } });
+      await Promise.resolve();
+    });
+    await advance(0);
+    expect(screenTitle()).toBe("Running");
   });
 });

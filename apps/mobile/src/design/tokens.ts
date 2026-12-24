@@ -46,14 +46,14 @@ export const glass = {
   solidLens: colors.bgSelected,
   glassLens: "#ffffff1f",
   edgeFade: [colors.bgCanvas, `${colors.bgCanvas}00`],
+  bottomEdgeFade: [`${colors.bgCanvas}00`, `${colors.bgCanvas}d9`],
 } as const;
 
 export const floatingBar = {
-  height: 60,
-  radius: 30,
+  height: 62,
+  radius: 31,
   inset: 6,
-  float: 8,
-  sideMargin: 20,
+  fadeHeight: 120,
 } as const;
 
 export const shadow = {
@@ -93,6 +93,10 @@ export const space = {
   s5: 20,
   s6: 24,
   s8: 32,
+} as const;
+
+export const screen = {
+  margin: space.s5,
 } as const;
 
 export const size = {
@@ -148,6 +152,7 @@ export const fontFamily = {
 } as const;
 
 export const fontSize = {
+  largeTitle: 34,
   page: 22,
   headline: 21,
   panel: 17,
@@ -159,6 +164,7 @@ export const fontSize = {
 } as const;
 
 export const lineHeight = {
+  largeTitle: 41,
   page: 28,
   headline: 28,
   panel: 24,
@@ -169,7 +175,12 @@ export const lineHeight = {
   small: 16,
 } as const;
 
+export const letterSpacing = {
+  largeTitle: -0.6,
+} as const;
+
 export const maxFontScale = {
+  largeTitle: 1.7,
   badge: 1.3,
   control: 1.5,
 } as const;
@@ -180,7 +191,9 @@ export const motion = {
 } as const;
 
 export const topChrome = {
-  height: size.touchTarget + space.s2 * 2,
-  inset: space.s2,
-  fadeExtent: space.s4,
+  contentTop: space.s3,
+  eyebrowHeight: 32,
+  actionTop: 18,
+  fadeHeight: 78,
+  fadeDistance: space.s4,
 } as const;

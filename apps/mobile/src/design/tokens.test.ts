@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { GANGER_YELLOW_HEX } from "../../../../packages/ui/src/brand-color";
-import { brandArt, brandColors, colors, fontFamily, radius } from "./tokens";
+import { brandArt, brandColors, colors, floatingBar, fontFamily, radius, screen } from "./tokens";
 
 const repoFile = (path: string) =>
   readFileSync(new URL(`../../../../${path}`, import.meta.url), "utf8");
@@ -65,6 +65,12 @@ describe("모바일 색 토큰", () => {
 });
 
 describe("모바일 모양 토큰", () => {
+  it("화면 좌우 여백은 20이고 막대는 완전한 캡슐이다(GAN-168)", () => {
+    expect(screen.margin).toBe(20);
+    expect(floatingBar.height).toBe(62);
+    expect(floatingBar.radius * 2).toBe(floatingBar.height);
+  });
+
   it("둥글기는 스펙 M20의 값이다", () => {
     expect(radius).toMatchObject({
       card: 10,

@@ -23,3 +23,7 @@ export const preferredColorScheme = (colorScheme: string | null) => ({
   $type: "preferredColorScheme",
   colorScheme,
 });
+
+export const accessibilityLabel = (label: string) => ({ $type: "accessibilityLabel", label });
+
+export const tint = (color: string) => ({ $type: "tint", color });
