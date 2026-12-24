@@ -45,7 +45,12 @@ import {
   submitAssignment,
   submitBulkAssignment,
 } from "@ganger/app/tickets/assign";
-import { loadTicketBlockers, loadTicketRuns, loadTrackerTickets } from "@ganger/app/tickets/load";
+import {
+  loadFinishedTickets,
+  loadTicketBlockers,
+  loadTicketRuns,
+  loadTrackerTickets,
+} from "@ganger/app/tickets/load";
 import { TIME_ZONE_COOKIE, parseTimeZone } from "@ganger/app/time-zone";
 import { getAdapterRegistry, getSecretBox } from "./adapters";
 import { getDatabase } from "./database";
@@ -229,6 +234,28 @@ export const getTrackerTickets = createServerFn({ method: "GET" })
         trackerReads: getTrackerReads(),
       },
       data.ws,
+    ),
+  );
+
+export const getFinishedTickets = createServerFn({ method: "GET" })
+  .validator(
+    z.object({
+      ws: z.string().optional(),
+      cursors: z
+        .array(
+          z.object({
+            connection: z.string().min(1),
+            projectId: z.string().min(1),
+            after: z.string().min(1).nullable(),
+          }),
+        )
+        .nullable(),
+    }),
+  )
+  .handler(({ data }) =>
+    loadFinishedTickets(
+      { db: getDatabase(), secretBox: getSecretBox(), registry: getAdapterRegistry() },
+      { ws: data.ws, cursors: data.cursors },
     ),
   );
 

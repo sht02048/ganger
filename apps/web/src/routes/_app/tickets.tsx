@@ -1,11 +1,17 @@
-import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef } from "react";
 import { createTranslator } from "use-intl";
 import { z } from "zod";
 import { trackerProjectKey } from "@ganger/app/runs/conditions";
 import type { BulkAssignInput } from "@ganger/app/tickets/assign";
-import { mergeTicketsPage } from "@ganger/app/tickets/merge";
+import { mergeTicketsPage, withFinishedTickets } from "@ganger/app/tickets/merge";
 import { TICKET_VIEWS } from "@ganger/app/tickets/groups";
 import { TICKET_FILTERS } from "@ganger/app/tickets/model";
 import { INVALIDATED_KEYS } from "../../change-events/invalidation";
@@ -27,7 +33,12 @@ import {
   workspaceSearch,
 } from "../../shell/all-view";
 import { ticketsMessages } from "../../tickets/messages";
-import { TRACKER_KEY, ticketRunsQuery, trackerTicketsQuery } from "../../tickets/tickets-query";
+import {
+  TRACKER_KEY,
+  finishedTicketsQuery,
+  ticketRunsQuery,
+  trackerTicketsQuery,
+} from "../../tickets/tickets-query";
 import { TicketsScreen } from "../../tickets/tickets-screen";
 import { useAssignTicket } from "../../failed-run/failed-run-data";
 import { ScreenError } from "../../shell/screen-error";
@@ -87,7 +98,12 @@ function TicketsRoute() {
   const queryClient = useQueryClient();
   const { data: runs } = useSuspenseQuery(ticketRunsQuery(ws));
   const { data: tracker } = useSuspenseQuery(trackerTicketsQuery(queryClient, ws));
-  const page = useMemo(() => mergeTicketsPage(runs, tracker), [runs, tracker]);
+  const finished = useInfiniteQuery(finishedTicketsQuery(ws));
+  const finishedPages = finished.data?.pages;
+  const page = useMemo(
+    () => mergeTicketsPage(runs, withFinishedTickets(tracker, finishedPages ?? [])),
+    [runs, tracker, finishedPages],
+  );
   const navigate = Route.useNavigate();
   const replaceIn = useCallback(
     (workspaceId: string) => {
@@ -130,6 +146,18 @@ function TicketsRoute() {
               },
             }
           : {})}
+        older={{
+          readCount:
+            finishedPages?.reduce((count, { tickets }) => count + tickets.length, 0) ?? null,
+          more:
+            page.trackerProjectCount > 0 && (finishedPages === undefined || finished.hasNextPage),
+          reading: finished.isFetching,
+          failed: finished.isError,
+          errors: finishedPages?.at(-1)?.errors ?? [],
+          onMore: () => {
+            void finished.fetchNextPage();
+          },
+        }}
         filter={f ?? "all"}
         view={view ?? "grouped"}
         onViewChange={(next) => {
@@ -211,7 +239,10 @@ function TicketsRoute() {
         }
         onReread={async () => {
           await rereadTrackers();
-          await queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: TRACKER_KEY }),
+            finishedPages === undefined ? undefined : finished.refetch(),
+          ]);
         }}
       />
       <PanelRunSheet

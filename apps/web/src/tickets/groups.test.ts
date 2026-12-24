@@ -6,7 +6,7 @@ import {
   ticketStage,
   visibleGrouping,
 } from "@ganger/app/tickets/groups";
-import { mergeTicketsPage, ticketId } from "@ganger/app/tickets/merge";
+import { mergeTicketsPage, ticketId, withFinishedTickets } from "@ganger/app/tickets/merge";
 import { countByFilter, matchesFilter, matchesRunFilter } from "@ganger/app/tickets/model";
 import type {
   TicketIssueRef,
@@ -92,6 +92,26 @@ describe("묶기(0171)", () => {
     expect(groups.map((group) => [group.root.key, group.children.map((c) => c.key)])).toEqual([
       ["Z", ["D", "C"]],
     ]);
+  });
+
+  it("진행 숫자는 읽지 않은 하위까지 담은 상위의 하위 상태로 센다(GAN-172)", () => {
+    const { groups } = groupTickets(
+      [ticket("A", under("P")), ticket("B", { ...under("P"), ...state("started") })],
+      { [ticketId("c", "P")]: { done: 3, inProgress: 1, remaining: 1, total: 5 } },
+    );
+    expect(groups[0]?.children.map((child) => child.key)).toHaveLength(2);
+    expect(groups[0]?.progress).toEqual({ done: 3, inProgress: 1, remaining: 1, total: 5 });
+  });
+
+  it("중간 이슈가 있는 묶음의 진행 숫자는 상위마다 하위 상태를 더한다(GAN-172)", () => {
+    const { groups } = groupTickets(
+      [ticket("M", { ...under("P"), ...parentIssue }), ticket("A", under("M", "P"))],
+      {
+        [ticketId("c", "P")]: { done: 1, inProgress: 0, remaining: 1, total: 2 },
+        [ticketId("c", "M")]: { done: 2, inProgress: 0, remaining: 1, total: 3 },
+      },
+    );
+    expect(groups[0]?.progress).toEqual({ done: 3, inProgress: 0, remaining: 2, total: 5 });
   });
 
   it("트래커에서 끝났어도 런이 돌고 있으면 진행 중이고 묶음을 펼친다", () => {
@@ -418,10 +438,12 @@ describe("상위 이슈 할당(0171)", () => {
     priority: "none" as const,
     labels: [],
     ancestors,
+    hasChildren: false,
   });
   const tracker: TrackerTicketsData = {
     workspace: runs.workspace,
     tickets: [view("P"), view("A", [ref("P")]), view("L")],
+    childProgress: {},
     labels: [],
     errors: [],
     truncated: [],
@@ -438,6 +460,38 @@ describe("상위 이슈 할당(0171)", () => {
       "L",
     ]);
     expect(countByFilter(tickets).assignable).toBe(2);
+  });
+
+  it("하위가 모두 읽은 범위 밖이어도 하위가 있는 이슈는 할당할 수 있음에서 빠진다(GAN-172)", () => {
+    const { tickets } = mergeTicketsPage(runs, {
+      ...tracker,
+      tickets: [{ ...view("P"), hasChildren: true }, view("L")],
+    });
+    expect(tickets.filter((t) => matchesFilter(t, "assignable")).map((t) => t.key)).toEqual(["L"]);
+  });
+
+  it("더 읽은 끝난 티켓은 목록 끝에 붙고, 이미 있는 티켓은 처음 읽은 값을 남긴다(GAN-172)", () => {
+    const done = { state: { name: "Done", category: "completed" } };
+    const merged = withFinishedTickets(tracker, [
+      {
+        tickets: [
+          { ...view("L"), ...done },
+          { ...view("OLD"), ...done },
+        ],
+        childProgress: { p: { done: 1, inProgress: 0, remaining: 0, total: 1 } },
+        errors: [],
+        next: [],
+      },
+    ]);
+    expect(merged.tickets.map((t) => [t.key, t.state.category])).toEqual([
+      ["P", "unstarted"],
+      ["A", "unstarted"],
+      ["L", "unstarted"],
+      ["OLD", "completed"],
+    ]);
+    expect(merged.childProgress).toEqual({
+      p: { done: 1, inProgress: 0, remaining: 0, total: 1 },
+    });
   });
 
   it("상위 이슈에 도는 런이 있으면 그 런을 그대로 가리킨다", () => {

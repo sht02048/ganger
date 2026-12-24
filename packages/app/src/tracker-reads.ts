@@ -1,13 +1,14 @@
 import type {
   Page,
   Paged,
+  ProjectTicketsScope,
   Tracker,
   TrackerConnectionId,
   TrackerLabel,
+  TrackerListedTicket,
   TrackerProject,
   TrackerProjectId,
   TrackerState,
-  TrackerTicket,
 } from "@ganger/core";
 import { trackerReadGeneration } from "@ganger/db";
 import type { Database } from "@ganger/db";
@@ -91,14 +92,17 @@ class StaleWhileRevalidate<T> {
 }
 
 interface ConnectionReads {
-  tickets: StaleWhileRevalidate<Paged<TrackerTicket>>;
+  tickets: StaleWhileRevalidate<Paged<TrackerListedTicket>>;
   projects: StaleWhileRevalidate<ReadonlyArray<TrackerProject>>;
   labels: StaleWhileRevalidate<ReadonlyArray<TrackerLabel>>;
   states: StaleWhileRevalidate<ReadonlyArray<TrackerState>>;
 }
 
-const pageKey = (projectId: TrackerProjectId, page: Page | undefined): string =>
-  JSON.stringify([projectId, page?.first ?? null, page?.after ?? null]);
+const pageKey = (
+  projectId: TrackerProjectId,
+  scope: ProjectTicketsScope,
+  page: Page | undefined,
+): string => JSON.stringify([projectId, scope, page?.first ?? null, page?.after ?? null]);
 
 export class TrackerReads {
   readonly #connections = new Map<TrackerConnectionId, ConnectionReads>();
@@ -129,9 +133,9 @@ export class TrackerReads {
       checkConnection: () => tracker.checkConnection(),
       verifyWebhook: (input) => tracker.verifyWebhook(input),
       getTicket: (key) => tracker.getTicket(key),
-      listProjectTickets: (projectId, page) =>
-        reads.tickets.read(pageKey(projectId, page), generation(), () =>
-          tracker.listProjectTickets(projectId, page),
+      listProjectTickets: (projectId, scope, page) =>
+        reads.tickets.read(pageKey(projectId, scope, page), generation(), () =>
+          tracker.listProjectTickets(projectId, scope, page),
         ),
       listLabeledTickets: (input) => tracker.listLabeledTickets(input),
       listComments: (key, page) => tracker.listComments(key, page),

@@ -1,12 +1,17 @@
-import { queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
-import type { TrackerTicketsData } from "@ganger/app/tickets/model";
+import type {
+  FinishedTicketsCursor,
+  FinishedTicketsData,
+  TrackerTicketsData,
+} from "@ganger/app/tickets/model";
 import { DB_STALE_TIME_MS } from "../query/query-client";
-import { getTicketRuns, getTrackerTickets } from "../server/functions";
+import { getFinishedTickets, getTicketRuns, getTrackerTickets } from "../server/functions";
 
 export const TRACKER_STALE_TIME_MS = 5 * 60_000;
 export const TRACKER_KEY = ["tracker"] as const;
 export const TICKET_RUNS_KEY = ["tickets", "runs"] as const;
+export const FINISHED_TICKETS_KEY = ["tickets", "finished"] as const;
 
 function wsKey(ws: string | undefined): string {
   return ws ?? "";
@@ -42,5 +47,17 @@ export function trackerTicketsQuery(queryClient: QueryClient, ws: string | undef
       return data;
     },
     staleTime: (query) => trackerStaleTime(query.state.data),
+  });
+}
+
+export function finishedTicketsQuery(ws: string | undefined) {
+  return infiniteQueryOptions({
+    queryKey: [...FINISHED_TICKETS_KEY, wsKey(ws)],
+    queryFn: ({ pageParam }): Promise<FinishedTicketsData> =>
+      getFinishedTickets({ data: { ws, cursors: pageParam } }),
+    initialPageParam: null as FinishedTicketsCursor[] | null,
+    getNextPageParam: (last) => (last.next.length === 0 ? undefined : last.next),
+    enabled: false,
+    staleTime: Infinity,
   });
 }

@@ -17,7 +17,9 @@ import {
 import type {
   Page as TrackerPage,
   Paged,
+  ProjectTicketsScope,
   TrackerLabel,
+  TrackerListedTicket,
   TrackerProjectId,
   TrackerTicket,
 } from "@ganger/core";
@@ -72,11 +74,12 @@ class CountingTracker extends FakeTracker {
 
   override listProjectTickets(
     projectId: TrackerProjectId,
+    scope: ProjectTicketsScope,
     page?: TrackerPage,
-  ): Promise<Paged<TrackerTicket>> {
+  ): Promise<Paged<TrackerListedTicket>> {
     this.ticketReads += 1;
     if (this.failing) return Promise.reject(new AdapterError({ kind: "rate-limited" }));
-    return super.listProjectTickets(projectId, page);
+    return super.listProjectTickets(projectId, scope, page);
   }
 
   override listLabels(projectId: TrackerProjectId): Promise<ReadonlyArray<TrackerLabel>> {

@@ -232,8 +232,24 @@ export function seedMcpDatabase(path = ":memory:", options: { twoWorkspaces?: bo
   return { db, waiting, ended } satisfies Seeded;
 }
 
-export function fakeRegistry(options: { parentLoaded?: boolean } = {}): AdapterRegistry {
+export function fakeRegistry(
+  options: { parentLoaded?: boolean; finishedLongAgo?: { key: string; project: string } } = {},
+): AdapterRegistry {
   const tracker = new FakeTracker(toTrackerKind("fake"));
+  tracker.now = () => at(60);
+  if (options.finishedLongAgo !== undefined) {
+    const { key, project } = options.finishedLongAgo;
+    tracker.addTicket({
+      key: toTicketKey(key),
+      title: EXTERNAL.trackerTitle,
+      body: "EXTERNAL-body",
+      url: `https://tracker.example.com/${key}`,
+      labels: [],
+      project: { id: toTrackerProjectId(project), name: project },
+      state: { id: toTrackerStateId("st-done"), name: "Done", category: "completed" },
+      updatedAt: at(-60 * 24 * 90),
+    });
+  }
   tracker.projects.push({ id: webProject, name: "Web", url: "https://tracker.example.com/web" });
   if (options.parentLoaded === true) {
     tracker.addTicket({

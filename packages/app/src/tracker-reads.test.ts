@@ -5,7 +5,13 @@ import {
   toTrackerProjectId,
   toTrackerStateId,
 } from "@ganger/core";
-import type { Page, Paged, TrackerProjectId, TrackerTicket } from "@ganger/core";
+import type {
+  Page,
+  Paged,
+  ProjectTicketsScope,
+  TrackerListedTicket,
+  TrackerProjectId,
+} from "@ganger/core";
 import { FakeTracker } from "@ganger/core/testing";
 import {
   SecretBox,
@@ -26,14 +32,15 @@ class CountingTracker extends FakeTracker {
 
   override async listProjectTickets(
     projectId: TrackerProjectId,
+    scope: ProjectTicketsScope,
     page?: Page,
-  ): Promise<Paged<TrackerTicket>> {
+  ): Promise<Paged<TrackerListedTicket>> {
     this.ticketReads += 1;
-    if (this.release === null) return super.listProjectTickets(projectId, page);
+    if (this.release === null) return super.listProjectTickets(projectId, scope, page);
     await new Promise<void>((resolve) => {
       this.release = resolve;
     });
-    return super.listProjectTickets(projectId, page);
+    return super.listProjectTickets(projectId, scope, page);
   }
 }
 
@@ -65,7 +72,7 @@ function setup() {
   const reads = new TrackerReads({ now: () => clock });
   const cached = reads.wrap(db, connection, tracker);
   const stateName = async () =>
-    (await cached.listProjectTickets(project)).items[0]?.state.name ?? null;
+    (await cached.listProjectTickets(project, "open-or-recent")).items[0]?.state.name ?? null;
   return {
     db,
     tracker,
@@ -158,17 +165,17 @@ describe("트래커 읽기 담아 두기(0122)", () => {
     let clock = 0;
     const reads = new TrackerReads({ now: () => clock });
     const cached = reads.wrap(db, connection, tracker);
-    await cached.listProjectTickets(project, { first: 1, after: "cursor-a" });
-    await cached.listProjectTickets(project, { first: 1, after: "cursor-b" });
+    await cached.listProjectTickets(project, "open-or-recent", { first: 1, after: "cursor-a" });
+    await cached.listProjectTickets(project, "open-or-recent", { first: 1, after: "cursor-b" });
     expect(reads.entryCount()).toBe(2);
 
     clock += TRACKER_READ_MAX_AGE_MS;
-    await cached.listProjectTickets(project, { first: 1, after: "cursor-c" });
+    await cached.listProjectTickets(project, "open-or-recent", { first: 1, after: "cursor-c" });
     expect(reads.entryCount()).toBe(1);
 
     markTrackerChanged(db, connection);
     await cached.listStates(project);
-    await cached.listProjectTickets(project, { first: 1, after: "cursor-d" });
+    await cached.listProjectTickets(project, "open-or-recent", { first: 1, after: "cursor-d" });
     expect(reads.entryCount()).toBe(2);
   });
 });

@@ -14,6 +14,8 @@ Tickets 로더는 트래커 티켓 목록을, Settings 로더는 트래커 프�
 - 다른 모듈은 `@ganger/db`의 `markTrackerChanged(db, 연결)`·`markAllTrackersChanged(db)`로 지운다. DB 에 쓰므로 어느 프로세스(web, worker, `ganger mcp`)에서 불러도 다음 웹 읽기가 본다. Query 스펙(0003)의 변경 기록 `tracker` 줄을 쓰는 곳(0124)은 같은 자리에서 이 함수를 부르면 된다.
 - 웹과 worker 는 다른 프로세스라 메모리를 함께 쓸 수 없다. DB 의 세대 수 한 줄을 읽는 값(SQLite 한 문장, 1ms 미만)으로 두 프로세스가 같은 신호를 본다.
 
+**갱신(2026-12-24, Linear GAN-172).** `listProjectTickets`는 범위를 받는다. Tickets 로더와 MCP `list_tickets`는 끝나지 않았거나(`completed`·`canceled`가 아님) 14일(`RECENT_FINISHED_DAYS`) 안에 바뀐 티켓(`open-or-recent`)만 읽고, 이 읽기를 지금처럼 담아 둔다. 「끝남」 탭 「더 보기」가 읽는 더 오래된 끝난 티켓(`finished-before`)은 서버에 담아 두지 않고 누를 때마다 트래커를 읽는다. 브라우저는 더 읽은 쪽을 변경 알림으로 다시 읽지 않고, "Linear에서 다시 읽기"를 누를 때만 다시 읽는다. 같은 티켓이 두 범위에 있으면 처음 읽은 목록의 값을 쓴다. 끝난 티켓이 대부분인 Workspace에서 콜드 읽기가 티켓 전체를 기다렸기 때문이다.
+
 ## 오래된 상태를 보일 수 있는 최대 시간
 
 - webhook 을 설정한 연결: 트래커에서 바뀐 뒤 webhook 이 도착하기까지(보통 몇 초). 도착하면 다음 화면 열기부터 새 값이다.

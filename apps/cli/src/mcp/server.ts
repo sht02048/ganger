@@ -14,7 +14,7 @@ import { DEFAULT_STATS_PERIOD_DAYS, statsPeriodDaysSchema } from "@ganger/app/st
 import { loadTicketsPage } from "@ganger/app/tickets/load";
 import { TICKET_FILTERS, matchesRunFilter } from "@ganger/app/tickets/model";
 import type { AdapterRegistry } from "@ganger/core";
-import { toRunId, toTicketKey } from "@ganger/core";
+import { RECENT_FINISHED_DAYS, toRunId, toTicketKey } from "@ganger/core";
 import { listRunners, runTimeline, ticketTimeline } from "@ganger/db";
 import type { RunTimeline } from "@ganger/db";
 import { CONTEXT_KEYS, logDir, readServerLogs, redactStoredLine, scrubText } from "@ganger/log";
@@ -204,7 +204,7 @@ export function createMcpServer(context: McpContext): GangerMcp {
     "list_tickets",
     {
       title: "List tickets",
-      description: `Tickets of the workspace's tracker projects, read from the tracker, with their runs, their parent issue ("parentIssue", null when there is none), and whether they can be assigned.`,
+      description: `Tickets of the workspace's tracker projects, read from the tracker, with their runs, their parent issue ("parentIssue", null when there is none), and whether they can be assigned. "scope" names the range read: every ticket that is not completed or canceled in the tracker, plus those updated in the last ${RECENT_FINISHED_DAYS} days. A ticket that finished earlier is not listed, but assign_ticket still accepts its key.`,
       inputSchema: {
         workspace: workspaceArg,
         filter: z.enum(TICKET_FILTERS).optional().describe("Defaults to all."),
@@ -218,6 +218,7 @@ export function createMcpServer(context: McpContext): GangerMcp {
         const tickets = page.tickets.filter((ticket) => matchesRunFilter(ticket, filter ?? "all"));
         return result(context, {
           workspace: picked,
+          scope: `open-or-recent-${RECENT_FINISHED_DAYS}d`,
           total: tickets.length,
           tickets: tickets.slice(0, limit ?? 100).map(({ ancestors, ...ticket }) => ({
             ...ticket,

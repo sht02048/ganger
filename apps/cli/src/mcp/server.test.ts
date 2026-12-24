@@ -342,6 +342,7 @@ describe("ganger mcp 서버", () => {
   it("티켓 목록은 상위 이슈 키를 주고 제목은 external 칸에 둔다(0171)", async () => {
     const { json } = await call("list_tickets");
     expect(json).toMatchObject({
+      scope: "open-or-recent-14d",
       tickets: [
         {
           key: "ACME-9",

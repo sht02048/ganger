@@ -1,4 +1,4 @@
-import { AdapterError } from "../adapters.js";
+import { AdapterError, RECENT_FINISHED_DAYS, isFinishedStateCategory } from "../adapters.js";
 import { NO_TICKET_RELATIONS } from "../blockers.js";
 import type { TicketRelations } from "../blockers.js";
 import type { GhAccountsReading } from "../gh-accounts.js";
@@ -23,6 +23,7 @@ import type {
   PermissionWait,
   FinishWorktreeSetupInput,
   PrepareContinuationInput,
+  ProjectTicketsScope,
   WorktreeSetupResult,
   PullRequestSnapshot,
   ResumeAgentInput,
@@ -41,6 +42,7 @@ import type {
   TrackerConnectionCheck,
   TrackerEvent,
   TrackerLabel,
+  TrackerListedTicket,
   UsageAndLoad,
   TrackerProject,
   TrackerState,
@@ -84,6 +86,8 @@ import type {
 import { mentionsTicketKey } from "../pr-state.js";
 import type { CodeHostFactory, RunnerFactory, TrackerFactory } from "../registry.js";
 
+const DAY_MS = 24 * 60 * 60_000;
+
 function paginate<T>(all: ReadonlyArray<T>, page: Page | undefined): Paged<T> {
   const start = page?.after === undefined ? 0 : Number(page.after);
   const end = page?.first === undefined ? all.length : start + page.first;
@@ -106,6 +110,7 @@ export class FakeTracker implements Tracker {
   readonly stateChanges: Array<{ key: TicketKey; stateId: TrackerStateId }> = [];
   readonly relations = new Map<TicketKey, TicketRelations>();
   relationsError: Error | null = null;
+  now: () => Date = () => new Date();
   connection: TrackerConnectionCheck = { ok: true, organizationName: null };
   verifyWebhookWith: (input: { rawBody: Uint8Array; now: Date }) => WebhookResult = () => ({
     ok: false,
@@ -143,9 +148,47 @@ export class FakeTracker implements Tracker {
     return Promise.resolve(this.relations.get(key) ?? NO_TICKET_RELATIONS);
   }
 
-  listProjectTickets(projectId: TrackerProjectId, page?: Page): Promise<Paged<TrackerTicket>> {
-    const all = [...this.tickets.values()].filter((ticket) => ticket.project?.id === projectId);
-    return Promise.resolve(paginate(all, page));
+  listProjectTickets(
+    projectId: TrackerProjectId,
+    scope: ProjectTicketsScope,
+    page?: Page,
+  ): Promise<Paged<TrackerListedTicket>> {
+    const recentSince = this.now().getTime() - RECENT_FINISHED_DAYS * DAY_MS;
+    const listed = [...this.tickets.values()]
+      .filter((ticket) => {
+        if (ticket.project?.id !== projectId) return false;
+        const openOrRecent =
+          !isFinishedStateCategory(ticket.state.category) ||
+          ticket.updatedAt.getTime() >= recentSince;
+        return openOrRecent === (scope === "open-or-recent");
+      })
+      .map((ticket) => this.listed(ticket));
+    return Promise.resolve(paginate(listed, page));
+  }
+
+  private childrenOf(key: TicketKey): TrackerTicket[] {
+    return [...this.tickets.values()].filter((ticket) => ticket.ancestors?.[0]?.key === key);
+  }
+
+  private listed({ body: _body, ...ticket }: TrackerTicket): TrackerListedTicket {
+    const [parent, ...above] = ticket.ancestors ?? [];
+    return {
+      ...ticket,
+      hasChildren: this.childrenOf(ticket.key).some(
+        (child) => child.project?.id === ticket.project?.id,
+      ),
+      ...(parent === undefined
+        ? {}
+        : {
+            ancestors: [
+              {
+                ...parent,
+                childCategories: this.childrenOf(parent.key).map((child) => child.state.category),
+              },
+              ...above,
+            ],
+          }),
+    };
   }
 
   listLabeledTickets(input: {

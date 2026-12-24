@@ -55,6 +55,16 @@ export type TrackerStateCategory =
   | "canceled"
   | (string & {});
 
+export const FINISHED_STATE_CATEGORIES = ["completed", "canceled"] as const;
+
+export function isFinishedStateCategory(category: TrackerStateCategory): boolean {
+  return FINISHED_STATE_CATEGORIES.some((finished) => finished === category);
+}
+
+export const RECENT_FINISHED_DAYS = 14;
+
+export type ProjectTicketsScope = "open-or-recent" | "finished-before";
+
 export interface TrackerState {
   id: TrackerStateId;
   name: string;
@@ -79,12 +89,17 @@ export interface TrackerTicket {
   ancestors?: ReadonlyArray<TrackerTicketAncestor>;
 }
 
+export interface TrackerListedTicket extends Omit<TrackerTicket, "body"> {
+  hasChildren?: boolean;
+}
+
 export interface TrackerTicketAncestor {
   id: string;
   key: TicketKey;
   title: string;
   url: string;
   state: { name: string; category: TrackerStateCategory };
+  childCategories?: ReadonlyArray<TrackerStateCategory>;
 }
 
 export interface TrackerComment {
@@ -158,7 +173,11 @@ export interface Tracker {
 
   getTicket(key: TicketKey): Promise<TrackerTicket | null>;
   getTicketRelations?(key: TicketKey): Promise<TicketRelations | null>;
-  listProjectTickets(projectId: TrackerProjectId, page?: Page): Promise<Paged<TrackerTicket>>;
+  listProjectTickets(
+    projectId: TrackerProjectId,
+    scope: ProjectTicketsScope,
+    page?: Page,
+  ): Promise<Paged<TrackerListedTicket>>;
   listLabeledTickets(input: {
     labelId: LabelId;
     updatedSince: Date;

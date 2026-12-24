@@ -7,6 +7,7 @@ function trackerData(errors: TrackerTicketsData["errors"]): TrackerTicketsData {
   return {
     workspace: { kind: "none" },
     tickets: [],
+    childProgress: {},
     labels: [],
     errors,
     truncated: [],

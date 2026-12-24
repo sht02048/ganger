@@ -493,6 +493,24 @@ describe("MCP 쓰기 도구", () => {
     expect(assigned.isError).toBe(false);
   });
 
+  it("목록 범위 밖의 오래전에 끝난 티켓도 키로 할당한다(GAN-172)", async () => {
+    const finishedLongAgo = { key: "ACME-7", project: "tp-web" };
+    await connect("hermes", true, fakeRegistry({ finishedLongAgo }));
+    expect(JSON.stringify((await call("list_tickets")).json)).not.toContain("ACME-7");
+    const assigned = await call("assign_ticket", { ticket: "ACME-7" });
+    expect(assigned.isError).toBe(false);
+    const runId = toRunId(z.string().parse(assigned.json["runId"]));
+    expect(getRun(seeded.db, runId)?.ticket.key).toBe("ACME-7");
+  });
+
+  it("이 Workspace에 없는 트래커 프로젝트의 티켓은 키를 알아도 거절한다(GAN-172)", async () => {
+    const finishedLongAgo = { key: "OPS-7", project: "tp-ops" };
+    await connect("hermes", true, fakeRegistry({ finishedLongAgo }));
+    const refused = await call("assign_ticket", { ticket: "OPS-7" });
+    expect(refused.isError).toBe(true);
+    expect(refused.json["reason"]).toBe("not-found");
+  });
+
   it("러너를 넘겨 할당한 런은 그 러너에 고정된다", async () => {
     await connect();
     const chosen = await call("assign_ticket", { ticket: "ACME-9", runner: "runner-a" });

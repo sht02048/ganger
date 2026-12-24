@@ -57,7 +57,7 @@ import type { SettingsContext } from "@ganger/app/settings/load";
 import { checkGitHubConnection } from "@ganger/app/settings/github-auth";
 import { MAX_RUN_MINUTES } from "@ganger/app/settings/model";
 import { submitAssignment } from "@ganger/app/tickets/assign";
-import { loadTicketsPage } from "@ganger/app/tickets/load";
+import { loadTicketByKey } from "@ganger/app/tickets/load";
 import { CONTINUE_MESSAGE_MAX_LENGTH, MERGE_METHODS, toRunId } from "@ganger/core";
 import type { RunControl, RunId } from "@ganger/core";
 import {
@@ -398,9 +398,8 @@ export function registerWriteTools(
     },
     ({ workspace, ticket, runner, agent }) =>
       inWorkspace(workspace, async (picked) => {
-        const page = await loadTicketsPage(context, picked.id, context.now());
-        const matches = page.tickets.filter((t) => t.key === ticket);
-        const [found, ...others] = matches;
+        const page = await loadTicketByKey(context, picked.id, ticket, context.now());
+        const [found, ...others] = page.tickets;
         if (found === undefined || others.length > 0) {
           return rejected({
             target: ticket,

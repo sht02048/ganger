@@ -1,4 +1,6 @@
 import {
+  FINISHED_STATE_CATEGORIES,
+  RECENT_FINISHED_DAYS,
   toCommentId,
   toLabelId,
   toTicketKey,
@@ -11,6 +13,7 @@ import type {
   LabelId,
   Page,
   Paged,
+  ProjectTicketsScope,
   TicketBlocker,
   TicketKey,
   TicketPriority,
@@ -20,6 +23,7 @@ import type {
   TrackerConnectionCheck,
   TrackerFactory,
   TrackerLabel,
+  TrackerListedTicket,
   TrackerProject,
   TrackerProjectId,
   TrackerState,
@@ -38,6 +42,7 @@ export const LINEAR_TRACKER_KIND = toTrackerKind("linear");
 export const LINEAR_MAX_PAGE_SIZE = 250;
 const DEFAULT_PAGE_SIZE = 50;
 const LABELS_PER_TICKET = 100;
+const CHILD_STATES_PER_PARENT = 50;
 const TEAMS_PER_PROJECT = 10;
 const MAX_PAGES = 200;
 
@@ -69,33 +74,35 @@ export const linearTrackerFactory: TrackerFactory = {
   },
 };
 
-const TICKET_FIELDS = `
-fragment TicketFields on Issue {
+const LISTED_FIELDS = `
   identifier
   title
-  description
   url
   updatedAt
   priority
   state { id name type }
   project { id name }
-  labels(first: ${LABELS_PER_TICKET}) { nodes { id name } }
+  labels(first: ${LABELS_PER_TICKET}) { nodes { id name } }`;
+
+const TICKET_FIELDS = `
+fragment TicketFields on Issue {${LISTED_FIELDS}
+  description
 }`;
 
 const ANCESTOR_FIELDS = "id identifier title url state { name type }";
 
 const PROJECT_TICKET_FIELDS = `
-fragment ProjectTicketFields on Issue {
-  ...TicketFields
+fragment ProjectTicketFields on Issue {${LISTED_FIELDS}
+  children(first: 1, filter: { project: { id: { eq: $projectId } } }) { nodes { id } }
   parent {
     ${ANCESTOR_FIELDS}
+    children(first: ${CHILD_STATES_PER_PARENT}) { nodes { state { type } } }
     parent {
       ${ANCESTOR_FIELDS}
       parent { ${ANCESTOR_FIELDS} }
     }
   }
-}
-${TICKET_FIELDS}`;
+}`;
 
 const PAGE_INFO = "pageInfo { hasNextPage endCursor }";
 
@@ -122,13 +129,29 @@ const QUERY_TICKET_RELATIONS = `query TicketRelations($id: String!, $first: Int!
   }
 }`;
 
-const QUERY_PROJECT_TICKETS = `query ProjectTickets($projectId: ID!, $first: Int!, $after: String) {
-  issues(filter: { project: { id: { eq: $projectId } } }, first: $first, after: $after) {
+const FINISHED_TYPES = JSON.stringify(FINISHED_STATE_CATEGORIES);
+const RECENT_SINCE = `-P${RECENT_FINISHED_DAYS}D`;
+
+const QUERY_OPEN_OR_RECENT_TICKETS = `query OpenOrRecentTickets($projectId: ID!, $recentSince: DateTimeOrDuration!, $first: Int!, $after: String) {
+  issues(filter: { project: { id: { eq: $projectId } }, or: [{ state: { type: { nin: ${FINISHED_TYPES} } } }, { updatedAt: { gte: $recentSince } }] }, first: $first, after: $after) {
     nodes { ...ProjectTicketFields }
     ${PAGE_INFO}
   }
 }
 ${PROJECT_TICKET_FIELDS}`;
+
+const QUERY_FINISHED_BEFORE_TICKETS = `query FinishedBeforeTickets($projectId: ID!, $recentSince: DateTimeOrDuration!, $first: Int!, $after: String) {
+  issues(filter: { project: { id: { eq: $projectId } }, state: { type: { in: ${FINISHED_TYPES} } }, updatedAt: { lt: $recentSince } }, orderBy: updatedAt, first: $first, after: $after) {
+    nodes { ...ProjectTicketFields }
+    ${PAGE_INFO}
+  }
+}
+${PROJECT_TICKET_FIELDS}`;
+
+const PROJECT_TICKETS_QUERIES: Readonly<Record<ProjectTicketsScope, string>> = {
+  "open-or-recent": QUERY_OPEN_OR_RECENT_TICKETS,
+  "finished-before": QUERY_FINISHED_BEFORE_TICKETS,
+};
 
 const QUERY_LABELED_TICKETS = `query LabeledTickets($labelId: ID!, $updatedSince: DateTimeOrDuration!, $first: Int!, $after: String) {
   issues(filter: { labels: { id: { eq: $labelId } }, updatedAt: { gte: $updatedSince } }, first: $first, after: $after) {
@@ -214,10 +237,9 @@ const ticketRelationsSchema = z.object({
   }),
 });
 
-const issueSchema = z.object({
+const listedIssueSchema = z.object({
   identifier: idSchema,
   title: z.string(),
-  description: z.string().nullable(),
   url: z.string(),
   updatedAt: dateSchema,
   priority: prioritySchema,
@@ -226,11 +248,12 @@ const issueSchema = z.object({
   labels: z.object({ nodes: z.array(z.object({ id: idSchema, name: z.string() })) }),
 });
 
-function toTicket(issue: z.output<typeof issueSchema>): TrackerTicket {
+const issueSchema = listedIssueSchema.extend({ description: z.string().nullable() });
+
+function toListedTicket(issue: z.output<typeof listedIssueSchema>): TrackerListedTicket {
   return {
     key: toTicketKey(issue.identifier),
     title: issue.title,
-    body: issue.description ?? "",
     url: issue.url,
     labels: issue.labels.nodes.map(toLabel),
     project:
@@ -243,7 +266,10 @@ function toTicket(issue: z.output<typeof issueSchema>): TrackerTicket {
   };
 }
 
-const ticketSchema = issueSchema.transform(toTicket);
+const ticketSchema = issueSchema.transform((issue): TrackerTicket => ({
+  ...toListedTicket(issue),
+  body: issue.description ?? "",
+}));
 
 const ancestorFieldsSchema = z.object({
   id: idSchema,
@@ -260,6 +286,7 @@ const secondAncestorSchema = ancestorFieldsSchema.extend({
   parent: thirdAncestorSchema.nullish(),
 });
 const firstAncestorSchema = ancestorFieldsSchema.extend({
+  children: z.object({ nodes: z.array(z.object({ state: z.object({ type: z.string() }) })) }),
   parent: secondAncestorSchema.nullish(),
 });
 
@@ -279,15 +306,23 @@ function ancestorsOf(
   if (parent === null || parent === undefined) return [];
   const second = parent.parent ?? null;
   const third = second?.parent ?? null;
-  return [parent, second, third]
-    .filter((fields) => fields !== null)
-    .map((fields) => toAncestor(fields));
+  return [
+    {
+      ...toAncestor(parent),
+      childCategories: parent.children.nodes.map((child) => child.state.type),
+    },
+    ...[second, third].filter((fields) => fields !== null).map((fields) => toAncestor(fields)),
+  ];
 }
 
-const projectTicketSchema = issueSchema
-  .extend({ parent: firstAncestorSchema.nullish() })
-  .transform((issue): TrackerTicket => ({
-    ...toTicket(issue),
+const projectTicketSchema = listedIssueSchema
+  .extend({
+    children: z.object({ nodes: z.array(z.object({ id: idSchema })) }),
+    parent: firstAncestorSchema.nullish(),
+  })
+  .transform((issue): TrackerListedTicket => ({
+    ...toListedTicket(issue),
+    hasChildren: issue.children.nodes.length > 0,
     ancestors: ancestorsOf(issue.parent),
   }));
 
@@ -470,11 +505,17 @@ export class LinearTracker implements Tracker {
 
   async listProjectTickets(
     projectId: TrackerProjectId,
+    scope: ProjectTicketsScope,
     page?: Page,
-  ): Promise<Paged<TrackerTicket>> {
+  ): Promise<Paged<TrackerListedTicket>> {
     const data = await this.client.request(
-      QUERY_PROJECT_TICKETS,
-      { projectId, first: pageSize(page), after: page?.after ?? null },
+      PROJECT_TICKETS_QUERIES[scope],
+      {
+        projectId,
+        recentSince: RECENT_SINCE,
+        first: pageSize(page),
+        after: page?.after ?? null,
+      },
       projectTicketConnectionSchema,
     );
     return toPaged(data.issues);
