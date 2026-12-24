@@ -2,6 +2,7 @@ import { routeToRepo, toLabelId, toRunnerProjectId } from "@ganger/core";
 import type { MappingRepo } from "@ganger/core";
 import type {
   AssignDefaults,
+  FinishedTicketsData,
   TicketProjectFacts,
   TicketRunFacts,
   TicketRunsData,
@@ -76,11 +77,12 @@ export function assignabilityOf(
 
 export type TrackerTicketsContent = Pick<
   TrackerTicketsData,
-  "tickets" | "labels" | "errors" | "truncated"
+  "tickets" | "childProgress" | "labels" | "errors" | "truncated"
 >;
 
 export const NO_TRACKER_TICKETS: TrackerTicketsContent = {
   tickets: [],
+  childProgress: {},
   labels: [],
   errors: [],
   truncated: [],
@@ -98,6 +100,23 @@ function labelNamesOf(tracker: TrackerTicketsContent): Map<string, string> {
   return names;
 }
 
+export function withFinishedTickets(
+  tracker: TrackerTicketsContent,
+  pages: ReadonlyArray<FinishedTicketsData>,
+): TrackerTicketsContent {
+  if (pages.length === 0) return tracker;
+  const tickets = new Map(tracker.tickets.map((t) => [ticketId(t.connection, t.key), t]));
+  let childProgress = tracker.childProgress;
+  for (const page of pages) {
+    for (const ticket of page.tickets) {
+      const id = ticketId(ticket.connection, ticket.key);
+      if (!tickets.has(id)) tickets.set(id, ticket);
+    }
+    childProgress = { ...page.childProgress, ...childProgress };
+  }
+  return { ...tracker, tickets: [...tickets.values()], childProgress };
+}
+
 export function mergeTicketsPage(
   runs: TicketRunsData,
   tracker: TrackerTicketsContent,
@@ -108,7 +127,8 @@ export function mergeTicketsPage(
     agents: runs.agents,
     trackerProjectCount: runs.projects.length,
   };
-  if (runs.workspace.kind !== "one") return { ...base, tickets: [], errors: [], truncated: [] };
+  if (runs.workspace.kind !== "one")
+    return { ...base, tickets: [], childProgress: {}, errors: [], truncated: [] };
 
   const projects = new Map(
     runs.projects.map((project) => [projectKey(project.connection, project.projectId), project]),
@@ -139,7 +159,7 @@ export function mergeTicketsPage(
       trackerState: ticket.state,
       priority: ticket.priority,
       ancestors: ticket.ancestors,
-      isParentIssue: parentIssueIds.has(id),
+      isParentIssue: ticket.hasChildren || parentIssueIds.has(id),
       blockerWait: facts.blockerWait,
       waitingTickets: runs.waitingByBlocker[id] ?? [],
       labels: ticket.labels.map((label) => ({
@@ -151,5 +171,11 @@ export function mergeTicketsPage(
       assignability: assignabilityOf(project, ticket, facts, names),
     };
   });
-  return { ...base, tickets, errors: tracker.errors, truncated: tracker.truncated };
+  return {
+    ...base,
+    tickets,
+    childProgress: tracker.childProgress,
+    errors: tracker.errors,
+    truncated: tracker.truncated,
+  };
 }

@@ -45,7 +45,13 @@ import {
   submitAssignment,
   submitBulkAssignment,
 } from "@ganger/app/tickets/assign";
-import { loadTicketBlockers, loadTicketRuns, loadTrackerTickets } from "@ganger/app/tickets/load";
+import {
+  loadFinishedTickets,
+  loadTicketBlockers,
+  loadTicketRuns,
+  loadTrackerTicketByKey,
+  loadTrackerTickets,
+} from "@ganger/app/tickets/load";
 import { TIME_ZONE_COOKIE, parseTimeZone } from "@ganger/app/time-zone";
 import { getAdapterRegistry, getSecretBox } from "./adapters";
 import { getDatabase } from "./database";
@@ -237,6 +243,38 @@ export const rereadTickets = createServerFn({ method: "POST" })
     markAllTrackersChanged(getDatabase());
     return loadTrackerTickets(trackerTicketsContext(), data.ws, { needNew: true });
   });
+
+export const getTrackerTicketByKey = createServerFn({ method: "GET" })
+  .validator(z.object({ ws: z.string().optional(), key: z.string().min(1) }))
+  .handler(({ data }) =>
+    loadTrackerTicketByKey(
+      { db: getDatabase(), secretBox: getSecretBox(), registry: getAdapterRegistry() },
+      data.ws,
+      data.key,
+    ),
+  );
+
+export const getFinishedTickets = createServerFn({ method: "GET" })
+  .validator(
+    z.object({
+      ws: z.string().optional(),
+      cursors: z
+        .array(
+          z.object({
+            connection: z.string().min(1),
+            projectId: z.string().min(1),
+            after: z.string().min(1).nullable(),
+          }),
+        )
+        .nullable(),
+    }),
+  )
+  .handler(({ data }) =>
+    loadFinishedTickets(
+      { db: getDatabase(), secretBox: getSecretBox(), registry: getAdapterRegistry() },
+      { ws: data.ws, cursors: data.cursors },
+    ),
+  );
 
 export const rereadTrackers = createServerFn({ method: "POST" }).handler(() => {
   markAllTrackersChanged(getDatabase());

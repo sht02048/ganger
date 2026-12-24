@@ -6,7 +6,13 @@ import {
   toTrackerProjectId,
   toTrackerStateId,
 } from "@ganger/core";
-import type { Page, Paged, TrackerProjectId, TrackerTicket } from "@ganger/core";
+import type {
+  Page,
+  Paged,
+  ProjectTicketsScope,
+  TrackerListedTicket,
+  TrackerProjectId,
+} from "@ganger/core";
 import { FakeTracker } from "@ganger/core/testing";
 import {
   SecretBox,
@@ -41,12 +47,13 @@ class CountingTracker extends FakeTracker {
 
   override async listProjectTickets(
     projectId: TrackerProjectId,
+    scope: ProjectTicketsScope,
     page?: Page,
-  ): Promise<Paged<TrackerTicket>> {
+  ): Promise<Paged<TrackerListedTicket>> {
     this.ticketReads += 1;
     if (this.failure !== null) throw this.failure;
     if (this.#held !== null) await this.#held;
-    return super.listProjectTickets(projectId, page);
+    return super.listProjectTickets(projectId, scope, page);
   }
 }
 
@@ -81,7 +88,10 @@ function setup() {
     const { value, ...facts } = await reads.projectTickets(
       db,
       { connection, projectId: project },
-      async () => ({ tickets: (await tracker.listProjectTickets(project)).items, more: false }),
+      async () => ({
+        tickets: (await tracker.listProjectTickets(project, "open-or-recent")).items,
+        more: false,
+      }),
       options,
     );
     return { ...facts, state: value.tickets[0]?.state.name ?? null };

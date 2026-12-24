@@ -75,10 +75,11 @@ import type {
   TicketRunPullRequest,
   TicketView,
   TicketsPage,
+  TrackerLoadError,
 } from "@ganger/app/tickets/model";
 import { allBlockersOf } from "@ganger/app/runs/model";
 import type { BlockerReason } from "@ganger/app/runs/model";
-import { isBlockerFinished } from "@ganger/core";
+import { RECENT_FINISHED_DAYS, isBlockerFinished } from "@ganger/core";
 import { blockerChipState } from "@ganger/core/blockers";
 import { useAgentName, useQueuedReasonText } from "../labels";
 import { useRowWindow } from "./row-window";
@@ -104,6 +105,15 @@ import type { TicketListBlock, TicketListRow } from "./ticket-rows";
 
 export type OpenRun = (runId: string, place?: "answer") => void;
 
+export interface OlderTickets {
+  readCount: number | null;
+  more: boolean;
+  reading: boolean;
+  failed: boolean;
+  errors: ReadonlyArray<TrackerLoadError>;
+  onMore: () => void;
+}
+
 export interface TrackerListRead {
   loaded: boolean;
   fetching: boolean;
@@ -122,6 +132,7 @@ const SKELETON_ROWS = 8;
 
 export interface TicketsScreenProps {
   page: TicketsPage;
+  older?: OlderTickets;
   trackerRead?: TrackerListRead;
   allView?: WorkspacePick;
   filter: TicketFilter;
@@ -293,8 +304,38 @@ function RereadButton({ result, onStart }: { result: RereadResult; onStart: () =
   );
 }
 
+function OlderTicketsFooter({ older }: { older: OlderTickets }) {
+  const t = useTranslations("tickets");
+  return (
+    <div {...stylex.props(styles.older)}>
+      <div role="status" {...stylex.props(styles.olderStatus)}>
+        {older.readCount === null ? null : (
+          <Text variant="meta">{t("older.read", { count: older.readCount })}</Text>
+        )}
+        {older.failed ? (
+          <Text variant="meta" tone="problem">
+            {t("older.failed")}
+          </Text>
+        ) : (
+          older.errors.map((error) => (
+            <Text key={error.trackerProject} variant="meta" tone="problem">
+              {t(`loadError.${error.reason}`, { project: error.trackerProject })}
+            </Text>
+          ))
+        )}
+      </div>
+      {older.more ? (
+        <Button busy={{ active: older.reading, label: t("reread.reading") }} onClick={older.onMore}>
+          {t("older.more")}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 function TicketsList({
   page,
+  older,
   trackerRead = TRACKER_LIST_READ,
   reread,
   filter,
@@ -372,7 +413,10 @@ function TicketsList({
     () => withClosingGroupsOpen(expansion, groupMotion.phases),
     [expansion, groupMotion.phases],
   );
-  const grouping = useMemo(() => groupTickets(page.tickets), [page.tickets]);
+  const grouping = useMemo(
+    () => groupTickets(page.tickets, page.childProgress),
+    [page.tickets, page.childProgress],
+  );
   const issueGroups = useMemo(
     () => issueGroupsById(page.tickets, grouping),
     [page.tickets, grouping],
@@ -608,6 +652,11 @@ function TicketsList({
                   ))}
                 </div>
               )}
+              {filter === "done" && older?.readCount === null && older.more ? (
+                <Text variant="meta" as="p">
+                  {t("older.range", { days: RECENT_FINISHED_DAYS })}
+                </Text>
+              ) : null}
               <div data-tickets-toolbar="" {...stylex.props(styles.toolbar)}>
                 <SegmentedTabs<TicketFilter>
                   value={filter}
@@ -670,6 +719,7 @@ function TicketsList({
                         ) : searchedOut ? (
                           <span {...stylex.props(styles.emptySearch)}>
                             <span>{empty}</span>
+                            {older?.more === true ? <span>{t("older.searchHint")}</span> : null}
                             <Button onClick={() => setQuery("")}>{t("search.clear")}</Button>
                           </span>
                         ) : (
@@ -682,6 +732,11 @@ function TicketsList({
                       </IssueList>
                     )}
                   </div>
+                  {filter === "done" &&
+                  older !== undefined &&
+                  (older.more || older.readCount !== null) ? (
+                    <OlderTicketsFooter older={older} />
+                  ) : null}
                 </div>
               </IssueListFrame>
             </div>
@@ -1922,6 +1977,19 @@ const styles = stylex.create({
   },
   toolbarTools: { display: "flex", alignItems: "center", gap: space.s2, minWidth: 0 },
   search: { flexShrink: 1, width: size.searchMinWidth, minWidth: size.searchFloorWidth },
+  olderStatus: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: space.s1,
+  },
+  older: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: space.s2,
+    paddingBlock: space.s4,
+  },
   emptySearch: {
     display: "inline-flex",
     flexDirection: "column",

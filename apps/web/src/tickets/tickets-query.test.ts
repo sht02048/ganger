@@ -4,6 +4,7 @@ import { DB_STALE_TIME_MS, createQueryClient } from "../query/query-client";
 import {
   TRACKER_REFRESH_POLL_MS,
   TRACKER_STALE_TIME_MS,
+  finishedTicketsQuery,
   pollWhileRefreshing,
   shareTrackerLabels,
   trackerLabelsKey,
@@ -14,6 +15,7 @@ function trackerData(errors: TrackerTicketsData["errors"], refreshing = false): 
   return {
     workspace: { kind: "none" },
     tickets: [],
+    childProgress: {},
     labels: [],
     errors,
     truncated: [],
@@ -64,4 +66,12 @@ describe("지난 트래커 목록을 뒤에서 새로 읽는 동안(GAN-171)", (
       items: [{ id: "new", name: "new" }],
     });
   });
+});
+
+it("트래커 프로젝트가 바뀌면 더 읽은 오래된 티켓을 새로 시작한다(GAN-172)", () => {
+  const docs = { connection: "linear", projectId: "docs" };
+  const web = { connection: "linear", projectId: "web" };
+  const key = (projects: (typeof docs)[]) => finishedTicketsQuery("ws", projects).queryKey;
+  expect(key([docs, web])).toEqual(key([web, docs]));
+  expect(key([docs])).not.toEqual(key([docs, web]));
 });

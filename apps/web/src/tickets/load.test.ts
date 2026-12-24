@@ -13,6 +13,8 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_PAGES,
   PAGE_SIZE,
+  loadFinishedTickets,
+  loadTrackerTicketByKey,
   loadTicketBlockers,
   loadTicketRuns,
   loadTicketsPage,
@@ -206,6 +208,84 @@ describe("Tickets 읽기", () => {
     expect(page.workspace.kind).toBe("all");
     expect(page.tickets).toEqual([]);
     expect(calls).toBe(0);
+  });
+});
+
+describe("읽는 범위(GAN-172)", () => {
+  const longAgo = new Date(now.getTime() - 15 * 24 * 60 * 60_000);
+  const parent = {
+    id: "issue-doc-parent",
+    key: toTicketKey("DOC-100"),
+    title: "상위",
+    url: "https://linear.example.com/acme/issue/DOC-100",
+    state: { name: "Todo", category: "unstarted" },
+  };
+
+  function addChild(tracker: FakeTracker, key: string, category: string, updatedAt: Date): void {
+    tracker.addTicket({
+      key: toTicketKey(key),
+      title: `${key} 제목`,
+      body: "",
+      url: `https://linear.example.com/acme/issue/${key}`,
+      labels: [],
+      project: { id: docsProject, name: "Docs" },
+      state: { id: toTrackerStateId(`st-${category}`), name: category, category },
+      updatedAt,
+      ancestors: [parent],
+    });
+  }
+
+  function setupFamily() {
+    const fixture = setupTickets();
+    addChild(fixture.tracker, "DOC-101", "unstarted", longAgo);
+    addChild(fixture.tracker, "DOC-102", "started", now);
+    for (const key of ["DOC-103", "DOC-104", "DOC-105"])
+      addChild(fixture.tracker, key, "completed", longAgo);
+    return fixture;
+  }
+
+  it("안 끝난 티켓과 최근 끝난 티켓만 읽고, 진행 숫자는 읽지 않은 하위까지 센다", async () => {
+    const { context, tracker } = setupFamily();
+    addChild(tracker, "DOC-106", "canceled", now);
+    const page = await loadTicketsPage(context, undefined, now);
+
+    const keys = page.tickets.map((t) => t.key).filter((key) => key.startsWith("DOC-10"));
+    expect(keys.toSorted()).toEqual(["DOC-101", "DOC-102", "DOC-106"]);
+    expect(page.childProgress[ticketId(connection, "DOC-100")]).toEqual({
+      done: 3,
+      inProgress: 1,
+      remaining: 1,
+      total: 5,
+    });
+  });
+
+  it("목록에 없는 오래된 끝난 티켓도 키로 읽고, 다른 Workspace 의 티켓은 주지 않는다", async () => {
+    const { context } = setupFamily();
+    const keysOf = async (ws: string) =>
+      (await loadTrackerTicketByKey(context, ws, "DOC-103")).tickets.map(({ key }) => key);
+    expect(await keysOf("ws-commerce")).toEqual(["DOC-103"]);
+    expect(await keysOf(labs)).toEqual([]);
+  });
+
+  it("오래된 끝난 티켓은 커서로 이어 읽고, 다 읽으면 커서를 남기지 않는다", async () => {
+    const { context, tracker } = setupTickets();
+    for (let i = 0; i < PAGE_SIZE + 1; i += 1)
+      addChild(tracker, `DOC-${1000 + i}`, "completed", longAgo);
+
+    const first = await loadFinishedTickets(context, { ws: undefined, cursors: null });
+    expect(first.tickets).toHaveLength(PAGE_SIZE);
+    expect(first.errors).toEqual([{ trackerProject: "Broken", reason: "unauthorized" }]);
+    expect(first.next.toSorted((a, b) => a.projectId.localeCompare(b.projectId))).toEqual([
+      { connection, projectId: "tp-broken", after: null },
+      { connection, projectId: docsProject, after: String(PAGE_SIZE) },
+    ]);
+
+    const second = await loadFinishedTickets(context, {
+      ws: undefined,
+      cursors: first.next.filter((cursor) => cursor.projectId === docsProject),
+    });
+    expect(second.tickets).toHaveLength(1);
+    expect(second.next).toEqual([]);
   });
 });
 

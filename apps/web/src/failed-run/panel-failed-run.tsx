@@ -14,7 +14,11 @@ export function PanelFailedRunActions({ run, leading, focusFallback }: PanelFail
   const queryClient = useQueryClient();
   const detail = useQuery(runDetailQuery(run.id));
   const offer = detail.data?.kind === "found" ? detail.data.run.continueOffer : null;
-  const retry = useRetryOption({ workspaceId: run.workspace.id, ticketId: run.ticketId });
+  const retry = useRetryOption({
+    workspaceId: run.workspace.id,
+    ticketId: run.ticketId,
+    ticketKey: run.ticketKey,
+  });
   const onAssign = useAssignTicket();
   const mutations = useMemo(
     () =>

@@ -284,14 +284,51 @@ describe("조회", () => {
   it("listProjectTickets가 트래커 프로젝트의 티켓 한 쪽과 다음 커서를 돌려준다", async () => {
     const { tracker: t, sent } = tracker(fixture("project-tickets"));
 
-    const page = await t.listProjectTickets(PROJECT, { first: 2 });
+    const page = await t.listProjectTickets(PROJECT, "open-or-recent", { first: 2 });
 
-    expect(sent[0]?.variables).toEqual({ projectId: PROJECT, first: 2, after: null });
+    expect(sent[0]?.variables).toEqual({
+      projectId: PROJECT,
+      recentSince: "-P14D",
+      first: 2,
+      after: null,
+    });
     expect(page.items.map((ticket) => ticket.key)).toEqual(["ENG-124", "ENG-125"]);
     expect(page.items[0]?.labels).toEqual([
       { id: toLabelId("00000000-0000-4000-8000-000000000103"), name: "ready-for-agent" },
     ]);
     expect(page.nextCursor).toBe("00000000-0000-4000-8000-000000000104");
+  });
+
+  it("목록은 본문 없이 끝나지 않았거나 14일 안에 바뀐 티켓만 묻고, 티켓 하나는 본문까지 묻는다(GAN-172)", async () => {
+    const { tracker: t, sent } = tracker(fixture("project-tickets"), fixture("ticket"));
+
+    const page = await t.listProjectTickets(PROJECT, "open-or-recent");
+    await t.getTicket(KEY);
+
+    expect(sent[0]?.query).not.toContain("description");
+    expect(sent[0]?.query).toContain(
+      'or: [{ state: { type: { nin: ["completed","canceled"] } } }, { updatedAt: { gte: $recentSince } }]',
+    );
+    expect(sent[0]?.variables["recentSince"]).toBe("-P14D");
+    expect(page.items[0]).not.toHaveProperty("body");
+    expect(sent[1]?.query).toContain("description");
+  });
+
+  it("오래된 끝난 티켓은 끝난 상태와 14일보다 오래된 시각으로 거르고 커서를 보낸다(GAN-172)", async () => {
+    const { tracker: t, sent } = tracker(lastPage(fixture("project-tickets")));
+
+    await t.listProjectTickets(PROJECT, "finished-before", { first: 250, after: "cursor-1" });
+
+    expect(sent[0]?.query).not.toContain("description");
+    expect(sent[0]?.query).toContain(
+      'state: { type: { in: ["completed","canceled"] } }, updatedAt: { lt: $recentSince }',
+    );
+    expect(sent[0]?.variables).toEqual({
+      projectId: PROJECT,
+      recentSince: "-P14D",
+      first: 250,
+      after: "cursor-1",
+    });
   });
 
   it.each([
@@ -301,7 +338,7 @@ describe("조회", () => {
   ])("listProjectTickets의 쪽 크기 %j를 %i로 맞춘다(Linear 상한 250)", async (page, first) => {
     const { tracker: t, sent } = tracker(lastPage(fixture("project-tickets")));
 
-    const result = await t.listProjectTickets(PROJECT, page);
+    const result = await t.listProjectTickets(PROJECT, "open-or-recent", page);
 
     expect(sent[0]?.variables["first"]).toBe(first);
     expect(result.nextCursor).toBeNull();
@@ -314,6 +351,7 @@ describe("조회", () => {
       title: `${identifier} 제목`,
       url: `https://linear.app/acme/issue/${identifier}`,
       state: { name: "In Review", type: "started" },
+      children: { nodes: [{ state: { type: "completed" } }, { state: { type: "started" } }] },
       parent,
     });
     const page = (parent: unknown) =>
@@ -329,7 +367,7 @@ describe("조회", () => {
       });
     const keysOf = async (parent: unknown) => {
       const { tracker: t } = tracker(page(parent));
-      const { items } = await t.listProjectTickets(PROJECT);
+      const { items } = await t.listProjectTickets(PROJECT, "open-or-recent");
       return items[0]?.ancestors?.map((ancestor) => ancestor.key);
     };
 
@@ -346,27 +384,41 @@ describe("조회", () => {
         "ENG-1",
       ]);
       const { tracker: t } = tracker(page(issue("ENG-1")));
-      const { items } = await t.listProjectTickets(PROJECT);
+      const { items } = await t.listProjectTickets(PROJECT, "open-or-recent");
       expect(items[0]?.ancestors?.[0]).toEqual({
         id: "id-ENG-1",
         key: toTicketKey("ENG-1"),
         title: "ENG-1 제목",
         url: "https://linear.app/acme/issue/ENG-1",
         state: { name: "In Review", category: "started" },
+        childCategories: ["completed", "started"],
       });
+    });
+
+    it("하위 상태 묶음은 가장 가까운 상위에만 담고, 같은 프로젝트의 하위가 있는지 따로 묻는다(GAN-172)", async () => {
+      const { tracker: t, sent } = tracker(page(issue("ENG-2", issue("ENG-1"))));
+      const { items } = await t.listProjectTickets(PROJECT, "open-or-recent");
+      expect(items[0]?.ancestors?.map((ancestor) => ancestor.childCategories)).toEqual([
+        ["completed", "started"],
+        undefined,
+      ]);
+      expect(items[0]?.hasChildren).toBe(false);
+      expect(sent[0]?.query).toContain(
+        "children(first: 1, filter: { project: { id: { eq: $projectId } } })",
+      );
     });
 
     it("3단계를 넘는 값은 읽지 않고, 쿼리도 3단계까지만 묻는다", async () => {
       const deep = issue("ENG-4", issue("ENG-3", issue("ENG-2", issue("ENG-1"))));
       await expect(keysOf(deep)).resolves.toEqual(["ENG-4", "ENG-3", "ENG-2"]);
       const { tracker: t, sent } = tracker(page(null));
-      await t.listProjectTickets(PROJECT);
+      await t.listProjectTickets(PROJECT, "open-or-recent");
       expect(sent[0]?.query.match(/parent \{/g)).toHaveLength(3);
     });
 
     it("상위 이슈 모양이 틀리면 파싱에 실패한다", async () => {
       const { tracker: t } = tracker(page({ id: "id-only" }));
-      await expect(t.listProjectTickets(PROJECT)).rejects.toBeInstanceOf(Error);
+      await expect(t.listProjectTickets(PROJECT, "open-or-recent")).rejects.toBeInstanceOf(Error);
     });
 
     it("티켓 하나를 읽는 쿼리는 상위 이슈를 묻지 않는다", async () => {

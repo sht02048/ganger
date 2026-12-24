@@ -1,6 +1,7 @@
+import type { TrackerStateCategory } from "@ganger/core";
 import { ticketId } from "./merge.js";
 import { isTodo, lastRun, matchesFilter, matchesSearch } from "./model.js";
-import type { TicketFilter, TicketIssueRef, TicketView } from "./model.js";
+import type { TicketFilter, TicketIssueRef, TicketProgress, TicketView } from "./model.js";
 
 export const TICKET_VIEWS = ["grouped", "flat"] as const;
 export type TicketListView = (typeof TICKET_VIEWS)[number];
@@ -13,13 +14,6 @@ const STAGE_ORDER: ReadonlyArray<TicketStage> = [
   "in-progress",
   "finished",
 ];
-
-export interface TicketProgress {
-  done: number;
-  inProgress: number;
-  remaining: number;
-  total: number;
-}
 
 export interface TicketGroup {
   id: string;
@@ -35,7 +29,10 @@ export interface TicketGroup {
 export interface TicketGrouping {
   groups: ReadonlyArray<TicketGroup>;
   loose: ReadonlyArray<TicketView>;
+  childProgress: ChildProgress;
 }
+
+export type ChildProgress = Readonly<Record<string, TicketProgress>>;
 
 export interface VisibleTicketGroup {
   group: TicketGroup;
@@ -71,10 +68,9 @@ function byStage<T>(items: ReadonlyArray<T>, stageOf: (item: T) => TicketStage):
   return items.toSorted((a, b) => stageRank(stageOf(a)) - stageRank(stageOf(b)));
 }
 
-export function progressOf(children: ReadonlyArray<TicketView>): TicketProgress {
+export function progressOf(categories: ReadonlyArray<TrackerStateCategory>): TicketProgress {
   const progress: TicketProgress = { done: 0, inProgress: 0, remaining: 0, total: 0 };
-  for (const child of children) {
-    const { category } = child.trackerState;
+  for (const category of categories) {
     if (category === "canceled") continue;
     progress.total += 1;
     if (category === "completed") progress.done += 1;
@@ -82,6 +78,28 @@ export function progressOf(children: ReadonlyArray<TicketView>): TicketProgress 
     else progress.remaining += 1;
   }
   return progress;
+}
+
+function groupProgress(draft: GroupDraft, childProgress: ChildProgress): TicketProgress {
+  const byParent = new Map<string, TicketView[]>();
+  for (const child of draft.children) {
+    const [parent] = child.ancestors;
+    const parentId = parent === undefined ? draft.id : ticketId(child.connection, parent.key);
+    const siblings = byParent.get(parentId);
+    if (siblings === undefined) byParent.set(parentId, [child]);
+    else siblings.push(child);
+  }
+  const sum: TicketProgress = { done: 0, inProgress: 0, remaining: 0, total: 0 };
+  for (const [parentId, children] of byParent) {
+    const loaded = progressOf(children.map((child) => child.trackerState.category));
+    const read = childProgress[parentId];
+    const progress = read !== undefined && read.total >= loaded.total ? read : loaded;
+    sum.done += progress.done;
+    sum.inProgress += progress.inProgress;
+    sum.remaining += progress.remaining;
+    sum.total += progress.total;
+  }
+  return sum;
 }
 
 interface IssueLink {
@@ -132,7 +150,7 @@ function rootNeedsPerson(root: TicketView | null): boolean {
   return run !== undefined && run.state !== "ended" && isTodo(run);
 }
 
-function finishGroup(draft: GroupDraft): TicketGroup {
+function finishGroup(draft: GroupDraft, childProgress: ChildProgress): TicketGroup {
   const children = byStage(draft.children, ticketStage);
   const stage = children.reduce<TicketStage>((best, child) => {
     const next = ticketStage(child);
@@ -141,7 +159,7 @@ function finishGroup(draft: GroupDraft): TicketGroup {
   return {
     ...draft,
     children,
-    progress: progressOf(children),
+    progress: groupProgress(draft, childProgress),
     stage: rootNeedsPerson(draft.rootTicket) ? "attention" : stage,
     expandedByDefault: stage !== "finished",
   };
@@ -172,12 +190,17 @@ export function issueGroupsById(
       drafts.set(link.id, draft);
     }
   }
-  const byId = new Map([...drafts.values()].map((draft) => [draft.id, finishGroup(draft)]));
+  const byId = new Map(
+    [...drafts.values()].map((draft) => [draft.id, finishGroup(draft, grouping.childProgress)]),
+  );
   for (const group of grouping.groups) byId.set(group.id, group);
   return byId;
 }
 
-export function groupTickets(tickets: ReadonlyArray<TicketView>): TicketGrouping {
+export function groupTickets(
+  tickets: ReadonlyArray<TicketView>,
+  childProgress: ChildProgress = {},
+): TicketGrouping {
   const loaded = new Map(tickets.map((ticket) => [ticket.id, ticket]));
   const links = parentLinks(tickets);
   const tops = new Map(tickets.map((ticket) => [ticket.id, topIssueOf(ticket, links)]));
@@ -210,8 +233,12 @@ export function groupTickets(tickets: ReadonlyArray<TicketView>): TicketGrouping
     }
     if (topId !== ticket.id) draft.children.push(ticket);
   }
-  const groups = [...drafts.values()].map(finishGroup);
-  return { groups: byStage(groups, (group) => group.stage), loose: byStage(loose, ticketStage) };
+  const groups = [...drafts.values()].map((draft) => finishGroup(draft, childProgress));
+  return {
+    groups: byStage(groups, (group) => group.stage),
+    loose: byStage(loose, ticketStage),
+    childProgress,
+  };
 }
 
 function matchesFilterInGroup(child: TicketView, filter: TicketFilter): boolean {

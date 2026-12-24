@@ -60,7 +60,7 @@ function failedRetryTarget(page: RunDetailPage): RetryTarget | null {
   if (page.kind !== "found") return null;
   const { run } = page;
   if (run.status.state !== "ended" || run.status.summary !== "failed") return null;
-  return { workspaceId: run.workspace.id, ticketId: run.ticketId };
+  return { workspaceId: run.workspace.id, ticketId: run.ticketId, ticketKey: run.ticketKey };
 }
 
 function RunDetailRoute() {

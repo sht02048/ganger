@@ -127,9 +127,17 @@ export interface TrackerTruncation {
   limit: number;
 }
 
+export interface TicketProgress {
+  done: number;
+  inProgress: number;
+  remaining: number;
+  total: number;
+}
+
 export interface TicketsPage {
   workspace: WorkspaceChoice;
   tickets: TicketView[];
+  childProgress: Record<string, TicketProgress>;
   runners: RunnerChoice[];
   agents: string[];
   errors: TrackerLoadError[];
@@ -190,6 +198,7 @@ export interface TrackerTicketView {
   priority: TicketPriority;
   labels: ReadonlyArray<TrackerLabel>;
   ancestors: ReadonlyArray<TicketIssueRef>;
+  hasChildren: boolean;
 }
 
 export interface TrackerProjectLabels {
@@ -199,9 +208,28 @@ export interface TrackerProjectLabels {
   past: boolean;
 }
 
+export interface FinishedTicketsCursor {
+  connection: string;
+  projectId: string;
+  after: string | null;
+}
+
+export interface TrackerTicketByKey {
+  tickets: TrackerTicketView[];
+  errors: TrackerLoadError[];
+}
+
+export interface FinishedTicketsData {
+  tickets: TrackerTicketView[];
+  childProgress: Record<string, TicketProgress>;
+  errors: TrackerLoadError[];
+  next: FinishedTicketsCursor[];
+}
+
 export interface TrackerTicketsData {
   workspace: WorkspaceChoice;
   tickets: TrackerTicketView[];
+  childProgress: Record<string, TicketProgress>;
   labels: TrackerProjectLabels[];
   errors: TrackerLoadError[];
   truncated: TrackerTruncation[];

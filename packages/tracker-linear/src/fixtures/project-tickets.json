@@ -11,7 +11,6 @@
           {
             "identifier": "ENG-124",
             "title": "Example ticket",
-            "description": "Example description.",
             "url": "https://linear.app/acme/issue/ENG-124/example-ticket",
             "updatedAt": "2026-11-09T01:25:01.173Z",
             "state": {
@@ -30,12 +29,14 @@
                   "name": "ready-for-agent"
                 }
               ]
+            },
+            "children": {
+              "nodes": []
             }
           },
           {
             "identifier": "ENG-125",
             "title": "Example ticket",
-            "description": "Example description.",
             "url": "https://linear.app/acme/issue/ENG-125/example-ticket",
             "updatedAt": "2026-11-09T01:24:57.710Z",
             "state": {
@@ -54,6 +55,9 @@
                   "name": "ready-for-agent"
                 }
               ]
+            },
+            "children": {
+              "nodes": []
             }
           }
         ],

@@ -1,11 +1,21 @@
-import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { createFileRoute, redirect, useHydrated } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef } from "react";
 import { createTranslator } from "use-intl";
 import { z } from "zod";
 import { trackerProjectKey } from "@ganger/app/runs/conditions";
 import type { BulkAssignInput } from "@ganger/app/tickets/assign";
-import { NO_TRACKER_TICKETS, mergeTicketsPage } from "@ganger/app/tickets/merge";
+import {
+  NO_TRACKER_TICKETS,
+  mergeTicketsPage,
+  withFinishedTickets,
+} from "@ganger/app/tickets/merge";
 import { TICKET_VIEWS } from "@ganger/app/tickets/groups";
 import { TICKET_FILTERS } from "@ganger/app/tickets/model";
 import { INVALIDATED_KEYS } from "../../change-events/invalidation";
@@ -28,6 +38,7 @@ import {
 } from "../../shell/all-view";
 import { ticketsMessages } from "../../tickets/messages";
 import {
+  finishedTicketsQuery,
   rereadTrackerTickets,
   ticketRunsQuery,
   trackerTicketsQuery,
@@ -98,9 +109,17 @@ function TicketsRoute() {
     throwOnError: (_error, query) => hydrated && query.state.data === undefined,
   });
   const tracker = hydrated || trackerLoaded ? trackerData : undefined;
+  const finished = useInfiniteQuery(finishedTicketsQuery(ws, runs.projects));
+  const finishedPages = finished.data?.pages;
   const page = useMemo(
-    () => mergeTicketsPage(runs, tracker ?? NO_TRACKER_TICKETS),
-    [runs, tracker],
+    () =>
+      mergeTicketsPage(
+        runs,
+        tracker === undefined
+          ? NO_TRACKER_TICKETS
+          : withFinishedTickets(tracker, finishedPages ?? []),
+      ),
+    [runs, tracker, finishedPages],
   );
   const navigate = Route.useNavigate();
   const replaceIn = useCallback(
@@ -150,6 +169,20 @@ function TicketsRoute() {
               },
             }
           : {})}
+        older={{
+          readCount:
+            finishedPages?.reduce((count, { tickets }) => count + tickets.length, 0) ?? null,
+          more:
+            tracker !== undefined &&
+            page.trackerProjectCount > 0 &&
+            (finishedPages === undefined || finished.hasNextPage),
+          reading: finished.isFetching,
+          failed: finished.isError,
+          errors: finishedPages?.at(-1)?.errors ?? [],
+          onMore: () => {
+            void finished.fetchNextPage();
+          },
+        }}
         filter={f ?? "all"}
         view={view ?? "grouped"}
         onViewChange={(next) => {
@@ -229,7 +262,12 @@ function TicketsRoute() {
         onReadBlockers={(ticket) =>
           getTicketBlockers({ data: { ws, connection: ticket.connection, key: ticket.key } })
         }
-        onReread={() => rereadTrackerTickets(queryClient, ws)}
+        onReread={async () => {
+          await Promise.all([
+            rereadTrackerTickets(queryClient, ws),
+            finishedPages === undefined ? undefined : finished.refetch(),
+          ]);
+        }}
       />
       <PanelRunSheet
         selectedId={run}

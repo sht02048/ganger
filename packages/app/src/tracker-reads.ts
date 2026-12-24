@@ -2,10 +2,10 @@ import type {
   Tracker,
   TrackerConnectionId,
   TrackerLabel,
+  TrackerListedTicket,
   TrackerProject,
   TrackerProjectId,
   TrackerState,
-  TrackerTicket,
 } from "@ganger/core";
 import { trackerReadGeneration } from "@ganger/db";
 import type { Database } from "@ganger/db";
@@ -166,7 +166,7 @@ function toRead<T>(entry: Entry<T>, refreshing: boolean): TrackerRead<T> {
 }
 
 export interface ProjectTickets {
-  tickets: ReadonlyArray<TrackerTicket>;
+  tickets: ReadonlyArray<TrackerListedTicket>;
   more: boolean;
 }
 
@@ -227,7 +227,8 @@ export class TrackerReads {
       checkConnection: () => tracker.checkConnection(),
       verifyWebhook: (input) => tracker.verifyWebhook(input),
       getTicket: (key) => tracker.getTicket(key),
-      listProjectTickets: (projectId, page) => tracker.listProjectTickets(projectId, page),
+      listProjectTickets: (projectId, scope, page) =>
+        tracker.listProjectTickets(projectId, scope, page),
       listLabeledTickets: (input) => tracker.listLabeledTickets(input),
       listComments: (key, page) => tracker.listComments(key, page),
       listProjects: () => readProjects(() => tracker.listProjects()),
