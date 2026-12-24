@@ -286,6 +286,11 @@ export function DashboardScreen({
   }, []);
   const previewedOpenRun = useRef<{ id: string } | null>(null);
   const [noticeSheet, setNoticeSheet] = useState<OpenRunSheet | null>(null);
+  const noticeCount = useRef(0);
+  const openPressed = (next: OpenRunSheet) => {
+    if (sheet === null) setNoticeSheet(null);
+    openSheet(next);
+  };
   const [resumingRunIds, setResumingRunIds] = useState<ReadonlySet<string>>(new Set());
   const [confirmingRunIds, setConfirmingRunIds] = useState<ReadonlySet<string>>(new Set());
   const resume = async (run: DashboardRun) => {
@@ -306,25 +311,26 @@ export function DashboardScreen({
           : outcome.kind === "unconfirmed"
             ? t("actions.unconfirmedTitle")
             : t("actions.resumeFailedTitle");
-      setNoticeSheet({ kind: "notice", title, message });
+      noticeCount.current += 1;
+      setNoticeSheet({ kind: "notice", id: noticeCount.current, title, message });
     }
   };
-  const openCard: RunOpenHandler = (run) => openSheet({ kind: "run", run, tab: "run" });
+  const openCard: RunOpenHandler = (run) => openPressed({ kind: "run", run, tab: "run" });
   const runAction = (run: DashboardRun, action: RunCardAction) => {
     switch (action) {
       case "resume":
         void resume(run);
         return;
       case "retry":
-        openSheet({ kind: "retry", run });
+        openPressed({ kind: "retry", run });
         return;
       case "answer":
       case "human-check":
       case "deny":
-        openSheet({ kind: "run", run, tab: sheetTabFor(run, "answer") });
+        openPressed({ kind: "run", run, tab: sheetTabFor(run, "answer") });
         return;
       case "detail":
-        openSheet({ kind: "run", run, tab: sheetTabFor(run, "summary") });
+        openPressed({ kind: "run", run, tab: sheetTabFor(run, "summary") });
         return;
     }
   };
@@ -534,7 +540,7 @@ export function DashboardScreen({
               overview={notifications}
               workspaces={snapshot.workspaces}
               findRun={findRun ?? ((runId) => runIn(snapshot.dashboardFor(ALL_WORKSPACES), runId))}
-              onOpenRun={(run, sheetTab) => openSheet({ kind: "run", run, tab: sheetTab })}
+              onOpenRun={(run, sheetTab) => openPressed({ kind: "run", run, tab: sheetTab })}
               onOpenRunners={onOpenRunners}
               now={now}
             />

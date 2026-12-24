@@ -8,7 +8,7 @@ import type {
 } from "@ganger/api";
 import { questionTabDot, sheetTabs } from "@ganger/app/sheet-tabs";
 import type { QuestionTabDot, SheetTab } from "@ganger/app/sheet-tabs";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native";
 
@@ -31,6 +31,7 @@ import {
   SheetBody,
   SheetEmpty,
   SheetFooter,
+  SheetOpenRequest,
   SheetSpacer,
   SplitButton,
   StatusPill,
@@ -62,7 +63,7 @@ export { outcomeMessage } from "./run-write";
 export type OpenRunSheet =
   | { kind: "run"; run: DashboardRun; tab: SheetTab }
   | { kind: "cancel" | "retry"; run: DashboardRun }
-  | { kind: "notice"; title: string; message: string };
+  | { kind: "notice"; id: number; title: string; message: string };
 
 interface RunDetailView {
   read: RunRead<AppRunDetail> | null;
@@ -1071,8 +1072,11 @@ function RunSheet({
   const keyboard = useKeyboardVisible();
   const [tab, setTab] = useState<SheetTab>(openedTab);
   const [lastOpened, setLastOpened] = useState<SheetTab>(openedTab);
-  if (lastOpened !== openedTab) {
+  const openRequest = useContext(SheetOpenRequest);
+  const [lastRequest, setLastRequest] = useState(openRequest);
+  if (lastOpened !== openedTab || lastRequest !== openRequest) {
     setLastOpened(openedTab);
+    setLastRequest(openRequest);
     setTab(openedTab);
   }
   const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
@@ -1344,7 +1348,13 @@ function OpenSheet({ sheet, port, disabled, onClose }: RunSheetsProps & { sheet:
       );
     case "notice":
       return (
-        <Sheet visible title={sheet.title} closeLabel={t("common.close")} onClose={onClose}>
+        <Sheet
+          key={sheet.id}
+          visible
+          title={sheet.title}
+          closeLabel={t("common.close")}
+          onClose={onClose}
+        >
           <Text variant="body" accessibilityRole="alert">
             {sheet.message}
           </Text>

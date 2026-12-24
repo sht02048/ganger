@@ -413,6 +413,40 @@ describe("시스템이 닫은 시트를 카드 버튼으로 다시 열기(GAN-16
     },
   );
 
+  it("닫는 중에 다시 연 시트는 버튼이 고른 탭과 중간 높이로 연다", async () => {
+    await showDashboard("running", demoRunPort);
+    await pressCard("답하기");
+    await press("런");
+    act(() => systemSheet().selectDetent("large"));
+    startSystemClose();
+    await pressCard("답하기");
+    expect(selectedTab()).toBe("질문, 답을 기다려요");
+    expect(systemSheet().selection).toBe("medium");
+  });
+
+  it("안내 시트를 쓸어 닫은 직후 다시 누른 「재개하기」의 안내도 보인다", async () => {
+    await showDashboard("running", demoRunPort);
+    vi.useFakeTimers();
+    await pressCard("재개하기");
+    expect(systemSheets()).toBe(1);
+    startSystemClose();
+    await pressCard("재개하기");
+    expect(systemSheets()).toBe(1);
+    waitLong();
+    expect(systemSheets()).toBe(1);
+  });
+
+  it("쓸어 닫은 안내는 그 직후 연 런 시트를 닫아도 다시 나오지 않는다", async () => {
+    await showDashboard("running", demoRunPort);
+    await pressCard("재개하기");
+    startSystemClose();
+    await pressCard("확인하기");
+    expect(systemSheets()).toBe(1);
+    startSystemClose();
+    act(() => systemSheet().finishDismiss());
+    expect(systemSheets()).toBe(0);
+  });
+
   it("다시 연 뒤에 늦게 온 onDismiss가 새 시트를 닫지 않는다", async () => {
     await showDashboard("running", demoRunPort);
     await pressCard("확인하기");

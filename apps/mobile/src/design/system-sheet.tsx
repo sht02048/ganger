@@ -27,7 +27,17 @@ function closedAfter(phase: ClosePhase): ClosePhase {
   return phase === "closing" ? "closed" : phase;
 }
 
-function useSystemClose(visible: boolean, openRequest: number, onSystemClose: () => void) {
+function useSystemClose({
+  visible,
+  openRequest,
+  onOpen,
+  onSystemClose,
+}: {
+  visible: boolean;
+  openRequest: number;
+  onOpen: () => void;
+  onSystemClose: () => void;
+}) {
   const [phase, setPhase] = useState<ClosePhase>("none");
   const [lastVisible, setLastVisible] = useState(visible);
   const [lastRequest, setLastRequest] = useState(openRequest);
@@ -35,6 +45,7 @@ function useSystemClose(visible: boolean, openRequest: number, onSystemClose: ()
     setLastVisible(visible);
     setLastRequest(openRequest);
     if (phase !== "none") setPhase("reopening");
+    if (visible && (phase !== "none" || !lastVisible)) onOpen();
   }
   const settle = useEffectEvent(() => {
     setPhase("none");
@@ -78,16 +89,12 @@ export function SystemSheet({
 }) {
   const { width } = useWindowDimensions();
   const [detent, setDetent] = useState<SystemSheetDetent>("medium");
-  const [wasVisible, setWasVisible] = useState(visible);
-  const { closedBySystem, startClose, finishClose } = useSystemClose(
+  const { closedBySystem, startClose, finishClose } = useSystemClose({
     visible,
     openRequest,
+    onOpen: () => setDetent("medium"),
     onSystemClose,
-  );
-  if (wasVisible !== visible) {
-    setWasVisible(visible);
-    if (visible) setDetent("medium");
-  }
+  });
   const shownDetent: SystemSheetDetent = fill ? "large" : detent;
   const modifiers = [
     ...(fixed
