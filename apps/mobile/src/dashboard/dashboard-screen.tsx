@@ -287,7 +287,9 @@ export function DashboardScreen({
   const previewedOpenRun = useRef<{ id: string } | null>(null);
   const [noticeSheet, setNoticeSheet] = useState<OpenRunSheet | null>(null);
   const noticeCount = useRef(0);
+  const [pressCount, setPressCount] = useState(0);
   const openPressed = (next: OpenRunSheet) => {
+    setPressCount((count) => count + 1);
     if (sheet === null) setNoticeSheet(null);
     openSheet(next);
   };
@@ -591,6 +593,7 @@ export function DashboardScreen({
       <SheetOpenRequest value={openRequest}>
         <RunSheets
           sheet={sheet ?? noticeSheet}
+          pressCount={pressCount}
           port={port}
           disabled={actionsDisabled}
           onClose={() => (sheet === null ? setNoticeSheet(null) : setSheet(null))}

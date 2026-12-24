@@ -8,7 +8,7 @@ import type {
 } from "@ganger/api";
 import { questionTabDot, sheetTabs } from "@ganger/app/sheet-tabs";
 import type { QuestionTabDot, SheetTab } from "@ganger/app/sheet-tabs";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native";
 
@@ -1056,12 +1056,14 @@ function questionReadOf(view: RunDetailView): RunRead<AppRunDetail> | null {
 function RunSheet({
   run,
   tab: openedTab,
+  pressCount,
   port,
   disabled,
   onClose,
 }: {
   run: DashboardRun;
   tab: SheetTab;
+  pressCount: number;
   port: RunPort;
   disabled: boolean;
   onClose: () => void;
@@ -1072,11 +1074,10 @@ function RunSheet({
   const keyboard = useKeyboardVisible();
   const [tab, setTab] = useState<SheetTab>(openedTab);
   const [lastOpened, setLastOpened] = useState<SheetTab>(openedTab);
-  const openRequest = useContext(SheetOpenRequest);
-  const [lastRequest, setLastRequest] = useState(openRequest);
-  if (lastOpened !== openedTab || lastRequest !== openRequest) {
+  const [lastPressCount, setLastPressCount] = useState(pressCount);
+  if (lastOpened !== openedTab || lastPressCount !== pressCount) {
     setLastOpened(openedTab);
-    setLastRequest(openRequest);
+    setLastPressCount(pressCount);
     setTab(openedTab);
   }
   const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
@@ -1298,6 +1299,7 @@ function RunEyebrow({ run }: { run: DashboardRun }) {
 
 interface RunSheetsProps {
   sheet: OpenRunSheet | null;
+  pressCount?: number;
   port: RunPort;
   disabled: boolean;
   onClose: () => void;
@@ -1313,7 +1315,13 @@ export function RunSheets({ sheet, ...rest }: RunSheetsProps) {
   );
 }
 
-function OpenSheet({ sheet, port, disabled, onClose }: RunSheetsProps & { sheet: OpenRunSheet }) {
+function OpenSheet({
+  sheet,
+  pressCount = 0,
+  port,
+  disabled,
+  onClose,
+}: RunSheetsProps & { sheet: OpenRunSheet }) {
   switch (sheet.kind) {
     case "run":
       return (
@@ -1321,6 +1329,7 @@ function OpenSheet({ sheet, port, disabled, onClose }: RunSheetsProps & { sheet:
           key={sheet.run.id}
           run={sheet.run}
           tab={sheet.tab}
+          pressCount={pressCount}
           port={port}
           disabled={disabled}
           onClose={onClose}

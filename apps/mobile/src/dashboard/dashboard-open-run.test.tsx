@@ -282,10 +282,10 @@ describe("알림 본문으로 런 시트 열기(M22)", () => {
   });
 });
 
-describe("알림으로 연 시스템 시트를 쓸어 닫기(GAN-169)", () => {
+describe("알림과 시스템 시트(GAN-169)", () => {
   onIos();
 
-  it("닫는 중에 새 Dashboard를 읽어도 닫힌 채로 두고, 카드 버튼은 시트를 다시 연다", async () => {
+  const showQuestionRun = () => {
     if (questionRun === undefined) throw new Error("데모에 Question 런이 없다");
     const cachedDetail = demoRunDetail(questionRun);
     const port: RunPort = {
@@ -293,31 +293,64 @@ describe("알림으로 연 시스템 시트를 쓸어 닫기(GAN-169)", () => {
       cachedDetail: () => ({ data: cachedDetail, fetchedAt: NOW.getTime() }),
       detail: () => Promise.resolve({ kind: "ok", value: cachedDetail }),
     };
-    const openRun = { id: questionRun.id };
     const render = mountScreen();
-    const screen = (settled: boolean) => (
-      <DashboardScreen
-        snapshot={snapshot}
-        view={{ ...INITIAL_DASHBOARD_VIEW, column: "running" }}
-        onViewChange={() => undefined}
-        onOpenRunners={() => undefined}
-        onOpenSettings={() => undefined}
-        port={port}
-        openRun={openRun}
-        openRunSettled={settled}
-      />
-    );
-    await render(screen(false));
-    expect(systemSheets()).toBe(1);
-    act(() => systemSheet().startSystemClose());
-    await render(screen(true));
-    expect(systemSheets()).toBe(0);
-    await act(async () => {
-      document.body
-        .querySelector('[role="button"][aria-label="답하기"]')
-        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const show = (openRun: { id: string } | null, settled: boolean) =>
+      render(
+        <DashboardScreen
+          snapshot={snapshot}
+          view={{ ...INITIAL_DASHBOARD_VIEW, column: "running" }}
+          onViewChange={() => undefined}
+          onOpenRunners={() => undefined}
+          onOpenSettings={() => undefined}
+          port={port}
+          openRun={openRun}
+          openRunSettled={settled}
+        />,
+      );
+    return { show, run: questionRun };
+  };
+
+  const click = (selector: string) => {
+    const element = document.body.querySelector(selector);
+    if (element === null) throw new Error(`no element: ${selector}`);
+    return act(async () => {
+      element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+  };
+
+  it("닫는 중에 새 Dashboard를 읽어도 닫힌 채로 두고, 카드 버튼은 시트를 다시 연다", async () => {
+    const { show, run } = showQuestionRun();
+    const openRun = { id: run.id };
+    await show(openRun, false);
     expect(systemSheets()).toBe(1);
+    act(() => systemSheet().startSystemClose());
+    await show(openRun, true);
+    expect(systemSheets()).toBe(0);
+    await click('[role="button"][aria-label="답하기"]');
+    expect(systemSheets()).toBe(1);
+  });
+
+  it("카드로 연 시트에서 답을 쓰는 중에 같은 런의 알림을 눌러도 쓰던 답이 남는다", async () => {
+    const { show, run } = showQuestionRun();
+    await show(null, true);
+    await click(`[role="button"][aria-label*="${run.ticketKey}"]`);
+    expect(selectedTab()).toBe("런");
+    await click('[data-testid="segmented"] [role="tab"][aria-label^="질문"]');
+    await click('[aria-label="다르게 답하기"]');
+    const field = document.body.querySelector("textarea");
+    if (field === null) throw new Error("no textarea");
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+        field,
+        "쓰던 답",
+      );
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const openRun = { id: run.id };
+    await show(openRun, false);
+    expect(document.body.querySelector("textarea")?.value).toBe("쓰던 답");
+    await show(openRun, true);
+    expect(document.body.querySelector("textarea")?.value).toBe("쓰던 답");
   });
 });
