@@ -9,6 +9,7 @@ import { busySnapshot } from "../demo/data";
 import { demoRunPort } from "../runs/run-port";
 import type { RunPort } from "../runs/run-port";
 import type { MobileSnapshot } from "../screen-model";
+import { onIos, systemSheet, systemSheets } from "../testing/system-sheet";
 import { DashboardScreen, INITIAL_DASHBOARD_VIEW } from "./dashboard-screen";
 import type { ColumnKey, DashboardRun } from "./model";
 
@@ -358,5 +359,173 @@ describe("런 탭의 확인했어요(0235, GAN-37)", () => {
     expect(inSheet("확인했어요")).toBeNull();
     await press("다시 맡기기");
     expect(document.body.textContent).toContain("다시 맡길까요?");
+  });
+});
+
+describe("시스템이 닫은 시트를 카드 버튼으로 다시 열기(GAN-169)", () => {
+  onIos();
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const startSystemClose = () => act(() => systemSheet().startSystemClose());
+  const waitLong = () =>
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+  const waitReopen = () =>
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+  const pressCard = (label: string) => {
+    const button = document.body.querySelector(`[role="button"][aria-label="${label}"]`);
+    if (button === null) throw new Error(`no button: ${label}`);
+    return act(async () => {
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+  };
+
+  it.each(["확인하기", "답하기"])(
+    "onDismiss가 오지 않아도 쓸어 닫은 직후 누른 「%s」가 시트를 열고 그대로 둔다",
+    async (next) => {
+      await showDashboard("running", demoRunPort);
+      vi.useFakeTimers();
+      await pressCard("확인하기");
+      expect(systemSheets()).toBe(1);
+      startSystemClose();
+      expect(systemSheets()).toBe(0);
+      await pressCard(next);
+      waitReopen();
+      expect(systemSheets()).toBe(1);
+      waitLong();
+      expect(systemSheets()).toBe(1);
+    },
+  );
+
+  it.each(["확인하기", "답하기"])(
+    "onDismiss가 끝내 오지 않은 뒤에 누른 「%s」도 시트를 연다",
+    async (next) => {
+      await showDashboard("running", demoRunPort);
+      vi.useFakeTimers();
+      await pressCard("확인하기");
+      startSystemClose();
+      waitLong();
+      expect(systemSheets()).toBe(0);
+      await pressCard(next);
+      expect(systemSheets()).toBe(1);
+    },
+  );
+
+  it("닫는 중에 다시 연 시트는 버튼이 고른 탭과 중간 높이로 연다", async () => {
+    await showDashboard("running", demoRunPort);
+    await pressCard("답하기");
+    await press("런");
+    act(() => systemSheet().selectDetent("large"));
+    startSystemClose();
+    await pressCard("답하기");
+    expect(selectedTab()).toBe("질문, 답을 기다려요");
+    expect(systemSheet().selection).toBe("medium");
+  });
+
+  it("안내 시트를 쓸어 닫은 직후 다시 누른 「재개하기」의 안내도 보인다", async () => {
+    await showDashboard("running", demoRunPort);
+    vi.useFakeTimers();
+    await pressCard("재개하기");
+    expect(systemSheets()).toBe(1);
+    startSystemClose();
+    await pressCard("재개하기");
+    expect(systemSheets()).toBe(1);
+    waitLong();
+    expect(systemSheets()).toBe(1);
+  });
+
+  it("쓸어 닫은 안내는 그 직후 연 런 시트를 닫아도 다시 나오지 않는다", async () => {
+    await showDashboard("running", demoRunPort);
+    await pressCard("재개하기");
+    startSystemClose();
+    await pressCard("확인하기");
+    expect(systemSheets()).toBe(1);
+    startSystemClose();
+    act(() => systemSheet().finishDismiss());
+    expect(systemSheets()).toBe(0);
+  });
+
+  it("다시 연 뒤에 늦게 온 onDismiss가 새 시트를 닫지 않는다", async () => {
+    await showDashboard("running", demoRunPort);
+    vi.useFakeTimers();
+    await pressCard("확인하기");
+    startSystemClose();
+    await pressCard("확인하기");
+    waitReopen();
+    act(() => systemSheet().finishDismiss());
+    waitLong();
+    expect(systemSheets()).toBe(1);
+  });
+
+  it("닫힘과 다시 누르기가 한 묶음에 오면 네이티브가 볼 만큼 닫힌 값을 둔 뒤 다시 연다", async () => {
+    await showDashboard("running", demoRunPort);
+    vi.useFakeTimers();
+    await pressCard("확인하기");
+    const button = document.body.querySelector('[role="button"][aria-label="확인하기"]');
+    act(() => {
+      const sheet = systemSheet();
+      sheet.startSystemClose();
+      sheet.finishDismiss();
+      button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    act(() => {
+      vi.advanceTimersByTime(48);
+    });
+    expect(systemSheets()).toBe(0);
+    waitReopen();
+    expect(systemSheets()).toBe(1);
+    waitLong();
+    expect(systemSheets()).toBe(1);
+  });
+
+  it.each(["확인하기", "답하기"])(
+    "닫히는 중에 누른 「%s」와 onDismiss가 한 묶음에 와도 시트를 연다",
+    async (next) => {
+      await showDashboard("running", demoRunPort);
+      vi.useFakeTimers();
+      await pressCard("확인하기");
+      startSystemClose();
+      const button = document.body.querySelector(`[role="button"][aria-label="${next}"]`);
+      act(() => {
+        const sheet = systemSheet();
+        button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        sheet.finishDismiss();
+      });
+      waitLong();
+      expect(systemSheets()).toBe(1);
+    },
+  );
+
+  it("카드 버튼을 빠르게 두 번 눌러도 뜨는 시트를 내리지 않는다", async () => {
+    await showDashboard("running", demoRunPort);
+    vi.useFakeTimers();
+    await pressCard("확인하기");
+    await pressCard("확인하기");
+    expect(systemSheets()).toBe(1);
+    act(() => {
+      vi.advanceTimersByTime(48);
+    });
+    expect(systemSheets()).toBe(1);
+    waitLong();
+    expect(systemSheets()).toBe(1);
+  });
+
+  it("앱은 열려 있다고 알지만 네이티브 시트가 없으면 카드 버튼이 다시 띄운다", async () => {
+    await showDashboard("running", demoRunPort);
+    vi.useFakeTimers();
+    await pressCard("확인하기");
+    waitLong();
+    act(() => systemSheet().losePresentation());
+    expect(systemSheets()).toBe(0);
+    await pressCard("확인하기");
+    waitReopen();
+    expect(systemSheets()).toBe(1);
   });
 });

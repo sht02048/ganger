@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
@@ -5,17 +6,53 @@ export function Host({ children }: { children: ReactNode }) {
   return <View testID="swift-ui-host">{children}</View>;
 }
 
-export function BottomSheet({
-  isPresented,
-  children,
-}: {
+interface BottomSheetProps {
   isPresented: boolean;
   onIsPresentedChange: (isPresented: boolean) => void;
   onDismiss?: () => void;
   fitToContents?: boolean;
   children: ReactNode;
-}) {
-  return <View testID="system-sheet">{isPresented ? children : null}</View>;
+}
+
+function NativeSheet({
+  isPresented,
+  children,
+}: BottomSheetProps & { onPresentationLost: () => void }) {
+  return (
+    <View testID="system-sheet" style={isPresented ? null : { display: "none" }}>
+      {children}
+    </View>
+  );
+}
+
+export function BottomSheet({
+  isPresented,
+  onIsPresentedChange,
+  onDismiss,
+  children,
+  ...rest
+}: BottomSheetProps) {
+  const [presented, setPresented] = useState(isPresented);
+  const [contentMounted, setContentMounted] = useState(isPresented);
+  if (isPresented && !contentMounted) setContentMounted(true);
+  useEffect(() => setPresented(isPresented), [isPresented]);
+  return (
+    <NativeSheet
+      {...rest}
+      isPresented={presented}
+      onIsPresentedChange={(next) => {
+        setPresented(next);
+        onIsPresentedChange(next);
+      }}
+      onPresentationLost={() => setPresented(false)}
+      onDismiss={() => {
+        setContentMounted(false);
+        onDismiss?.();
+      }}
+    >
+      {contentMounted ? children : null}
+    </NativeSheet>
+  );
 }
 
 export function Group({ children }: { modifiers?: ReadonlyArray<unknown>; children: ReactNode }) {
