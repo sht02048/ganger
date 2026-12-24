@@ -447,6 +447,8 @@ describe("상위 이슈 할당(0171)", () => {
     labels: [],
     errors: [],
     truncated: [],
+    readAt: null,
+    refreshing: false,
   };
 
   it("하위가 있는 이슈는 화면의 할당할 수 있음에서 빠지고, 서버 할당 판정은 그대로다", () => {

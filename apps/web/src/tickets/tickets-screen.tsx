@@ -21,6 +21,7 @@ import {
   IssueList,
   IssueListFrame,
   IssueListHead,
+  IssueListSkeleton,
   IssueRow,
   IssueStateIcon,
   MascotMessage,
@@ -51,6 +52,7 @@ import type { ReactNode, RefObject } from "react";
 import type { IssueGroupPhase, IssueListMove, PillStatus } from "@ganger/ui";
 import { useTranslations } from "use-intl";
 import { useTime } from "../format/time";
+import { useAgoMs } from "../format/use-ago-ms";
 import { currentPrState } from "@ganger/app/runs/model";
 import { workspacePickerHeader } from "../shell/workspace-picker";
 import type { WorkspacePick } from "../shell/workspace-picker";
@@ -112,9 +114,26 @@ export interface OlderTickets {
   onMore: () => void;
 }
 
+export interface TrackerListRead {
+  loaded: boolean;
+  fetching: boolean;
+  readAt: string | null;
+  refreshing: boolean;
+}
+
+const TRACKER_LIST_READ: TrackerListRead = {
+  loaded: true,
+  fetching: false,
+  readAt: null,
+  refreshing: false,
+};
+
+const SKELETON_ROWS = 8;
+
 export interface TicketsScreenProps {
   page: TicketsPage;
   older?: OlderTickets;
+  trackerRead?: TrackerListRead;
   allView?: WorkspacePick;
   filter: TicketFilter;
   view?: TicketListView;
@@ -148,7 +167,8 @@ export function TicketsScreen(props: TicketsScreenProps) {
 
 function TicketsOne({ workspaceId, ...props }: TicketsScreenProps & { workspaceId: string }) {
   const t = useTranslations("tickets");
-  const reread = useReread(props.onReread, props.page, workspaceId);
+  const readAt = props.trackerRead?.readAt ?? null;
+  const reread = useReread(props.onReread, props.page, readAt, workspaceId);
   return (
     <ScreenLayout
       header={
@@ -158,7 +178,12 @@ function TicketsOne({ workspaceId, ...props }: TicketsScreenProps & { workspaceI
           {...(props.page.trackerProjectCount === 0
             ? {}
             : {
-                actions: <RereadButton result={reread.result} onStart={reread.start} />,
+                actions: (
+                  <>
+                    <TrackerReadLine read={props.trackerRead ?? TRACKER_LIST_READ} />
+                    <RereadButton result={reread.result} onStart={reread.start} />
+                  </>
+                ),
               })}
         />
       }
@@ -166,6 +191,19 @@ function TicketsOne({ workspaceId, ...props }: TicketsScreenProps & { workspaceI
       <TicketsList key={workspaceId} {...props} reread={reread} />
     </ScreenLayout>
   );
+}
+
+function TrackerReadLine({ read }: { read: TrackerListRead }) {
+  const t = useTranslations("tickets.trackerRead");
+  const time = useTime();
+  const pastReadAt = read.loaded && read.refreshing ? read.readAt : null;
+  const agoMs = useAgoMs(pastReadAt);
+  if (pastReadAt !== null) {
+    return agoMs === null ? null : (
+      <Text variant="meta">{t("refreshing", { ago: time.ago(pastReadAt, agoMs) })}</Text>
+    );
+  }
+  return read.loaded && !read.fetching ? null : <Text variant="meta">{t("reading")}</Text>;
 }
 
 function Notice({ body }: { body: ReactNode }) {
@@ -186,11 +224,20 @@ type RereadResult = "idle" | "reading" | "checking" | "failed" | "partial";
 
 type Reread = ReturnType<typeof useReread>;
 
-function useReread(onReread: () => Promise<void>, page: TicketsPage, workspaceId: string) {
+function useReread(
+  onReread: () => Promise<void>,
+  page: TicketsPage,
+  readAt: string | null,
+  workspaceId: string,
+) {
   const t = useTranslations("tickets.reread");
   const [result, setResult] = useState<RereadResult>("idle");
   const failedProjects = page.errors.length;
-  const [failedOn, setFailedOn] = useState<TicketsPage | null>(null);
+  const [failedOn, setFailedOn] = useState<{ readAt: string | null } | null>(null);
+  const latestReadAt = useRef(readAt);
+  useLayoutEffect(() => {
+    latestReadAt.current = readAt;
+  }, [readAt]);
   const [rereads, setRereads] = useState(0);
   const [rereadIn, setRereadIn] = useState(workspaceId);
   if (rereadIn !== workspaceId) {
@@ -198,7 +245,7 @@ function useReread(onReread: () => Promise<void>, page: TicketsPage, workspaceId
     setResult("idle");
     setFailedOn(null);
   }
-  if (result === "failed" && failedOn !== null && failedOn !== page) {
+  if (result === "failed" && failedOn !== null && failedOn.readAt !== readAt) {
     setResult("idle");
     setFailedOn(null);
   }
@@ -219,7 +266,7 @@ function useReread(onReread: () => Promise<void>, page: TicketsPage, workspaceId
         setResult("checking");
       },
       () => {
-        setFailedOn(page);
+        setFailedOn({ readAt: latestReadAt.current });
         setResult("failed");
       },
     );
@@ -289,6 +336,7 @@ function OlderTicketsFooter({ older }: { older: OlderTickets }) {
 function TicketsList({
   page,
   older,
+  trackerRead = TRACKER_LIST_READ,
   reread,
   filter,
   view = "grouped",
@@ -308,6 +356,7 @@ function TicketsList({
   onReadBlockers,
 }: TicketsScreenProps & { reread: Reread }) {
   const t = useTranslations("tickets");
+  const waitingForTracker = !trackerRead.loaded && page.trackerProjectCount > 0;
   const [bulkTarget, setBulkTarget] = useState<{ group: TicketGroup; opening: number } | null>(
     null,
   );
@@ -616,7 +665,7 @@ function TicketsList({
                   items={TICKET_FILTERS.map((key) => ({
                     value: key,
                     label: t(`filter.${key}`),
-                    count: counts[key],
+                    ...(waitingForTracker ? {} : { count: counts[key] }),
                   }))}
                 />
                 <div data-tickets-toolbar-end="" {...stylex.props(styles.toolbarEnd)}>
@@ -645,7 +694,7 @@ function TicketsList({
                 </div>
               </div>
             </div>
-            <div {...stylex.props(styles.tableFrame)}>
+            <div aria-busy={waitingForTracker} {...stylex.props(styles.tableFrame)}>
               <IssueListFrame>
                 <IssueListHead
                   keyLabel={t("columns.key")}
@@ -659,7 +708,9 @@ function TicketsList({
                   {...stylex.props(styles.scroll, moreBelow && styles.fadeBottom)}
                 >
                   <div ref={listRef}>
-                    {rows.length === 0 ? (
+                    {waitingForTracker ? (
+                      <IssueListSkeleton rows={SKELETON_ROWS} indented={view === "grouped"} />
+                    ) : rows.length === 0 ? (
                       <TableEmpty>
                         {page.tickets.length === 0 && page.errors.length === 0 ? (
                           <MascotMessage mood="resting" size="small">

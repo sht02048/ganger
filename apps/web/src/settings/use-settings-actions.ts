@@ -28,7 +28,8 @@ import {
   saveWorkspaceMergedState,
   turnOffTrackerWebhook,
 } from "../server/settings-functions";
-import { GITHUB_AUTH_KEY, invalidateChanged, queryNotificationsDelivered } from "./settings-query";
+import { queryNotificationsDelivered } from "../query/query-client";
+import { GITHUB_AUTH_KEY, invalidateChanged } from "./settings-query";
 import type { ActionResult, ProjectDetailActions, SettingsActions } from "./settings-screen";
 
 export type AfterSave = () => Promise<unknown>;

@@ -12,6 +12,7 @@ import {
   toRunnerKind,
   toRunnerProjectId,
   toTicketKey,
+  toTrackerProjectId,
   toTrackerStateId,
 } from "@ganger/core";
 import type {
@@ -38,6 +39,7 @@ import {
   saveWorkspace,
   saveWorkspaceTrackerProject,
   toCodeHostConnectionId,
+  toWorkspaceId,
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import { chromium } from "playwright-core";
@@ -71,14 +73,16 @@ class CountingTracker extends FakeTracker {
   ticketReads = 0;
   labelReads = 0;
   failing = false;
+  delayMs = 0;
 
-  override listProjectTickets(
+  override async listProjectTickets(
     projectId: TrackerProjectId,
     scope: ProjectTicketsScope,
     page?: TrackerPage,
   ): Promise<Paged<TrackerListedTicket>> {
     this.ticketReads += 1;
-    if (this.failing) return Promise.reject(new AdapterError({ kind: "rate-limited" }));
+    if (this.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
+    if (this.failing) throw new AdapterError({ kind: "rate-limited" });
     return super.listProjectTickets(projectId, scope, page);
   }
 
@@ -222,14 +226,14 @@ export async function settle(page: Page): Promise<void> {
   await page.waitForTimeout(SETTLE_MS);
 }
 
-export function addTicket(title: string): TrackerTicket {
+export function addTicket(title: string, projectId = trackerProject): TrackerTicket {
   const ticket: TrackerTicket = {
     key: toTicketKey(`ACME-${nextTicket}`),
     title,
     body: "",
     url: `https://tracker.example.com/ACME-${nextTicket}`,
     labels: [],
-    project: { id: trackerProject, name: "Web" },
+    project: { id: projectId, name: "Web" },
     state: { id: toTrackerStateId("todo"), name: "Todo", category: "unstarted" },
     updatedAt: new Date(Date.UTC(2026, 10, 17) + nextTicket * 60_000),
   };
@@ -237,6 +241,23 @@ export function addTicket(title: string): TrackerTicket {
   tracker.addTicket(ticket);
   markTrackerChanged(db, connection);
   return ticket;
+}
+
+export function addUnreadWorkspace(name: string): {
+  ws: ReturnType<typeof toWorkspaceId>;
+  project: TrackerProjectId;
+} {
+  const ws = toWorkspaceId(`ws-${name}`);
+  const project = toTrackerProjectId(`tp-${name}`);
+  saveWorkspace(db, { id: ws, name });
+  saveWorkspaceTrackerProject(db, {
+    workspaceId: ws,
+    connection,
+    projectId: project,
+    name,
+    inProgressStateId: toTrackerStateId("in-progress"),
+  });
+  return { ws, project };
 }
 
 export function railLink(page: Page, name: string) {

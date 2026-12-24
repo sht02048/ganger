@@ -5,13 +5,17 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect, useHydrated } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef } from "react";
 import { createTranslator } from "use-intl";
 import { z } from "zod";
 import { trackerProjectKey } from "@ganger/app/runs/conditions";
 import type { BulkAssignInput } from "@ganger/app/tickets/assign";
-import { mergeTicketsPage, withFinishedTickets } from "@ganger/app/tickets/merge";
+import {
+  NO_TRACKER_TICKETS,
+  mergeTicketsPage,
+  withFinishedTickets,
+} from "@ganger/app/tickets/merge";
 import { TICKET_VIEWS } from "@ganger/app/tickets/groups";
 import { TICKET_FILTERS } from "@ganger/app/tickets/model";
 import { INVALIDATED_KEYS } from "../../change-events/invalidation";
@@ -21,8 +25,8 @@ import { PanelRunSheet } from "../../home/panel-run-sheet";
 import { runPanelQuery } from "../../runs/queries";
 import { ScreenMessages, defaultLocale } from "../../i18n";
 import { ticketRunTarget } from "../../navigation/back-target";
-import { loadCachedRouteQuery, loadRouteQuery } from "../../query/route-query";
-import { assignTickets, getTicketBlockers, rereadTrackers } from "../../server/functions";
+import { loadRouteQuery, startCachedRouteQuery } from "../../query/route-query";
+import { assignTickets, getTicketBlockers } from "../../server/functions";
 import { shellQuery, useShell } from "../../shell/shell-query";
 import {
   allViewRedirect,
@@ -34,8 +38,8 @@ import {
 } from "../../shell/all-view";
 import { ticketsMessages } from "../../tickets/messages";
 import {
-  TRACKER_KEY,
   finishedTicketsQuery,
+  rereadTrackerTickets,
   ticketRunsQuery,
   trackerTicketsQuery,
 } from "../../tickets/tickets-query";
@@ -80,10 +84,11 @@ export const Route = createFileRoute("/_app/tickets")({
       ? await load.context.queryClient.ensureQueryData(shellQuery)
       : undefined;
     const ws = shownWorkspaceId(shell?.workspaces ?? [], load.deps);
-    await Promise.all([
-      loadRouteQuery(load, ticketRunsQuery(ws)),
-      loadCachedRouteQuery(load, trackerTicketsQuery(load.context.queryClient, ws)),
-    ]);
+    const { queryClient } = load.context;
+    const trackerQuery = trackerTicketsQuery(queryClient, ws);
+    startCachedRouteQuery(load, trackerQuery);
+    await loadRouteQuery(load, ticketRunsQuery(ws));
+    return { trackerLoaded: queryClient.getQueryData(trackerQuery.queryKey) !== undefined };
   },
   head: () => ({ meta: [{ title: t("documentTitle") }] }),
   component: TicketsRoute,
@@ -97,11 +102,23 @@ function TicketsRoute() {
   const allView = isAllView(search);
   const queryClient = useQueryClient();
   const { data: runs } = useSuspenseQuery(ticketRunsQuery(ws));
-  const { data: tracker } = useSuspenseQuery(trackerTicketsQuery(queryClient, ws));
+  const hydrated = useHydrated();
+  const { trackerLoaded } = Route.useLoaderData();
+  const { data: trackerData, isFetching } = useQuery({
+    ...trackerTicketsQuery(queryClient, ws),
+    throwOnError: (_error, query) => hydrated && query.state.data === undefined,
+  });
+  const tracker = hydrated || trackerLoaded ? trackerData : undefined;
   const finished = useInfiniteQuery(finishedTicketsQuery(ws));
   const finishedPages = finished.data?.pages;
   const page = useMemo(
-    () => mergeTicketsPage(runs, withFinishedTickets(tracker, finishedPages ?? [])),
+    () =>
+      mergeTicketsPage(
+        runs,
+        tracker === undefined
+          ? NO_TRACKER_TICKETS
+          : withFinishedTickets(tracker, finishedPages ?? []),
+      ),
     [runs, tracker, finishedPages],
   );
   const navigate = Route.useNavigate();
@@ -134,6 +151,12 @@ function TicketsRoute() {
     <ScreenMessages messages={screenMessages}>
       <TicketsScreen
         page={page}
+        trackerRead={{
+          loaded: tracker !== undefined,
+          fetching: hydrated && isFetching,
+          readAt: tracker?.readAt ?? null,
+          refreshing: tracker?.refreshing ?? false,
+        }}
         {...(allView && ws !== undefined
           ? {
               allView: {
@@ -150,7 +173,9 @@ function TicketsRoute() {
           readCount:
             finishedPages?.reduce((count, { tickets }) => count + tickets.length, 0) ?? null,
           more:
-            page.trackerProjectCount > 0 && (finishedPages === undefined || finished.hasNextPage),
+            tracker !== undefined &&
+            page.trackerProjectCount > 0 &&
+            (finishedPages === undefined || finished.hasNextPage),
           reading: finished.isFetching,
           failed: finished.isError,
           errors: finishedPages?.at(-1)?.errors ?? [],
@@ -238,9 +263,8 @@ function TicketsRoute() {
           getTicketBlockers({ data: { ws, connection: ticket.connection, key: ticket.key } })
         }
         onReread={async () => {
-          await rereadTrackers();
           await Promise.all([
-            queryClient.invalidateQueries({ queryKey: TRACKER_KEY }),
+            rereadTrackerTickets(queryClient, ws),
             finishedPages === undefined ? undefined : finished.refetch(),
           ]);
         }}

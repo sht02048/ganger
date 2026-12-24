@@ -1,5 +1,4 @@
 import {
-  notifyManager,
   queryOptions,
   skipToken,
   useQueries,
@@ -124,10 +123,4 @@ export async function invalidateChanged(
     kinds.map((kind) => ({ kind, targetId: null, workspaceId: null, part: null })),
   );
   await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
-}
-
-export function queryNotificationsDelivered(): Promise<void> {
-  return new Promise((resolve) => {
-    notifyManager.schedule(resolve);
-  });
 }

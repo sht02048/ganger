@@ -75,7 +75,20 @@ export function assignabilityOf(
   return { kind: "ready", defaults };
 }
 
-function labelNamesOf(tracker: TrackerTicketsData): Map<string, string> {
+export type TrackerTicketsContent = Pick<
+  TrackerTicketsData,
+  "tickets" | "childProgress" | "labels" | "errors" | "truncated"
+>;
+
+export const NO_TRACKER_TICKETS: TrackerTicketsContent = {
+  tickets: [],
+  childProgress: {},
+  labels: [],
+  errors: [],
+  truncated: [],
+};
+
+function labelNamesOf(tracker: TrackerTicketsContent): Map<string, string> {
   const names = new Map<string, string>();
   for (const project of tracker.labels) {
     if (!project.labels.ok) continue;
@@ -88,9 +101,9 @@ function labelNamesOf(tracker: TrackerTicketsData): Map<string, string> {
 }
 
 export function withFinishedTickets(
-  tracker: TrackerTicketsData,
+  tracker: TrackerTicketsContent,
   pages: ReadonlyArray<FinishedTicketsData>,
-): TrackerTicketsData {
+): TrackerTicketsContent {
   if (pages.length === 0) return tracker;
   const tickets = new Map(tracker.tickets.map((t) => [ticketId(t.connection, t.key), t]));
   let childProgress = tracker.childProgress;
@@ -104,7 +117,10 @@ export function withFinishedTickets(
   return { ...tracker, tickets: [...tickets.values()], childProgress };
 }
 
-export function mergeTicketsPage(runs: TicketRunsData, tracker: TrackerTicketsData): TicketsPage {
+export function mergeTicketsPage(
+  runs: TicketRunsData,
+  tracker: TrackerTicketsContent,
+): TicketsPage {
   const base = {
     workspace: runs.workspace,
     runners: runs.runners,
