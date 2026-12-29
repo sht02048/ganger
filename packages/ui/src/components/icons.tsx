@@ -8,8 +8,10 @@ import {
   CircleAlert,
   CircleCheck,
   CircleQuestionMark,
+  CircleX,
   Ellipsis,
   ExternalLink,
+  GitMerge,
   GitPullRequest,
   Info,
   Layers,
@@ -120,4 +122,20 @@ export function PermissionIcon({ size }: { size?: number }) {
 
 export function ArrowUpRightIcon() {
   return <ThinIcon icon={ArrowUpRight} />;
+}
+
+export function MergeIcon() {
+  return <GlyphIcon icon={GitMerge} size={14} />;
+}
+
+export function CheckPassedIcon() {
+  return <ThinIcon icon={CircleCheck} size={16} />;
+}
+
+export function CheckFailedIcon() {
+  return <ThinIcon icon={CircleX} size={16} />;
+}
+
+export function NoticeIcon() {
+  return <ThinIcon icon={CircleAlert} size={16} />;
 }

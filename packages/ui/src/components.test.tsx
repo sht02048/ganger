@@ -54,7 +54,9 @@ import {
   GroupHeader,
   Input,
   Menu,
-  SplitButton,
+  MergeButton,
+  PrCard,
+  CheckRunList,
   RadioGroup,
   RadioOption,
   MenuItem,
@@ -167,6 +169,10 @@ describe("아이콘(GAN-33)", () => {
     ["AllWorkspacesIcon", icons.AllWorkspacesIcon, "layers"],
     ["AlertIcon", icons.AlertIcon, "circle-alert"],
     ["ArrowUpRightIcon", icons.ArrowUpRightIcon, "arrow-up-right"],
+    ["MergeIcon", icons.MergeIcon, "git-merge"],
+    ["CheckPassedIcon", icons.CheckPassedIcon, "circle-check"],
+    ["CheckFailedIcon", icons.CheckFailedIcon, "circle-x"],
+    ["NoticeIcon", icons.NoticeIcon, "circle-alert"],
   ] as const)("%s 은 화면 읽기에서 숨은 Lucide 아이콘을 그린다", (_, Icon, name) => {
     const html = renderToString(<Icon />);
     expect(svgClasses(html)).toContain(`lucide-${name}`);
@@ -174,7 +180,7 @@ describe("아이콘(GAN-33)", () => {
   });
 
   it("공용 아이콘을 빠짐없이 확인한다", () => {
-    expect(Object.keys(icons)).toHaveLength(22);
+    expect(Object.keys(icons)).toHaveLength(26);
   });
 
   it("16px 격자였던 아이콘은 화면에서 1.5px 선이고 24px 격자였던 아이콘은 선 2 다", () => {
@@ -695,50 +701,85 @@ describe("서버 렌더", () => {
     expect(idle).not.toContain("aria-disabled");
   });
 
-  it("SplitButton 은 노란 주 버튼과 방식 메뉴 단추를 붙여 그리고, 끄면 둘 다 끈다(0201)", () => {
+  it("MergeButton 은 초록 머지 버튼과 방식 메뉴 단추를 붙이고, 끄거나 보내는 동안은 포커스를 남긴 채 막는다(MIN-231)", () => {
     const options = [
-      { value: "squash", label: "Squash" },
-      { value: "merge", label: "Merge commit" },
+      { value: "squash", label: "Squash로 머지" },
+      { value: "merge", label: "Merge commit으로 머지" },
     ] as const;
-    const on = renderToString(
-      <SplitButton
-        value="squash"
-        options={options}
-        onValueChange={() => {}}
-        menuLabel="방식"
-        onClick={() => {}}
-      >
-        Squash 머지
-      </SplitButton>,
-    );
-    expect(on).toContain('data-variant="primary"');
+    const draw = (
+      over: Partial<Parameters<typeof MergeButton<"squash" | "merge">>[0]> = {},
+    ): string =>
+      renderToString(
+        <MergeButton<"squash" | "merge">
+          options={options}
+          onPick={() => {}}
+          menuLabel="방식"
+          disabledReason={null}
+          busy={{ active: false, label: "머지하는 중…" }}
+          onClick={() => {}}
+          {...over}
+        >
+          Squash로 머지
+        </MergeButton>,
+      );
+    const on = draw();
     expect(on).toContain('aria-label="방식"');
-    expect(on).toContain("Squash 머지");
-    const off = renderToString(
-      <SplitButton
-        value="squash"
-        options={options}
-        onValueChange={() => {}}
-        menuLabel="방식"
-        onClick={() => {}}
-        disabled
-      >
-        Squash 머지
-      </SplitButton>,
+    expect(on).toContain('aria-disabled="false"');
+    expect(on).not.toContain('data-variant="primary"');
+    const off = draw({ disabledReason: "충돌이 있어요" });
+    expect(off).toContain('aria-disabled="true"');
+    expect(off.match(/ disabled=""/g)).toHaveLength(1);
+    const busy = draw({ busy: { active: true, label: "머지하는 중…" } });
+    expect(busy).toContain('aria-busy="true"');
+    expect(busy).toContain("data-spinner");
+    expect(draw({ options: [options[0]] })).not.toContain('aria-label="방식"');
+  });
+
+  it("PrCard 는 제목·번호·브랜치·새 탭 링크와 상태 한 줄을 두고, 없는 줄은 그리지 않는다(MIN-231)", () => {
+    const base = {
+      title: "로그인 더하기",
+      number: "#42",
+      branches: "acme-1 → main",
+      href: "https://example.com/acme/web/pull/42",
+      linkLabel: "PR #42 보기",
+    };
+    const full = renderToString(
+      <PrCard
+        {...base}
+        status={{ tone: "problem", title: "CI가 실패했어요", detail: "lint" }}
+        clear="충돌 없음"
+        note="base 3커밋 뒤"
+      />,
     );
-    expect(off.match(/ disabled=""/g)).toHaveLength(2);
-    const single = renderToString(
-      <SplitButton
-        value="squash"
-        options={[options[0]]}
-        onValueChange={() => {}}
-        menuLabel="방식"
-        onClick={() => {}}
-      >
-        Squash 머지
-      </SplitButton>,
+    for (const text of ["로그인 더하기", "#42", "acme-1 → main", "CI가 실패했어요", "lint"]) {
+      expect(full).toContain(text);
+    }
+    expect(full).toContain('target="_blank"');
+    expect(full).toContain("충돌 없음");
+    const merged = renderToString(
+      <PrCard {...base} branches={null} status={{ tone: "merged", title: "머지했어요" }} />,
     );
-    expect(single).not.toContain('aria-label="방식"');
+    expect(merged).not.toContain("→");
+    expect(merged).not.toContain("충돌 없음");
+  });
+
+  it("CheckRunList 는 끝나지 않은 검사를 줄로, 통과는 접힌 한 줄로 두고 상태를 글로도 읽어 준다(MIN-231)", () => {
+    const html = renderToString(
+      <CheckRunList
+        unsettled={[{ id: "1", name: "lint", state: "fail", href: "https://example.com/job/1" }]}
+        passed={[{ id: "2", name: "build", state: "pass", href: null }]}
+        passedSummary="통과 1개"
+        rest="외 30개"
+        stateLabels={{ fail: "실패", pending: "도는 중", pass: "통과", unknown: "모름" }}
+        newTabLabel="새 탭에서 열려요"
+      />,
+    );
+    expect(html).toContain('href="https://example.com/job/1"');
+    expect(html).toContain("실패");
+    expect(html).toContain("새 탭에서 열려요");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("build");
+    expect(html).toContain("외 30개");
   });
 
   it("레일 Menu 는 펼침 화살표 없이 트리거 내용만 그린다", () => {

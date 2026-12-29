@@ -260,11 +260,11 @@
     "cancel": "런 멈추기",
     "openLog": "로그 보기",
     "picked": "{action} 메뉴를 골랐어요",
-    "splitSquash": "Squash 머지",
-    "splitMerge": "Merge commit",
-    "splitMergeButton": "Merge commit 머지",
-    "splitMenu": "머지 방식",
-    "splitDone": "머지 버튼을 눌렀어요"
+    "mergeSquash": "Squash로 머지",
+    "mergeCommit": "Merge commit으로 머지",
+    "mergeMenu": "머지 방식",
+    "mergeDone": "머지 버튼을 눌렀어요",
+    "mergeBusy": "머지하는 중…"
   },
   "form": {
     "note": "라벨은 위, 도움말은 아래예요. 오류는 입력 아래 빨간 글로 보여요.",
@@ -378,7 +378,8 @@
     "card": "주 구역 카드예요. 면이 있어 한 덩어리로 보여요.",
     "plain": "면 없는 구역이에요. 제목과 목록만 둬요.",
     "inset": "카드나 패널 안의 안쪽 상자예요.",
-    "problem": "문제 상자예요. 해결할 일을 알려요."
+    "problem": "문제 상자예요. 해결할 일을 알려요.",
+    "raised": "밝은 카드"
   },
   "statusDot": {
     "note": "면 없는 구역의 행에서 알약 대신 쓰는 상태 점이에요. 상태 이름은 화면 읽기 프로그램이 읽어요.",
@@ -916,5 +917,34 @@
     "close": "닫기",
     "submit": "저장",
     "footer": "새 런부터 써요"
+  },
+  "prCard": {
+    "title": "PR 카드와 검사 목록",
+    "prTitle": "결제 화면 부품을 ui 패키지로 분리하고 긴 제목은 두 줄에서 자르기",
+    "number": "#412",
+    "branches": "acme/runner-a-ACME-123-1 → main",
+    "open": "PR #412 보기",
+    "failedTitle": "CI 1개가 실패했어요",
+    "failedDetail": "test (2/4)",
+    "readyTitle": "머지할 수 있어요",
+    "readyDetail": "CI 3개 통과 · 충돌 없음",
+    "pendingTitle": "CI 1개가 도는 중이에요",
+    "pendingDetail": "끝나면 머지할 수 있어요",
+    "mergedTitle": "머지했어요",
+    "mergedDetail": "5분 전",
+    "noticeTitle": "Draft PR이라 머지할 수 없어요",
+    "clear": "충돌 없음",
+    "note": "base 3커밋 뒤",
+    "blocked": "CI가 실패해서 머지할 수 없어요",
+    "tabsLabel": "PR 자세히 보기",
+    "checks": "검사",
+    "commits": "커밋",
+    "passed": "통과 2개",
+    "rest": "외 30개",
+    "stateFail": "실패",
+    "statePending": "도는 중",
+    "statePass": "통과",
+    "stateUnknown": "결과를 읽지 못했어요",
+    "newTab": "새 탭에서 열려요"
   }
 }

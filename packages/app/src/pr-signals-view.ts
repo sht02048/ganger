@@ -1,5 +1,11 @@
 import { summarizeRunOutcome } from "@ganger/core";
-import type { CiState, MergeBlock, MergeMethod } from "@ganger/core";
+import type {
+  CiState,
+  MergeBlock,
+  MergeMethod,
+  PullRequestCheckState,
+  TicketKey,
+} from "@ganger/core";
 import type { RunRecords, StoredRun } from "@ganger/db";
 import { isWebUrl } from "./format/url.js";
 import type { CiView } from "./run-detail/model.js";
@@ -120,4 +126,161 @@ export function settledPrStateOf(
   const settled = signals?.settled;
   if (signals === null || signals.open || settled === undefined) return null;
   return { state: settled.state, at: settled.at === null ? null : new Date(settled.at) };
+}
+
+export interface PrCheckView {
+  name: string;
+  state: PullRequestCheckState | "unknown";
+  url: string | null;
+}
+
+export interface PrChecksView {
+  items: PrCheckView[];
+  total: number;
+}
+
+export function prChecksViewOf(
+  run: StoredRun,
+  records: RunRecords,
+  { takenOver, settled }: { takenOver: boolean; settled: boolean },
+): PrChecksView | null {
+  const pr = records.pullRequest;
+  const signals = pr?.signals ?? null;
+  if (pr === null || signals?.checks === undefined) return null;
+  if (!settled) {
+    const readWithCi = pr.signalsReadAt?.getTime() === pr.checkedAt.getTime();
+    if (takenOver || !signals.open || !readWithCi || !isStillReread(run, records)) return null;
+  }
+  return {
+    items: signals.checks.map(({ name, state, url }) => ({
+      name,
+      state,
+      url: url !== null && isWebUrl(url) ? url : null,
+    })),
+    total: Math.max(signals.checkTotal ?? 0, signals.checks.length),
+  };
+}
+
+export interface PrStatusInput {
+  state: "open" | "merged" | "closed";
+  settledAt: string | null;
+  settledAgoMs: number | null;
+  ci: CiView;
+  signals: PrSignalsView | null;
+  merge: MergeView | null;
+  checks?: PrChecksView | null;
+}
+
+export interface PrCheckGroups {
+  unsettled: PrCheckView[];
+  passed: PrCheckView[];
+  total: number | null;
+  hidden: number;
+}
+
+export function prCheckGroupsOf(pr: PrStatusInput): PrCheckGroups | null {
+  const checks = pr.checks ?? null;
+  if (checks !== null) {
+    const items = pr.state === "open" ? checks.items : checks.items.map(withoutStalePendingState);
+    const inState = (state: PrCheckView["state"]) => items.filter((check) => check.state === state);
+    return {
+      unsettled: [...inState("fail"), ...inState("pending"), ...inState("unknown")],
+      passed: inState("pass"),
+      total: checks.total,
+      hidden: checks.total - checks.items.length,
+    };
+  }
+  if (pr.state !== "open" || pr.signals === null) return null;
+  const { failedChecks, checkTotal } = pr.signals;
+  if (failedChecks.length === 0 && checkTotal === null) return null;
+  return {
+    unsettled: failedChecks.map((name) => ({ name, state: "fail", url: null })),
+    passed: [],
+    total: checkTotal,
+    hidden: 0,
+  };
+}
+
+function withoutStalePendingState(check: PrCheckView): PrCheckView {
+  return check.state === "pending" ? { ...check, state: "unknown" } : check;
+}
+
+export type PrCiResult = "failed" | "passed" | "pending" | "none" | "unknown";
+
+export function prCiResultOf(pr: Pick<PrStatusInput, "ci" | "signals">): PrCiResult {
+  if (pr.signals?.ciFailed === true) return "failed";
+  switch (pr.ci) {
+    case "success":
+      return "passed";
+    case "failure":
+      return pr.signals?.checkTotal == null ? "unknown" : "passed";
+    case "pending":
+    case "none":
+      return pr.ci;
+    case "unavailable":
+    case "unknown":
+      return "unknown";
+  }
+}
+
+export type PrStatus =
+  | { kind: "merged"; at: string | null; agoMs: number | null }
+  | { kind: "closed" }
+  | { kind: "conflict"; ciFailed: boolean; failedCount: number }
+  | { kind: "ci-failed"; failedCount: number; atLeast: boolean; names: string[] }
+  | { kind: "behind" }
+  | { kind: "draft" }
+  | {
+      kind: "ci-pending";
+      pendingCount: number;
+      atLeast: boolean;
+      effect: "blocks" | "free" | "unknown";
+    }
+  | { kind: "rules" }
+  | { kind: "ready" | "unknown"; ci: PrCiResult; checkTotal: number | null; conflictFree: boolean };
+
+export function prStatusOf(pr: PrStatusInput): PrStatus {
+  if (pr.state === "closed") return { kind: "closed" };
+  if (pr.state === "merged") return { kind: "merged", at: pr.settledAt, agoMs: pr.settledAgoMs };
+  const { signals, merge } = pr;
+  const blocked = merge?.blocked ?? null;
+  const ci = prCiResultOf(pr);
+  const failedCount = signals?.failedCount ?? 0;
+  if (signals?.conflict === true || blocked === "conflict") {
+    return { kind: "conflict", ciFailed: ci === "failed", failedCount };
+  }
+  if (ci === "failed") {
+    return {
+      kind: "ci-failed",
+      failedCount,
+      atLeast: signals?.checksTruncated ?? false,
+      names: signals?.failedChecks ?? [],
+    };
+  }
+  if (blocked === "behind" || blocked === "draft") return { kind: blocked };
+  const conflictFree = signals?.conflict === false;
+  if (ci === "pending") {
+    const pendingCount = pr.checks?.items.filter((check) => check.state === "pending").length ?? 0;
+    return {
+      kind: "ci-pending",
+      pendingCount,
+      atLeast: signals?.checksTruncated === true,
+      effect: blocked === "rules" ? "blocks" : merge !== null && conflictFree ? "free" : "unknown",
+    };
+  }
+  if (blocked === "rules") return { kind: "rules" };
+  return {
+    kind: merge !== null && conflictFree ? "ready" : "unknown",
+    ci,
+    checkTotal: signals?.checkTotal ?? null,
+    conflictFree,
+  };
+}
+
+export function prTitleWithoutKey(title: string, ticketKey: TicketKey): string {
+  const prefix = `[${ticketKey}]`;
+  const trimmed = title.trimStart();
+  if (!trimmed.toUpperCase().startsWith(prefix.toUpperCase())) return title;
+  const rest = trimmed.slice(prefix.length).trim();
+  return rest === "" ? title : rest;
 }

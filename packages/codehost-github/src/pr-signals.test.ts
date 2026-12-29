@@ -130,6 +130,7 @@ describe("PR 정보 응답 파싱 (0150)", () => {
         failedCount: 0,
         failedChecks: [],
         checksTruncated: false,
+        checks: [{ name: "build", state: "pass", url: null }],
         conflict: false,
         behindBy: 0,
         title: "Add login",
@@ -153,6 +154,45 @@ describe("PR 정보 응답 파싱 (0150)", () => {
     expect(signals.failedCount).toBe(3);
   });
 
+  it("check run 과 status 가 섞여 와도 검사마다 이름·상태·링크를 순서대로 준다 (MIN-231)", () => {
+    const { signals } = read({
+      rollup: {
+        state: "FAILURE",
+        nodes: [
+          { ...passedCheck, detailsUrl: "https://github.com/acme/app/actions/runs/1/job/1" },
+          { ...failedCheck, detailsUrl: "https://github.com/acme/app/actions/runs/1/job/2" },
+          runningCheck,
+          { __typename: "CheckRun", name: "docs", conclusion: "SKIPPED", detailsUrl: null },
+          { ...failedStatus, targetUrl: "https://deploy.example.com/42" },
+          { __typename: "StatusContext", context: "preview", state: "PENDING", targetUrl: null },
+          { __typename: "StatusContext", context: "license", state: "SUCCESS" },
+          { __typename: "NewContext" },
+          null,
+        ],
+      },
+    });
+    expect(signals.checks).toEqual([
+      { name: "build", state: "pass", url: "https://github.com/acme/app/actions/runs/1/job/1" },
+      { name: "lint", state: "fail", url: "https://github.com/acme/app/actions/runs/1/job/2" },
+      { name: "e2e", state: "pending", url: null },
+      { name: "docs", state: "pass", url: null },
+      { name: "deploy", state: "fail", url: "https://deploy.example.com/42" },
+      { name: "preview", state: "pending", url: null },
+      { name: "license", state: "pass", url: null },
+    ]);
+    expect(signals.failedChecks).toEqual(["lint", "deploy"]);
+  });
+
+  it("모르는 결론 값은 통과로 보지 않고 도는 중으로 둔다 (MIN-231)", () => {
+    const { signals } = read({
+      rollup: {
+        state: "PENDING",
+        nodes: [{ __typename: "CheckRun", name: "new", conclusion: "BRAND_NEW" }],
+      },
+    });
+    expect(signals.checks).toEqual([{ name: "new", state: "pending", url: null }]);
+  });
+
   it("읽는 사이 head 가 바뀌면 그 응답을 버린다", () => {
     const data = pullRequestSignalsResponse.parse(response({ head: "newer-sha" }));
     expect(toSignalsRead(data, HEAD)).toBeNull();
@@ -163,6 +203,16 @@ describe("PR 정보 응답 파싱 (0150)", () => {
       rollup: { state: "FAILURE", nodes: [passedCheck], totalCount: 150, hasNextPage: true },
     });
     expect(signals).toMatchObject({ checkTotal: 150, failedCount: 0, checksTruncated: true });
+  });
+
+  it("검사가 100개를 넘으면 받은 앞 100개만 담는다 (MIN-231)", () => {
+    const nodes = Array.from({ length: 100 }, (_, i) => ({ ...passedCheck, name: `test ${i}` }));
+    const { signals } = read({
+      rollup: { state: "SUCCESS", nodes, totalCount: 130, hasNextPage: true },
+    });
+    expect(signals.checks).toHaveLength(100);
+    expect(signals.checks?.at(-1)?.name).toBe("test 99");
+    expect(signals).toMatchObject({ checkTotal: 130, checksTruncated: true });
   });
 
   it("모르는 검사 종류가 와도 응답을 읽고 실패 이름에서만 뺀다", () => {
@@ -189,6 +239,7 @@ describe("PR 정보 응답 파싱 (0150)", () => {
         failedCount: 0,
         failedChecks: [],
         checksTruncated: false,
+        checks: [],
         conflict: false,
         behindBy: 0,
         title: "Add login",
@@ -285,6 +336,7 @@ describe("PR 을 읽을 때 PR 정보 함께 읽기 (0150)", () => {
       failedCount: 1,
       failedChecks: ["lint"],
       checksTruncated: false,
+      checks: [{ name: "lint", state: "fail", url: null }],
       conflict: true,
       behindBy: 2,
       title: "Add login",

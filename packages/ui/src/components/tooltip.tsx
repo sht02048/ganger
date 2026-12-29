@@ -104,9 +104,10 @@ export function InfoTip({ label, content, side = "top" }: InfoTipProps) {
 export interface ExternalIconLinkProps {
   href: string;
   label: string;
+  surface?: "panel" | "raised";
 }
 
-export function ExternalIconLink({ href, label }: ExternalIconLinkProps) {
+export function ExternalIconLink({ href, label, surface = "panel" }: ExternalIconLinkProps) {
   return (
     <Tooltip
       content={label}
@@ -118,7 +119,11 @@ export function ExternalIconLink({ href, label }: ExternalIconLinkProps) {
           rel="noreferrer"
           aria-label={label}
           data-variant="ghost"
-          className={cx(...buttonStyles("ghost"), styles.iconAction)}
+          className={cx(
+            ...buttonStyles("ghost"),
+            styles.iconAction,
+            surface === "raised" && styles.raisedAction,
+          )}
         />
       }
     >
@@ -204,6 +209,14 @@ const styles = stylex.create({
     width: size.iconButton,
     height: size.iconButton,
     paddingInline: 0,
+  },
+  raisedAction: {
+    width: size.control,
+    height: size.control,
+    backgroundColor: {
+      default: "transparent",
+      ":hover": { default: null, "@media (hover: hover)": colors.bgRaisedHover },
+    },
   },
   content: {
     zIndex: 100,

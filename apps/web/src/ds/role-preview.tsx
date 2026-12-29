@@ -31,7 +31,12 @@ import {
   SegmentedTabs,
   SignalList,
   SignalRow,
+  CheckRunList,
   CommitHistory,
+  MergeButton,
+  PrCard,
+  Tab,
+  Tabs,
   FactCell,
   FactCells,
   StatTile,
@@ -307,6 +312,7 @@ export function RoleSections() {
                   ]}
                 />
               </span>
+              <PrPreview />
               <PanelSection
                 title={t("signals.title")}
                 detail={t("signals.detail")}
@@ -662,3 +668,85 @@ const styles = stylex.create({
     gap: space.s3,
   },
 });
+
+function PrPreview() {
+  const t = useTranslations("ds");
+  const [tab, setTab] = useState<"checks" | "commits">("checks");
+  const statuses = [
+    { tone: "problem", title: t("prCard.failedTitle"), detail: t("prCard.failedDetail") },
+    { tone: "waiting", title: t("prCard.pendingTitle"), detail: t("prCard.pendingDetail") },
+    { tone: "ready", title: t("prCard.readyTitle"), detail: t("prCard.readyDetail") },
+    { tone: "notice", title: t("prCard.noticeTitle") },
+    { tone: "merged", title: t("prCard.mergedTitle"), detail: t("prCard.mergedDetail") },
+  ] as const;
+  const href = "https://example.com/acme/web/pull/412";
+  return (
+    <PanelSection title={t("prCard.title")}>
+      {statuses.map((status) => (
+        <PrCard
+          key={status.tone}
+          title={t("prCard.prTitle")}
+          number={t("prCard.number")}
+          branches={t("prCard.branches")}
+          href={href}
+          linkLabel={t("prCard.open")}
+          status={status}
+          {...(status.tone === "merged"
+            ? {}
+            : {
+                clear: t("prCard.clear"),
+                note: t("prCard.note"),
+                action: (
+                  <MergeButton<"squash" | "merge">
+                    options={[
+                      { value: "squash", label: t("menu.mergeSquash") },
+                      { value: "merge", label: t("menu.mergeCommit") },
+                    ]}
+                    onPick={() => {}}
+                    menuLabel={t("menu.mergeMenu")}
+                    disabledReason={status.tone === "problem" ? t("prCard.blocked") : null}
+                    busy={{ active: status.tone === "waiting", label: t("menu.mergeBusy") }}
+                    onClick={() => {}}
+                  >
+                    {t("menu.mergeSquash")}
+                  </MergeButton>
+                ),
+              })}
+        />
+      ))}
+      <Tabs<"checks" | "commits">
+        value={tab}
+        onValueChange={setTab}
+        label={t("prCard.tabsLabel")}
+        variant="sub"
+      >
+        <Tab value="checks" count={34}>
+          {t("prCard.checks")}
+        </Tab>
+        <Tab value="commits" count={6}>
+          {t("prCard.commits")}
+        </Tab>
+      </Tabs>
+      <CheckRunList
+        unsettled={[
+          { id: "1", name: "test (2/4)", state: "fail", href },
+          { id: "2", name: "e2e (chromium)", state: "pending", href },
+          { id: "5", name: "preview", state: "unknown", href },
+        ]}
+        passed={[
+          { id: "3", name: "lint", state: "pass", href },
+          { id: "4", name: "build", state: "pass", href: null },
+        ]}
+        passedSummary={t("prCard.passed")}
+        rest={t("prCard.rest")}
+        stateLabels={{
+          fail: t("prCard.stateFail"),
+          pending: t("prCard.statePending"),
+          pass: t("prCard.statePass"),
+          unknown: t("prCard.stateUnknown"),
+        }}
+        newTabLabel={t("prCard.newTab")}
+      />
+    </PanelSection>
+  );
+}

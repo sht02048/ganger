@@ -18,6 +18,7 @@ import type {
   AgentId,
   AgentResult,
   PrState,
+  PullRequestCheck,
   PullRequestMergeInfo,
   PullRequestSignals,
   RunId,
@@ -504,6 +505,7 @@ function demoChecks(
     failedCount: 0,
     failedChecks: [],
     checksTruncated: false,
+    checks: demoCheckRuns(prNumber, new Set()),
   };
   if (prState !== "open") {
     return {
@@ -520,6 +522,7 @@ function demoChecks(
           ciFailed: true,
           failedCount: 1,
           failedChecks: ["lint"],
+          checks: demoCheckRuns(prNumber, new Set(["lint"])),
           conflict: true,
           behindBy: 4,
           merge: demoMerge({ blocked: "conflict", canWrite: true }),
@@ -535,6 +538,16 @@ function demoChecks(
           merge: demoMerge({ blocked: null, canWrite: true }),
         },
       };
+}
+
+const DEMO_CHECK_NAMES = ["lint", "typecheck", "test (1/2)", "test (2/2)", "build", "e2e"];
+
+function demoCheckRuns(prNumber: number, failed: ReadonlySet<string>): PullRequestCheck[] {
+  return DEMO_CHECK_NAMES.map((name, i) => ({
+    name,
+    state: failed.has(name) ? "fail" : "pass",
+    url: `https://code.example.com/runs/${prNumber}/job/${i + 1}`,
+  }));
 }
 
 function demoMerge(

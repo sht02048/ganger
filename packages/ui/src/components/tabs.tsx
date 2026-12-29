@@ -9,7 +9,7 @@ import { Tooltip } from "./tooltip";
 import { visuallyHiddenStyles } from "./visually-hidden";
 import { touchTargetStyles } from "./touch-target";
 
-export type TabsVariant = "underline" | "chips" | "icons";
+export type TabsVariant = "underline" | "chips" | "icons" | "sub";
 
 const VariantContext = createContext<TabsVariant>("underline");
 
@@ -43,6 +43,7 @@ export function Tabs<T extends string>({
           className={cx(
             variant === "chips" ? styles.chipList : styles.list,
             variant === "icons" && styles.iconList,
+            variant === "sub" && styles.subList,
           )}
         >
           {children}
@@ -174,7 +175,15 @@ function TextTab({
       className={(s) =>
         variant === "chips"
           ? cx(styles.tab, styles.chip, touchTargetStyles.coarse, s.selected && styles.chipSelected)
-          : cx(styles.tab, s.selected && styles.selected)
+          : variant === "sub"
+            ? cx(
+                styles.tab,
+                styles.subTab,
+                touchTargetStyles.coarse,
+                s.selected && styles.selected,
+                s.selected && styles.subSelected,
+              )
+            : cx(styles.tab, s.selected && styles.selected)
       }
     >
       {children}
@@ -183,6 +192,7 @@ function TextTab({
           {...stylex.props(
             styles.count,
             variant === "chips" && styles.chipCount,
+            variant === "sub" && styles.subCount,
             attention === true &&
               count > 0 &&
               (variant === "chips" ? styles.chipAttention : styles.attention),
@@ -258,6 +268,10 @@ const styles = stylex.create({
     boxShadow: `inset 0 -2px 0 ${colors.accent}`,
   },
   iconList: { gap: space.px2 },
+  subList: { gap: space.s4, borderBottomColor: colors.borderDefault },
+  subTab: { fontSize: fontSize.ui, fontWeight: fontWeight.medium, outlineOffset: -2 },
+  subSelected: { boxShadow: `inset 0 -2px 0 ${colors.textPrimary}` },
+  subCount: { color: colors.textTertiary, fontWeight: fontWeight.regular },
   chipList: {
     display: "flex",
     flexWrap: "wrap",

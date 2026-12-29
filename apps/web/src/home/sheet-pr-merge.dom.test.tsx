@@ -138,14 +138,14 @@ function unusedMerge(): Promise<MergePrResult> {
 
 function mergeButton(): HTMLButtonElement {
   const button = container.querySelector<HTMLButtonElement>(
-    '[data-merge-control] button[data-variant="primary"]',
+    '[data-merge-button] button[data-variant="merge"]',
   );
   if (button === null) throw new Error("no merge button");
   return button;
 }
 
 function shownLabel(button: HTMLButtonElement): string {
-  const labels = [...button.querySelectorAll("span > span")].filter(
+  const labels = [...button.querySelectorAll("span > span:not([data-spinner])")].filter(
     (label) => label.getAttribute("aria-hidden") !== "true",
   );
   return labels.map((label) => label.textContent).join("");
@@ -153,7 +153,7 @@ function shownLabel(button: HTMLButtonElement): string {
 
 function methodTrigger(): HTMLButtonElement {
   const trigger = container.querySelector<HTMLButtonElement>(
-    `[data-merge-control] button[aria-label="${m.methodMenu}"]`,
+    `[data-merge-button] button[aria-label="${m.methodMenu}"]`,
   );
   if (trigger === null) throw new Error("no method menu");
   return trigger;
@@ -168,35 +168,37 @@ async function openMethods(): Promise<HTMLElement[]> {
     methodTrigger().dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     methodTrigger().click();
   });
-  return [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitemradio"]')];
+  return [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')];
 }
 
-function problemRows(): string[] {
-  return [...container.querySelectorAll('[data-signal-tone="problem"] dt')].map(
-    (dt) => dt.textContent,
-  );
+async function reasonOf(button: HTMLButtonElement): Promise<string | undefined> {
+  await settle(() => button.focus());
+  const reason = () => document.getElementById(button.getAttribute("aria-describedby") ?? "");
+  await vi.waitFor(() => expect(reason()?.getAttribute("role")).toBe("tooltip"));
+  return reason()?.textContent;
 }
 
-describe("「PR」 탭 머지 버튼 (0201)", () => {
-  it("탭 맨 위에 레포 기본 방식 이름의 노란 머지 버튼을 둔다", async () => {
+function statusText(): string {
+  return container.querySelector("[data-pr-status]")?.textContent ?? "";
+}
+
+describe("「PR」 탭 머지 버튼 (0201, MIN-231)", () => {
+  it("레포 기본 방식 이름의 머지 버튼을 PR 카드 안에 둔다", async () => {
     await render(pr(ready));
-    const button = mergeButton();
-    expect(shownLabel(button)).toBe(m.button.merge);
-    expect(isOff(button)).toBe(false);
-    const first = container.firstElementChild?.firstElementChild;
-    expect(first?.hasAttribute("data-merge-control")).toBe(true);
+    expect(shownLabel(mergeButton())).toBe(m.button.merge);
+    expect(isOff(mergeButton())).toBe(false);
+    expect(statusText()).toContain(p.status.ready);
   });
 
-  it("방식 메뉴는 레포가 허용한 방식만 보이고, 고르면 버튼 글과 머지 방식이 바뀐다", async () => {
+  it("메뉴는 레포가 허용한 방식만 보이고, 고르면 바로 그 방식으로 머지한다", async () => {
     const onMerge = vi.fn<MergeHandler>(() => Promise.resolve({ ok: true, replayed: false }));
     await render(pr({ ...ready, methods: ["squash", "merge"] }), onMerge);
     const items = await openMethods();
-    expect(items.map((item) => item.textContent)).toEqual([m.option.squash, m.option.merge]);
-    expect(items[1]?.getAttribute("aria-checked")).toBe("true");
+    expect(items.map((item) => item.textContent)).toEqual([m.button.squash, m.button.merge]);
     await settle(() => items[0]?.click());
-    expect(shownLabel(mergeButton())).toBe(m.button.squash);
-    await settle(() => mergeButton().click());
+    expect(onMerge).toHaveBeenCalledTimes(1);
     expect(onMerge).toHaveBeenCalledWith("run-1", "squash", "head-sha");
+    expect(shownLabel(mergeButton())).toBe(m.button.merge);
   });
 
   it("허용 방식이 하나면 메뉴 없이 버튼만 둔다", async () => {
@@ -235,57 +237,67 @@ describe("「PR」 탭 머지 버튼 (0201)", () => {
     await render(pr(ready), onMerge);
     await settle(() => mergeButton().click());
     expect(mergeButton().getAttribute("aria-busy")).toBe("true");
+    expect(shownLabel(mergeButton())).toBe(m.busy);
+    expect(isOff(methodTrigger())).toBe(true);
     await settle(() => mergeButton().click());
     expect(onMerge).toHaveBeenCalledTimes(1);
     await settle(() => finish({ ok: true, replayed: false }));
     expect(mergeButton().getAttribute("aria-busy")).toBe("false");
   });
 
-  it("레포 규칙이 막으면 버튼을 끄고 이유는 아래 빨간 줄로만 보인다", async () => {
-    await render(
-      pr({ ...ready, blocked: "conflict" }, { signals: { ...signals, conflict: true } }),
-    );
-    expect(isOff(mergeButton())).toBe(true);
-    expect(isOff(methodTrigger())).toBe(true);
-    expect(problemRows()).toEqual([p.conflict]);
-    expect(container.querySelector("[data-merge-control] p")).toBeNull();
-  });
-
   it.each([
-    ["rules", p.rules, p.rulesValue.blocked],
-    ["draft", p.rules, p.rulesValue.draft],
-    ["behind", p.base, p.baseValue.mustUpdate],
-  ] as const)("막힌 이유 %s 는 빨간 줄로 보인다", async (blocked, row, text) => {
-    await render(pr({ ...ready, blocked }));
-    expect(isOff(mergeButton())).toBe(true);
-    expect(problemRows()).toEqual([row]);
-    expect(container.textContent).toContain(text);
-  });
+    ["conflict", p.status.conflict, m.blocked.conflict],
+    ["rules", p.status.rules, m.blocked.rules],
+    ["draft", p.status.draft, m.blocked.draft],
+    ["behind", p.status.behind, m.blocked.behind],
+  ] as const)(
+    "%s 로 막히면 버튼과 메뉴를 끄고 이유를 상태 줄과 말풍선으로 보인다",
+    async (blocked, status, reason) => {
+      const onMerge = vi.fn<MergeHandler>();
+      await render(pr({ ...ready, blocked }), onMerge);
+      expect(isOff(mergeButton())).toBe(true);
+      expect(isOff(methodTrigger())).toBe(true);
+      expect(statusText()).toContain(status);
+      expect(await reasonOf(mergeButton())).toBe(reason);
+      await settle(() => mergeButton().click());
+      expect(onMerge).not.toHaveBeenCalled();
+    },
+  );
 
-  it("CI 실패로 보호 규칙이 막으면 CI 줄만 빨갛고 규칙 줄을 따로 두지 않는다", async () => {
+  it("CI 실패로 보호 규칙이 막으면 상태 줄과 말풍선 모두 CI 실패를 말한다", async () => {
     await render(
       pr(
         { ...ready, blocked: "rules" },
-        { ci: "failure", signals: { ...signals, ciFailed: true, failedCount: 1 } },
+        {
+          ci: "failure",
+          signals: { ...signals, ciFailed: true, failedCount: 1, failedChecks: ["lint"] },
+        },
       ),
     );
-    expect(problemRows()).toEqual([p.ci]);
+    expect(statusText()).toBe(`${p.status.ciFailedCount.replace("{count}", "1")}lint`);
+    expect(await reasonOf(mergeButton())).toBe(m.blocked["ci-failed"]);
+  });
+
+  it("GitHub 가 막지 않으면 CI 가 실패했어도 머지할 수 있다(ADR 0024)", async () => {
+    await render(
+      pr(ready, { ci: "failure", signals: { ...signals, ciFailed: true, failedCount: 1 } }),
+    );
+    expect(isOff(mergeButton())).toBe(false);
   });
 
   it("토큰에 머지 권한이 없으면 버튼을 끄고 Settings 로 가는 안내를 보인다", async () => {
     await render(pr({ ...ready, noPermission: true }));
-    const button = mergeButton();
-    expect(isOff(button)).toBe(true);
-    const note = container.querySelector("[data-merge-control] p");
-    expect(note?.textContent).toBe(`${m.noPermission} · ${m.toSettings}`);
-    expect(button.getAttribute("aria-describedby")).toBe(note?.id);
-    expect(note?.querySelector("a")?.getAttribute("href")).toBe("/settings/connections#github");
+    expect(isOff(mergeButton())).toBe(true);
+    expect(container.textContent).toContain(`${m.noPermission} · ${m.toSettings}`);
+    const link = [...container.querySelectorAll("a")].find((a) => a.textContent === m.toSettings);
+    expect(link?.getAttribute("href")).toBe("/settings/connections#github");
+    expect(await reasonOf(mergeButton())).toBe(m.noPermission);
   });
 
   it("머지 정보가 없거나 머지된 PR 에는 버튼을 두지 않는다", async () => {
     await render(pr(null));
-    expect(container.querySelector("[data-merge-control]")).toBeNull();
+    expect(container.querySelector("[data-merge-button]")).toBeNull();
     await render(pr(ready, { state: "merged" }));
-    expect(container.querySelector("[data-merge-control]")).toBeNull();
+    expect(container.querySelector("[data-merge-button]")).toBeNull();
   });
 });

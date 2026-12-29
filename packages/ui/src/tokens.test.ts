@@ -181,6 +181,13 @@ describe("색 토큰", () => {
     expect(contrast(value("textOnAccent"), value("accentHover"))).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("초록 머지 버튼 바탕과 hover 위 흰 글자가 WCAG AA(4.5:1)를 넘고 progress 와 같은 색상이다(MIN-231)", () => {
+    for (const key of ["progressStrong", "progressStrongHover"]) {
+      expect(contrast(value("textPrimary"), value(key))).toBeGreaterThanOrEqual(4.5);
+      expect(parts(value(key)).h).toBe(parts(value("progress")).h);
+    }
+  });
+
   it("노랑 링크 글자는 모든 바탕에서 WCAG AA(4.5:1)를, 포커스 링은 3:1을 넘는다", () => {
     const backgrounds = [
       "bgCanvas",

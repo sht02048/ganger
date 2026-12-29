@@ -60,6 +60,8 @@ export const colors = stylex.defineVars({
   problemBorder: "oklch(0.72 0.16 25 / 0.45)",
   progress: "oklch(0.76 0.14 150)",
   progressSoft: "oklch(0.29 0.06 150)",
+  progressStrong: "oklch(0.527 0.137 150)",
+  progressStrongHover: "oklch(0.47 0.12 150)",
   merged: "oklch(0.74 0.11 245)",
   mergedSoft: "oklch(0.3 0.06 245)",
   idle: "oklch(0.72 0 0)",
@@ -131,6 +133,7 @@ export const letterSpacing = stylex.defineVars({
 });
 
 export const shadow = stylex.defineVars({
+  ring: "0 0 0 1px oklch(1 0 0 / 0.08)",
   popover:
     "0 0 0 1px oklch(0.285 0 0), 0 8px 24px oklch(0 0 0 / 0.4), 0 2px 6px oklch(0 0 0 / 0.3)",
 });
@@ -174,6 +177,8 @@ export const size = stylex.defineVars({
   controlCompact: "28px",
   controlLarge: "36px",
   linkTarget: "24px",
+  mergeButton: "24px",
+  checkRunIcon: "16px",
   panelListRow: "40px",
   input: "36px",
   rowMinHeight: "52px",

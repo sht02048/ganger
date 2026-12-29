@@ -139,7 +139,6 @@
       "noneYet": "에이전트가 PR을 만들면 여기에 보여요",
       "noneEnded": "PR을 만들지 않고 끝났어요",
       "unread": "PR 상태를 읽지 못했어요",
-      "ci": "CI",
       "ciValue": {
         "passed": "{count}개 통과",
         "success": "통과",
@@ -151,47 +150,80 @@
         "unavailable": "볼 수 없어요",
         "unknown": "알 수 없어요"
       },
-      "conflict": "충돌",
       "conflictValue": {
         "none": "없어요",
         "some": "있어요",
         "unknown": "알 수 없어요"
       },
-      "base": "base",
-      "baseValue": {
-        "upToDate": "최신이에요",
-        "behind": "{count}커밋 뒤예요",
-        "unknown": "알 수 없어요",
-        "mustUpdate": "base를 받아야 머지할 수 있어요"
-      },
-      "state": "상태",
-      "merged": "Merged",
-      "mergedAgo": "Merged · {ago}",
-      "closed": "닫힘",
-      "link": "PR",
-      "linkValue": "{pr} {title}",
       "branches": "{head} → {base}",
       "commits": "커밋 {count}개 · 마지막 {ago}",
       "commitsLoading": "커밋을 불러오고 있어요",
       "commitsFailed": "커밋을 불러오지 못했어요",
       "commitsRetry": "다시 시도",
-      "rules": "규칙",
-      "rulesValue": {
-        "blocked": "보호 규칙이 머지를 막고 있어요",
-        "draft": "Draft PR이라 머지할 수 없어요"
+      "noConflict": "충돌 없음",
+      "behind": "base {count}커밋 뒤",
+      "status": {
+        "merged": "머지했어요",
+        "closed": "닫혔어요",
+        "conflict": "충돌이 있어요",
+        "conflictDetail": "{base} 브랜치와 겹치는 변경이 있어요",
+        "conflictDetailNoBase": "base 브랜치와 겹치는 변경이 있어요",
+        "conflictCiFailed": "CI도 실패",
+        "conflictCiFailedCount": "CI {count}개도 실패",
+        "ciFailed": "CI가 실패했어요",
+        "ciFailedCount": "CI {count}개가 실패했어요",
+        "ciFailedAtLeast": "CI {count}개 이상이 실패했어요",
+        "behind": "base를 받아야 머지할 수 있어요",
+        "behindDetail": "레포 규칙이 최신 base를 요구해요",
+        "draft": "Draft PR이라 머지할 수 없어요",
+        "draftDetail": "GitHub에서 Ready for review로 바꾸면 돼요",
+        "rules": "보호 규칙이 머지를 막고 있어요",
+        "rulesDetail": "승인처럼 남은 조건을 GitHub에서 확인해 주세요",
+        "ciPending": "CI가 도는 중이에요",
+        "ciPendingCount": "CI {count}개가 도는 중이에요",
+        "ciPendingAtLeast": "CI {count}개 이상이 도는 중이에요",
+        "ciPendingBlocks": "끝나면 머지할 수 있어요",
+        "ciPendingFree": "머지를 막지는 않아요",
+        "ready": "머지할 수 있어요",
+        "unknown": "머지할 수 있는지 아직 몰라요",
+        "ciPassed": "CI 통과",
+        "ciPassedCount": "CI {count}개 통과",
+        "ciNone": "CI 없음",
+        "ciUnknown": "CI를 알 수 없음",
+        "noConflict": "충돌 없음"
+      },
+      "tabs": {
+        "label": "PR 자세히 보기",
+        "checks": "검사",
+        "commits": "커밋"
+      },
+      "checks": {
+        "passed": "통과 {count}개",
+        "rest": "외 {count}개",
+        "none": "검사가 없어요",
+        "unread": "검사 목록을 읽지 못했어요",
+        "state": {
+          "fail": "실패",
+          "pending": "도는 중",
+          "pass": "통과",
+          "unknown": "결과를 읽지 못했어요"
+        }
       },
       "merge": {
         "button": {
-          "squash": "Squash 머지",
-          "merge": "Merge commit 머지",
-          "rebase": "Rebase 머지"
-        },
-        "option": {
-          "squash": "Squash 머지",
-          "merge": "Merge commit",
-          "rebase": "Rebase"
+          "squash": "Squash로 머지",
+          "merge": "Merge commit으로 머지",
+          "rebase": "Rebase로 머지"
         },
         "methodMenu": "머지 방식",
+        "blocked": {
+          "conflict": "충돌이 있어서 머지할 수 없어요",
+          "ci-failed": "CI가 실패해서 머지할 수 없어요",
+          "ci-pending": "CI가 끝나면 머지할 수 있어요",
+          "behind": "base를 받아야 머지할 수 있어요",
+          "draft": "Draft PR이라 머지할 수 없어요",
+          "rules": "보호 규칙이 머지를 막고 있어요"
+        },
         "busy": "머지하는 중…",
         "noPermission": "토큰에 머지 권한이 없어요",
         "toSettings": "Settings에서 바꾸기",

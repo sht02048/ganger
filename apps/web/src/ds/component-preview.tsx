@@ -33,11 +33,11 @@ import {
   IssueRow,
   IssueStateIcon,
   Menu,
+  MergeButton,
   MenuItem,
   MenuRadio,
   MenuRadioOption,
   MenuSeparator,
-  SplitButton,
   PlusIcon,
   PanelBlock,
   PanelFooter,
@@ -316,7 +316,6 @@ export function ComponentSections() {
   const [emptySheetTab, setEmptySheetTab] = useState<"run" | "question" | "pr">("run");
   const [selected, setSelected] = useState<RunId>("r1051");
   const [workspace, setWorkspace] = useState("commerce");
-  const [mergeMethod, setMergeMethod] = useState<"squash" | "merge">("squash");
   const [agent, setAgent] = useState<string | null>(null);
   const [graphFirst, setGraphFirst] = useState(true);
   const [web, setWeb] = useState(true);
@@ -684,18 +683,19 @@ export function ComponentSections() {
               </Menu>
             </div>
             <div {...stylex.props(styles.narrow)}>
-              <SplitButton<"squash" | "merge">
-                value={mergeMethod}
+              <MergeButton<"squash" | "merge">
                 options={[
-                  { value: "squash", label: t("menu.splitSquash") },
-                  { value: "merge", label: t("menu.splitMerge") },
+                  { value: "squash", label: t("menu.mergeSquash") },
+                  { value: "merge", label: t("menu.mergeCommit") },
                 ]}
-                onValueChange={setMergeMethod}
-                menuLabel={t("menu.splitMenu")}
-                onClick={() => showToast(t("menu.splitDone"))}
+                onPick={() => showToast(t("menu.mergeDone"))}
+                menuLabel={t("menu.mergeMenu")}
+                disabledReason={null}
+                busy={{ active: false, label: t("menu.mergeBusy") }}
+                onClick={() => showToast(t("menu.mergeDone"))}
               >
-                {t(mergeMethod === "squash" ? "menu.splitSquash" : "menu.splitMergeButton")}
-              </SplitButton>
+                {t("menu.mergeSquash")}
+              </MergeButton>
             </div>
           </Demo>
         </Section>

@@ -8,6 +8,7 @@ import { useTranslations } from "use-intl";
 import { splitReport } from "@ganger/app/home/report-split";
 import type { PanelTimeline, PanelTimelineEvent } from "@ganger/app/home/panel-timeline";
 import type { HomePullRequest, HomeRun } from "@ganger/app/home/model";
+import { prCiResultOf } from "@ganger/app/pr-signals-view";
 import { allBlockersOf, blockerReasonOf } from "@ganger/app/runs/model";
 import { readHumanCheck } from "@ganger/app/question";
 import type { RunId, SummaryOutcome } from "@ganger/core";
@@ -17,7 +18,6 @@ import { useTime } from "../format/time";
 import { HumanCheckRequest } from "../question/human-check-answer";
 import { useAgentName } from "../labels";
 import { useRunText } from "./run-text";
-import { useCiText } from "./sheet-pr-tab";
 import { prCiFailed } from "./sheet-tabs";
 
 export type PanelTimelineLoader = (runId: RunId) => Promise<PanelTimeline | null>;
@@ -344,6 +344,22 @@ function restAfter(body: string, title: string): string {
   const text = body.trim();
   if (text === title) return "";
   return text.startsWith(title) ? text.slice(title.length).trim() : text;
+}
+
+function useCiText(pr: HomePullRequest, failed: boolean): string {
+  const t = useTranslations("home.sheet.pr.ciValue");
+  const total = pr.signals?.checkTotal ?? null;
+  if (failed) {
+    const count = pr.signals?.failedCount ?? 0;
+    if (total === null || count === 0) return t("failure");
+    return t(pr.signals?.checksTruncated === true ? "failedOfAtLeast" : "failedOf", {
+      total,
+      failed: count,
+    });
+  }
+  if (prCiResultOf(pr) === "passed")
+    return total === null ? t("success") : t("passed", { count: total });
+  return t(pr.ci === "failure" ? "unknown" : pr.ci);
 }
 
 function PrStateLine({ pr }: { pr: HomePullRequest }) {
