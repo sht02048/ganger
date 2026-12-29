@@ -944,6 +944,7 @@
     "stateFail": "실패",
     "statePending": "도는 중",
     "statePass": "통과",
+    "stateUnknown": "결과를 읽지 못했어요",
     "newTab": "새 탭에서 열려요"
   }
 }

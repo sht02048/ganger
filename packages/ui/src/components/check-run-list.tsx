@@ -5,11 +5,17 @@ import { cx } from "../cx";
 import { colors, fontSize, motion, radius, size, space } from "../tokens.stylex";
 import { Expand } from "./expand";
 import { focusStyles } from "./focus";
-import { CheckFailedIcon, CheckPassedIcon, ChevronDownIcon, ExternalIcon } from "./icons";
+import {
+  CheckFailedIcon,
+  CheckPassedIcon,
+  ChevronDownIcon,
+  ExternalIcon,
+  UnknownIcon,
+} from "./icons";
 import { Spinner } from "./spinner";
 import { VisuallyHidden } from "./visually-hidden";
 
-export type CheckRunState = "fail" | "pending" | "pass";
+export type CheckRunState = "fail" | "pending" | "pass" | "unknown";
 
 export interface CheckRunItem {
   id: string;
@@ -116,15 +122,22 @@ function CheckRunRow({
 function CheckRunIcon({ state }: { state: CheckRunState }) {
   return (
     <span aria-hidden="true" {...stylex.props(styles.icon, state === "fail" && styles.iconFail)}>
-      {state === "fail" ? (
-        <CheckFailedIcon />
-      ) : state === "pending" ? (
-        <Spinner tone="accent" />
-      ) : (
-        <CheckPassedIcon />
-      )}
+      <CheckRunGlyph state={state} />
     </span>
   );
+}
+
+function CheckRunGlyph({ state }: { state: CheckRunState }) {
+  switch (state) {
+    case "fail":
+      return <CheckFailedIcon />;
+    case "pending":
+      return <Spinner tone="accent" />;
+    case "pass":
+      return <CheckPassedIcon />;
+    case "unknown":
+      return <UnknownIcon />;
+  }
 }
 
 const styles = stylex.create({

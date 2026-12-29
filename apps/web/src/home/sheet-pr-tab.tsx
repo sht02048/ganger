@@ -14,7 +14,7 @@ import {
 import type { CommitHistoryLoad, PrCardStatus } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
-import { useLocale, useTranslations } from "use-intl";
+import { useTranslations } from "use-intl";
 import type { MergePrResult } from "@ganger/app/home/merge-pr";
 import type { HomeCommitSummary, HomePullRequest, HomeRun } from "@ganger/app/home/model";
 import { prCheckGroupsOf, prStatusOf, prTitleWithoutKey } from "@ganger/app/pr-signals-view";
@@ -118,7 +118,6 @@ function PullRequestCard({
 function usePrStatusText(pr: HomePullRequest): (status: PrStatus) => PrCardStatus {
   const t = useTranslations("home.sheet.pr.status");
   const { ago } = useTime();
-  const list = new Intl.ListFormat(useLocale(), { type: "conjunction" });
   return (status) => {
     switch (status.kind) {
       case "merged":
@@ -153,7 +152,7 @@ function usePrStatusText(pr: HomePullRequest): (status: PrStatus) => PrCardStatu
               : t(status.atLeast ? "ciFailedAtLeast" : "ciFailedCount", {
                   count: status.failedCount,
                 }),
-          detail: status.names.length === 0 ? null : list.format(status.names),
+          detail: status.names.length === 0 ? null : status.names.join(", "),
         };
       case "behind":
       case "draft":
@@ -165,8 +164,13 @@ function usePrStatusText(pr: HomePullRequest): (status: PrStatus) => PrCardStatu
           title:
             status.pendingCount === 0
               ? t("ciPending")
-              : t("ciPendingCount", { count: status.pendingCount }),
-          detail: t(status.blocksMerge ? "ciPendingBlocks" : "ciPendingFree"),
+              : t(status.atLeast ? "ciPendingAtLeast" : "ciPendingCount", {
+                  count: status.pendingCount,
+                }),
+          detail:
+            status.effect === "unknown"
+              ? null
+              : t(status.effect === "blocks" ? "ciPendingBlocks" : "ciPendingFree"),
         };
       case "ready":
       case "unknown":
@@ -355,7 +359,12 @@ function PrChecks({ groups, noChecks }: { groups: PrCheckGroups | null; noChecks
       passed={groups.passed.map(checkRunItem)}
       passedSummary={t("passed", { count: groups.passed.length })}
       rest={groups.hidden > 0 ? t("rest", { count: groups.hidden }) : null}
-      stateLabels={{ fail: t("state.fail"), pending: t("state.pending"), pass: t("state.pass") }}
+      stateLabels={{
+        fail: t("state.fail"),
+        pending: t("state.pending"),
+        pass: t("state.pass"),
+        unknown: t("state.unknown"),
+      }}
       newTabLabel={newTab}
     />
   );

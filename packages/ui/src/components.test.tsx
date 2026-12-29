@@ -770,7 +770,7 @@ describe("서버 렌더", () => {
         passed={[{ id: "2", name: "build", state: "pass", href: null }]}
         passedSummary="통과 1개"
         rest="외 30개"
-        stateLabels={{ fail: "실패", pending: "도는 중", pass: "통과" }}
+        stateLabels={{ fail: "실패", pending: "도는 중", pass: "통과", unknown: "모름" }}
         newTabLabel="새 탭에서 열려요"
       />,
     );

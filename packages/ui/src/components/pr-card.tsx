@@ -71,7 +71,9 @@ export function PrCard({
             {status.title}
           </p>
           {status.detail == null ? null : (
-            <p {...stylex.props(styles.statusDetail)}>{status.detail}</p>
+            <p title={status.detail} {...stylex.props(styles.statusDetail)}>
+              {status.detail}
+            </p>
           )}
         </div>
       </div>
@@ -175,6 +177,10 @@ const styles = stylex.create({
   },
   problem: { color: colors.problem },
   statusDetail: {
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: 2,
+    overflow: "hidden",
     margin: 0,
     marginTop: space.px2,
     color: colors.textTertiary,

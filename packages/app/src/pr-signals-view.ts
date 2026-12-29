@@ -130,7 +130,7 @@ export function settledPrStateOf(
 
 export interface PrCheckView {
   name: string;
-  state: PullRequestCheckState;
+  state: PullRequestCheckState | "unknown";
   url: string | null;
 }
 
@@ -181,10 +181,10 @@ export interface PrCheckGroups {
 export function prCheckGroupsOf(pr: PrStatusInput): PrCheckGroups | null {
   const checks = pr.checks ?? null;
   if (checks !== null) {
-    const inState = (state: PullRequestCheckState) =>
-      checks.items.filter((check) => check.state === state);
+    const items = pr.state === "open" ? checks.items : checks.items.map(withoutStalePendingState);
+    const inState = (state: PrCheckView["state"]) => items.filter((check) => check.state === state);
     return {
-      unsettled: [...inState("fail"), ...inState("pending")],
+      unsettled: [...inState("fail"), ...inState("pending"), ...inState("unknown")],
       passed: inState("pass"),
       total: checks.total,
       hidden: checks.total - checks.items.length,
@@ -199,6 +199,10 @@ export function prCheckGroupsOf(pr: PrStatusInput): PrCheckGroups | null {
     total: checkTotal,
     hidden: 0,
   };
+}
+
+function withoutStalePendingState(check: PrCheckView): PrCheckView {
+  return check.state === "pending" ? { ...check, state: "unknown" } : check;
 }
 
 export type PrCiResult = "failed" | "passed" | "pending" | "none" | "unknown";
@@ -226,7 +230,12 @@ export type PrStatus =
   | { kind: "ci-failed"; failedCount: number; atLeast: boolean; names: string[] }
   | { kind: "behind" }
   | { kind: "draft" }
-  | { kind: "ci-pending"; pendingCount: number; blocksMerge: boolean }
+  | {
+      kind: "ci-pending";
+      pendingCount: number;
+      atLeast: boolean;
+      effect: "blocks" | "free" | "unknown";
+    }
   | { kind: "rules" }
   | { kind: "ready" | "unknown"; ci: PrCiResult; checkTotal: number | null; conflictFree: boolean };
 
@@ -249,12 +258,17 @@ export function prStatusOf(pr: PrStatusInput): PrStatus {
     };
   }
   if (blocked === "behind" || blocked === "draft") return { kind: blocked };
+  const conflictFree = signals?.conflict === false;
   if (ci === "pending") {
     const pendingCount = pr.checks?.items.filter((check) => check.state === "pending").length ?? 0;
-    return { kind: "ci-pending", pendingCount, blocksMerge: blocked === "rules" };
+    return {
+      kind: "ci-pending",
+      pendingCount,
+      atLeast: signals?.checksTruncated === true,
+      effect: blocked === "rules" ? "blocks" : merge !== null && conflictFree ? "free" : "unknown",
+    };
   }
   if (blocked === "rules") return { kind: "rules" };
-  const conflictFree = signals?.conflict === false;
   return {
     kind: merge !== null && conflictFree ? "ready" : "unknown",
     ci,

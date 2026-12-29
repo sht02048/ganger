@@ -731,6 +731,7 @@ function PrPreview() {
         unsettled={[
           { id: "1", name: "test (2/4)", state: "fail", href },
           { id: "2", name: "e2e (chromium)", state: "pending", href },
+          { id: "5", name: "preview", state: "unknown", href },
         ]}
         passed={[
           { id: "3", name: "lint", state: "pass", href },
@@ -742,6 +743,7 @@ function PrPreview() {
           fail: t("prCard.stateFail"),
           pending: t("prCard.statePending"),
           pass: t("prCard.statePass"),
+          unknown: t("prCard.stateUnknown"),
         }}
         newTabLabel={t("prCard.newTab")}
       />

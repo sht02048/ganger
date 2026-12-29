@@ -181,6 +181,7 @@
         "rulesDetail": "승인처럼 남은 조건을 GitHub에서 확인해 주세요",
         "ciPending": "CI가 도는 중이에요",
         "ciPendingCount": "CI {count}개가 도는 중이에요",
+        "ciPendingAtLeast": "CI {count}개 이상이 도는 중이에요",
         "ciPendingBlocks": "끝나면 머지할 수 있어요",
         "ciPendingFree": "머지를 막지는 않아요",
         "ready": "머지할 수 있어요",
@@ -200,11 +201,12 @@
         "passed": "통과 {count}개",
         "rest": "외 {count}개",
         "none": "검사가 없어요",
-        "unread": "검사 목록을 아직 읽지 못했어요",
+        "unread": "검사 목록을 읽지 못했어요",
         "state": {
           "fail": "실패",
           "pending": "도는 중",
-          "pass": "통과"
+          "pass": "통과",
+          "unknown": "결과를 읽지 못했어요"
         }
       },
       "merge": {

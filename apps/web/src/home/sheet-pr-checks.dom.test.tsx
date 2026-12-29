@@ -185,6 +185,14 @@ describe("「PR」 탭 검사 목록(MIN-231)", () => {
     expect(container.textContent).toContain(p.checks.unread);
   });
 
+  it("머지된 PR 에 도는 중으로 남은 검사는 돌고 있다고 하지 않는다", async () => {
+    await render(pr([check("e2e", "pending")], { state: "merged", signals: null }));
+    expect(names()).toEqual(["e2e"]);
+    expect(rows()[0]?.textContent).toContain(p.checks.state.unknown);
+    expect(rows()[0]?.textContent).not.toContain(p.checks.state.pending);
+    expect(container.querySelector("[data-check-run] [data-spinner]")).toBeNull();
+  });
+
   it("머지된 PR 에도 검사 목록이 남는다", async () => {
     await render(pr([check("build", "pass")], { state: "merged", signals: null }));
     expect(passedLine(1)).toBeDefined();

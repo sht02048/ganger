@@ -221,9 +221,7 @@ describe("「PR」 탭 카드(MIN-231)", () => {
   it("CI 가 실패하면 둘째 줄에 실패한 검사 이름을 보인다", () => {
     const html = prTab(ended(failing));
     expect(html).toContain(count(p.status.ciFailedCount, 2));
-    expect(html).toContain(
-      new Intl.ListFormat("ko", { type: "conjunction" }).format(["lint", "e2e (2)"]),
-    );
+    expect(html).toContain("lint, e2e (2)");
   });
 
   it("base 가 뒤처졌어도 막지 않으면 상태 줄이 아니라 회색 메타로만 보인다", () => {
