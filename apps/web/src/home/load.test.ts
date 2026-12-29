@@ -802,6 +802,24 @@ describe("loadHomePage PR 신호(0167)", () => {
       "code.example.com/runs/1",
     );
 
+    updateRunRecords(db, id, {
+      pullRequest: {
+        ...record(minutes(96)),
+        signals: {
+          open: false,
+          headCommit: "abc",
+          ciFailed: false,
+          checkTotal: null,
+          failedCount: 0,
+          failedChecks: [],
+          checksTruncated: false,
+          conflict: null,
+          behindBy: null,
+        },
+      },
+    });
+    expect(checksShown()).toBeNull();
+
     updateRunRecords(db, id, { laterPrState: { state: "merged", at: minutes(96) } });
     expect(checksShown()?.items).toHaveLength(2);
   });

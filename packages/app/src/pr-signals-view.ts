@@ -149,7 +149,7 @@ export function prChecksViewOf(
   if (pr === null || signals?.checks === undefined) return null;
   if (!settled) {
     const readWithCi = pr.signalsReadAt?.getTime() === pr.checkedAt.getTime();
-    if (takenOver || !readWithCi || !isStillReread(run, records)) return null;
+    if (takenOver || !signals.open || !readWithCi || !isStillReread(run, records)) return null;
   }
   return {
     items: signals.checks.map(({ name, state, url }) => ({
