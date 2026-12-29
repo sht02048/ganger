@@ -80,6 +80,7 @@ export const getHomePage = createServerFn({ method: "GET" })
     const serverGitHub = await serverGitHubForDiagnosis(db);
     return loadHomePage(db, data.ws, new Date(), parseTimeZone(getCookie(TIME_ZONE_COOKIE)), {
       includeLoad: true,
+      includeChecks: true,
       serverGitHub,
     });
   });

@@ -30,6 +30,7 @@ import { z } from "zod";
 import {
   isStillReread,
   mergeViewOf,
+  prChecksViewOf,
   prDetailsOf,
   prSignalsViewOf,
   toCiView,
@@ -103,8 +104,13 @@ export function loadHomePage(
   timeZone: string,
   {
     includeLoad = false,
+    includeChecks = false,
     serverGitHub = null,
-  }: { includeLoad?: boolean; serverGitHub?: ServerGitHub | null } = {},
+  }: {
+    includeLoad?: boolean;
+    includeChecks?: boolean;
+    serverGitHub?: ServerGitHub | null;
+  } = {},
 ): HomePage {
   const workspaces = listWorkspaces(db).map((w) => ({ id: w.id, name: w.name }));
   const workspace = resolveWorkspace(workspaces, ws);
@@ -124,7 +130,12 @@ export function loadHomePage(
     workspace.kind === "one" ? { workspaceId: toWorkspaceId(workspace.workspace.id) } : {},
   );
   const runs = runsWithRecords.map(({ run }) => run);
-  const toView = homeRunViewer(db, now, { runners, workspaceNames, serverGitHub }, runs);
+  const toView = homeRunViewer(
+    db,
+    now,
+    { runners, workspaceNames, serverGitHub, includeChecks },
+    runs,
+  );
   const placements = listRunPlacements(db);
 
   const today = calendarDay(now, timeZone);
@@ -213,6 +224,7 @@ export function loadPanelRun(
       runners: new Map(listRunners(db).map((r) => [r.id, r])),
       workspaceNames: new Map(workspaces.map((w) => [w.id, w])),
       serverGitHub,
+      includeChecks: true,
     },
     [entry.run],
   );
@@ -226,12 +238,13 @@ interface HomeRunContext {
   runners: ReadonlyMap<string, StoredRunner>;
   workspaceNames: ReadonlyMap<string, { id: string; name: string }>;
   serverGitHub: ServerGitHub | null;
+  includeChecks: boolean;
 }
 
 function homeRunViewer(
   db: Database,
   now: Date,
-  { runners, workspaceNames, serverGitHub }: HomeRunContext,
+  { runners, workspaceNames, serverGitHub, includeChecks }: HomeRunContext,
   runs: ReadonlyArray<StoredRun>,
 ): (run: StoredRun, records: RunRecords) => HomeRun {
   const lastAnswers = lastAnswersOf(
@@ -310,6 +323,14 @@ function homeRunViewer(
               ...homePrStateOf(run, records, now),
               branch: run.state === "queued" ? null : run.branch,
               ...prSummaryOf(records, now),
+              ...(includeChecks
+                ? {
+                    checks: prChecksViewOf(run, records, {
+                      takenOver: takenOver.has(run.id),
+                      settled: latestPrStateOf(run, records).state !== "open",
+                    }),
+                  }
+                : {}),
               merge: takenOver.has(run.id) ? null : mergeViewOf(run, records),
             },
       cancelling: cancelling.has(run.id),

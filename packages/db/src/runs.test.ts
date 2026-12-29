@@ -968,6 +968,45 @@ describe("updateRunRecords", () => {
     expect(getRunWithRecords(db, id)?.records.pullRequest?.signals?.commits).toBeUndefined();
   });
 
+  it("머지된 뒤 검사를 새로 읽지 못하면 마지막으로 읽은 검사와 전체 수를 남긴다 (MIN-231)", () => {
+    const db = seededDatabase();
+    addRunner(db, { id: "r", capacity: 1, online: true, projects: [repoA] });
+    const id = assignOk(db, "ENG-1");
+    moveTo(db, id, "ended");
+    const pullRequest = {
+      id: toPullRequestId("PR_1"),
+      displayId: "#7",
+      url: "https://example.com/pr/7",
+      ci: "success",
+      checkedAt: new Date("2026-11-21T01:00:00Z"),
+      headCommit: "abc",
+    };
+    const settled = {
+      open: false,
+      headCommit: "abc",
+      ciFailed: false,
+      checkTotal: null,
+      failedCount: 0,
+      failedChecks: [],
+      checksTruncated: false,
+      conflict: null,
+      behindBy: null,
+    };
+    const checks = [{ name: "lint", state: "pass" as const, url: "https://example.com/job/1" }];
+    const read = { checks, checkTotal: 130, checksTruncated: true };
+    const stored = () => getRunWithRecords(db, id)?.records.pullRequest?.signals;
+    updateRunRecords(db, id, {
+      pullRequest: { ...pullRequest, signals: { ...settled, ...read, open: true } },
+    });
+    updateRunRecords(db, id, { pullRequest: { ...pullRequest, signals: settled } });
+    expect(stored()).toEqual({ ...settled, ...read });
+
+    updateRunRecords(db, id, {
+      pullRequest: { ...pullRequest, signals: { ...settled, open: true, headCommit: "def" } },
+    });
+    expect(stored()?.checks).toBeUndefined();
+  });
+
   it("이후 PR 상태는 Ended 런에만 적는다", () => {
     const db = seededDatabase();
     const id = assignOk(db, "ENG-1");

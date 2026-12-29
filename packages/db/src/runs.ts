@@ -1255,7 +1255,7 @@ export function updateRunRecords(
     Object.assign(set, pullRequestTimes(getRunRow(db, runId), pr));
     if (pr === null || (pr.signals ?? null) !== null) {
       set.prSignals =
-        pr?.signals == null ? null : withStoredCommits(getRunRow(db, runId), pr, pr.signals);
+        pr?.signals == null ? null : withStoredDetails(getRunRow(db, runId), pr, pr.signals);
       set.prSignalsReadAt = pr === null ? null : pr.checkedAt;
     } else if (!sameCommitAsStored(getRunRow(db, runId), pr)) {
       set.prSignals = null;
@@ -1374,18 +1374,30 @@ export function countUnreadPrRuns(db: Database): Record<PrReadError, number> {
   return counts;
 }
 
-function withStoredCommits(
+function withStoredDetails(
   row: RunRow | undefined,
   pr: { id: PullRequestId },
   signals: PullRequestSignals,
 ): PullRequestSignals {
   if (row?.prId !== pr.id) return signals;
-  const kept = withStoredMergeDenial(row.prSignals, signals);
-  if (kept.commits !== undefined) return kept;
-  const storedSignals = row.prSignals;
-  const sameHead = storedSignals?.headCommit === kept.headCommit;
-  const stored = kept.open && !sameHead ? undefined : storedSignals?.commits;
-  return stored === undefined ? kept : { ...kept, commits: stored };
+  const stored = row.prSignals;
+  const kept = withStoredMergeDenial(stored, signals);
+  if (stored === null) return kept;
+  const sameHead = stored.headCommit === kept.headCommit;
+  if (kept.open && !sameHead) return kept;
+  return {
+    ...kept,
+    ...(kept.commits === undefined && stored.commits !== undefined
+      ? { commits: stored.commits }
+      : {}),
+    ...(kept.checks === undefined && stored.checks !== undefined
+      ? {
+          checks: stored.checks,
+          checkTotal: stored.checkTotal,
+          checksTruncated: stored.checksTruncated,
+        }
+      : {}),
+  };
 }
 
 function withStoredMergeDenial(

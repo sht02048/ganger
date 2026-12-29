@@ -2,6 +2,8 @@ import type {
   CiState,
   MergeBlock,
   MergeMethod,
+  PullRequestCheck,
+  PullRequestCheckState,
   PullRequestCommit,
   PullRequestMergeInfo,
   PullRequestSignals,
@@ -14,8 +16,10 @@ const checkContext = z.object({
   __typename: z.string(),
   name: z.string().optional(),
   conclusion: z.string().nullable().optional(),
+  detailsUrl: z.string().nullish(),
   context: z.string().optional(),
   state: z.string().optional(),
+  targetUrl: z.string().nullish(),
 });
 type CheckContext = z.infer<typeof checkContext>;
 
@@ -97,7 +101,9 @@ const FAILED_CHECK_CONCLUSIONS = new Set([
   "ACTION_REQUIRED",
   "STARTUP_FAILURE",
 ]);
+const PASSED_CHECK_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
 const FAILED_STATUS_STATES = new Set(["FAILURE", "ERROR"]);
+const PASSED_STATUS_STATES = new Set(["SUCCESS"]);
 const MAX_LATER_COMMIT_PAGES = 9;
 
 export async function readPullRequestSignals(
@@ -162,7 +168,8 @@ export function toSignalsRead(
   if (commit?.oid !== headCommit) return null;
   const checks = commit.statusCheckRollup;
   const open = pr.state === "OPEN";
-  const failed = checks === null ? [] : failedNames(checks.contexts.nodes);
+  const list = checks === null ? [] : checksOf(checks.contexts.nodes);
+  const failed = list.filter((check) => check.state === "fail").map((check) => check.name);
   const ci = checks === null ? null : ciOfRollup(checks.state);
   return {
     ci,
@@ -174,6 +181,7 @@ export function toSignalsRead(
       failedCount: failed.length,
       failedChecks: [...new Set(failed)],
       checksTruncated: checks?.contexts.pageInfo.hasNextPage ?? false,
+      checks: list,
       conflict: open ? conflictOf(pr.mergeable) : null,
       behindBy: open ? (pr.baseRef?.compare?.behindBy ?? null) : null,
       title: pr.title,
@@ -273,14 +281,29 @@ function conflictOf(mergeable: string): boolean | null {
   return mergeable === "MERGEABLE" ? false : null;
 }
 
-function failedNames(nodes: ReadonlyArray<CheckContext | null>): string[] {
+function checksOf(nodes: ReadonlyArray<CheckContext | null>): PullRequestCheck[] {
   return nodes.flatMap((node) => {
     if (node?.__typename === "CheckRun" && node.name !== undefined) {
-      return FAILED_CHECK_CONCLUSIONS.has(node.conclusion ?? "") ? [node.name] : [];
+      const state = checkStateOf(
+        node.conclusion ?? "",
+        PASSED_CHECK_CONCLUSIONS,
+        FAILED_CHECK_CONCLUSIONS,
+      );
+      return [{ name: node.name, state, url: node.detailsUrl ?? null }];
     }
     if (node?.__typename === "StatusContext" && node.context !== undefined) {
-      return FAILED_STATUS_STATES.has(node.state ?? "") ? [node.context] : [];
+      const state = checkStateOf(node.state ?? "", PASSED_STATUS_STATES, FAILED_STATUS_STATES);
+      return [{ name: node.context, state, url: node.targetUrl ?? null }];
     }
     return [];
   });
+}
+
+function checkStateOf(
+  value: string,
+  passed: ReadonlySet<string>,
+  failed: ReadonlySet<string>,
+): PullRequestCheckState {
+  if (failed.has(value)) return "fail";
+  return passed.has(value) ? "pass" : "pending";
 }

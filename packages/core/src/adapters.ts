@@ -428,6 +428,14 @@ export interface Runner {
 
 export type CiState = "success" | "failure" | "pending" | "none" | "unavailable" | (string & {});
 
+export type PullRequestCheckState = "pass" | "fail" | "pending";
+
+export interface PullRequestCheck {
+  name: string;
+  state: PullRequestCheckState;
+  url: string | null;
+}
+
 export interface PullRequestSignals {
   open: boolean;
   headCommit: string;
@@ -436,6 +444,7 @@ export interface PullRequestSignals {
   failedCount: number;
   failedChecks: ReadonlyArray<string>;
   checksTruncated: boolean;
+  checks?: ReadonlyArray<PullRequestCheck>;
   conflict: boolean | null;
   behindBy: number | null;
   title?: string;
