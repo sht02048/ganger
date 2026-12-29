@@ -13,9 +13,13 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_PAGES,
   PAGE_SIZE,
+  loadFinishedTickets,
+  loadTrackerTicketByKey,
   loadTicketBlockers,
+  loadTicketRunHistory,
   loadTicketRuns,
   loadTicketsPage,
+  loadTicketsWithRuns,
   loadTrackerTickets,
   ticketId,
 } from "@ganger/app/tickets/load";
@@ -90,12 +94,55 @@ describe("Tickets 읽기", () => {
     expect(ticketId("a", "b-c")).not.toBe(ticketId("a-b", "c"));
   });
 
-  it("런 이력은 새 것부터 둔다", async () => {
-    const { context, ids } = setupTickets();
-    const page = await loadTicketsPage(context, undefined, now);
-    const runs = byKey(page, "ACME-1").runs;
-    expect(runs.map((r) => r.id)).toEqual([ids.get("ACME-1"), ids.get("ACME-1:first")]);
-    expect(runs[1]).toMatchObject({ summary: "failed", agentResult: "timed-out" });
+  it("목록은 티켓마다 최근 런 하나와 런 개수만 담고, 런 목록은 그 티켓 것만 새 것부터 읽는다(GAN-173 C1)", () => {
+    const { db } = setupTickets();
+    const ticket = { connection, key: toTicketKey("ACME-1") };
+    const third = assignRun(db, {
+      ticket,
+      trackerProject: toTrackerProjectId("tp-web"),
+      runnerProject: toRunnerProjectId("github:acme/web"),
+      agent: toAgentId("claude"),
+      now,
+    });
+    if (!third.ok) throw new Error(third.reason);
+    const stored = listRuns(db, { ticket }).map((run) => run.id);
+    expect(stored).toHaveLength(3);
+
+    const facts = loadTicketRuns(db, undefined, now).runsByTicket[ticketId(connection, "ACME-1")];
+    expect(facts?.lastRun).toMatchObject({ id: third.run.id, state: "queued" });
+    expect(facts?.runCount).toBe(3);
+    expect(JSON.stringify(facts)).not.toContain(stored[0]);
+
+    const history = loadTicketRunHistory(db, { ws: undefined, connection, key: "ACME-1" }, now);
+    expect(history.map((run) => run.id)).toEqual(stored.toReversed());
+    expect(history[0]).toEqual(facts?.lastRun);
+    expect(history[2]).toMatchObject({ summary: "failed", agentResult: "timed-out" });
+  });
+
+  it("런 목록은 고른 Workspace의 런만 읽고, 전체 보기나 런 없는 티켓이면 비어 있다(GAN-173)", () => {
+    const { db } = setupTickets();
+    const read = (ws: string | undefined, key: string) =>
+      loadTicketRunHistory(db, { ws, connection, key }, now);
+    expect(read(undefined, "ACME-1")).toHaveLength(2);
+    expect(read(labs, "ACME-1")).toEqual([]);
+    expect(read("all", "ACME-1")).toEqual([]);
+    expect(read(undefined, "ACME-6")).toEqual([]);
+  });
+
+  it("MCP 목록에 쓰는 티켓별 런은 티켓마다 읽은 런 목록과 같다(GAN-173)", async () => {
+    const { context } = setupTickets();
+    const { page, runsByTicket } = await loadTicketsWithRuns(context, undefined, now);
+    expect(page).toEqual(await loadTicketsPage(context, undefined, now));
+    for (const ticket of page.tickets) {
+      const history = loadTicketRunHistory(
+        context.db,
+        { ws: undefined, connection: ticket.connection, key: ticket.key },
+        now,
+      );
+      expect(runsByTicket.get(ticket.id) ?? []).toEqual(history);
+      expect(ticket.runCount).toBe(history.length);
+      expect(lastRun(ticket)).toEqual(history[0]);
+    }
   });
 
   it("티켓 정보와 자동 할당 라벨, Mapping 기본값을 담는다", async () => {
@@ -206,6 +253,84 @@ describe("Tickets 읽기", () => {
     expect(page.workspace.kind).toBe("all");
     expect(page.tickets).toEqual([]);
     expect(calls).toBe(0);
+  });
+});
+
+describe("읽는 범위(GAN-172)", () => {
+  const longAgo = new Date(now.getTime() - 15 * 24 * 60 * 60_000);
+  const parent = {
+    id: "issue-doc-parent",
+    key: toTicketKey("DOC-100"),
+    title: "상위",
+    url: "https://linear.example.com/acme/issue/DOC-100",
+    state: { name: "Todo", category: "unstarted" },
+  };
+
+  function addChild(tracker: FakeTracker, key: string, category: string, updatedAt: Date): void {
+    tracker.addTicket({
+      key: toTicketKey(key),
+      title: `${key} 제목`,
+      body: "",
+      url: `https://linear.example.com/acme/issue/${key}`,
+      labels: [],
+      project: { id: docsProject, name: "Docs" },
+      state: { id: toTrackerStateId(`st-${category}`), name: category, category },
+      updatedAt,
+      ancestors: [parent],
+    });
+  }
+
+  function setupFamily() {
+    const fixture = setupTickets();
+    addChild(fixture.tracker, "DOC-101", "unstarted", longAgo);
+    addChild(fixture.tracker, "DOC-102", "started", now);
+    for (const key of ["DOC-103", "DOC-104", "DOC-105"])
+      addChild(fixture.tracker, key, "completed", longAgo);
+    return fixture;
+  }
+
+  it("안 끝난 티켓과 최근 끝난 티켓만 읽고, 진행 숫자는 읽지 않은 하위까지 센다", async () => {
+    const { context, tracker } = setupFamily();
+    addChild(tracker, "DOC-106", "canceled", now);
+    const page = await loadTicketsPage(context, undefined, now);
+
+    const keys = page.tickets.map((t) => t.key).filter((key) => key.startsWith("DOC-10"));
+    expect(keys.toSorted()).toEqual(["DOC-101", "DOC-102", "DOC-106"]);
+    expect(page.childProgress[ticketId(connection, "DOC-100")]).toEqual({
+      done: 3,
+      inProgress: 1,
+      remaining: 1,
+      total: 5,
+    });
+  });
+
+  it("목록에 없는 오래된 끝난 티켓도 키로 읽고, 다른 Workspace 의 티켓은 주지 않는다", async () => {
+    const { context } = setupFamily();
+    const keysOf = async (ws: string) =>
+      (await loadTrackerTicketByKey(context, ws, "DOC-103")).tickets.map(({ key }) => key);
+    expect(await keysOf("ws-commerce")).toEqual(["DOC-103"]);
+    expect(await keysOf(labs)).toEqual([]);
+  });
+
+  it("오래된 끝난 티켓은 커서로 이어 읽고, 다 읽으면 커서를 남기지 않는다", async () => {
+    const { context, tracker } = setupTickets();
+    for (let i = 0; i < PAGE_SIZE + 1; i += 1)
+      addChild(tracker, `DOC-${1000 + i}`, "completed", longAgo);
+
+    const first = await loadFinishedTickets(context, { ws: undefined, cursors: null });
+    expect(first.tickets).toHaveLength(PAGE_SIZE);
+    expect(first.errors).toEqual([{ trackerProject: "Broken", reason: "unauthorized" }]);
+    expect(first.next.toSorted((a, b) => a.projectId.localeCompare(b.projectId))).toEqual([
+      { connection, projectId: "tp-broken", after: null },
+      { connection, projectId: docsProject, after: String(PAGE_SIZE) },
+    ]);
+
+    const second = await loadFinishedTickets(context, {
+      ws: undefined,
+      cursors: first.next.filter((cursor) => cursor.projectId === docsProject),
+    });
+    expect(second.tickets).toHaveLength(1);
+    expect(second.next).toEqual([]);
   });
 });
 

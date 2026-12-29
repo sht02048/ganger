@@ -349,6 +349,7 @@ export {
   IssueList,
   IssueListFrame,
   IssueListHead,
+  IssueListSkeleton,
   IssueRow,
   type IconToggleItem,
   type IssueListMove,

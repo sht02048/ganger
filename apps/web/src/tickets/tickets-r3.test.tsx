@@ -4,6 +4,7 @@ import { loadTicketsPage } from "@ganger/app/tickets/load";
 import type { TicketView, TicketsPage } from "@ganger/app/tickets/model";
 import { ticketsMessages } from "./messages";
 import { now, setupTickets } from "./test-fixtures";
+import { WithRunHistories } from "./test-query";
 import { TicketsScreen } from "./tickets-screen";
 
 const messages = ticketsMessages.tickets;
@@ -11,25 +12,27 @@ const noop = () => {};
 
 function render(page: TicketsPage, selectedId: string) {
   return renderWithMessages(
-    <TicketsScreen
-      page={page}
-      filter="all"
-      view="grouped"
-      selectedId={selectedId}
-      query=""
-      onQueryChange={noop}
-      onFilterChange={noop}
-      onSelect={noop}
-      onOpenRun={noop}
-      onOpenRuns={noop}
-      onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
-      onAssignMany={() => Promise.resolve({ results: [] })}
-      onAssigned={noop}
-      onShowInProgress={noop}
-      onClearSelection={noop}
-      onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
-      onReread={() => Promise.resolve()}
-    />,
+    <WithRunHistories page={page}>
+      <TicketsScreen
+        page={page}
+        filter="all"
+        view="grouped"
+        selectedId={selectedId}
+        query=""
+        onQueryChange={noop}
+        onFilterChange={noop}
+        onSelect={noop}
+        onOpenRun={noop}
+        onOpenRuns={noop}
+        onAssign={() => Promise.resolve({ ok: false, reason: "active-run" })}
+        onAssignMany={() => Promise.resolve({ results: [] })}
+        onAssigned={noop}
+        onShowInProgress={noop}
+        onClearSelection={noop}
+        onReadBlockers={() => Promise.resolve({ ok: true, blockers: [] })}
+        onReread={() => Promise.resolve()}
+      />
+    </WithRunHistories>,
     ticketsMessages,
   );
 }

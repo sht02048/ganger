@@ -21,6 +21,7 @@ import {
   IssueList,
   IssueListFrame,
   IssueListHead,
+  IssueListSkeleton,
   IssueRow,
   IssueStateIcon,
   MascotMessage,
@@ -46,11 +47,13 @@ import {
   useIssueGroupMotion,
 } from "@ganger/ui";
 import { size, space } from "@ganger/ui/tokens.stylex";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import type { IssueGroupPhase, IssueListMove, PillStatus } from "@ganger/ui";
 import { useTranslations } from "use-intl";
 import { useTime } from "../format/time";
+import { useAgoMs } from "../format/use-ago-ms";
 import { currentPrState } from "@ganger/app/runs/model";
 import { workspacePickerHeader } from "../shell/workspace-picker";
 import type { WorkspacePick } from "../shell/workspace-picker";
@@ -73,10 +76,11 @@ import type {
   TicketRunPullRequest,
   TicketView,
   TicketsPage,
+  TrackerLoadError,
 } from "@ganger/app/tickets/model";
 import { allBlockersOf } from "@ganger/app/runs/model";
 import type { BlockerReason } from "@ganger/app/runs/model";
-import { isBlockerFinished } from "@ganger/core";
+import { RECENT_FINISHED_DAYS, isBlockerFinished } from "@ganger/core";
 import { blockerChipState } from "@ganger/core/blockers";
 import { useAgentName, useQueuedReasonText } from "../labels";
 import { useRowWindow } from "./row-window";
@@ -99,11 +103,39 @@ import {
   withClosingGroupsOpen,
 } from "./ticket-rows";
 import type { TicketListBlock, TicketListRow } from "./ticket-rows";
+import { ticketRunHistoryQuery } from "./tickets-query";
 
 export type OpenRun = (runId: string, place?: "answer") => void;
 
+export interface OlderTickets {
+  readCount: number | null;
+  more: boolean;
+  reading: boolean;
+  failed: boolean;
+  errors: ReadonlyArray<TrackerLoadError>;
+  onMore: () => void;
+}
+
+export interface TrackerListRead {
+  loaded: boolean;
+  fetching: boolean;
+  readAt: string | null;
+  refreshing: boolean;
+}
+
+const TRACKER_LIST_READ: TrackerListRead = {
+  loaded: true,
+  fetching: false,
+  readAt: null,
+  refreshing: false,
+};
+
+const SKELETON_ROWS = 8;
+
 export interface TicketsScreenProps {
   page: TicketsPage;
+  older?: OlderTickets;
+  trackerRead?: TrackerListRead;
   allView?: WorkspacePick;
   filter: TicketFilter;
   view?: TicketListView;
@@ -137,7 +169,8 @@ export function TicketsScreen(props: TicketsScreenProps) {
 
 function TicketsOne({ workspaceId, ...props }: TicketsScreenProps & { workspaceId: string }) {
   const t = useTranslations("tickets");
-  const reread = useReread(props.onReread, props.page, workspaceId);
+  const readAt = props.trackerRead?.readAt ?? null;
+  const reread = useReread(props.onReread, props.page, readAt, workspaceId);
   return (
     <ScreenLayout
       header={
@@ -147,14 +180,32 @@ function TicketsOne({ workspaceId, ...props }: TicketsScreenProps & { workspaceI
           {...(props.page.trackerProjectCount === 0
             ? {}
             : {
-                actions: <RereadButton result={reread.result} onStart={reread.start} />,
+                actions: (
+                  <>
+                    <TrackerReadLine read={props.trackerRead ?? TRACKER_LIST_READ} />
+                    <RereadButton result={reread.result} onStart={reread.start} />
+                  </>
+                ),
               })}
         />
       }
     >
-      <TicketsList key={workspaceId} {...props} reread={reread} />
+      <TicketsList key={workspaceId} {...props} workspaceId={workspaceId} reread={reread} />
     </ScreenLayout>
   );
+}
+
+function TrackerReadLine({ read }: { read: TrackerListRead }) {
+  const t = useTranslations("tickets.trackerRead");
+  const time = useTime();
+  const pastReadAt = read.loaded && read.refreshing ? read.readAt : null;
+  const agoMs = useAgoMs(pastReadAt);
+  if (pastReadAt !== null) {
+    return agoMs === null ? null : (
+      <Text variant="meta">{t("refreshing", { ago: time.ago(pastReadAt, agoMs) })}</Text>
+    );
+  }
+  return read.loaded && !read.fetching ? null : <Text variant="meta">{t("reading")}</Text>;
 }
 
 function Notice({ body }: { body: ReactNode }) {
@@ -175,11 +226,20 @@ type RereadResult = "idle" | "reading" | "checking" | "failed" | "partial";
 
 type Reread = ReturnType<typeof useReread>;
 
-function useReread(onReread: () => Promise<void>, page: TicketsPage, workspaceId: string) {
+function useReread(
+  onReread: () => Promise<void>,
+  page: TicketsPage,
+  readAt: string | null,
+  workspaceId: string,
+) {
   const t = useTranslations("tickets.reread");
   const [result, setResult] = useState<RereadResult>("idle");
   const failedProjects = page.errors.length;
-  const [failedOn, setFailedOn] = useState<TicketsPage | null>(null);
+  const [failedOn, setFailedOn] = useState<{ readAt: string | null } | null>(null);
+  const latestReadAt = useRef(readAt);
+  useLayoutEffect(() => {
+    latestReadAt.current = readAt;
+  }, [readAt]);
   const [rereads, setRereads] = useState(0);
   const [rereadIn, setRereadIn] = useState(workspaceId);
   if (rereadIn !== workspaceId) {
@@ -187,7 +247,7 @@ function useReread(onReread: () => Promise<void>, page: TicketsPage, workspaceId
     setResult("idle");
     setFailedOn(null);
   }
-  if (result === "failed" && failedOn !== null && failedOn !== page) {
+  if (result === "failed" && failedOn !== null && failedOn.readAt !== readAt) {
     setResult("idle");
     setFailedOn(null);
   }
@@ -208,7 +268,7 @@ function useReread(onReread: () => Promise<void>, page: TicketsPage, workspaceId
         setResult("checking");
       },
       () => {
-        setFailedOn(page);
+        setFailedOn({ readAt: latestReadAt.current });
         setResult("failed");
       },
     );
@@ -246,8 +306,40 @@ function RereadButton({ result, onStart }: { result: RereadResult; onStart: () =
   );
 }
 
+function OlderTicketsFooter({ older }: { older: OlderTickets }) {
+  const t = useTranslations("tickets");
+  return (
+    <div {...stylex.props(styles.older)}>
+      <div role="status" {...stylex.props(styles.olderStatus)}>
+        {older.readCount === null ? null : (
+          <Text variant="meta">{t("older.read", { count: older.readCount })}</Text>
+        )}
+        {older.failed ? (
+          <Text variant="meta" tone="problem">
+            {t("older.failed")}
+          </Text>
+        ) : (
+          older.errors.map((error) => (
+            <Text key={error.trackerProject} variant="meta" tone="problem">
+              {t(`loadError.${error.reason}`, { project: error.trackerProject })}
+            </Text>
+          ))
+        )}
+      </div>
+      {older.more ? (
+        <Button busy={{ active: older.reading, label: t("reread.reading") }} onClick={older.onMore}>
+          {t("older.more")}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 function TicketsList({
+  workspaceId,
   page,
+  older,
+  trackerRead = TRACKER_LIST_READ,
   reread,
   filter,
   view = "grouped",
@@ -265,8 +357,9 @@ function TicketsList({
   query: initialQuery = "",
   onQueryChange,
   onReadBlockers,
-}: TicketsScreenProps & { reread: Reread }) {
+}: TicketsScreenProps & { workspaceId: string; reread: Reread }) {
   const t = useTranslations("tickets");
+  const waitingForTracker = !trackerRead.loaded && page.trackerProjectCount > 0;
   const [bulkTarget, setBulkTarget] = useState<{ group: TicketGroup; opening: number } | null>(
     null,
   );
@@ -323,7 +416,10 @@ function TicketsList({
     () => withClosingGroupsOpen(expansion, groupMotion.phases),
     [expansion, groupMotion.phases],
   );
-  const grouping = useMemo(() => groupTickets(page.tickets), [page.tickets]);
+  const grouping = useMemo(
+    () => groupTickets(page.tickets, page.childProgress),
+    [page.tickets, page.childProgress],
+  );
   const issueGroups = useMemo(
     () => issueGroupsById(page.tickets, grouping),
     [page.tickets, grouping],
@@ -559,6 +655,11 @@ function TicketsList({
                   ))}
                 </div>
               )}
+              {filter === "done" && older?.readCount === null && older.more ? (
+                <Text variant="meta" as="p">
+                  {t("older.range", { days: RECENT_FINISHED_DAYS })}
+                </Text>
+              ) : null}
               <div data-tickets-toolbar="" {...stylex.props(styles.toolbar)}>
                 <SegmentedTabs<TicketFilter>
                   value={filter}
@@ -567,7 +668,7 @@ function TicketsList({
                   items={TICKET_FILTERS.map((key) => ({
                     value: key,
                     label: t(`filter.${key}`),
-                    count: counts[key],
+                    ...(waitingForTracker ? {} : { count: counts[key] }),
                   }))}
                 />
                 <div data-tickets-toolbar-end="" {...stylex.props(styles.toolbarEnd)}>
@@ -596,7 +697,7 @@ function TicketsList({
                 </div>
               </div>
             </div>
-            <div {...stylex.props(styles.tableFrame)}>
+            <div aria-busy={waitingForTracker} {...stylex.props(styles.tableFrame)}>
               <IssueListFrame>
                 <IssueListHead
                   keyLabel={t("columns.key")}
@@ -610,7 +711,9 @@ function TicketsList({
                   {...stylex.props(styles.scroll, moreBelow && styles.fadeBottom)}
                 >
                   <div ref={listRef}>
-                    {rows.length === 0 ? (
+                    {waitingForTracker ? (
+                      <IssueListSkeleton rows={SKELETON_ROWS} indented={view === "grouped"} />
+                    ) : rows.length === 0 ? (
                       <TableEmpty>
                         {page.tickets.length === 0 && page.errors.length === 0 ? (
                           <MascotMessage mood="resting" size="small">
@@ -619,6 +722,7 @@ function TicketsList({
                         ) : searchedOut ? (
                           <span {...stylex.props(styles.emptySearch)}>
                             <span>{empty}</span>
+                            {older?.more === true ? <span>{t("older.searchHint")}</span> : null}
                             <Button onClick={() => setQuery("")}>{t("search.clear")}</Button>
                           </span>
                         ) : (
@@ -631,6 +735,11 @@ function TicketsList({
                       </IssueList>
                     )}
                   </div>
+                  {filter === "done" &&
+                  older !== undefined &&
+                  (older.more || older.readCount !== null) ? (
+                    <OlderTicketsFooter older={older} />
+                  ) : null}
                 </div>
               </IssueListFrame>
             </div>
@@ -641,6 +750,7 @@ function TicketsList({
             <section aria-label={t("panel.label")}>
               <ParentIssuePanel
                 key={selectedGroup.id}
+                workspaceId={workspaceId}
                 group={selectedGroup}
                 titleRef={parentTitleRef}
                 onBulkAssign={openBulkAssign}
@@ -666,6 +776,7 @@ function TicketsList({
             <section aria-label={t("panel.label")}>
               <TicketPanel
                 key={selectedTicket.id}
+                workspaceId={workspaceId}
                 ticket={selectedTicket}
                 page={page}
                 onOpenRun={onOpenRun}
@@ -1116,6 +1227,7 @@ function TicketRowActionButton({
 }
 
 function ParentIssuePanel({
+  workspaceId,
   group,
   titleRef,
   onBulkAssign,
@@ -1125,6 +1237,7 @@ function ParentIssuePanel({
   focusTitle,
   onFocusedTitle,
 }: {
+  workspaceId: string;
   group: TicketGroup;
   titleRef: RefObject<HTMLHeadingElement | null>;
   onBulkAssign: (group: TicketGroup, opener: HTMLElement) => void;
@@ -1229,7 +1342,12 @@ function ParentIssuePanel({
               </DefinitionItem>
             </DefinitionList>
           </PanelSection>
-          <TicketRuns ticket={rootTicket} onOpenRun={onOpenRun} onOpenRuns={onOpenRuns} />
+          <TicketRuns
+            workspaceId={workspaceId}
+            ticket={rootTicket}
+            onOpenRun={onOpenRun}
+            onOpenRuns={onOpenRuns}
+          />
         </>
       )}
     </DetailPanel>
@@ -1508,21 +1626,58 @@ export function TicketRelations({
 export const VISIBLE_RUN_ROWS = 5;
 
 function TicketRuns({
+  workspaceId,
   ticket,
   onOpenRun,
   onOpenRuns,
 }: {
+  workspaceId: string;
   ticket: TicketView;
   onOpenRun: OpenRun;
   onOpenRuns: (ticket: TicketView) => void;
 }) {
   const t = useTranslations("tickets.panel");
   const statusName = useStatusName();
-  if (ticket.runs.length === 0) return null;
+  const {
+    data: runs,
+    errorUpdateCount,
+    isFetching,
+    refetch,
+  } = useQuery({ ...ticketRunHistoryQuery(workspaceId, ticket), enabled: ticket.runCount > 0 });
+  if (ticket.runCount === 0) return null;
+  const readFailedBefore = errorUpdateCount > 0;
+  const showsFailure = readFailedBefore && !isFetching;
+  if (runs === undefined)
+    return (
+      <PanelSection
+        title={t("runs")}
+        titleRole="subheading"
+        count={ticket.runCount}
+        {...(readFailedBefore
+          ? {
+              meta: (
+                <Button
+                  compact
+                  busy={{ active: isFetching, label: t("runsRereading") }}
+                  onClick={() => void refetch()}
+                >
+                  {t("runsReread")}
+                </Button>
+              ),
+            }
+          : {})}
+      >
+        <div role="status">
+          <Text variant="meta" {...(showsFailure ? { tone: "problem" as const } : {})}>
+            {showsFailure ? t("runsFailed") : t("runsReading")}
+          </Text>
+        </div>
+      </PanelSection>
+    );
   return (
-    <PanelSection title={t("runs")} titleRole="subheading" count={ticket.runs.length}>
+    <PanelSection title={t("runs")} titleRole="subheading" count={runs.length}>
       <PanelList>
-        {ticket.runs.slice(0, VISIBLE_RUN_ROWS).map((run) => {
+        {runs.slice(0, VISIBLE_RUN_ROWS).map((run) => {
           const status = runDisplayStatus(run);
           return (
             <PanelListRow
@@ -1535,7 +1690,7 @@ function TicketRuns({
           );
         })}
       </PanelList>
-      {ticket.runs.length <= VISIBLE_RUN_ROWS ? null : (
+      {runs.length <= VISIBLE_RUN_ROWS ? null : (
         <div>
           <Button variant="ghost" compact onClick={() => onOpenRuns(ticket)}>
             {t("runsAll")}
@@ -1642,6 +1797,7 @@ function useNextSentence(ticket: TicketView, read: BlockerRead): string {
 }
 
 function TicketPanel({
+  workspaceId,
   ticket,
   page,
   onOpenRun,
@@ -1657,6 +1813,7 @@ function TicketPanel({
   onFocusedOpenRun,
   onShowInProgress,
 }: {
+  workspaceId: string;
   ticket: TicketView;
   page: TicketsPage;
   onOpenRun: OpenRun;
@@ -1796,7 +1953,12 @@ function TicketPanel({
         onRead={start}
         onSelectTicket={onSelectTicket}
       />
-      <TicketRuns ticket={ticket} onOpenRun={onOpenRun} onOpenRuns={onOpenRuns} />
+      <TicketRuns
+        workspaceId={workspaceId}
+        ticket={ticket}
+        onOpenRun={onOpenRun}
+        onOpenRuns={onOpenRuns}
+      />
       <AssignmentSetup ticket={ticket} />
     </DetailPanel>
   );
@@ -1871,6 +2033,19 @@ const styles = stylex.create({
   },
   toolbarTools: { display: "flex", alignItems: "center", gap: space.s2, minWidth: 0 },
   search: { flexShrink: 1, width: size.searchMinWidth, minWidth: size.searchFloorWidth },
+  olderStatus: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: space.s1,
+  },
+  older: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: space.s2,
+    paddingBlock: space.s4,
+  },
   emptySearch: {
     display: "inline-flex",
     flexDirection: "column",

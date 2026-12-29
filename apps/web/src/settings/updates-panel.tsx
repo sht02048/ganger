@@ -12,11 +12,12 @@ import {
 import { space } from "@ganger/ui/tokens.stylex";
 import { serverVersionDiffers } from "@ganger/app/updates/view";
 import type { UpdateAction, UpdateView } from "@ganger/app/updates/view";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "use-intl";
 import { LabeledTime } from "../format/labeled-time";
 import { particlesOf } from "../format/particles";
 import { useTime } from "../format/time";
+import { useAgoMs } from "../format/use-ago-ms";
 import { PRODUCT_VERSION } from "../identity/identity";
 import { useDesktopUpdates } from "../shell/desktop-updates";
 import { SaveStatusText } from "./save-status-text";
@@ -134,23 +135,6 @@ function VersionLine({ view }: { view: UpdateView }) {
   if (view.server.version === null) return t("appOnly", { app: view.appVersion });
   if (!serverVersionDiffers(view)) return t("same", { version: view.appVersion });
   return t("differs", { app: view.appVersion, server: view.server.version });
-}
-
-const AGO_REFRESH_MS = 60_000;
-
-export function useAgoMs(at: string | null): number | null {
-  const [agoMs, setAgoMs] = useState<number | null>(null);
-  useEffect(() => {
-    if (at === null) {
-      setAgoMs(null);
-      return undefined;
-    }
-    const measure = () => setAgoMs(Math.max(0, Date.now() - new Date(at).getTime()));
-    measure();
-    const timer = setInterval(measure, AGO_REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [at]);
-  return agoMs;
 }
 
 function CheckLine({ view }: { view: UpdateView }) {

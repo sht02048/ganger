@@ -11,10 +11,10 @@ import type { McpLaunch } from "@ganger/app/settings/mcp-launch";
 import type { RunnerSettingsView } from "@ganger/app/settings/model";
 import { loadStatsPage } from "@ganger/app/stats/load";
 import { DEFAULT_STATS_PERIOD_DAYS, statsPeriodDaysSchema } from "@ganger/app/stats/model";
-import { loadTicketsPage } from "@ganger/app/tickets/load";
+import { loadTicketsWithRuns } from "@ganger/app/tickets/load";
 import { TICKET_FILTERS, matchesRunFilter } from "@ganger/app/tickets/model";
 import type { AdapterRegistry } from "@ganger/core";
-import { toRunId, toTicketKey } from "@ganger/core";
+import { RECENT_FINISHED_DAYS, toRunId, toTicketKey } from "@ganger/core";
 import { listRunners, runTimeline, ticketTimeline } from "@ganger/db";
 import type { RunTimeline } from "@ganger/db";
 import { CONTEXT_KEYS, logDir, readServerLogs, redactStoredLine, scrubText } from "@ganger/log";
@@ -204,7 +204,7 @@ export function createMcpServer(context: McpContext): GangerMcp {
     "list_tickets",
     {
       title: "List tickets",
-      description: `Tickets of the workspace's tracker projects, read from the tracker, with their runs, their parent issue ("parentIssue", null when there is none), and whether they can be assigned.`,
+      description: `Tickets of the workspace's tracker projects, read from the tracker, with their runs, their parent issue ("parentIssue", null when there is none), and whether they can be assigned. "scope" names the range read: every ticket that is not completed or canceled in the tracker, plus those updated in the last ${RECENT_FINISHED_DAYS} days. A ticket that finished earlier is not listed, but assign_ticket still accepts its key.`,
       inputSchema: {
         workspace: workspaceArg,
         filter: z.enum(TICKET_FILTERS).optional().describe("Defaults to all."),
@@ -214,18 +214,22 @@ export function createMcpServer(context: McpContext): GangerMcp {
     },
     ({ workspace, filter, limit }) =>
       inWorkspace(context, workspace, async (picked) => {
-        const page = await loadTicketsPage(context, picked.id, context.now());
+        const { page, runsByTicket } = await loadTicketsWithRuns(context, picked.id, context.now());
         const tickets = page.tickets.filter((ticket) => matchesRunFilter(ticket, filter ?? "all"));
         return result(context, {
           workspace: picked,
+          scope: `open-or-recent-${RECENT_FINISHED_DAYS}d`,
           total: tickets.length,
-          tickets: tickets.slice(0, limit ?? 100).map(({ ancestors, ...ticket }) => ({
-            ...ticket,
-            parentIssue:
-              ancestors[0] === undefined
-                ? null
-                : { key: ancestors[0].key, title: ancestors[0].title },
-          })),
+          tickets: tickets
+            .slice(0, limit ?? 100)
+            .map(({ ancestors, lastRun: _lastRun, runCount: _runCount, ...ticket }) => ({
+              ...ticket,
+              runs: runsByTicket.get(ticket.id) ?? [],
+              parentIssue:
+                ancestors[0] === undefined
+                  ? null
+                  : { key: ancestors[0].key, title: ancestors[0].title },
+            })),
           trackerErrors: page.errors,
           truncated: page.truncated,
         });

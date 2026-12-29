@@ -2,11 +2,12 @@ import { AdapterRegistry } from "@ganger/core";
 import type {
   Page,
   Paged,
+  ProjectTicketsScope,
   TrackerLabel,
+  TrackerListedTicket,
   TrackerProject,
   TrackerProjectId,
   TrackerState,
-  TrackerTicket,
 } from "@ganger/core";
 import { FakeTracker } from "@ganger/core/testing";
 import { SecretBox, parseBootConfig } from "@ganger/db";
@@ -31,10 +32,11 @@ const slow = () =>
 class SlowTracker extends FakeTracker {
   override async listProjectTickets(
     projectId: TrackerProjectId,
+    scope: ProjectTicketsScope,
     page?: Page,
-  ): Promise<Paged<TrackerTicket>> {
+  ): Promise<Paged<TrackerListedTicket>> {
     await slow();
-    return super.listProjectTickets(projectId, page);
+    return super.listProjectTickets(projectId, scope, page);
   }
 
   override async listProjects(): Promise<ReadonlyArray<TrackerProject>> {

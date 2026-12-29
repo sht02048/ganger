@@ -174,6 +174,34 @@ export function IssueListHead({
   );
 }
 
+const SKELETON_TITLE_WIDTHS = ["62%", "48%", "70%", "40%", "56%"] as const;
+
+export function IssueListSkeleton({ rows, indented }: { rows: number; indented: boolean }) {
+  return (
+    <div aria-hidden="true" data-issue-list-skeleton="" {...stylex.props(styles.list)}>
+      {Array.from({ length: rows }, (_, index) => (
+        <div key={index} data-issue-skeleton-row="" {...stylex.props(styles.rowSlot)}>
+          <div
+            {...stylex.props(
+              styles.grid,
+              indented ? styles.gridIndented : styles.gridFlat,
+              styles.skeletonRow,
+            )}
+          >
+            <span {...stylex.props(styles.skeletonBar, styles.skeletonIcon)} />
+            <span {...stylex.props(styles.skeletonBar, styles.skeletonKey)} />
+            <span
+              {...stylex.props(styles.skeletonBar)}
+              style={{ width: SKELETON_TITLE_WIDTHS[index % SKELETON_TITLE_WIDTHS.length] }}
+            />
+            <span {...stylex.props(styles.skeletonBar, styles.skeletonRun)} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export type IssueRowIndent = "none" | "top" | "child";
 export type IssueRowSurface = "none" | "first" | "middle" | "last" | "only";
 
@@ -563,6 +591,22 @@ const styles = stylex.create({
     transitionProperty: "background-color",
     transitionDuration: motion.durationFast,
     transitionTimingFunction: motion.easeOut,
+  },
+  skeletonRow: { height: size.rowMinHeight },
+  skeletonBar: {
+    height: space.s3,
+    borderRadius: radius.control,
+    backgroundColor: colors.skeleton,
+  },
+  skeletonIcon: {
+    width: size.issueStateIcon,
+    height: size.issueStateIcon,
+    borderRadius: radius.full,
+  },
+  skeletonKey: { width: "60%" },
+  skeletonRun: {
+    width: "60%",
+    display: { default: "block", [breakpoints.issueRowFolded]: "none" },
   },
   rowInCard: { backgroundColor: { default: "transparent", ":hover": colors.bgCardHover } },
   rowSelected: {

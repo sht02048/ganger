@@ -37,7 +37,8 @@ function child(key: string, overrides: Partial<TicketView> = {}): TicketView {
     blockerWait: null,
     waitingTickets: [],
     labels: [],
-    runs: [],
+    lastRun: null,
+    runCount: 0,
     mapping: defaults,
     assignability: { kind: "ready", defaults },
     ...overrides,
@@ -89,8 +90,8 @@ describe("하위 티켓 처음 선택(0172)", () => {
   it("할당 전은 체크하고, 지난 런 Failed·Canceled는 고를 수 있지만 체크하지 않는다", () => {
     const [ready, failed, canceled] = bulkChoices([
       child("ACME-1"),
-      child("ACME-2", { runs: [ended("failed")] }),
-      child("ACME-3", { runs: [ended("canceled")] }),
+      child("ACME-2", { lastRun: ended("failed"), runCount: 1 }),
+      child("ACME-3", { lastRun: ended("canceled"), runCount: 1 }),
     ]);
     expect(ready).toMatchObject({ kind: "ready", selectable: true, initiallySelected: true });
     expect(failed).toMatchObject({ kind: "failed", selectable: true, initiallySelected: false });
@@ -151,7 +152,11 @@ describe("하위 티켓 처음 선택(0172)", () => {
 
   it("끝나지 않은 런이 있는 티켓과 하위가 있는 상위 이슈는 목록에서 뺀다", () => {
     const choices = bulkChoices([
-      child("ACME-1", { runs: [queued], assignability: { kind: "active-run", runId: "r" } }),
+      child("ACME-1", {
+        lastRun: queued,
+        runCount: 1,
+        assignability: { kind: "active-run", runId: "r" },
+      }),
       child("ACME-2", { isParentIssue: true }),
       child("ACME-3"),
     ]);
@@ -163,7 +168,7 @@ describe("하위 티켓 처음 선택(0172)", () => {
       child("ACME-1", { trackerState: { name: "Done", category: "completed" } }),
       child("ACME-2", { trackerState: { name: "Canceled", category: "canceled" } }),
       child("ACME-3", { mapping: null, assignability: { kind: "no-mapping" } }),
-      child("ACME-4", { runs: [ended("succeeded")] }),
+      child("ACME-4", { lastRun: ended("succeeded"), runCount: 1 }),
     ]);
     expect(choices.map((choice) => choice.kind)).toEqual([
       "done",
@@ -177,11 +182,11 @@ describe("하위 티켓 처음 선택(0172)", () => {
   it("N은 고를 수 있는 하위 티켓만 세고, 선행 티켓은 고를 수 있는 티켓을 모두 읽는다(0176)", () => {
     const children = [
       child("ACME-1"),
-      child("ACME-2", { runs: [ended("failed")] }),
+      child("ACME-2", { lastRun: ended("failed"), runCount: 1 }),
       child("ACME-3", { trackerState: { name: "Done", category: "completed" } }),
       child("ACME-4", { mapping: null, assignability: { kind: "no-mapping" } }),
-      child("ACME-5", { runs: [ended("canceled")] }),
-      child("ACME-6", { runs: [ended("succeeded")] }),
+      child("ACME-5", { lastRun: ended("canceled"), runCount: 1 }),
+      child("ACME-6", { lastRun: ended("succeeded"), runCount: 1 }),
     ];
     expect(assignableChildCount(children)).toBe(3);
     expect(blockerReadTargets(children).map((ticket) => ticket.key)).toEqual([
@@ -206,8 +211,8 @@ describe("하위 티켓 처음 선택(0172)", () => {
   });
 
   it("지난 런이 Failed·Canceled여도 선행 안내를 달고 처음에 체크하지 않는다(0176)", () => {
-    const failed = child("ACME-1", { runs: [ended("failed")] });
-    const canceled = child("ACME-2", { runs: [ended("canceled")] });
+    const failed = child("ACME-1", { lastRun: ended("failed"), runCount: 1 });
+    const canceled = child("ACME-2", { lastRun: ended("canceled"), runCount: 1 });
     const choices = bulkChoices(
       [failed, canceled],
       new Map<string, BlockerHint>([
@@ -228,7 +233,7 @@ describe("하위 티켓 처음 선택(0172)", () => {
   });
 
   it("고를 수 없는 줄에는 선행 안내를 달지 않는다(0176)", () => {
-    const ticket = child("ACME-1", { runs: [ended("succeeded")] });
+    const ticket = child("ACME-1", { lastRun: ended("succeeded"), runCount: 1 });
     const [choice] = bulkChoices(
       [ticket],
       new Map([[ticket.id, { state: "waiting", key: "ACME-9", rest: 0 }]]),

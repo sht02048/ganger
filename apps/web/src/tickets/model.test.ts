@@ -23,7 +23,8 @@ function ticket(key: string, title: string, runs: TicketRun[]): TicketView {
     blockerWait: null,
     waitingTickets: [],
     labels: [],
-    runs,
+    lastRun: runs[0] ?? null,
+    runCount: runs.length,
     mapping: null,
     assignability: { kind: "no-mapping" },
   };

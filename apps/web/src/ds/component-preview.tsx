@@ -29,6 +29,7 @@ import {
   IssueList,
   IssueListFrame,
   IssueListHead,
+  IssueListSkeleton,
   IssueRow,
   IssueStateIcon,
   Menu,
@@ -1032,6 +1033,7 @@ function IssueListPreview() {
           ) : null}
           <IssueGroupLabel rowKey="loose" name={t("noParent")} count={1} />
         </IssueList>
+        <IssueListSkeleton rows={2} indented={indented} />
       </IssueListFrame>
     </>
   );

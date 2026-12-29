@@ -6,6 +6,7 @@ import {
   remainingCapacity,
   summarizeRunOutcome,
   toTicketKey,
+  toTrackerConnectionId,
   usageLimitsAt,
 } from "@ganger/core";
 import type {
@@ -15,7 +16,7 @@ import type {
   SummaryOutcome,
   Tracker,
   TrackerConnectionId,
-  TrackerTicket,
+  TrackerListedTicket,
 } from "@ganger/core";
 import {
   getAutoAssignLabel,
@@ -46,11 +47,20 @@ import { remoteErrorOf } from "../settings/load.js";
 import type { Remote } from "../settings/model.js";
 import { resolveWorkspace } from "../shell/model.js";
 import type { WorkspaceChoice } from "../shell/model.js";
-import type { TrackerReads } from "../tracker-reads.js";
-import { mergeTicketsPage, ticketId } from "./merge.js";
 import type {
+  ProjectTickets,
+  TrackerRead,
+  TrackerReadOptions,
+  TrackerReads,
+} from "../tracker-reads.js";
+import { progressOf } from "./groups.js";
+import { NO_TRACKER_TICKETS, mergeTicketsPage, ticketId } from "./merge.js";
+import type {
+  FinishedTicketsCursor,
+  FinishedTicketsData,
   TicketBlockersResult,
   TicketMappingFacts,
+  TicketProgress,
   TicketProjectFacts,
   TicketRun,
   TicketRunFacts,
@@ -60,6 +70,7 @@ import type {
   TrackerLabel,
   TrackerLoadError,
   TrackerProjectLabels,
+  TrackerTicketByKey,
   TrackerTicketView,
   TrackerTicketsData,
   TrackerTruncation,
@@ -84,6 +95,106 @@ export async function loadTicketsPage(
   const runs = loadTicketRuns(context.db, ws, now);
   const tracker = await loadTrackerTickets(context, ws);
   return mergeTicketsPage(runs, tracker);
+}
+
+export async function loadTicketsWithRuns(
+  context: TicketsContext,
+  ws: string | undefined,
+  now: Date,
+): Promise<{ page: TicketsPage; runsByTicket: ReadonlyMap<string, TicketRun[]> }> {
+  const runsByTicket = loadAllTicketRunHistories(context.db, ws, now);
+  const page = await loadTicketsPage(context, ws, now);
+  return { page, runsByTicket };
+}
+
+export async function loadTicketByKey(
+  context: TicketsContext,
+  ws: string | undefined,
+  key: string,
+  now: Date,
+): Promise<TicketsPage> {
+  const runs = loadTicketRuns(context.db, ws, now);
+  const { tickets, errors } = await loadTrackerTicketByKey(context, ws, key);
+  return mergeTicketsPage(runs, { ...NO_TRACKER_TICKETS, tickets, errors });
+}
+
+export async function loadTrackerTicketByKey(
+  context: TicketsContext,
+  ws: string | undefined,
+  key: string,
+): Promise<TrackerTicketByKey> {
+  const { db } = context;
+  const workspace = workspaceOf(db, ws);
+  const projects =
+    workspace.kind === "one"
+      ? listWorkspaceTrackerProjects(db, toWorkspaceId(workspace.workspace.id))
+      : [];
+  const errors: TrackerLoadError[] = [];
+  const found = await Promise.all(
+    [...Map.groupBy(projects, (project) => project.connection)].map(
+      async ([connection, connected]) => {
+        const fail = (reason: TrackerLoadError["reason"]) => {
+          errors.push(...connected.map(({ name }) => ({ trackerProject: name, reason })));
+          return [];
+        };
+        const stored = getTrackerConnection(db, context.secretBox, connection);
+        if (stored === null) return fail("unknown-connection");
+        try {
+          const ticket = await createTracker(context, stored).getTicket(toTicketKey(key));
+          const project = connected.find(({ projectId }) => projectId === ticket?.project?.id);
+          return ticket === null || project === undefined
+            ? []
+            : [trackerTicketView(project, ticket)];
+        } catch (error) {
+          return fail(loadErrorReason(error));
+        }
+      },
+    ),
+  );
+  return { tickets: found.flat(), errors };
+}
+
+export async function loadFinishedTickets(
+  context: TicketsContext,
+  input: { ws: string | undefined; cursors: ReadonlyArray<FinishedTicketsCursor> | null },
+): Promise<FinishedTicketsData> {
+  const { db } = context;
+  const workspace = workspaceOf(db, input.ws);
+  const projects =
+    workspace.kind === "one"
+      ? listWorkspaceTrackerProjects(db, toWorkspaceId(workspace.workspace.id))
+      : [];
+  const errors: TrackerLoadError[] = [];
+  const next: FinishedTicketsCursor[] = [];
+  const read = await Promise.all(
+    projects.map(async (project) => {
+      const { connection, projectId } = project;
+      const cursor =
+        input.cursors === null
+          ? { connection, projectId, after: null }
+          : input.cursors.find((c) => c.connection === connection && c.projectId === projectId);
+      if (cursor === undefined) return [];
+      const fail = (reason: TrackerLoadError["reason"]) => {
+        errors.push({ trackerProject: project.name, reason });
+        next.push(cursor);
+        return [];
+      };
+      const stored = getTrackerConnection(db, context.secretBox, connection);
+      if (stored === null) return fail("unknown-connection");
+      try {
+        const page = await createTracker(context, stored).listProjectTickets(
+          projectId,
+          "finished-before",
+          { first: PAGE_SIZE, ...(cursor.after === null ? {} : { after: cursor.after }) },
+        );
+        if (page.nextCursor !== null) next.push({ connection, projectId, after: page.nextCursor });
+        return page.items.map((ticket) => ({ project, ticket }));
+      } catch (error) {
+        return fail(loadErrorReason(error));
+      }
+    }),
+  );
+  return { ...ticketViews(read.flat()), errors, next };
 }
 
 function workspaceOf(db: Database, ws: string | undefined): WorkspaceChoice {
@@ -116,7 +227,7 @@ export function loadTicketRuns(db: Database, ws: string | undefined, now: Date):
     return { ...base, projects: [], repoNames: {}, runsByTicket: {}, waitingByBlocker: {} };
 
   const workspaceId = toWorkspaceId(workspace.workspace.id);
-  const runnerNames = new Map(storedRunners.map((runner) => [runner.id, runner.name]));
+  const runnerNames = runnerNamesOf(storedRunners);
   const repoNames = Object.fromEntries(
     storedRunners.flatMap((runner) => runner.projects.map((p) => [p.id, p.displayName] as const)),
   );
@@ -149,6 +260,47 @@ export function loadTicketRuns(db: Database, ws: string | undefined, now: Date):
   return { ...base, projects, repoNames, runsByTicket, waitingByBlocker };
 }
 
+export function loadTicketRunHistory(
+  db: Database,
+  input: { ws: string | undefined; connection: string; key: string },
+  now: Date,
+): TicketRun[] {
+  const workspace = workspaceOf(db, input.ws);
+  if (workspace.kind !== "one") return [];
+  const runnerNames = runnerNamesOf(listRunners(db));
+  return listRunsWithRecords(db, {
+    workspaceId: toWorkspaceId(workspace.workspace.id),
+    ticket: { connection: toTrackerConnectionId(input.connection), key: toTicketKey(input.key) },
+    order: "newest",
+  }).map((run) => toTicketRun(db, run, runnerNames, now));
+}
+
+function loadAllTicketRunHistories(
+  db: Database,
+  ws: string | undefined,
+  now: Date,
+): Map<string, TicketRun[]> {
+  const workspace = workspaceOf(db, ws);
+  if (workspace.kind !== "one") return new Map();
+  const runnerNames = runnerNamesOf(listRunners(db));
+  const runs = listRunsWithRecords(db, {
+    workspaceId: toWorkspaceId(workspace.workspace.id),
+    order: "newest",
+  });
+  return new Map(
+    [...groupRuns(runs)].map(([id, entries]) => [
+      id,
+      entries.map((run) => toTicketRun(db, run, runnerNames, now)),
+    ]),
+  );
+}
+
+function runnerNamesOf(
+  runners: ReadonlyArray<{ id: RunnerId; name: string }>,
+): Map<RunnerId, string> {
+  return new Map(runners.map((runner) => [runner.id, runner.name]));
+}
+
 function blockerWaitOf(code: QueuedReasonCode | undefined): BlockerReason | null {
   return code?.kind === "blockers-waiting" || code?.kind === "blockers-stuck" ? code : null;
 }
@@ -166,10 +318,7 @@ export async function loadTicketBlockers(
   if (project === undefined) return { ok: false, reason: "unknown-connection" };
   const stored = getTrackerConnection(db, context.secretBox, project.connection);
   if (stored === null) return { ok: false, reason: "unknown-connection" };
-  const tracker = context.registry.createTracker(stored.kind, {
-    config: stored.config,
-    secrets: stored.secrets,
-  });
+  const tracker = createTracker(context, stored);
   try {
     if (tracker.getTicketRelations === undefined) return { ok: true, blockers: [] };
     const relations = await tracker.getTicketRelations(toTicketKey(input.key));
@@ -217,10 +366,12 @@ function runFacts(
   const check =
     first === undefined ? { ok: true } : checkAssignment({ ticket: first.ticket, runs: stored });
   const active = stored.findLast((run) => run.state !== "ended");
-  const last = stored.at(-1);
+  const lastEntry = runs.at(-1);
+  const last = lastEntry?.run;
   return {
     blockerWait: active?.state === "queued" ? blockerWaitOf(queueReasons.get(active.id)) : null,
-    runs: runs.toReversed().map((run) => toTicketRun(db, run, runnerNames, now)),
+    lastRun: lastEntry === undefined ? null : toTicketRun(db, lastEntry, runnerNames, now),
+    runCount: runs.length,
     activeRunId: check.ok ? null : (active?.id ?? ""),
     retryRepo:
       last !== undefined &&
@@ -234,11 +385,21 @@ function runFacts(
 export async function loadTrackerTickets(
   context: TicketsContext,
   ws: string | undefined,
+  options: TrackerReadOptions = {},
 ): Promise<TrackerTicketsData> {
   const { db } = context;
   const workspace = workspaceOf(db, ws);
-  const empty = { workspace, tickets: [], labels: [], errors: [], truncated: [] };
-  if (workspace.kind !== "one") return empty;
+  if (workspace.kind !== "one")
+    return {
+      workspace,
+      tickets: [],
+      childProgress: {},
+      labels: [],
+      errors: [],
+      truncated: [],
+      readAt: null,
+      refreshing: false,
+    };
 
   const projects = listWorkspaceTrackerProjects(db, toWorkspaceId(workspace.workspace.id));
   const trackers = new Map<TrackerConnectionId, Tracker | null>();
@@ -246,7 +407,7 @@ export async function loadTrackerTickets(
     let tracker = trackers.get(connection);
     if (tracker === undefined) {
       const stored = getTrackerConnection(db, context.secretBox, connection);
-      tracker = stored === null ? null : readingTracker(context, stored);
+      tracker = stored === null ? null : createTracker(context, stored);
       trackers.set(connection, tracker);
     }
     return tracker;
@@ -255,6 +416,8 @@ export async function loadTrackerTickets(
   const errors: TrackerLoadError[] = [];
   const truncated: TrackerTruncation[] = [];
   const labels: TrackerProjectLabels[] = [];
+  const readTimes: Date[] = [];
+  let refreshing = false;
   const results = await Promise.all(
     projects.map(async (project) => {
       try {
@@ -263,15 +426,24 @@ export async function loadTrackerTickets(
           errors.push({ trackerProject: project.name, reason: "unknown-connection" });
           return [];
         }
-        const [{ tickets, more }, projectLabels] = await Promise.all([
-          readProjectTickets(tracker, project),
-          readProjectLabels(tracker, project),
+        const [ticketsRead, labelsRead] = await Promise.all([
+          readTickets(context, tracker, project, options),
+          readLabels(context, tracker, project, options),
         ]);
+        const { tickets, more } = ticketsRead.value;
+        readTimes.push(ticketsRead.readAt);
+        refreshing ||= ticketsRead.refreshing || labelsRead.refreshing;
+        if (ticketsRead.failure !== null)
+          errors.push({
+            trackerProject: project.name,
+            reason: loadErrorReason(ticketsRead.failure.error),
+          });
         if (more) truncated.push({ trackerProject: project.name, limit: tickets.length });
         labels.push({
           connection: project.connection,
           projectId: project.projectId,
-          labels: projectLabels,
+          labels: labelsRead.labels,
+          past: labelsRead.past,
         });
         return tickets.map((ticket) => ({ project, ticket }));
       } catch (error) {
@@ -281,72 +453,131 @@ export async function loadTrackerTickets(
     }),
   );
 
-  const tickets = results
-    .flat()
-    .toSorted((a, b) => b.ticket.updatedAt.getTime() - a.ticket.updatedAt.getTime())
-    .map(({ project, ticket }): TrackerTicketView => ({
-      connection: project.connection,
-      projectId: project.projectId,
-      projectName: project.name,
-      key: ticket.key,
-      title: ticket.title,
-      url: isWebUrl(ticket.url) ? ticket.url : null,
-      state: { name: ticket.state.name, category: ticket.state.category },
-      priority: ticket.priority ?? "none",
-      labels: ticket.labels.map((label) => ({ id: label.id, name: label.name })),
-      ancestors: (ticket.ancestors ?? []).map((ancestor) => ({
-        key: ancestor.key,
-        title: ancestor.title,
-        url: isWebUrl(ancestor.url) ? ancestor.url : null,
-        state: ancestor.state,
-      })),
-    }));
-
   errors.sort((a, b) => a.trackerProject.localeCompare(b.trackerProject));
   truncated.sort((a, b) => a.trackerProject.localeCompare(b.trackerProject));
   labels.sort(
     (a, b) => a.connection.localeCompare(b.connection) || a.projectId.localeCompare(b.projectId),
   );
-  return { workspace, tickets, labels, errors, truncated };
+  return {
+    workspace,
+    ...ticketViews(results.flat()),
+    labels,
+    errors,
+    truncated,
+    readAt: oldestOf(readTimes)?.toISOString() ?? null,
+    refreshing,
+  };
 }
 
-async function readProjectLabels(
+interface ReadTicket {
+  project: StoredWorkspaceTrackerProject;
+  ticket: TrackerListedTicket;
+}
+
+function ticketViews(
+  read: ReadonlyArray<ReadTicket>,
+): Pick<TrackerTicketsData, "tickets" | "childProgress"> {
+  const childProgress: Record<string, TicketProgress> = {};
+  for (const { project, ticket } of read) {
+    const parent = ticket.ancestors?.[0];
+    if (parent?.childCategories === undefined) continue;
+    childProgress[ticketId(project.connection, parent.key)] ??= progressOf(parent.childCategories);
+  }
+  const tickets = read
+    .toSorted((a, b) => b.ticket.updatedAt.getTime() - a.ticket.updatedAt.getTime())
+    .map(({ project, ticket }) => trackerTicketView(project, ticket));
+  return { tickets, childProgress };
+}
+
+function trackerTicketView(
+  project: StoredWorkspaceTrackerProject,
+  ticket: TrackerListedTicket,
+): TrackerTicketView {
+  return {
+    connection: project.connection,
+    projectId: project.projectId,
+    projectName: project.name,
+    key: ticket.key,
+    title: ticket.title,
+    url: isWebUrl(ticket.url) ? ticket.url : null,
+    state: { name: ticket.state.name, category: ticket.state.category },
+    priority: ticket.priority ?? "none",
+    labels: ticket.labels.map((label) => ({ id: label.id, name: label.name })),
+    ancestors: (ticket.ancestors ?? []).map((ancestor) => ({
+      key: ancestor.key,
+      title: ancestor.title,
+      url: isWebUrl(ancestor.url) ? ancestor.url : null,
+      state: ancestor.state,
+    })),
+    hasChildren: ticket.hasChildren ?? false,
+  };
+}
+
+function oldestOf(times: ReadonlyArray<Date>): Date | undefined {
+  return times.toSorted((a, b) => a.getTime() - b.getTime())[0];
+}
+
+function readTickets(
+  context: TicketsContext,
   tracker: Tracker,
   project: StoredWorkspaceTrackerProject,
-): Promise<Remote<TrackerLabel>> {
+  options: TrackerReadOptions,
+): Promise<TrackerRead<ProjectTickets>> {
+  const fetch = () => fetchProjectTickets(tracker, project);
+  return context.trackerReads === undefined
+    ? readUncached(fetch)
+    : context.trackerReads.projectTickets(context.db, project, fetch, options);
+}
+
+async function readLabels(
+  context: TicketsContext,
+  tracker: Tracker,
+  project: StoredWorkspaceTrackerProject,
+  options: TrackerReadOptions,
+): Promise<{ labels: Remote<TrackerLabel>; refreshing: boolean; past: boolean }> {
+  const fetch = () => tracker.listLabels(project.projectId);
   try {
-    const labels = await tracker.listLabels(project.projectId);
+    const { value, refreshing, failure } =
+      context.trackerReads === undefined
+        ? await readUncached(fetch)
+        : await context.trackerReads.projectLabels(context.db, project, fetch, options);
     return {
-      ok: true,
-      items: labels
-        .map((label) => ({ id: label.id, name: label.name }))
-        .toSorted((a, b) => a.name.localeCompare(b.name)),
+      labels: {
+        ok: true,
+        items: value
+          .map((label) => ({ id: label.id, name: label.name }))
+          .toSorted((a, b) => a.name.localeCompare(b.name)),
+      },
+      refreshing,
+      past: refreshing || failure !== null,
     };
   } catch (error) {
-    return { ok: false, error: remoteErrorOf(error) };
+    return { labels: { ok: false, error: remoteErrorOf(error) }, refreshing: false, past: false };
   }
 }
 
-function readingTracker(context: TicketsContext, stored: StoredTrackerConnection): Tracker {
-  const tracker = context.registry.createTracker(stored.kind, {
+async function readUncached<T>(fetch: () => Promise<T>): Promise<TrackerRead<T>> {
+  const readAt = new Date();
+  return { value: await fetch(), readAt, refreshing: false, failure: null };
+}
+
+function createTracker(context: TicketsContext, stored: StoredTrackerConnection): Tracker {
+  return context.registry.createTracker(stored.kind, {
     config: stored.config,
     secrets: stored.secrets,
   });
-  return context.trackerReads === undefined
-    ? tracker
-    : context.trackerReads.wrap(context.db, stored.id, tracker);
 }
 
 export { ticketId };
 
-async function readProjectTickets(
+async function fetchProjectTickets(
   tracker: Tracker,
   project: StoredWorkspaceTrackerProject,
-): Promise<{ tickets: TrackerTicket[]; more: boolean }> {
-  const tickets: TrackerTicket[] = [];
+): Promise<ProjectTickets> {
+  const tickets: TrackerListedTicket[] = [];
   let after: string | null = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const result = await tracker.listProjectTickets(project.projectId, {
+    const result = await tracker.listProjectTickets(project.projectId, "open-or-recent", {
       first: PAGE_SIZE,
       ...(after === null ? {} : { after }),
     });

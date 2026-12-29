@@ -45,7 +45,14 @@ import {
   submitAssignment,
   submitBulkAssignment,
 } from "@ganger/app/tickets/assign";
-import { loadTicketBlockers, loadTicketRuns, loadTrackerTickets } from "@ganger/app/tickets/load";
+import {
+  loadFinishedTickets,
+  loadTicketBlockers,
+  loadTicketRunHistory,
+  loadTicketRuns,
+  loadTrackerTicketByKey,
+  loadTrackerTickets,
+} from "@ganger/app/tickets/load";
 import { TIME_ZONE_COOKIE, parseTimeZone } from "@ganger/app/time-zone";
 import { getAdapterRegistry, getSecretBox } from "./adapters";
 import { getDatabase } from "./database";
@@ -207,6 +214,18 @@ export const getTicketRuns = createServerFn({ method: "GET" })
   .validator(z.object({ ws: z.string().optional() }))
   .handler(({ data }) => loadTicketRuns(getDatabase(), data.ws, new Date()));
 
+export const getTicketRunHistory = createServerFn({ method: "GET" })
+  .validator(
+    z.object({ ws: z.string().optional(), connection: z.string().min(1), key: z.string().min(1) }),
+  )
+  .handler(({ data }) =>
+    loadTicketRunHistory(
+      getDatabase(),
+      { ws: data.ws, connection: data.connection, key: data.key },
+      new Date(),
+    ),
+  );
+
 export const getTicketBlockers = createServerFn({ method: "GET" })
   .validator(
     z.object({ ws: z.string().optional(), connection: z.string().min(1), key: z.string().min(1) }),
@@ -218,17 +237,55 @@ export const getTicketBlockers = createServerFn({ method: "GET" })
     ),
   );
 
+function trackerTicketsContext() {
+  return {
+    db: getDatabase(),
+    secretBox: getSecretBox(),
+    registry: getAdapterRegistry(),
+    trackerReads: getTrackerReads(),
+  };
+}
+
 export const getTrackerTickets = createServerFn({ method: "GET" })
   .validator(z.object({ ws: z.string().optional() }))
+  .handler(({ data }) => loadTrackerTickets(trackerTicketsContext(), data.ws));
+
+export const rereadTickets = createServerFn({ method: "POST" })
+  .validator(z.object({ ws: z.string().optional() }))
+  .handler(({ data }) => {
+    markAllTrackersChanged(getDatabase());
+    return loadTrackerTickets(trackerTicketsContext(), data.ws, { needNew: true });
+  });
+
+export const getTrackerTicketByKey = createServerFn({ method: "GET" })
+  .validator(z.object({ ws: z.string().optional(), key: z.string().min(1) }))
   .handler(({ data }) =>
-    loadTrackerTickets(
-      {
-        db: getDatabase(),
-        secretBox: getSecretBox(),
-        registry: getAdapterRegistry(),
-        trackerReads: getTrackerReads(),
-      },
+    loadTrackerTicketByKey(
+      { db: getDatabase(), secretBox: getSecretBox(), registry: getAdapterRegistry() },
       data.ws,
+      data.key,
+    ),
+  );
+
+export const getFinishedTickets = createServerFn({ method: "GET" })
+  .validator(
+    z.object({
+      ws: z.string().optional(),
+      cursors: z
+        .array(
+          z.object({
+            connection: z.string().min(1),
+            projectId: z.string().min(1),
+            after: z.string().min(1).nullable(),
+          }),
+        )
+        .nullable(),
+    }),
+  )
+  .handler(({ data }) =>
+    loadFinishedTickets(
+      { db: getDatabase(), secretBox: getSecretBox(), registry: getAdapterRegistry() },
+      { ws: data.ws, cursors: data.cursors },
     ),
   );
 

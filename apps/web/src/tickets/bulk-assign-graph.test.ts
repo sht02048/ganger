@@ -27,7 +27,8 @@ function child(key: string, overrides: Partial<TicketView> = {}): TicketView {
     blockerWait: null,
     waitingTickets: [],
     labels: [],
-    runs: [],
+    lastRun: null,
+    runCount: 0,
     mapping: defaults,
     assignability: { kind: "ready", defaults },
     ...overrides,
@@ -159,7 +160,7 @@ describe("하위 티켓 밖의 선행 티켓(0182)", () => {
   });
 
   it("고를 수 없는 하위 티켓이 안 끝났으면 밖의 선행 티켓으로 그린다", () => {
-    const graph = graphOf([child("A-1", { runs: [succeededRun] }), child("A-2")], {
+    const graph = graphOf([child("A-1", { lastRun: succeededRun, runCount: 1 }), child("A-2")], {
       "A-2": on(["A-1", "started"]),
     });
     expect(graph.outside).toMatchObject([{ key: "A-1", stuck: false }]);
@@ -240,7 +241,7 @@ describe("고를 수 없는 하위 티켓(0182)", () => {
   it("관계도에서 빼고 개수만 센다", () => {
     const graph = graphOf([
       child("A-1"),
-      child("A-2", { runs: [succeededRun] }),
+      child("A-2", { lastRun: succeededRun, runCount: 1 }),
       child("A-3", { trackerState: { name: "Done", category: "completed" } }),
       child("A-4", { mapping: null, assignability: { kind: "no-mapping" } }),
     ]);

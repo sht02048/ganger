@@ -8,20 +8,34 @@ import {
 } from "@ganger/app/settings/actions";
 import { loadSettingsPage } from "@ganger/app/settings/load";
 import { submitAssignment } from "@ganger/app/tickets/assign";
-import { loadTicketsPage } from "@ganger/app/tickets/load";
+import { loadTrackerTickets } from "@ganger/app/tickets/load";
 import { TrackerReads } from "@ganger/app/tracker-reads";
+import type { TrackerReadOptions } from "@ganger/app/tracker-reads";
 import { markAllTrackersChanged, trackerReadGeneration } from "@ganger/db";
 import { GANGER_YELLOW_HEX } from "@ganger/ui/brand-color";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { receiveTrackerWebhook } from "../webhooks/receive";
 import { commerce, connection, now, setupTickets, webProject, webRepo } from "./test-fixtures";
 
 function cachedSetup() {
   const fixture = setupTickets();
   const context = { ...fixture.context, trackerReads: new TrackerReads({ now: () => 0 }) };
-  const stateOf = async (key: string) =>
-    (await loadTicketsPage(context, commerce, now)).tickets.find((t) => t.key === key)?.trackerState
-      .name;
+  const readState = async (key: string, options: TrackerReadOptions = {}) => {
+    const data = await loadTrackerTickets(context, commerce, options);
+    return {
+      state: data.tickets.find((t) => t.key === key)?.state.name,
+      refreshing: data.refreshing,
+      readAt: data.readAt,
+      errors: data.errors,
+    };
+  };
+  const stateOf = async (key: string) => (await readState(key)).state;
+  const expectPastThenNew = async (key: string) => {
+    expect(await readState(key)).toMatchObject({ state: "Todo", refreshing: true });
+    await vi.waitFor(async () => {
+      expect(await readState(key)).toMatchObject({ state: "Done", refreshing: false });
+    });
+  };
   const moveToDone = (key: string) => {
     const ticket = fixture.tracker.tickets.get(toTicketKey(key));
     if (ticket === undefined) throw new Error(`no ticket ${key}`);
@@ -31,7 +45,7 @@ function cachedSetup() {
     };
     fixture.tracker.addTicket(done);
   };
-  return { ...fixture, context, stateOf, moveToDone };
+  return { ...fixture, context, readState, stateOf, expectPastThenNew, moveToDone };
 }
 
 describe("담아 둔 트래커 읽기를 지우는 경로(0122)", () => {
@@ -42,8 +56,8 @@ describe("담아 둔 트래커 읽기를 지우는 경로(0122)", () => {
     expect(await stateOf("ACME-1")).toBe("Todo");
   });
 
-  it("Ganger 에서 할당하면 다음 Tickets 읽기는 트래커의 새 값을 보인다", async () => {
-    const { db, stateOf, moveToDone } = cachedSetup();
+  it("Ganger 에서 할당하면 다음 Tickets 읽기는 지난 값을 바로 보이고 뒤에서 새 값을 읽는다(GAN-171)", async () => {
+    const { db, stateOf, expectPastThenNew, moveToDone } = cachedSetup();
     await stateOf("ACME-1");
     moveToDone("ACME-1");
 
@@ -61,11 +75,11 @@ describe("담아 둔 트래커 읽기를 지우는 경로(0122)", () => {
       now,
     );
     expect(assigned.ok).toBe(true);
-    expect(await stateOf("ACME-1")).toBe("Done");
+    await expectPastThenNew("ACME-1");
   });
 
-  it("트래커 webhook 을 받으면 다음 Tickets 읽기는 트래커의 새 값을 보인다", async () => {
-    const { db, context, tracker, stateOf, moveToDone } = cachedSetup();
+  it("트래커 webhook 을 받으면 다음 Tickets 읽기는 지난 값을 바로 보이고 뒤에서 새 값을 읽는다(GAN-171)", async () => {
+    const { db, context, tracker, stateOf, expectPastThenNew, moveToDone } = cachedSetup();
     await stateOf("ACME-1");
     moveToDone("ACME-1");
     tracker.verifyWebhookWith = ({ now: receivedAt }) => ({
@@ -88,15 +102,34 @@ describe("담아 둔 트래커 읽기를 지우는 경로(0122)", () => {
       now,
     );
     expect(response.status).toBe(200);
-    expect(await stateOf("ACME-1")).toBe("Done");
+    await expectPastThenNew("ACME-1");
   });
 
-  it("Linear에서 다시 읽기를 누르면 다음 Tickets 읽기는 트래커의 새 값을 보인다", async () => {
-    const { db, stateOf, moveToDone } = cachedSetup();
+  it("Linear에서 다시 읽기는 지난 값을 쓰지 않고 트래커의 새 값을 기다린다", async () => {
+    const { db, stateOf, readState, moveToDone } = cachedSetup();
     await stateOf("ACME-1");
     moveToDone("ACME-1");
     markAllTrackersChanged(db);
-    expect(await stateOf("ACME-1")).toBe("Done");
+    expect(await readState("ACME-1", { needNew: true })).toMatchObject({
+      state: "Done",
+      refreshing: false,
+      readAt: new Date(0).toISOString(),
+    });
+  });
+
+  it("뒤 읽기가 실패하면 지난 목록을 그대로 두고 불러오기 오류를 함께 준다(GAN-171)", async () => {
+    const { db, tracker, stateOf, readState } = cachedSetup();
+    await stateOf("ACME-1");
+    const failed = (await readState("ACME-1")).errors.length;
+    tracker.listProjectTickets = () => Promise.reject(new Error("network"));
+    markAllTrackersChanged(db);
+    await readState("ACME-1");
+
+    await vi.waitFor(async () => {
+      const after = await readState("ACME-1");
+      expect(after).toMatchObject({ state: "Todo", refreshing: false });
+      expect(after.errors.length).toBeGreaterThan(failed);
+    });
   });
 
   it("바로 할당 라벨을 만들면 다음 Settings 읽기는 새 라벨을 보인다", async () => {

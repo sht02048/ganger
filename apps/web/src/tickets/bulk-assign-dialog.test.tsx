@@ -43,7 +43,8 @@ function child(key: string, overrides: Partial<TicketView> = {}): TicketView {
     blockerWait: null,
     waitingTickets: [],
     labels: [],
-    runs: [],
+    lastRun: null,
+    runCount: 0,
     mapping: defaults,
     assignability: { kind: "ready", defaults },
     ...overrides,
@@ -270,7 +271,7 @@ describe("선행 티켓 읽기 결과(0176)", () => {
 
   it("지난 런이 Failed인 하위 티켓도 선행 안내를 보이고 체크하지 않는다", async () => {
     await mount({
-      group: groupOf([child("ACME-1", { runs: [failedRun] })]),
+      group: groupOf([child("ACME-1", { lastRun: failedRun, runCount: 1 })]),
       onReadBlockers: () => Promise.resolve(blockedBy("ACME-9", "started")),
     });
     await settle();

@@ -1,10 +1,10 @@
 import { toDeliveryId } from "@ganger/core";
-import { assignRun, recordTrackerEvent } from "@ganger/db";
+import { assignRun, markTrackerChanged, recordTrackerEvent } from "@ganger/db";
 import { describe, expect, it } from "vitest";
 import shell from "../../apps/web/messages/ko/shell.json" with { type: "json" };
 import tickets from "../../apps/web/messages/ko/tickets.json" with { type: "json" };
-import { connection, trackerProject } from "./browser/fixtures.js";
-import { waitForScreen } from "./navigation-timing.js";
+import { connection, trackerProject, workspaceId } from "./browser/fixtures.js";
+import { serverFnName, waitForScreen } from "./navigation-timing.js";
 import {
   VISIBLE_WITHIN_MS,
   runnerProject,
@@ -15,6 +15,7 @@ import {
   open,
   settle,
   addTicket,
+  addUnreadWorkspace,
   railLink,
   setUpQueryScreens,
 } from "./query-screens-world.js";
@@ -23,6 +24,8 @@ setUpQueryScreens();
 
 const QUERY_GC_MS = 5 * 60_000;
 const DB_STALE_MS = 30_000;
+const SLOW_TRACKER_MS = 2_000;
+const OPENED_WITHIN_MS = 500;
 
 let nextDelivery = 1;
 
@@ -132,12 +135,98 @@ describe("셸·Runners·Tickets 의 Query(브라우저, 0127)", () => {
     );
   });
 
+  it("트래커가 느려도 Dashboard 에서 Tickets 를 누르면 0.5초 안에 머리와 빈 행을 보이고, 읽으면 목록으로 바뀐다(GAN-171 A7)", async (context) => {
+    const { ws, project } = addUnreadWorkspace("unread");
+    const ticket = addTicket("Slow tracker ticket", project);
+    const { page } = await newPage(context, { stream: false });
+    await page.goto(`/?ws=${ws}`);
+    await waitForScreen(page, "dashboard");
+    await settle(page);
+    tracker.delayMs = SLOW_TRACKER_MS;
+    try {
+      const preloading = page.waitForRequest(
+        (request) =>
+          request.url().includes("/_serverFn/") &&
+          serverFnName(request.url()) === "getTrackerTickets",
+      );
+      await railLink(page, shell.nav.tickets).hover();
+      await preloading;
+
+      const clickedAt = Date.now();
+      await railLink(page, shell.nav.tickets).click();
+      await page.waitForURL((url) => url.pathname === "/tickets");
+      await page.getByRole("heading", { level: 1, name: tickets.title }).waitFor();
+      expect(Date.now() - clickedAt).toBeLessThan(OPENED_WITHIN_MS);
+      expect(await page.locator("[data-issue-skeleton-row]").count()).toBeGreaterThan(0);
+      expect(await page.getByText(tickets.trackerRead.reading).count()).toBe(1);
+
+      await page
+        .getByRole("list", { name: tickets.listLabel })
+        .getByRole("button", { name: `${ticket.key} ${ticket.title}` })
+        .waitFor();
+      expect(await page.locator("[data-issue-skeleton-row]").count()).toBe(0);
+      await page.getByText(tickets.trackerRead.reading).waitFor({ state: "detached" });
+    } finally {
+      tracker.delayMs = 0;
+    }
+  });
+
+  it("전체 보기에서 Workspace 탭을 바꿔도 느린 트래커를 기다리지 않고 바로 바뀐다(GAN-171)", async (context) => {
+    const { ws, project } = addUnreadWorkspace("tab");
+    const ticket = addTicket("Other workspace ticket", project);
+    const { page } = await newPage(context, { stream: false });
+    await page.goto(`/tickets?ws=all&in=${workspaceId}`);
+    await waitForScreen(page, "tickets");
+    await settle(page);
+    tracker.delayMs = SLOW_TRACKER_MS;
+    try {
+      await page.getByRole("tab", { name: "tab", exact: true }).click();
+      await page.waitForURL((url) => url.searchParams.get("in") === ws, {
+        timeout: OPENED_WITHIN_MS,
+      });
+      await page.locator("[data-issue-skeleton-row]").first().waitFor({
+        timeout: OPENED_WITHIN_MS,
+      });
+      await page
+        .getByRole("list", { name: tickets.listLabel })
+        .getByRole("button", { name: `${ticket.key} ${ticket.title}` })
+        .waitFor();
+      expect(await page.locator("[data-issue-skeleton-row]").count()).toBe(0);
+    } finally {
+      tracker.delayMs = 0;
+    }
+  });
+
+  it("주소로 바로 연 Tickets 는 hydration 전에 트래커가 답해도 서버가 그린 모양에서 이어 그린다(GAN-171)", async (context) => {
+    const ticket = addTicket("Opened by address");
+    const { page } = await newPage(context, { stream: false });
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    try {
+      for (const delayMs of [100, 200, 300]) {
+        const cold = addUnreadWorkspace(`direct-${delayMs}`);
+        tracker.addTicket({ ...ticket, project: { id: cold.project, name: "Web" } });
+        tracker.delayMs = delayMs;
+        await page.goto(`/tickets?ws=${cold.ws}`);
+        await page
+          .getByRole("list", { name: tickets.listLabel })
+          .getByRole("button", { name: `${ticket.key} ${ticket.title}` })
+          .waitFor();
+      }
+    } finally {
+      tracker.delayMs = 0;
+    }
+    expect(errors).toEqual([]);
+  });
+
   it("트래커를 읽지 못한 결과는 5분이 아니라 30초 뒤 Tickets 에 다시 들어가면 다시 읽는다(가짜 시계)", async (context) => {
-    const ticket = addTicket("Recovered after failure");
+    const { ws, project } = addUnreadWorkspace("recovered");
+    const ticket = addTicket("Recovered after failure", project);
     tracker.failing = true;
     const { page } = await newPage(context, { stream: false, clock: true });
     try {
-      await open(page, "/tickets", "tickets");
+      await page.goto(`/tickets?ws=${ws}`);
+      await waitForScreen(page, "tickets");
       await page
         .getByText(/티켓을 읽지 못했어요/)
         .first()
@@ -158,6 +247,36 @@ describe("셸·Runners·Tickets 의 Query(브라우저, 0127)", () => {
     } finally {
       tracker.failing = false;
     }
+  });
+
+  it("지난 목록이 있으면 webhook 뒤 뒤 읽기가 실패해도 목록을 두고 오류 줄을 보이며, 다시 읽기를 누르면 새 값을 보인다(GAN-171)", async (context) => {
+    const { ws, project } = addUnreadWorkspace("kept");
+    const ticket = addTicket("Kept while failing", project);
+    const { page } = await newPage(context, { stream: true });
+    await page.goto(`/tickets?ws=${ws}`);
+    const row = (title: string) =>
+      page
+        .getByRole("list", { name: tickets.listLabel })
+        .getByRole("button", { name: `${ticket.key} ${title}` });
+    await row("Kept while failing").waitFor();
+
+    tracker.failing = true;
+    try {
+      tracker.addTicket({ ...ticket, title: "Read again" });
+      markTrackerChanged(db, connection);
+      await page
+        .getByText(/티켓을 읽지 못했어요/)
+        .first()
+        .waitFor();
+      expect(await row("Kept while failing").count()).toBe(1);
+      expect(await page.getByText(/새로 읽는 중/).count()).toBe(0);
+    } finally {
+      tracker.failing = false;
+    }
+
+    await page.getByRole("button", { name: tickets.reread.action }).click();
+    await row("Read again").waitFor();
+    expect(await page.getByText(/티켓을 읽지 못했어요/).count()).toBe(0);
   });
 
   it.for([

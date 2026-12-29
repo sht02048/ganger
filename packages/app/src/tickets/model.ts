@@ -90,7 +90,8 @@ export interface TicketView {
   blockerWait: BlockerReason | null;
   waitingTickets: ReadonlyArray<WaitingTicket>;
   labels: ReadonlyArray<{ name: string; autoAssign: boolean }>;
-  runs: ReadonlyArray<TicketRun>;
+  lastRun: TicketRun | null;
+  runCount: number;
   mapping: AssignDefaults | null;
   assignability: Assignability;
 }
@@ -127,9 +128,17 @@ export interface TrackerTruncation {
   limit: number;
 }
 
+export interface TicketProgress {
+  done: number;
+  inProgress: number;
+  remaining: number;
+  total: number;
+}
+
 export interface TicketsPage {
   workspace: WorkspaceChoice;
   tickets: TicketView[];
+  childProgress: Record<string, TicketProgress>;
   runners: RunnerChoice[];
   agents: string[];
   errors: TrackerLoadError[];
@@ -158,7 +167,8 @@ export interface TicketProjectFacts {
 }
 
 export interface TicketRunFacts {
-  runs: TicketRun[];
+  lastRun: TicketRun | null;
+  runCount: number;
   activeRunId: string | null;
   retryRepo: string | null;
   blockerWait: BlockerReason | null;
@@ -190,20 +200,43 @@ export interface TrackerTicketView {
   priority: TicketPriority;
   labels: ReadonlyArray<TrackerLabel>;
   ancestors: ReadonlyArray<TicketIssueRef>;
+  hasChildren: boolean;
 }
 
 export interface TrackerProjectLabels {
   connection: string;
   projectId: string;
   labels: Remote<TrackerLabel>;
+  past: boolean;
+}
+
+export interface FinishedTicketsCursor {
+  connection: string;
+  projectId: string;
+  after: string | null;
+}
+
+export interface TrackerTicketByKey {
+  tickets: TrackerTicketView[];
+  errors: TrackerLoadError[];
+}
+
+export interface FinishedTicketsData {
+  tickets: TrackerTicketView[];
+  childProgress: Record<string, TicketProgress>;
+  errors: TrackerLoadError[];
+  next: FinishedTicketsCursor[];
 }
 
 export interface TrackerTicketsData {
   workspace: WorkspaceChoice;
   tickets: TrackerTicketView[];
+  childProgress: Record<string, TicketProgress>;
   labels: TrackerProjectLabels[];
   errors: TrackerLoadError[];
   truncated: TrackerTruncation[];
+  readAt: string | null;
+  refreshing: boolean;
 }
 
 export const ASSIGN_REJECT_REASONS = [
@@ -221,7 +254,7 @@ export const TICKET_FILTERS = ["all", "assignable", "todo", "in-progress", "done
 export type TicketFilter = (typeof TICKET_FILTERS)[number];
 
 export function lastRun(ticket: TicketView): TicketRun | undefined {
-  return ticket.runs[0];
+  return ticket.lastRun ?? undefined;
 }
 
 export function isTodo(run: TicketRun): boolean {

@@ -6,7 +6,7 @@ import {
   ticketStage,
   visibleGrouping,
 } from "@ganger/app/tickets/groups";
-import { mergeTicketsPage, ticketId } from "@ganger/app/tickets/merge";
+import { mergeTicketsPage, ticketId, withFinishedTickets } from "@ganger/app/tickets/merge";
 import { countByFilter, matchesFilter, matchesRunFilter } from "@ganger/app/tickets/model";
 import type {
   TicketIssueRef,
@@ -40,7 +40,8 @@ function ticket(key: string, change: Partial<TicketView> = {}): TicketView {
     blockerWait: null,
     waitingTickets: [],
     labels: [],
-    runs: [],
+    lastRun: null,
+    runCount: 0,
     mapping: null,
     assignability: ready,
     ...change,
@@ -94,12 +95,33 @@ describe("묶기(0171)", () => {
     ]);
   });
 
+  it("진행 숫자는 읽지 않은 하위까지 담은 상위의 하위 상태로 센다(GAN-172)", () => {
+    const { groups } = groupTickets(
+      [ticket("A", under("P")), ticket("B", { ...under("P"), ...state("started") })],
+      { [ticketId("c", "P")]: { done: 3, inProgress: 1, remaining: 1, total: 5 } },
+    );
+    expect(groups[0]?.children.map((child) => child.key)).toHaveLength(2);
+    expect(groups[0]?.progress).toEqual({ done: 3, inProgress: 1, remaining: 1, total: 5 });
+  });
+
+  it("중간 이슈가 있는 묶음의 진행 숫자는 상위마다 하위 상태를 더한다(GAN-172)", () => {
+    const { groups } = groupTickets(
+      [ticket("M", { ...under("P"), ...parentIssue }), ticket("A", under("M", "P"))],
+      {
+        [ticketId("c", "P")]: { done: 1, inProgress: 0, remaining: 1, total: 2 },
+        [ticketId("c", "M")]: { done: 2, inProgress: 0, remaining: 1, total: 3 },
+      },
+    );
+    expect(groups[0]?.progress).toEqual({ done: 3, inProgress: 0, remaining: 2, total: 5 });
+  });
+
   it("트래커에서 끝났어도 런이 돌고 있으면 진행 중이고 묶음을 펼친다", () => {
     const { groups } = groupTickets([
       ticket("A", {
         ...under("P"),
         ...state("completed"),
-        runs: [active("running")],
+        lastRun: active("running"),
+        runCount: 1,
         assignability: { kind: "active-run", runId: "r" },
       }),
     ]);
@@ -122,7 +144,7 @@ describe("묶기(0171)", () => {
     };
     const { groups } = groupTickets([
       ticket("A", parentIssue),
-      ticket("B", { ...under("A"), ...parentIssue, runs: [failed] }),
+      ticket("B", { ...under("A"), ...parentIssue, lastRun: failed, runCount: 1 }),
       ticket("C", {
         ...under("B", "A"),
         ...state("started"),
@@ -176,13 +198,15 @@ describe("묶기(0171)", () => {
       ticket("F1", { ...under("FIN"), ...state("completed") }),
       ticket("R1", {
         ...under("RUN"),
-        runs: [active("running")],
+        lastRun: active("running"),
+        runCount: 1,
         assignability: { kind: "active-run", runId: "r" },
       }),
       ticket("A1", under("ASG")),
       ticket("Q1", {
         ...under("ASK"),
-        runs: [active("waiting-for-input")],
+        lastRun: active("waiting-for-input"),
+        runCount: 1,
         assignability: { kind: "active-run", runId: "q" },
       }),
       ticket("A2", under("ASG2")),
@@ -203,8 +227,10 @@ describe("묶기(0171)", () => {
       pullRequest: null,
       summary: "failed",
     };
-    expect(ticketStage(ticket("A", { ...state("completed"), runs: [failed] }))).toBe("finished");
-    expect(ticketStage(ticket("B", { runs: [failed] }))).toBe("attention");
+    expect(ticketStage(ticket("A", { ...state("completed"), lastRun: failed, runCount: 1 }))).toBe(
+      "finished",
+    );
+    expect(ticketStage(ticket("B", { lastRun: failed, runCount: 1 }))).toBe("attention");
   });
 
   it("트래커에서 끝났어도 답을 기다리는 런은 사람이 볼 일이고 묶음을 펼친다", () => {
@@ -212,7 +238,8 @@ describe("묶기(0171)", () => {
       ticket("A", {
         ...under("P"),
         ...state("completed"),
-        runs: [active("waiting-for-input")],
+        lastRun: active("waiting-for-input"),
+        runCount: 1,
         assignability: { kind: "active-run", runId: "q" },
       }),
     ]);
@@ -232,15 +259,15 @@ describe("묶기(0171)", () => {
   });
 
   it("상위 이슈 자기 런이 답을 기다리면 사람이 볼 일이고, 끝난 자기 런은 단계에 넣지 않는다", () => {
-    const own = (runs: TicketRun[]) =>
+    const own = (lastRun: TicketRun | null) =>
       groupTickets([
-        ticket("P", { ...parentIssue, runs }),
+        ticket("P", { ...parentIssue, lastRun, runCount: lastRun === null ? 0 : 1 }),
         ticket("A", { ...under("P"), ...state("completed") }),
       ]).groups[0];
-    expect(own([active("waiting-for-input")])?.stage).toBe("attention");
-    expect(own([active("waiting-for-input")])?.expandedByDefault).toBe(false);
-    expect(own([active("running")])?.stage).toBe("finished");
-    expect(own([])?.stage).toBe("finished");
+    expect(own(active("waiting-for-input"))?.stage).toBe("attention");
+    expect(own(active("waiting-for-input"))?.expandedByDefault).toBe(false);
+    expect(own(active("running"))?.stage).toBe("finished");
+    expect(own(null)?.stage).toBe("finished");
   });
 
   it("하위가 모두 끝난 묶음만 접어 둔다", () => {
@@ -261,7 +288,8 @@ describe("묶기 보기의 거르기·찾기(0171)", () => {
     ticket("A", {
       ...under("P"),
       title: "버튼 고치기",
-      runs: [active("running")],
+      lastRun: active("running"),
+      runCount: 1,
       assignability: { kind: "active-run", runId: "r" },
     }),
     ticket("B", { ...under("P"), title: "문구 고치기" }),
@@ -291,7 +319,8 @@ describe("묶기 보기의 거르기·찾기(0171)", () => {
   it("상위 이슈 자기 런만 거르기에 맞으면 묶음을 숨긴다", () => {
     const own = groupTickets([
       ticket("P", {
-        runs: [active("waiting-for-input")],
+        lastRun: active("waiting-for-input"),
+        runCount: 1,
         assignability: { kind: "active-run", runId: "x" },
       }),
       ticket("A", under("P")),
@@ -314,8 +343,8 @@ describe("묶기 보기의 거르기·찾기(0171)", () => {
     };
     const nested = [
       ticket("TOP", parentIssue),
-      ticket("MID", { ...parentIssue, ...under("TOP"), runs: [failedRun] }),
-      ticket("LEAF", { ...under("MID", "TOP"), runs: [failedRun] }),
+      ticket("MID", { ...parentIssue, ...under("TOP"), lastRun: failedRun, runCount: 1 }),
+      ticket("LEAF", { ...under("MID", "TOP"), lastRun: failedRun, runCount: 1 }),
       ticket("OTHER", under("MID", "TOP")),
     ];
     const nestedGrouping = groupTickets(nested);
@@ -331,7 +360,7 @@ describe("묶기 보기의 거르기·찾기(0171)", () => {
     it("맞는 하위 티켓이 없으면 묶음도 숨긴다", () => {
       const onlyMiddle = groupTickets([
         ticket("TOP", parentIssue),
-        ticket("MID", { ...parentIssue, ...under("TOP"), runs: [failedRun] }),
+        ticket("MID", { ...parentIssue, ...under("TOP"), lastRun: failedRun, runCount: 1 }),
         ticket("LEAF", under("MID", "TOP")),
       ]);
       expect(visibleGrouping(onlyMiddle, "todo", "").groups).toEqual([]);
@@ -352,7 +381,8 @@ describe("묶기 보기의 거르기·찾기(0171)", () => {
   it("상위 이슈 자기 런만 거르기에 맞아 묶음을 숨기면 묶기 보기의 개수도 0이다(0208)", () => {
     const own = groupTickets([
       ticket("P", {
-        runs: [active("waiting-for-input")],
+        lastRun: active("waiting-for-input"),
+        runCount: 1,
         assignability: { kind: "active-run", runId: "x" },
       }),
       ticket("A", under("P")),
@@ -418,13 +448,17 @@ describe("상위 이슈 할당(0171)", () => {
     priority: "none" as const,
     labels: [],
     ancestors,
+    hasChildren: false,
   });
   const tracker: TrackerTicketsData = {
     workspace: runs.workspace,
     tickets: [view("P"), view("A", [ref("P")]), view("L")],
+    childProgress: {},
     labels: [],
     errors: [],
     truncated: [],
+    readAt: null,
+    refreshing: false,
   };
 
   it("하위가 있는 이슈는 화면의 할당할 수 있음에서 빠지고, 서버 할당 판정은 그대로다", () => {
@@ -440,12 +474,45 @@ describe("상위 이슈 할당(0171)", () => {
     expect(countByFilter(tickets).assignable).toBe(2);
   });
 
+  it("하위가 모두 읽은 범위 밖이어도 하위가 있는 이슈는 할당할 수 있음에서 빠진다(GAN-172)", () => {
+    const { tickets } = mergeTicketsPage(runs, {
+      ...tracker,
+      tickets: [{ ...view("P"), hasChildren: true }, view("L")],
+    });
+    expect(tickets.filter((t) => matchesFilter(t, "assignable")).map((t) => t.key)).toEqual(["L"]);
+  });
+
+  it("더 읽은 끝난 티켓은 목록 끝에 붙고, 이미 있는 티켓은 처음 읽은 값을 남긴다(GAN-172)", () => {
+    const done = { state: { name: "Done", category: "completed" } };
+    const merged = withFinishedTickets(tracker, [
+      {
+        tickets: [
+          { ...view("L"), ...done },
+          { ...view("OLD"), ...done },
+        ],
+        childProgress: { p: { done: 1, inProgress: 0, remaining: 0, total: 1 } },
+        errors: [],
+        next: [],
+      },
+    ]);
+    expect(merged.tickets.map((t) => [t.key, t.state.category])).toEqual([
+      ["P", "unstarted"],
+      ["A", "unstarted"],
+      ["L", "unstarted"],
+      ["OLD", "completed"],
+    ]);
+    expect(merged.childProgress).toEqual({
+      p: { done: 1, inProgress: 0, remaining: 0, total: 1 },
+    });
+  });
+
   it("상위 이슈에 도는 런이 있으면 그 런을 그대로 가리킨다", () => {
     const withRun: TicketRunsData = {
       ...runs,
       runsByTicket: {
         [ticketId("c", "P")]: {
-          runs: [active("running")],
+          lastRun: active("running"),
+          runCount: 1,
           activeRunId: "run-running",
           retryRepo: null,
           blockerWait: null,

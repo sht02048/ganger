@@ -18,9 +18,11 @@ import type {
   AgentResult,
   Page,
   Paged,
+  ProjectTicketsScope,
   PrState,
   RunId,
   RunnerProjectId,
+  TrackerListedTicket,
   TrackerProjectId,
   TrackerTicket,
 } from "@ganger/core";
@@ -42,6 +44,7 @@ import {
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import type { TicketsContext } from "@ganger/app/tickets/load";
+import type { TicketRun } from "@ganger/app/tickets/model";
 
 export const connection = toTrackerConnectionId("conn-acme");
 export const commerce = toWorkspaceId("ws-commerce");
@@ -63,12 +66,13 @@ const fakeKind = toTrackerKind("fake");
 class TicketsTracker extends FakeTracker {
   override listProjectTickets(
     projectId: TrackerProjectId,
+    scope: ProjectTicketsScope,
     page?: Page,
-  ): Promise<Paged<TrackerTicket>> {
+  ): Promise<Paged<TrackerListedTicket>> {
     if (projectId === brokenProject) {
       return Promise.reject(new AdapterError({ kind: "unauthorized" }));
     }
-    return super.listProjectTickets(projectId, page);
+    return super.listProjectTickets(projectId, scope, page);
   }
 }
 
@@ -145,6 +149,7 @@ export function setupTickets(): TicketsFixture {
   addRunner(db, "runner-d", { online: true, blocked: false, projects: [labRepo] });
 
   const tracker = new TicketsTracker(fakeKind);
+  tracker.now = () => now;
   const web = { id: webProject, name: "Web" };
   for (const [key, updated] of [
     ["ACME-1", 10],
@@ -244,4 +249,11 @@ function addRunner(
 
 function expectOk(result: { ok: boolean }): void {
   if (!result.ok) throw new Error(`state change failed: ${JSON.stringify(result)}`);
+}
+
+export function mapRun(
+  run: TicketRun | null,
+  edit: (run: TicketRun) => TicketRun,
+): TicketRun | null {
+  return run === null ? null : edit(run);
 }

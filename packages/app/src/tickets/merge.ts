@@ -2,6 +2,7 @@ import { routeToRepo, toLabelId, toRunnerProjectId } from "@ganger/core";
 import type { MappingRepo } from "@ganger/core";
 import type {
   AssignDefaults,
+  FinishedTicketsData,
   TicketProjectFacts,
   TicketRunFacts,
   TicketRunsData,
@@ -19,7 +20,13 @@ function projectKey(connection: string, projectId: string): string {
   return JSON.stringify([connection, projectId]);
 }
 
-const NO_RUNS: TicketRunFacts = { runs: [], activeRunId: null, retryRepo: null, blockerWait: null };
+const NO_RUNS: TicketRunFacts = {
+  lastRun: null,
+  runCount: 0,
+  activeRunId: null,
+  retryRepo: null,
+  blockerWait: null,
+};
 
 interface Names {
   labelNames: ReadonlyMap<string, string>;
@@ -74,7 +81,20 @@ export function assignabilityOf(
   return { kind: "ready", defaults };
 }
 
-function labelNamesOf(tracker: TrackerTicketsData): Map<string, string> {
+export type TrackerTicketsContent = Pick<
+  TrackerTicketsData,
+  "tickets" | "childProgress" | "labels" | "errors" | "truncated"
+>;
+
+export const NO_TRACKER_TICKETS: TrackerTicketsContent = {
+  tickets: [],
+  childProgress: {},
+  labels: [],
+  errors: [],
+  truncated: [],
+};
+
+function labelNamesOf(tracker: TrackerTicketsContent): Map<string, string> {
   const names = new Map<string, string>();
   for (const project of tracker.labels) {
     if (!project.labels.ok) continue;
@@ -86,14 +106,35 @@ function labelNamesOf(tracker: TrackerTicketsData): Map<string, string> {
   return names;
 }
 
-export function mergeTicketsPage(runs: TicketRunsData, tracker: TrackerTicketsData): TicketsPage {
+export function withFinishedTickets(
+  tracker: TrackerTicketsContent,
+  pages: ReadonlyArray<FinishedTicketsData>,
+): TrackerTicketsContent {
+  if (pages.length === 0) return tracker;
+  const tickets = new Map(tracker.tickets.map((t) => [ticketId(t.connection, t.key), t]));
+  let childProgress = tracker.childProgress;
+  for (const page of pages) {
+    for (const ticket of page.tickets) {
+      const id = ticketId(ticket.connection, ticket.key);
+      if (!tickets.has(id)) tickets.set(id, ticket);
+    }
+    childProgress = { ...page.childProgress, ...childProgress };
+  }
+  return { ...tracker, tickets: [...tickets.values()], childProgress };
+}
+
+export function mergeTicketsPage(
+  runs: TicketRunsData,
+  tracker: TrackerTicketsContent,
+): TicketsPage {
   const base = {
     workspace: runs.workspace,
     runners: runs.runners,
     agents: runs.agents,
     trackerProjectCount: runs.projects.length,
   };
-  if (runs.workspace.kind !== "one") return { ...base, tickets: [], errors: [], truncated: [] };
+  if (runs.workspace.kind !== "one")
+    return { ...base, tickets: [], childProgress: {}, errors: [], truncated: [] };
 
   const projects = new Map(
     runs.projects.map((project) => [projectKey(project.connection, project.projectId), project]),
@@ -124,17 +165,24 @@ export function mergeTicketsPage(runs: TicketRunsData, tracker: TrackerTicketsDa
       trackerState: ticket.state,
       priority: ticket.priority,
       ancestors: ticket.ancestors,
-      isParentIssue: parentIssueIds.has(id),
+      isParentIssue: ticket.hasChildren || parentIssueIds.has(id),
       blockerWait: facts.blockerWait,
       waitingTickets: runs.waitingByBlocker[id] ?? [],
       labels: ticket.labels.map((label) => ({
         name: label.name,
         autoAssign: label.id === project.autoAssignLabel,
       })),
-      runs: facts.runs,
+      lastRun: facts.lastRun,
+      runCount: facts.runCount,
       mapping: assignDefaultsOf(project, ticket, facts, names),
       assignability: assignabilityOf(project, ticket, facts, names),
     };
   });
-  return { ...base, tickets, errors: tracker.errors, truncated: tracker.truncated };
+  return {
+    ...base,
+    tickets,
+    childProgress: tracker.childProgress,
+    errors: tracker.errors,
+    truncated: tracker.truncated,
+  };
 }

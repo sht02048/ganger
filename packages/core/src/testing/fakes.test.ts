@@ -339,7 +339,7 @@ describe("FakeTracker", () => {
       items: [{ body: "결과" }],
       nextCursor: null,
     });
-    await expect(tracker.listProjectTickets(projectId)).resolves.toMatchObject({
+    await expect(tracker.listProjectTickets(projectId, "open-or-recent")).resolves.toMatchObject({
       items: [{ key }],
     });
     await expect(

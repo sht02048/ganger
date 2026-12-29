@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, notifyManager } from "@tanstack/react-query";
 
 export const DB_STALE_TIME_MS = 30_000;
 export const QUERY_GC_TIME_MS = 5 * 60_000;
@@ -16,5 +16,11 @@ export function createQueryClient(): QueryClient {
         refetchOnReconnect: true,
       },
     },
+  });
+}
+
+export function queryNotificationsDelivered(): Promise<void> {
+  return new Promise((resolve) => {
+    notifyManager.schedule(resolve);
   });
 }
