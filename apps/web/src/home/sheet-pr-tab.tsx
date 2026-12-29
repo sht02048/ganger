@@ -1,25 +1,33 @@
 import * as stylex from "@stylexjs/stylex";
 import {
+  CheckRunList,
   CommitHistory,
-  ExternalIconLink,
-  SignalList,
-  SignalRow,
-  SplitButton,
+  MergeButton,
+  PrCard,
+  Tab,
+  TabPanel,
+  Tabs,
   Text,
   TextLink,
   showToast,
 } from "@ganger/ui";
-import type { CommitHistoryLoad, SignalTone } from "@ganger/ui";
+import type { CommitHistoryLoad, PrCardStatus } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import type { MergePrResult } from "@ganger/app/home/merge-pr";
 import type { HomeCommitSummary, HomePullRequest, HomeRun } from "@ganger/app/home/model";
-import type { MergeView, PrCommitView } from "@ganger/app/pr-signals-view";
-import type { MergeMethod, RunId } from "@ganger/core";
+import { prCheckGroupsOf, prStatusOf, prTitleWithoutKey } from "@ganger/app/pr-signals-view";
+import type {
+  MergeView,
+  PrCheckGroups,
+  PrCheckView,
+  PrCommitView,
+  PrStatus,
+} from "@ganger/app/pr-signals-view";
+import type { MergeBlock, MergeMethod, RunId } from "@ganger/core";
 import { useTime } from "../format/time";
 import { usePrReadDiagnosisText } from "../pr-read-diagnosis";
-import { prCiFailed } from "./sheet-tabs";
 
 const GITHUB_TOKEN_SETTINGS_HREF = "/settings/connections#github";
 
@@ -44,42 +52,161 @@ export function PrTabContent({
   const columnRef = useRef<HTMLDivElement>(null);
   return (
     <div ref={columnRef} tabIndex={-1} {...stylex.props(styles.column)}>
-      {pr === null ? null : pr.state === "open" && pr.merge !== null ? (
-        <MergeControl
-          key={pr.displayId}
-          runId={run.id}
-          merge={pr.merge}
-          onMerge={onMerge}
-          onMerged={() => columnRef.current?.focus()}
-        />
-      ) : null}
       {pr === null ? (
         <NoPullRequest run={run} />
       ) : (
-        <PrStatusRows runId={run.id} pr={pr} onLoadCommits={onLoadCommits} />
+        <>
+          <PullRequestCard
+            key={pr.displayId}
+            run={run}
+            pr={pr}
+            onMerge={onMerge}
+            onMerged={() => columnRef.current?.focus()}
+          />
+          <PrSubTabs runId={run.id} pr={pr} onLoadCommits={onLoadCommits} />
+        </>
       )}
     </div>
   );
 }
 
+function PullRequestCard({
+  run,
+  pr,
+  onMerge,
+  onMerged,
+}: {
+  run: HomeRun;
+  pr: HomePullRequest;
+  onMerge: MergeHandler;
+  onMerged: () => void;
+}) {
+  const t = useTranslations("home.sheet");
+  const status = prStatusOf(pr);
+  const statusText = usePrStatusText(pr);
+  const open = pr.state === "open";
+  const behindBy = open ? (pr.signals?.behindBy ?? 0) : 0;
+  const merge = open ? pr.merge : null;
+  return (
+    <PrCard
+      title={pr.title === null ? pr.displayId : prTitleWithoutKey(pr.title, run.ticketKey)}
+      number={pr.displayId}
+      branches={branchesText(pr, (head, base) => t("pr.branches", { head, base }))}
+      href={pr.url}
+      linkLabel={`${t("openPr", { pr: pr.displayId })} (${t("newTab")})`}
+      status={statusText(status)}
+      clear={open && pr.signals?.conflict === false ? t("pr.noConflict") : null}
+      note={behindBy > 0 ? t("pr.behind", { count: behindBy }) : null}
+      {...(merge === null
+        ? {}
+        : {
+            action: (
+              <MergeControl
+                runId={run.id}
+                merge={merge}
+                status={status}
+                onMerge={onMerge}
+                onMerged={onMerged}
+              />
+            ),
+          })}
+      {...(merge?.noPermission === true ? { help: <NoMergePermission /> } : {})}
+    />
+  );
+}
+
+function usePrStatusText(pr: HomePullRequest): (status: PrStatus) => PrCardStatus {
+  const t = useTranslations("home.sheet.pr.status");
+  const { ago } = useTime();
+  const list = new Intl.ListFormat(useLocale(), { type: "conjunction" });
+  return (status) => {
+    switch (status.kind) {
+      case "merged":
+        return {
+          tone: "merged",
+          title: t("merged"),
+          detail: status.at === null || status.agoMs === null ? null : ago(status.at, status.agoMs),
+        };
+      case "closed":
+        return { tone: "notice", title: t("closed") };
+      case "conflict":
+        return {
+          tone: "problem",
+          title: t("conflict"),
+          detail: joined([
+            pr.baseBranch === null
+              ? t("conflictDetailNoBase")
+              : t("conflictDetail", { base: pr.baseBranch }),
+            !status.ciFailed
+              ? null
+              : status.failedCount === 0
+                ? t("conflictCiFailed")
+                : t("conflictCiFailedCount", { count: status.failedCount }),
+          ]),
+        };
+      case "ci-failed":
+        return {
+          tone: "problem",
+          title:
+            status.failedCount === 0
+              ? t("ciFailed")
+              : t(status.atLeast ? "ciFailedAtLeast" : "ciFailedCount", {
+                  count: status.failedCount,
+                }),
+          detail: status.names.length === 0 ? null : list.format(status.names),
+        };
+      case "behind":
+      case "draft":
+      case "rules":
+        return { tone: "notice", title: t(status.kind), detail: t(`${status.kind}Detail`) };
+      case "ci-pending":
+        return {
+          tone: "waiting",
+          title:
+            status.pendingCount === 0
+              ? t("ciPending")
+              : t("ciPendingCount", { count: status.pendingCount }),
+          detail: t(status.blocksMerge ? "ciPendingBlocks" : "ciPendingFree"),
+        };
+      case "ready":
+      case "unknown":
+        return {
+          tone: status.kind === "ready" ? "ready" : "notice",
+          title: t(status.kind),
+          detail: joined([
+            status.ci === "passed"
+              ? status.checkTotal === null
+                ? t("ciPassed")
+                : t("ciPassedCount", { count: status.checkTotal })
+              : t(status.ci === "none" ? "ciNone" : "ciUnknown"),
+            status.conflictFree ? t("noConflict") : null,
+          ]),
+        };
+    }
+  };
+}
+
+function joined(parts: ReadonlyArray<string | null>): string {
+  return parts.filter((part) => part !== null).join(" · ");
+}
+
 function MergeControl({
   runId,
   merge,
+  status,
   onMerge,
   onMerged,
 }: {
   runId: RunId;
   merge: MergeView;
+  status: PrStatus;
   onMerge: MergeHandler;
   onMerged: () => void;
 }) {
   const t = useTranslations("home.sheet.pr.merge");
-  const [picked, setPicked] = useState<MergeMethod>(merge.defaultMethod);
   const [sending, setSending] = useState(false);
-  const noteId = useId();
-  const method = merge.methods.includes(picked) ? picked : merge.defaultMethod;
   const describeFailure = useMergeFailure();
-  const send = async () => {
+  const send = async (method: MergeMethod) => {
     setSending(true);
     try {
       const result = await onMerge(runId, method, merge.headCommit);
@@ -92,26 +219,38 @@ function MergeControl({
     }
   };
   return (
-    <div data-merge-control="" {...stylex.props(styles.merge)}>
-      <SplitButton<MergeMethod>
-        value={method}
-        options={merge.methods.map((value) => ({ value, label: t(`option.${value}`) }))}
-        onValueChange={setPicked}
-        menuLabel={t("methodMenu")}
-        disabled={merge.blocked !== null || merge.noPermission}
-        busy={{ active: sending, label: t("busy") }}
-        onClick={() => void send()}
-        {...(merge.noPermission ? { describedBy: noteId } : {})}
-      >
-        {t(`button.${method}`)}
-      </SplitButton>
-      {merge.noPermission ? (
-        <Text variant="ui" tone="muted" as="p" id={noteId}>
-          {t("noPermission")} ·{" "}
-          <TextLink href={GITHUB_TOKEN_SETTINGS_HREF}>{t("toSettings")}</TextLink>
-        </Text>
-      ) : null}
-    </div>
+    <MergeButton<MergeMethod>
+      options={merge.methods.map((value) => ({ value, label: t(`button.${value}`) }))}
+      onPick={(method) => void send(method)}
+      menuLabel={t("methodMenu")}
+      disabledReason={
+        merge.noPermission
+          ? t("noPermission")
+          : merge.blocked === null
+            ? null
+            : t(`blocked.${blockedReasonOf(status, merge.blocked)}`)
+      }
+      busy={{ active: sending, label: t("busy") }}
+      onClick={() => void send(merge.defaultMethod)}
+    >
+      {t(`button.${merge.defaultMethod}`)}
+    </MergeButton>
+  );
+}
+
+function blockedReasonOf(
+  status: PrStatus,
+  blocked: MergeBlock,
+): MergeBlock | "ci-failed" | "ci-pending" {
+  return status.kind === "ci-failed" || status.kind === "ci-pending" ? status.kind : blocked;
+}
+
+function NoMergePermission() {
+  const t = useTranslations("home.sheet.pr.merge");
+  return (
+    <Text variant="ui" tone="muted" as="p">
+      {t("noPermission")} · <TextLink href={GITHUB_TOKEN_SETTINGS_HREF}>{t("toSettings")}</TextLink>
+    </Text>
   );
 }
 
@@ -150,7 +289,9 @@ function NoPullRequest({ run }: { run: HomeRun }) {
   );
 }
 
-function PrStatusRows({
+type PrSubTab = "checks" | "commits";
+
+function PrSubTabs({
   runId,
   pr,
   onLoadCommits,
@@ -159,17 +300,74 @@ function PrStatusRows({
   pr: HomePullRequest;
   onLoadCommits: CommitsLoader;
 }) {
+  const t = useTranslations("home.sheet.pr.tabs");
+  const [picked, setPicked] = useState<PrSubTab>("checks");
+  const groups = prCheckGroupsOf(pr);
+  const total = groups?.total ?? null;
+  const commits = pr.commitSummary;
   return (
-    <>
-      <SignalList>
-        {pr.state === "open" ? <OpenPrRows pr={pr} /> : <SettledPrRow pr={pr} />}
-        <PrLinkRow pr={pr} />
-      </SignalList>
-      {pr.commitSummary === null ? null : (
-        <PrCommits runId={runId} summary={pr.commitSummary} onLoadCommits={onLoadCommits} />
-      )}
-    </>
+    <div>
+      <Tabs<PrSubTab>
+        value={commits === null ? "checks" : picked}
+        onValueChange={setPicked}
+        label={t("label")}
+        variant="sub"
+        panels={
+          <>
+            <TabPanel value="checks" keepMounted>
+              <PrChecks groups={groups} noChecks={pr.ci === "none"} />
+            </TabPanel>
+            {commits === null ? null : (
+              <TabPanel value="commits" keepMounted>
+                <PrCommits runId={runId} summary={commits} onLoadCommits={onLoadCommits} />
+              </TabPanel>
+            )}
+          </>
+        }
+      >
+        <Tab value="checks" {...(total === null ? {} : { count: total })}>
+          {t("checks")}
+        </Tab>
+        {commits === null ? null : (
+          <Tab value="commits" count={commits.count}>
+            {t("commits")}
+          </Tab>
+        )}
+      </Tabs>
+    </div>
   );
+}
+
+function PrChecks({ groups, noChecks }: { groups: PrCheckGroups | null; noChecks: boolean }) {
+  const t = useTranslations("home.sheet.pr.checks");
+  const newTab = useTranslations("home.sheet")("newTab");
+  const listed = groups === null ? 0 : groups.unsettled.length + groups.passed.length;
+  if (groups === null || listed === 0) {
+    return (
+      <Text variant="ui" tone="muted" as="p">
+        {t(noChecks || groups?.total === 0 ? "none" : "unread")}
+      </Text>
+    );
+  }
+  return (
+    <CheckRunList
+      unsettled={groups.unsettled.map(checkRunItem)}
+      passed={groups.passed.map(checkRunItem)}
+      passedSummary={t("passed", { count: groups.passed.length })}
+      rest={groups.hidden > 0 ? t("rest", { count: groups.hidden }) : null}
+      stateLabels={{ fail: t("state.fail"), pending: t("state.pending"), pass: t("state.pass") }}
+      newTabLabel={newTab}
+    />
+  );
+}
+
+function checkRunItem(check: PrCheckView, index: number) {
+  return {
+    id: `${check.url ?? check.name}:${index}`,
+    name: check.name,
+    state: check.state,
+    href: check.url,
+  };
 }
 
 interface LoadedCommits {
@@ -283,111 +481,6 @@ function PrCommits({
   );
 }
 
-function OpenPrRows({ pr }: { pr: HomePullRequest }) {
-  const t = useTranslations("home.sheet.pr");
-  const blocked = pr.merge?.blocked ?? null;
-  const conflict = blocked === "conflict" ? true : (pr.signals?.conflict ?? null);
-  const behindBy = pr.signals?.behindBy ?? null;
-  const ruleBlocked = (blocked === "rules" && !prCiFailed(pr)) || blocked === "draft";
-  return (
-    <>
-      <CiRow pr={pr} />
-      <SignalRow label={t("conflict")} tone={conflictTone(conflict)}>
-        {t(
-          conflict === null
-            ? "conflictValue.unknown"
-            : conflict
-              ? "conflictValue.some"
-              : "conflictValue.none",
-        )}
-      </SignalRow>
-      <SignalRow label={t("base")} tone={blocked === "behind" ? "problem" : baseTone(behindBy)}>
-        {blocked === "behind" && (behindBy === null || behindBy === 0)
-          ? t("baseValue.mustUpdate")
-          : behindBy === null
-            ? t("baseValue.unknown")
-            : behindBy > 0
-              ? t("baseValue.behind", { count: behindBy })
-              : t("baseValue.upToDate")}
-      </SignalRow>
-      {ruleBlocked ? (
-        <SignalRow label={t("rules")} tone="problem">
-          {t(blocked === "draft" ? "rulesValue.draft" : "rulesValue.blocked")}
-        </SignalRow>
-      ) : null}
-    </>
-  );
-}
-
-function CiRow({ pr }: { pr: HomePullRequest }) {
-  const t = useTranslations("home.sheet.pr");
-  const failed = prCiFailed(pr);
-  const failedChecks = failed ? (pr.signals?.failedChecks ?? []) : [];
-  const checkList = new Intl.ListFormat(useLocale(), { type: "conjunction" });
-  return (
-    <SignalRow
-      label={t("ci")}
-      tone={ciTone(pr, failed)}
-      {...(failedChecks.length === 0 ? {} : { detail: checkList.format(failedChecks) })}
-    >
-      {useCiText(pr, failed)}
-    </SignalRow>
-  );
-}
-
-export function useCiText(pr: HomePullRequest, failed: boolean): string {
-  const t = useTranslations("home.sheet.pr.ciValue");
-  const total = pr.signals?.checkTotal ?? null;
-  if (failed) {
-    const count = pr.signals?.failedCount ?? 0;
-    if (total === null || count === 0) return t("failure");
-    return t(pr.signals?.checksTruncated === true ? "failedOfAtLeast" : "failedOf", {
-      total,
-      failed: count,
-    });
-  }
-  if (ciPassed(pr, failed)) return total === null ? t("success") : t("passed", { count: total });
-  return t(pr.ci === "failure" ? "unknown" : pr.ci);
-}
-
-function SettledPrRow({ pr }: { pr: HomePullRequest }) {
-  const t = useTranslations("home.sheet.pr");
-  const { ago } = useTime();
-  if (pr.state === "closed")
-    return (
-      <SignalRow label={t("state")} tone="neutral">
-        {t("closed")}
-      </SignalRow>
-    );
-  return (
-    <SignalRow label={t("state")}>
-      {pr.settledAt === null || pr.settledAgoMs === null
-        ? t("merged")
-        : t("mergedAgo", { ago: ago(pr.settledAt, pr.settledAgoMs) })}
-    </SignalRow>
-  );
-}
-
-function PrLinkRow({ pr }: { pr: HomePullRequest }) {
-  const t = useTranslations("home.sheet");
-  const branches = branchesText(pr, (head, base) => t("pr.branches", { head, base }));
-  return (
-    <SignalRow label={t("pr.link")} {...(branches === null ? {} : { detail: branches })}>
-      <span {...stylex.props(styles.linkLine)}>
-        <Text variant="ui" wrap="anywhere">
-          {pr.title === null
-            ? pr.displayId
-            : t("pr.linkValue", { pr: pr.displayId, title: pr.title })}
-        </Text>
-        <ExternalIconLink
-          href={pr.url}
-          label={`${t("openPr", { pr: pr.displayId })} (${t("newTab")})`}
-        />
-      </span>
-    </SignalRow>
-  );
-}
-
 function branchesText(
   pr: HomePullRequest,
   format: (head: string, base: string) => string,
@@ -396,34 +489,13 @@ function branchesText(
   return pr.baseBranch === null ? pr.branch : format(pr.branch, pr.baseBranch);
 }
 
-function ciPassed(pr: HomePullRequest, failed: boolean): boolean {
-  if (failed) return false;
-  return pr.ci === "success" || (pr.ci === "failure" && pr.signals?.checkTotal != null);
-}
-
-function ciTone(pr: HomePullRequest, failed: boolean): SignalTone {
-  if (failed) return "problem";
-  return ciPassed(pr, failed) ? "pass" : "neutral";
-}
-
-function conflictTone(conflict: boolean | null): SignalTone {
-  if (conflict === null) return "neutral";
-  return conflict ? "problem" : "pass";
-}
-
-function baseTone(behindBy: number | null): SignalTone {
-  if (behindBy === null) return "neutral";
-  return behindBy > 0 ? "warning" : "pass";
-}
-
 const styles = stylex.create({
   column: {
     display: "flex",
     flexDirection: "column",
     gap: space.s4,
     minWidth: 0,
+    paddingTop: space.s2,
   },
-  merge: { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: space.s2 },
   empty: { display: "flex", flexDirection: "column", gap: space.s1 },
-  linkLine: { display: "flex", alignItems: "center", gap: space.s2, minWidth: 0 },
 });

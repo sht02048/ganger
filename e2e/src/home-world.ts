@@ -95,6 +95,8 @@ export const longChoice =
 
 export const settledKeys = ["ACME-50", "ACME-51", "ACME-52", "ACME-53", "ACME-54", "ACME-55"];
 
+export const longCheckName =
+  "integration (PostgreSQL, a very long matrix entry name that never fits in one line of the panel)";
 export const longCommitHeadline =
   "Rename the client option to keep it consistent with the rest of the checkout module, the settings screen and the mobile app";
 
@@ -260,6 +262,10 @@ function seed(db: Database): void {
         failedCount: 0,
         failedChecks: [],
         checksTruncated: false,
+        checks: [
+          { name: "lint", state: "pass", url: "https://code.example.com/acme/web/runs/1" },
+          { name: longCheckName, state: "pass", url: "https://code.example.com/acme/web/runs/2" },
+        ],
         conflict: false,
         behindBy: 0,
         title: "Retry failed payments",

@@ -10,6 +10,7 @@ import {
   page,
   runIds,
   longChoice,
+  longCheckName,
   longCommitHeadline,
   card,
   cardButton,
@@ -280,8 +281,9 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
     await panel
       .getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.prWithId.replace(" {pr}", "")}`) })
       .click();
-    await panel.getByText("#40 Retry failed payments").waitFor();
+    await panel.getByText("Retry failed payments", { exact: true }).waitFor();
     await panel.getByText("acme/wt-ACME-40 → develop").waitFor();
+    await panel.getByRole("tab", { name: new RegExp(`^${home.sheet.pr.tabs.commits}`) }).click();
     const toggle = panel.getByRole("button", { name: /^커밋 3개 · 마지막 / });
     expect(await toggle.getAttribute("aria-expanded")).toBe("false");
     expect(await panel.locator("a[data-commit]").count()).toBe(0);
@@ -316,6 +318,33 @@ describe("Dashboard 상세 패널(브라우저, 0100)", () => {
 
     await toggle.click();
     expect(await links.count()).toBe(0);
+  });
+
+  it("「PR」 탭의 검사는 키보드로 펼치고, 좁은 창에서도 긴 이름을 줄임표로 잘라 가로로 넘치지 않는다(MIN-231)", async () => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await openHome(page);
+    await page
+      .getByRole("region", { name: home.column.running })
+      .getByRole("button", { name: /개 더 보기$/ })
+      .click();
+    await cardButton(page, "ACME-40").click();
+    const panel = page.getByRole("dialog");
+    await panel
+      .getByRole("tab", { name: new RegExp(`^${home.sheet.tabs.prWithId.replace(" {pr}", "")}`) })
+      .click();
+    await panel.getByRole("tab", { name: new RegExp(`^${home.sheet.pr.tabs.checks}`) }).focus();
+    await page.keyboard.press("ArrowRight");
+    await panel.getByRole("button", { name: /^커밋 3개 · 마지막 / }).waitFor();
+    await page.keyboard.press("ArrowLeft");
+    const passed = panel.getByRole("button", {
+      name: home.sheet.pr.checks.passed.replace("{count}", "2"),
+    });
+    await passed.focus();
+    await page.keyboard.press("Enter");
+    const long = panel.locator(`a[data-check-run] [title="${longCheckName}"]`);
+    await long.waitFor();
+    expect(await long.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 
   it("Failed 카드의 패널은 「런」 탭 지나온 일에 끝남 사건과 처음부터 다시 맡기기를, 「PR」 탭에 PR 결과를 보이고, 다시 맡기기는 화면을 옮기지 않고 할당 대화상자를 연다(0199, GAN-44, GAN-144 Q3·Q4)", async () => {

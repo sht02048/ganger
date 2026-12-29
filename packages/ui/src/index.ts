@@ -249,10 +249,10 @@ export {
   type TextLinkProps,
 } from "./components/link";
 export {
-  SplitButton,
-  type SplitButtonOption,
-  type SplitButtonProps,
-} from "./components/split-button";
+  MergeButton,
+  type MergeButtonOption,
+  type MergeButtonProps,
+} from "./components/merge-button";
 export {
   Menu,
   MenuItem,
@@ -545,3 +545,11 @@ export {
   type ResponsiveColumnsProps,
 } from "./components/responsive-columns";
 export { VisuallyHidden, visuallyHiddenStyles } from "./components/visually-hidden";
+
+export {
+  CheckRunList,
+  type CheckRunItem,
+  type CheckRunListProps,
+  type CheckRunState,
+} from "./components/check-run-list";
+export { PrCard, type PrCardProps, type PrCardStatus, type PrCardTone } from "./components/pr-card";

@@ -2,7 +2,7 @@ import { toRunId, toTicketKey } from "@ganger/core";
 import { describe, expect, it } from "vitest";
 import homeJson from "../../messages/ko/home.json" with { type: "json" };
 import type { HomePullRequest, HomeRun } from "@ganger/app/home/model";
-import type { PrSignalsView } from "@ganger/app/pr-signals-view";
+import type { MergeView, PrSignalsView } from "@ganger/app/pr-signals-view";
 import { renderWithMessages } from "../testing/render";
 import { homeMessages } from "./messages";
 import { PrTabContent } from "./sheet-pr-tab";
@@ -55,6 +55,14 @@ function pr(over: Partial<HomePullRequest> = {}): HomePullRequest {
     ...over,
   };
 }
+
+const mergeable: MergeView = {
+  methods: ["squash"],
+  defaultMethod: "squash",
+  blocked: null,
+  noPermission: false,
+  headCommit: "head-sha",
+};
 
 const failing = pr({
   ci: "failure",
@@ -180,7 +188,7 @@ describe("「PR」 탭 보이기와 점(티켓 0199)", () => {
     const hidden = pr({ ci: "failure", signals: null });
     expect(prTabDot(hidden)).toBeNull();
     expect(initialSheetTab(ended(hidden), "summary")).toBe("run");
-    expect(prTab(ended(hidden))).not.toContain('data-signal-tone="problem"');
+    expect(prTab(ended(hidden))).not.toContain('data-pr-status="problem"');
   });
 
   it("신호를 읽지 못해 판단할 수 없으면 점을 두지 않는다", () => {
@@ -198,57 +206,54 @@ function prTab(run: HomeRun): string {
 
 const p = homeJson.sheet.pr;
 
-describe("「PR」 탭 줄 목록(티켓 0199)", () => {
-  it("통과한 PR 은 CI·충돌·base 를 ✓ 로 보이고 PR 링크와 브랜치를 둔다", () => {
-    const html = prTab(ended(pr()));
-    expect(html).toContain(p.ciValue.passed.replace("{count}", "4"));
-    expect(html).toContain(p.conflictValue.none);
-    expect(html).toContain(p.baseValue.upToDate);
-    expect(html.match(/data-signal-tone="pass"/g)).toHaveLength(3);
+describe("「PR」 탭 카드(MIN-231)", () => {
+  const count = (text: string, n: number) => text.replace("{count}", String(n));
+
+  it("통과한 PR 은 충돌 없음과 CI 통과 수를 보이고 PR 링크와 브랜치를 둔다", () => {
+    const html = prTab(ended(pr({ merge: mergeable })));
+    expect(html).toContain(p.status.ready);
+    expect(html).toContain(`${count(p.status.ciPassedCount, 4)} · ${p.status.noConflict}`);
     expect(html).toContain('href="https://code.example.com/acme/web/pull/42"');
     expect(html).toContain('target="_blank"');
     expect(html).toContain("acme-1-retry");
-    expect(html).not.toContain(p.state);
   });
 
-  it("CI 가 실패하면 실패 수와 실패한 체크 이름을 빨간 줄로 보인다", () => {
+  it("CI 가 실패하면 둘째 줄에 실패한 검사 이름을 보인다", () => {
     const html = prTab(ended(failing));
-    expect(html).toContain(p.ciValue.failedOf.replace("{total}", "4").replace("{failed}", "2"));
+    expect(html).toContain(count(p.status.ciFailedCount, 2));
     expect(html).toContain(
       new Intl.ListFormat("ko", { type: "conjunction" }).format(["lint", "e2e (2)"]),
     );
-    expect(html).toContain('data-signal-tone="problem"');
   });
 
-  it("CI 가 도는 중이고 뒤처졌으면 그대로 보인다", () => {
+  it("base 가 뒤처졌어도 막지 않으면 상태 줄이 아니라 회색 메타로만 보인다", () => {
     const html = prTab({
       ...running,
-      pullRequest: pr({ ci: "pending", signals: { ...clean, behindBy: 3 } }),
+      pullRequest: pr({ merge: mergeable, signals: { ...clean, behindBy: 3 } }),
     });
-    expect(html).toContain(p.ciValue.pending);
-    expect(html).toContain(p.baseValue.behind.replace("{count}", "3"));
-    expect(html).toContain('data-signal-tone="warning"');
+    expect(html).toContain(p.status.ready);
+    expect(html).toContain(count(p.behind, 3));
+    expect(html).not.toContain(p.status.behind);
   });
 
-  it("저장된 CI 가 실패여도 새로 읽은 체크가 모두 통과면 통과로 보인다", () => {
-    const html = prTab({ ...running, pullRequest: pr({ ci: "failure" }) });
-    expect(html).toContain(p.ciValue.passed.replace("{count}", "4"));
-    expect(html).not.toContain('data-signal-tone="problem"');
+  it("충돌은 base 이름과 함께, CI 도 실패했으면 그 수를 덧붙인다", () => {
+    const signals = { ...clean, conflict: true, ciFailed: true, failedCount: 3 };
+    const html = prTab({ ...running, pullRequest: pr({ baseBranch: "main", signals }) });
+    expect(html).toContain(p.status.conflict);
+    expect(html).toContain(
+      `${p.status.conflictDetail.replace("{base}", "main")} · ${count(p.status.conflictCiFailedCount, 3)}`,
+    );
+    expect(html).not.toContain(p.noConflict);
   });
 
-  it("충돌이 있으면 빨간 줄이다", () => {
-    const html = prTab({ ...running, pullRequest: pr({ signals: { ...clean, conflict: true } }) });
-    expect(html).toContain(p.conflictValue.some);
-    expect(html).toContain('data-signal-tone="problem"');
+  it("제목에서 티켓 키 접두어를 뗀다", () => {
+    const html = prTab(ended(pr({ title: "[ACME-1] 결제 재시도" })));
+    expect(html).toContain("결제 재시도");
+    expect(html).not.toContain("[ACME-1]");
   });
 
-  it("신호를 읽지 못한 값은 알 수 없어요로 둔다", () => {
-    const html = prTab({ ...running, pullRequest: pr({ ci: "unknown", signals: null }) });
-    expect(html.match(new RegExp(p.conflictValue.unknown, "g"))?.length).toBeGreaterThanOrEqual(3);
-  });
-
-  it("머지된 PR 은 상태와 머지 시각만 보이고 CI 줄을 두지 않는다", () => {
-    const html = prTab(
+  it("머지된 PR 은 머지했어요와 시각만, 닫힌 PR 은 닫혔어요만 보이고 하위 탭은 남는다", () => {
+    const merged = prTab(
       ended(
         pr({
           state: "merged",
@@ -258,16 +263,11 @@ describe("「PR」 탭 줄 목록(티켓 0199)", () => {
         }),
       ),
     );
-    expect(html).toContain("Merged · ");
-    expect(html).toContain("3");
-    expect(html).not.toContain(`>${p.ci}<`);
-    expect(prTab(ended(pr({ state: "merged", signals: null })))).toContain(`>${p.merged}<`);
-  });
-
-  it("닫힌 PR 은 닫힘으로 보인다", () => {
-    const html = prTab(ended(pr({ state: "closed", signals: null })));
-    expect(html).toContain(p.closed);
-    expect(html).not.toContain(`>${p.ci}<`);
+    expect(merged).toContain(p.status.merged);
+    expect(merged).toContain("3시간 전");
+    expect(merged).not.toContain(p.noConflict);
+    expect(merged).toContain(p.tabs.checks);
+    expect(prTab(ended(pr({ state: "closed", signals: null })))).toContain(p.status.closed);
   });
 
   it("PR 이 없으면 진행 중에는 아직 없다고, 끝난 런에는 만들지 않고 끝났다고 알린다", () => {
