@@ -24,6 +24,8 @@
   },
   "menu": {
     "server": "서버",
+    "file": "파일",
+    "closeWindow": "창 닫기",
     "edit": "편집",
     "view": "보기",
     "reload": "다시 불러오기",
