@@ -295,6 +295,6 @@ const styles = stylex.create({
 });
 
 const measures = stylex.create({
-  normal: { maxWidth: "72ch", fontSize: fontSize.ui },
-  wide: { maxWidth: "80ch", fontSize: fontSize.ui },
+  normal: { maxWidth: `calc(72ch + ${size.avatar} + ${space.s3})`, fontSize: fontSize.ui },
+  wide: { maxWidth: `calc(80ch + ${size.avatar} + ${space.s3})`, fontSize: fontSize.ui },
 });
