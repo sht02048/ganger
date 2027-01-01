@@ -235,6 +235,21 @@ describe("swarmpost 찾기", () => {
     expect(machine.loginShellCount).toBe(1);
   });
 
+  it("로그인 셸이 줄바꿈 없이 인사하거나 뒤에서 도는 일을 남겨도 기다리지 않고 찾는다", async () => {
+    installUnderNvm();
+    machine.onLogin({ path: [nvmBin], greeting: "Welcome back", profile: "sleep 20 &" });
+    expect(await runner().check()).toMatchObject({ kind: "ready" });
+    expect(readdirSync(machine.temporaryDir)).toEqual([]);
+  });
+
+  it("로그인 셸이 끝나지 않으면 기다리기를 그만두고 없다고 한다", async () => {
+    installUnderNvm();
+    machine.onLogin({ path: [nvmBin], profile: "sleep 20" });
+    machine.loginShellLimit = "login_limit_tenths=3";
+    expect(await runner().check()).toMatchObject({ kind: "not-installed" });
+    expect(readdirSync(machine.temporaryDir)).toEqual([]);
+  });
+
   it("npm 전역 폴더에서 찾은 swarmpost는 팀을 시작할 때도 그 폴더의 node로 돈다", async () => {
     installUnderNvm();
     machine

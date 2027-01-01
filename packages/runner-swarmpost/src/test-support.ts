@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { RemoteExec, RemoteResult, RemoteRunOptions } from "@ganger/runner-orca";
+import { LOGIN_SHELL_LIMIT } from "./remote-script.js";
 
 interface Reply {
   stdout?: string;
@@ -25,6 +26,7 @@ export class FakeMachine implements RemoteExec {
   readonly dir = mkdtempSync(join(tmpdir(), "ganger-swarmpost-"));
   readonly commands: string[] = [];
   lost: Partial<RemoteResult> | null = null;
+  loginShellLimit = LOGIN_SHELL_LIMIT;
   readonly bin = join(this.dir, "bin");
   readonly homebrewBin = join(this.dir, "homebrew", "bin");
   private readonly loginShell = join(this.dir, "login-shell");
@@ -41,12 +43,21 @@ export class FakeMachine implements RemoteExec {
     return this.write(join(this.bin, "uname"), ["#!/bin/sh", `echo ${name}`]);
   }
 
-  onLogin({ path, greeting = "" }: { path: string[]; greeting?: string }): this {
+  onLogin({
+    path,
+    greeting = "",
+    profile = ":",
+  }: {
+    path: string[];
+    greeting?: string;
+    profile?: string;
+  }): this {
     return this.write(this.loginShell, [
       "#!/bin/sh",
       `echo called >> '${this.loginShellCalls}'`,
       '[ "$1" = -lc ] || exit 98',
       `printf '%s' '${greeting}'`,
+      profile,
       `PATH='${[...path, "/usr/bin", "/bin"].join(":")}' exec /bin/sh -c "$2"`,
     ]);
   }
@@ -135,6 +146,7 @@ export class FakeMachine implements RemoteExec {
     }
     return new Promise((resolve, reject) => {
       const onThisMachine = command
+        .replaceAll(LOGIN_SHELL_LIMIT, this.loginShellLimit)
         .replaceAll("/opt/homebrew/bin", this.homebrewBin)
         .replaceAll("/usr/local/bin", join(this.dir, "usr-local", "bin"));
       const child = spawn("/bin/sh", ["-c", onThisMachine], {

@@ -5,6 +5,8 @@ const SWARMPOST_MISSING_MARK = "@@ganger-swarmpost-missing";
 const SWARMPOST_MISSING_WITH_HOMEBREW_MARK = `${SWARMPOST_MISSING_MARK} homebrew`;
 const NPM_PREFIX_MARK = "@@ganger-npm-prefix";
 const LOGIN_NODE_MARK = "@@ganger-login-node";
+const LOGIN_DONE_MARK = "@@ganger-login-done";
+export const LOGIN_SHELL_LIMIT = "login_limit_tenths=150";
 export const NODE_NOT_USED = "not-used";
 export const NODE_MISSING = "missing";
 
@@ -13,7 +15,35 @@ const ADD_FIXED_DIRS = [
   "export PATH",
 ];
 
-const ASK_LOGIN_SHELL = `echo ${NPM_PREFIX_MARK}; npm prefix -g; echo ${LOGIN_NODE_MARK}; command -v node`;
+const LOGIN_QUESTIONS = [
+  "echo",
+  `echo ${NPM_PREFIX_MARK}`,
+  "npm prefix -g",
+  `echo ${LOGIN_NODE_MARK}`,
+  "command -v node",
+  `echo ${LOGIN_DONE_MARK}`,
+].join("; ");
+
+const ASK_LOGIN_SHELL = [
+  'login=""',
+  'if answer=$(mktemp "${TMPDIR:-/tmp}/ganger-login.XXXXXX"); then',
+  "  set -m 2>/dev/null",
+  `  "\${SHELL:-/bin/sh}" -lc '${LOGIN_QUESTIONS}' </dev/null >"$answer" 2>/dev/null &`,
+  "  asked=$!",
+  "  set +m",
+  `  ${LOGIN_SHELL_LIMIT}`,
+  `  while ! grep -q '^${LOGIN_DONE_MARK}$' "$answer" && kill -0 "$asked" 2>/dev/null; do`,
+  '    if [ "$login_limit_tenths" -le 0 ]; then',
+  '      kill -TERM -- "-$asked" 2>/dev/null || kill -TERM "$asked" 2>/dev/null',
+  "      break",
+  "    fi",
+  "    login_limit_tenths=$((login_limit_tenths - 1))",
+  "    sleep 0.1",
+  "  done",
+  '  login=$(cat "$answer")',
+  '  rm -f "$answer"',
+  "fi",
+];
 
 const lineAfter = (mark: string) => `printf '%s\\n' "$login" | sed -n '/^${mark}$/{n;p;}'`;
 
@@ -23,7 +53,7 @@ const USE_SWARMPOST = [
   ...ADD_FIXED_DIRS,
   'found=$(command -v "$configured" 2>/dev/null) || found=""',
   `if [ -z "$found" ] && [ "$configured" = ${DEFAULT_SWARMPOST_PATH} ]; then`,
-  `  login=$("\${SHELL:-/bin/sh}" -lc '${ASK_LOGIN_SHELL}' </dev/null 2>/dev/null)`,
+  ...ASK_LOGIN_SHELL.map((line) => `  ${line}`),
   `  prefix=$(${lineAfter(NPM_PREFIX_MARK)})`,
   `  node=$(${lineAfter(LOGIN_NODE_MARK)})`,
   '  npm_bin="${prefix%/}/bin"',
