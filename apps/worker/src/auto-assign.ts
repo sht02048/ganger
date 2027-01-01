@@ -49,12 +49,13 @@ export const POLL_CORRECTION_FIRST_LOOKBACK_MS = 24 * 60 * 60_000;
 const POLL_CORRECTION_OVERLAP_MS = 60_000;
 
 export const SWARM_LABEL_READ_INTERVAL_MS = 5 * 60_000;
+export const SWARM_LABEL_RETRY_INTERVAL_MS = 30_000;
 
 export interface AutoAssignState {
   nextPollAt: number;
   polledAt: Map<string, number>;
   changedUpTo: Map<string, number>;
-  swarmLabels: Map<string, { readAt: number; labelId: LabelId | null }>;
+  swarmLabels: Map<string, { nextReadAt: number; labelId: LabelId | null }>;
 }
 
 export function createAutoAssignState(): AutoAssignState {
@@ -81,18 +82,20 @@ async function readSwarmLabels(context: TickContext): Promise<void> {
     if (getMapping(db, connection, projectId) === null) continue;
     const key = swarmLabelKey(connection, projectId);
     const known = autoAssign.swarmLabels.get(key);
-    if (known !== undefined && now - known.readAt < SWARM_LABEL_READ_INTERVAL_MS) continue;
+    if (known !== undefined && now < known.nextReadAt) continue;
     let labelId = known?.labelId ?? null;
+    let nextReadAt = now + SWARM_LABEL_READ_INTERVAL_MS;
     try {
       const tracker = trackerFor(context, connection);
       if (tracker !== null) labelId = swarmLabelIn(await tracker.listLabels(projectId));
     } catch (error) {
+      nextReadAt = now + SWARM_LABEL_RETRY_INTERVAL_MS;
       logger.warn("auto_assign.swarm_label_read_failed", {
         trackerConnectionId: connection,
         error,
       });
     }
-    autoAssign.swarmLabels.set(key, { readAt: now, labelId });
+    autoAssign.swarmLabels.set(key, { nextReadAt, labelId });
   }
 }
 
@@ -337,10 +340,29 @@ function swarmLabelOf(
   trackerProject: TrackerProjectId,
 ): LabelId | null {
   if (context.adapters.teamRunnerKind() === null) return null;
+  const chosen = getSwarmLabel(context.db, workspaceId, connection);
+  if (chosen !== null) return chosen;
+  const named =
+    context.autoAssign.swarmLabels.get(swarmLabelKey(connection, trackerProject))?.labelId ?? null;
+  return named === null || hasOtherUse(context, workspaceId, connection, named) ? null : named;
+}
+
+function hasOtherUse(
+  context: TickContext,
+  workspaceId: WorkspaceId,
+  connection: TrackerConnectionId,
+  labelId: LabelId,
+): boolean {
+  const { db } = context;
   return (
-    getSwarmLabel(context.db, workspaceId, connection) ??
-    context.autoAssign.swarmLabels.get(swarmLabelKey(connection, trackerProject))?.labelId ??
-    null
+    getAutoAssignLabel(db, workspaceId, connection) === labelId ||
+    listWorkspaceTrackerProjects(db, workspaceId).some(
+      (project) =>
+        project.connection === connection &&
+        getMapping(db, connection, project.projectId)?.repos.some(
+          (repo) => repo.labelId === labelId,
+        ) === true,
+    )
   );
 }
 

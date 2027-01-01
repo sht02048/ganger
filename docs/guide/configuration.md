@@ -73,7 +73,7 @@ Add the swarm label to a ticket and Ganger gives it to a team of agents instead 
 | **시간 한도** (time limit)             | 4 hours | The team stops after this long. Leave it empty for no limit.                                     |
 | **유휴 한도** (idle limit)             | 30 min  | When every agent has been idle this long, the lead is asked to finish or go on.                  |
 
-- If you don't pick a label, Ganger uses the label named `swarm`. If the tracker has no such label, tickets don't start teams on their own, and the setting says so.
+- If you don't pick a label, Ganger uses the label named `swarm`. If the tracker has no such label, or that label is already your auto-assign label or chooses a repository, tickets don't start teams on their own, and the setting says so.
 - A ticket with both the swarm label and the auto-assign label starts only the team. The two can't be the same label, and neither can be a label that chooses a repository.
 - Concurrent agents can't be more than total agents.
 - A changed limit applies to runs assigned after the change.

@@ -68,7 +68,7 @@ describe("스웜 팀 런의 자리", () => {
       runners: [runner({ capacity: 4 })],
       runs: [],
     });
-    expect(plan.unplaced).toEqual([{ runId: team.id, reason: "team-slots-short" }]);
+    expect(plan.unplaced).toEqual([{ runId: team.id, reason: "team-capacity-short" }]);
     expect(plan.start).toEqual([{ runId: agent.id, runnerId: r1 }]);
   });
 

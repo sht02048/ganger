@@ -34,7 +34,8 @@ export type UnplacedReason =
   | "assignment-blocked"
   | "project-missing"
   | "team-runner-missing"
-  | "team-slots-short";
+  | "team-slots-short"
+  | "team-capacity-short";
 
 export type Unplaced = { reason: UnplacedReason } | { reason: "usage-limit"; limit: UsageLimit };
 
@@ -151,7 +152,7 @@ function placeTeamRun(
     return;
   }
   if (picked !== null) waitedOn.add(picked.runnerId);
-  const reason = whyNoTeamRunner(candidates, run);
+  const reason = whyNoTeamRunner(candidates, run, teamSlots);
   if (run.runnerId !== null && !bound) plan.cleared.push({ runId: run.id, reason });
   plan.unplaced.push({ runId: run.id, reason });
 }
@@ -159,6 +160,7 @@ function placeTeamRun(
 function whyNoTeamRunner(
   runners: ReadonlyArray<RunnerSnapshot>,
   run: Pick<QueuedRun, "project">,
+  teamSlots: number,
 ): UnplacedReason {
   const withProject = runners.filter((runner) => runner.projects.includes(run.project));
   if (withProject.length === 0) return "project-missing";
@@ -166,7 +168,9 @@ function whyNoTeamRunner(
   if (online.length === 0) return "runner-offline";
   const open = online.filter((runner) => canRunnerTake(runner, run.project));
   if (open.length === 0) return "assignment-blocked";
-  if (!open.some((runner) => runner.teamRunnerReady === true)) return "team-runner-missing";
+  const ready = open.filter((runner) => runner.teamRunnerReady === true);
+  if (ready.length === 0) return "team-runner-missing";
+  if (!ready.some((runner) => runner.capacity >= teamSlots)) return "team-capacity-short";
   return "team-slots-short";
 }
 

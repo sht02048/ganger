@@ -16,7 +16,13 @@ import {
   toTrackerStateId,
   workspaceBriefLength,
 } from "@ganger/core";
-import type { RunnerId, RunnerKind, SwarmLimitsProblem, TrackerConnectionId } from "@ganger/core";
+import type {
+  LabelId,
+  RunnerId,
+  RunnerKind,
+  SwarmLimitsProblem,
+  TrackerConnectionId,
+} from "@ganger/core";
 import { TOKEN_ONLY } from "@ganger/codehost-github";
 import {
   clearMergeDenials,
@@ -379,7 +385,7 @@ function labelConflict(
   context: SettingsContext,
   workspaceId: WorkspaceId,
   connection: TrackerConnectionId,
-  labelId: string,
+  labelId: LabelId,
   use: LabelUse,
 ): LabelConflict | null {
   if (repoLabelIds(context, workspaceId, connection).has(labelId)) return "repo-label";
@@ -437,9 +443,10 @@ export function saveLabel(
   ) {
     return { ok: false, reason: "not-found" };
   }
-  const conflict = labelConflict(context, workspaceId, connection, input.labelId, use);
+  const labelId = toLabelId(input.labelId);
+  const conflict = labelConflict(context, workspaceId, connection, labelId, use);
   if (conflict !== null) return { ok: false, reason: conflict };
-  saveStartLabel(context, { workspaceId, connection, labelId: toLabelId(input.labelId) }, use);
+  saveStartLabel(context, { workspaceId, connection, labelId }, use);
   return { ok: true };
 }
 

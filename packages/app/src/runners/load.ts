@@ -3,6 +3,7 @@ import {
   currentWindows,
   highestUsage,
   summarizeRunOutcome,
+  swarmSlots,
   usageLimitsAt,
 } from "@ganger/core";
 import type { UsageWindow } from "@ganger/core";
@@ -78,6 +79,7 @@ export function loadRunnersPage(
           waitingFor:
             run.state === "waiting-for-input" ? (pendingInput(db, run.id)?.kind ?? null) : null,
           executionMs: now.getTime() - run.startedAt.getTime(),
+          ...(run.swarm === null ? {} : { slots: swarmSlots(run.swarm.limits) }),
         });
         break;
       case "ended": {

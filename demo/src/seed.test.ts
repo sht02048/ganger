@@ -19,6 +19,7 @@ import {
   listRunQuestions,
   listRunnerSnapshots,
   listRunners,
+  listRunPlacements,
   listRuns,
   listRunsWithRecords,
   migrate,
@@ -32,6 +33,8 @@ import { createWorker } from "@ganger/worker";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RUNNER_PROJECTS } from "./fixtures.js";
 import { hydrateWorld } from "./hydrate.js";
+import { loadV1Runners } from "@ganger/app/devices/runners";
+import { loadHomePage } from "@ganger/app/home/load";
 import { readQuestion } from "@ganger/app/question";
 import { DemoLife, DEMO_AGENT_QUESTIONS } from "./life.js";
 import { DEMO_STRUCTURED_QUESTION, HISTORY_DAYS, seedDemo } from "./seed.js";
@@ -240,6 +243,16 @@ describe("seedDemo", () => {
 });
 
 describe("데모 스웜 팀 런(MIN-261)", () => {
+  const usedSlotsOnScreens = () => ({
+    home: new Map(
+      loadHomePage(db, undefined, now, "UTC").runners.list.map((runner) => [
+        runner.id,
+        runner.used,
+      ]),
+    ),
+    runners: new Map(loadV1Runners(db, now).runners.map((runner) => [runner.id, runner.used])),
+  });
+
   it("스웜 런은 가짜 swarmpost 팀으로 시작하고, 개발 서버를 다시 켜도 팀이 남는다", async () => {
     const world = new DemoWorld(() => now);
     await seedDemo(db, box, world, now);
@@ -257,6 +270,7 @@ describe("데모 스웜 팀 런(MIN-261)", () => {
       now,
     });
     if (!assigned.ok) throw new Error(assigned.reason);
+    const before = usedSlotsOnScreens();
     const worker = createWorker({ dbPath, registry: world.registry(), secretBox: box });
     try {
       await worker.tick();
@@ -266,6 +280,15 @@ describe("데모 스웜 팀 런(MIN-261)", () => {
     }
     const run = getRun(db, assigned.run.id);
     expect(run?.state).toBe("running");
+    const runnerId = run?.runnerId ?? "";
+    const startedThere = listRunPlacements(db).filter(
+      (placed) => placed.runnerId === runnerId && placed.state !== "queued",
+    );
+    const expected = startedThere.reduce((sum, placed) => sum + (placed.slots ?? 1), 0);
+    const after = usedSlotsOnScreens();
+    expect(after.home.get(runnerId)).toBe(expected);
+    expect(after.runners.get(runnerId)).toBe(expected);
+    expect(expected - (before.home.get(runnerId) ?? 0)).toBeGreaterThanOrEqual(5);
     const teamName = run?.swarm?.teamName;
     if (teamName === undefined) throw new Error("no team");
     const teamsIn = (from: DemoWorld) =>

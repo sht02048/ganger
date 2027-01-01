@@ -101,12 +101,14 @@ function SwarmLabelRow({
 
 function fallbackLabelState(
   label: ConnectionLabel,
-): "labelDefault" | "labelMissing" | "labelUnread" | null {
+): "labelDefault" | "labelMissing" | "labelTaken" | "labelUnread" | null {
   if (label.swarmLabelId !== null) return null;
   if (!label.labels.ok) return "labelUnread";
-  return findLabelNamed(label.labels.items, SWARM_LABEL_NAME) === null
-    ? "labelMissing"
-    : "labelDefault";
+  const named = findLabelNamed(label.labels.items, SWARM_LABEL_NAME);
+  if (named === null) return "labelMissing";
+  const taken =
+    named.id === label.labelId || label.repoLabels.some((repo) => repo.labelId === named.id);
+  return taken ? "labelTaken" : "labelDefault";
 }
 
 const LIMIT_TEXT = {

@@ -19,7 +19,8 @@ import {
   saveWorkspaceSwarmLimits,
 } from "@ganger/db";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { POLL_CORRECTION_INTERVAL_MS } from "./auto-assign.js";
+import { POLL_CORRECTION_INTERVAL_MS, SWARM_LABEL_RETRY_INTERVAL_MS } from "./auto-assign.js";
+import { TEAM_START_SETTLE_MS } from "./worker.js";
 import {
   Harness,
   connection,
@@ -138,6 +139,26 @@ describe("스웜 라벨로 자동 할당", () => {
     expect(onlyRun("ENG-1")).toMatchObject({ state: "running", agent: fakeTeamKind });
   });
 
+  it("이름이 swarm인 라벨을 바로 할당 라벨로 쓰고 있으면 에이전트 런을 만든다", async () => {
+    saveAutoAssignLabel(h.db, { workspaceId, connection, labelId: swarm });
+    trackerLabels(swarm);
+    attach("ENG-1", [swarm]);
+    await h.worker().tick();
+    expect(onlyRun("ENG-1").swarm).toBeNull();
+  });
+
+  it("라벨 목록을 읽지 못하면 5분을 기다리지 않고 곧 다시 읽는다", async () => {
+    const read = vi.spyOn(h.tracker, "listLabels").mockRejectedValueOnce(new Error("offline"));
+    const worker = h.worker();
+    await worker.tick();
+    trackerLabels(swarm);
+    h.advance(SWARM_LABEL_RETRY_INTERVAL_MS);
+    attach("ENG-1", [swarm]);
+    await worker.tick();
+    expect(read).toHaveBeenCalled();
+    expect(onlyRun("ENG-1").swarm).not.toBeNull();
+  });
+
   it("놓친 이벤트는 폴링으로 찾아 만든다", async () => {
     trackerLabels(swarm);
     putTicket("ENG-1", [swarm]);
@@ -238,6 +259,66 @@ describe("팀 시작 실패", () => {
     await worker.tick();
     expect(onlyRun("ENG-1").state).toBe("running");
     expect(h.teamRunner(runner).startCalls).toHaveLength(1);
+  });
+
+  it("시작했는지 모르는 팀이 안 보이면 다른 러너로 옮기지 않고, 늦게 뜬 팀을 찾는다", async () => {
+    const spare = h.addRunner({
+      id: "runner-b",
+      capacity: 5,
+      projects: [projectA],
+      teamRunner: true,
+    });
+    failWith({ kind: "start-outcome-unknown", detail: "timed out" });
+    h.teamRunner(spare).startError = { kind: "start-outcome-unknown", detail: "timed out" };
+    const worker = h.worker();
+    await worker.tick();
+    const first = onlyRun("ENG-1").runnerId;
+    if (first === null) throw new Error("run left its runner");
+    h.advance(60_000);
+    await worker.tick();
+    expect(onlyRun("ENG-1")).toMatchObject({ state: "queued", runnerId: first });
+    const [input] = h.teamRunner(first).startCalls;
+    if (input === undefined) throw new Error("no start call");
+    h.teamRunner(first).startError = null;
+    await h.teamRunner(first).startTeam(input);
+    await worker.tick();
+    expect(onlyRun("ENG-1")).toMatchObject({ state: "running", runnerId: first });
+    expect(h.teamRunner(first === runner ? spare : runner).startCalls).toEqual([]);
+  });
+
+  it("기다려도 팀이 없으면 같은 러너에서 다시 시작하고, 그 시작이 막혀도 러너를 바꾸지 않는다", async () => {
+    failWith({ kind: "start-outcome-unknown", detail: "timed out" });
+    const worker = h.worker();
+    await worker.tick();
+    const spare = h.addRunner({
+      id: "runner-b",
+      capacity: 9,
+      projects: [projectA],
+      teamRunner: true,
+    });
+    failWith({ kind: "unreachable", detail: "connection refused" });
+    h.advance(TEAM_START_SETTLE_MS);
+    await worker.tick();
+    await worker.tick();
+    expect(onlyRun("ENG-1")).toMatchObject({ state: "queued", runnerId: runner });
+    h.teamRunner(runner).startError = null;
+    h.advance(TEAM_START_SETTLE_MS);
+    await worker.tick();
+    await worker.tick();
+    expect(onlyRun("ENG-1")).toMatchObject({ state: "running", runnerId: runner });
+    expect(h.teamRunner(spare).startCalls).toEqual([]);
+  });
+
+  it("시작했는지 모르는 동안 취소하면, 팀이 없다고 확실해진 뒤에 끝낸다", async () => {
+    failWith({ kind: "start-outcome-unknown", detail: "timed out" });
+    const worker = h.worker();
+    await worker.tick();
+    requestRunCancel(h.db, onlyRun("ENG-1").id, h.now);
+    await worker.tick();
+    expect(onlyRun("ENG-1").state).toBe("queued");
+    h.advance(TEAM_START_SETTLE_MS);
+    await worker.tick();
+    expect(onlyRun("ENG-1")).toMatchObject({ state: "ended", agentResult: "canceled" });
   });
 
   it("시작할 때 swarmpost가 없으면 러너에 적고 기다리며, 실패로 세지 않는다", async () => {

@@ -230,6 +230,8 @@ describe("점검", () => {
     expect(await errorOf(runner().check())).toMatchObject({ kind: "unreachable" });
     machine.lost = { timedOut: true };
     expect(await errorOf(runner().check())).toMatchObject({ kind: "unreachable" });
+    machine.lost = { exitCode: null };
+    expect(await errorOf(runner().check())).toMatchObject({ kind: "unreachable" });
   });
 });
 

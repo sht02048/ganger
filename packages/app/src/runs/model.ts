@@ -15,7 +15,8 @@ export type QueuedReason =
         | "project-missing"
         | "assignment-blocked"
         | "team-runner-missing"
-        | "team-slots-short";
+        | "team-slots-short"
+        | "team-capacity-short";
     }
   | { kind: "no-capacity"; runner: string; position: number; waiting: number }
   | { kind: "usage-limit"; provider: string; resetsInMs: number }

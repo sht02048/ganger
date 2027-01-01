@@ -4,6 +4,7 @@ import { listDevices, listRunners, listWorkspaces } from "@ganger/db";
 import type { Database, StoredRunner } from "@ganger/db";
 import { dashboardUsage } from "../home/load.js";
 import { ghAccountsView, loadRunnersPage } from "../runners/load.js";
+import { usedSlots } from "../runners/model.js";
 import { runnerIssueCause } from "../shell/model.js";
 
 export function loadV1Runners(db: Database, now: Date): { runners: V1Runner[] } {
@@ -17,7 +18,7 @@ export function loadV1Runners(db: Database, now: Date): { runners: V1Runner[] } 
       name: runner.name,
       cause: runnerIssueCause(runner),
       offlineMs: runner.offlineMs,
-      used: runner.occupying.length,
+      used: usedSlots(runner),
       capacity: runner.capacity,
       usage: runner.usage,
       limits: source === undefined ? [] : dashboardUsage(source, now).limits,

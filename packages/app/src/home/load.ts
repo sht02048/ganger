@@ -142,7 +142,7 @@ export function loadHomePage(
   const used = new Map<string, number>();
   for (const placement of placements) {
     if (placement.runnerId === null || placement.state === "queued") continue;
-    used.set(placement.runnerId, (used.get(placement.runnerId) ?? 0) + 1);
+    used.set(placement.runnerId, (used.get(placement.runnerId) ?? 0) + (placement.slots ?? 1));
   }
   const dashboardRunners = [...runners.values()]
     .map((runner): DashboardRunner => ({

@@ -107,6 +107,7 @@ export interface WorkerHealth {
   lastTickMs: number | null;
 }
 
+export const TEAM_START_SETTLE_MS = 10 * 60_000;
 export const ALIVE_INTERVAL_MS = 10 * 60_000;
 
 const WATCHED_RUN_STATES = [...ACTIVE_RUN_STATES].filter((state) => state !== "queued");
@@ -304,9 +305,10 @@ async function findStartedForCancel(
   }
   try {
     if (run.swarm !== null) {
-      return await context.adapters
+      const team = await context.adapters
         .teamRunnerOf(storedRunner, run.agent)
         .findStartedTeam(run.swarm.teamName);
+      return team === null && isTeamStartSettling(context, run) ? "unknown" : team;
     }
     const runner = context.adapters.runner(storedRunner);
     const mailbox = await mailboxFor(context, storedRunner, runner);
@@ -662,17 +664,15 @@ async function startTeamOnRunner(
   records: RunRecords,
 ): Promise<StartAttempt> {
   const { db, logger } = context;
-  let unverified = records.startRequestedAt !== null;
+  const unverified = records.startRequestedAt !== null;
   let startSent = unverified;
   try {
     const teamRunner = context.adapters.teamRunnerOf(storedRunner, run.agent);
     if (unverified) {
-      const settled = await settleUnverifiedStart(context, run, storedRunner.id, records, () =>
+      const settled = await settleUnverifiedTeam(context, run, storedRunner.id, records, () =>
         teamRunner.findStartedTeam(swarm.teamName),
       );
       if (settled !== "not-started") return settled;
-      unverified = false;
-      startSent = false;
       if (!(await blockersClearToStart(context, run))) return { kind: "skipped" };
       if (hasPendingCancelRequest(db, run.id)) return { kind: "skipped" };
     }
@@ -684,8 +684,12 @@ async function startTeamOnRunner(
       ticket,
     });
     if (
-      tryWrite(context, run.id, () => recordStartRequested(db, run.id, context.now(), spec)) ===
-      undefined
+      tryWrite(context, run.id, () =>
+        inTransaction(db, () => {
+          clearStartRequested(db, run.id);
+          return recordStartRequested(db, run.id, context.now(), spec);
+        }),
+      ) === undefined
     ) {
       return { kind: "blocked" };
     }
@@ -711,6 +715,27 @@ async function startTeamOnRunner(
       error,
     );
   }
+}
+
+async function settleUnverifiedTeam(
+  context: TickContext,
+  run: QueuedStoredRun,
+  runnerId: RunnerId,
+  records: RunRecords,
+  find: () => Promise<StartedRun | null>,
+): Promise<StartAttempt | "not-started"> {
+  const found = await lookUpUnverifiedStart(context, run, runnerId, find);
+  if (found === "lookup-failed") return { kind: "skipped" };
+  if (found !== null) return { kind: "started", started: found };
+  if (isTeamStartSettling(context, run)) return { kind: "skipped" };
+  return cannotRetryStart(context, run, records) ? endCouldNotStart(context, run) : "not-started";
+}
+
+function isTeamStartSettling(context: TickContext, run: QueuedStoredRun): boolean {
+  const requestedAt = getRunWithRecords(context.db, run.id)?.records.startRequestedAt ?? null;
+  return (
+    requestedAt !== null && context.now().getTime() - requestedAt.getTime() < TEAM_START_SETTLE_MS
+  );
 }
 
 function leaveRunnerWithoutTeamRunner(
@@ -741,25 +766,39 @@ async function settleUnverifiedStart(
   records: RunRecords,
   find: () => Promise<StartedRun | null>,
 ): Promise<StartAttempt | "not-started"> {
-  const { db } = context;
-  let existing: StartedRun | null;
+  const existing = await lookUpUnverifiedStart(context, run, runnerId, find);
+  if (existing === "lookup-failed") return { kind: "skipped" };
+  if (existing !== null) return { kind: "started", started: existing };
+  if (cannotRetryStart(context, run, records)) return endCouldNotStart(context, run);
+  return tryWrite(context, run.id, () => clearStartRequested(context.db, run.id)) === undefined
+    ? { kind: "blocked" }
+    : "not-started";
+}
+
+async function lookUpUnverifiedStart(
+  context: TickContext,
+  run: QueuedStoredRun,
+  runnerId: RunnerId,
+  find: () => Promise<StartedRun | null>,
+): Promise<StartedRun | null | "lookup-failed"> {
   try {
-    existing = await find();
+    return await find();
   } catch (error) {
     context.logger.warn("run.lookup_failed", { runId: run.id, error });
     if (isOfflineLike(error)) markUnreachable(context, runnerId);
-    return { kind: "skipped" };
+    return "lookup-failed";
   }
-  if (existing !== null) return { kind: "started", started: existing };
-  if (
+}
+
+function cannotRetryStart(
+  context: TickContext,
+  run: QueuedStoredRun,
+  records: RunRecords,
+): boolean {
+  return (
     records.startFailures > MAX_START_RETRIES ||
-    getMapping(db, run.ticket.connection, run.trackerProject) === null
-  ) {
-    return endCouldNotStart(context, run);
-  }
-  return tryWrite(context, run.id, () => clearStartRequested(db, run.id)) === undefined
-    ? { kind: "blocked" }
-    : "not-started";
+    getMapping(context.db, run.ticket.connection, run.trackerProject) === null
+  );
 }
 
 interface ContinuationSource {

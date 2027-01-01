@@ -41,6 +41,7 @@ function draw(
   limits: SwarmLimits = DEFAULT_SWARM_LIMITS,
   labels: ConnectionLabel["labels"] = { ok: true, items: [swarmLabel] },
   swarmLabelId: string | null = null,
+  autoAssignLabelId: string | null = null,
 ): void {
   act(() => {
     root.render(
@@ -56,7 +57,7 @@ function draw(
             labels={[
               {
                 connection: { id: "conn-1", name: "Acme" },
-                labelId: null,
+                labelId: autoAssignLabelId,
                 swarmLabelId,
                 labels,
                 repoLabels: [],
@@ -156,5 +157,7 @@ describe("Workspace 스웜 설정", () => {
     expect(container.textContent).toContain("swarm 라벨이 없어서 스웜 자동 할당이 꺼져 있어요");
     draw(DEFAULT_SWARM_LIMITS, { ok: true, items: [swarmLabel] }, swarmLabel.id);
     expect(container.textContent).not.toContain("고르지 않아서");
+    draw(DEFAULT_SWARM_LIMITS, { ok: true, items: [swarmLabel] }, null, swarmLabel.id);
+    expect(container.textContent).toContain("swarm 라벨을 다른 데 쓰고 있어서");
   });
 });

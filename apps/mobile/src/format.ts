@@ -73,6 +73,8 @@ export function queuedLine(run: QueuedRun): string {
       return t("card.queued.teamRunnerMissing");
     case "team-slots-short":
       return t("card.queued.teamSlotsShort");
+    case "team-capacity-short":
+      return t("card.queued.teamCapacityShort");
     case "usage-limit":
       return t("card.queued.usageLimit", {
         provider: providerName(reason.provider),

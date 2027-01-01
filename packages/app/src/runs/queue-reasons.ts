@@ -65,6 +65,7 @@ export function describeQueuedReason(
     case "assignment-blocked":
     case "team-runner-missing":
     case "team-slots-short":
+    case "team-capacity-short":
     case "blockers-waiting":
     case "blockers-stuck":
       return code;

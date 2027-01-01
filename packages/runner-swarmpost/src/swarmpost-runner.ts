@@ -263,6 +263,7 @@ export class SwarmpostTeamRunner implements TeamRunner {
     }
     logRunnerCall(log(), call, performance.now() - startedAt, { kind: "result", result });
     if (result.timedOut) throw unreachable(`timed out: ${verb}`);
+    if (result.exitCode === null) throw unreachable(`ssh was interrupted: ${verb}`);
     if (result.exitCode === SSH_FAILED) {
       throw unreachable(result.stderr.trim() || "ssh exited with 255");
     }
@@ -335,7 +336,11 @@ function describe(detail: RunnerErrorDetail): string {
 }
 
 function runnerError(code: string, message: string): SwarmpostError {
-  return new SwarmpostError({ kind: "runner-error", code, message });
+  return new SwarmpostError({
+    kind: "runner-error",
+    code,
+    message: message.slice(0, RAW_OUTPUT_LENGTH),
+  });
 }
 
 function unreachable(detail: string): SwarmpostError {
