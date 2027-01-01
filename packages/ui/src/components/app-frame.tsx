@@ -55,14 +55,19 @@ export function AppFrame({
   };
   return (
     <div
-      {...stylex.props(stylex.defaultMarker(), styles.app, fill ? styles.fill : styles.contained)}
+      {...stylex.props(
+        stylex.defaultMarker(),
+        styles.app,
+        !titleBarHidden && styles.appYielding,
+        fill ? styles.fill : styles.contained,
+      )}
     >
       {skipLabel === undefined ? null : (
         <a href={`#${mainId}`} onClick={skipToMain} {...stylex.props(styles.skipLink)}>
           {skipLabel}
         </a>
       )}
-      <aside {...stylex.props(styles.rail)}>
+      <aside {...stylex.props(styles.rail, !titleBarHidden && styles.railYielding)}>
         {titleBarHidden ? (
           <div
             aria-hidden="true"
@@ -225,6 +230,9 @@ const sweep = stylex.keyframes({
 const styles = stylex.create({
   app: {
     display: "grid",
+    gridTemplateColumns: `${size.railWidth} minmax(0, 1fr)`,
+  },
+  appYielding: {
     gridTemplateColumns: {
       default: `${size.railWidth} minmax(0, 1fr)`,
       [breakpoints.teamStacked]: {
@@ -253,7 +261,7 @@ const styles = stylex.create({
     outline: { default: "none", ":focus-visible": `2px solid ${colors.accentText}` },
     outlineOffset: 2,
   },
-  rail: {
+  railYielding: {
     display: {
       default: "flex",
       [breakpoints.teamStacked]: {
@@ -261,6 +269,9 @@ const styles = stylex.create({
         [stylex.when.ancestor(":has([data-yields-rail])")]: "none",
       },
     },
+  },
+  rail: {
+    display: "flex",
     flexDirection: "column",
     minHeight: 0,
     backgroundColor: colors.bgSidebar,

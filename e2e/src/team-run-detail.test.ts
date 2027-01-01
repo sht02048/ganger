@@ -1,3 +1,4 @@
+import { HIDDEN_TITLE_BAR, TITLE_BAR_COOKIE } from "@ganger/app/shell/window-chrome";
 import { teamStatusSummary, toTicketKey } from "@ganger/core";
 import type { RunId } from "@ganger/core";
 import { fakeTeamSituation } from "@ganger/core/testing";
@@ -194,6 +195,28 @@ describe("스웜 팀 런 상세(브라우저, MIN-264)", () => {
 
     await page.setViewportSize(WIDE);
     expect(await page.locator("aside").first().isVisible()).toBe(true);
+  });
+
+  it("제목 표시줄을 숨긴 데스크톱 창은 740px에서도 레일을 남겨 창 버튼이 뒤로 링크를 덮지 않는다", async () => {
+    await page.setViewportSize({ width: 740, height: 844 });
+    const id = startTeam("ACME-410");
+    await openRun(page, id);
+    expect(await page.locator("aside").first().isVisible()).toBe(false);
+    await page
+      .context()
+      .addCookies([
+        { name: TITLE_BAR_COOKIE, value: HIDDEN_TITLE_BAR, url: new URL(page.url()).origin },
+      ]);
+    try {
+      await openRun(page, id);
+      const controls = await page.locator("[data-window-controls]").boundingBox();
+      const first = await page.locator("main header a").first().boundingBox();
+      expect(controls?.width ?? 0).toBeGreaterThan(0);
+      expect(first?.x ?? 0).toBeGreaterThanOrEqual((controls?.x ?? 0) + (controls?.width ?? 0));
+      expect(await fitsWidth(page)).toBe(true);
+    } finally {
+      await page.context().clearCookies({ name: TITLE_BAR_COOKIE });
+    }
   });
 
   it("390px에서 고르면서 누른 버튼이 가려져도 포커스는 보이는 곳에 남는다", async () => {

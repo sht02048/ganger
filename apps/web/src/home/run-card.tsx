@@ -140,7 +140,7 @@ function CardTeam({ team, ended }: { team: HomeTeam; ended: boolean }) {
     ...(ended
       ? [t("ended")]
       : counts.map(({ state, count }) => t("state", { state: states(state), count }))),
-  ].join(" · ");
+  ].join(t("separator"));
   return (
     <>
       <AgentAvatarStack names={team.agents.map(({ name }) => name)} />

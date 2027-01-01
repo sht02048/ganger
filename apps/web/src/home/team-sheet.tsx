@@ -104,10 +104,17 @@ export function TeamSheetStatus({
     return (
       <>
         <StatusPill status={run.summary}>{t("finished")}</StatusPill>
-        {run.executionMs === null ? null : (
-          <span>{t("took", { elapsed: elapsed(run.executionMs) })}</span>
+        {run.executionMs === null ? (
+          run.summary === "needs-check" ? (
+            <span>{t("needsCheck")}</span>
+          ) : null
+        ) : (
+          <span>
+            {t(run.summary === "needs-check" ? "tookNeedsCheck" : "took", {
+              elapsed: elapsed(run.executionMs),
+            })}
+          </span>
         )}
-        {run.summary === "needs-check" ? <span>· {t("needsCheck")}</span> : null}
       </>
     );
   }

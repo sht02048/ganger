@@ -397,6 +397,7 @@ describe("스웜 팀 런 상세(MIN-264)", () => {
     expect(pane()?.textContent).toContain(teamJson.report.title);
     const chip = pane()?.querySelector('[data-team-report] a[href$="/pull/3"]');
     expect(chip?.textContent).toBe("PR #3 · acme/study-site");
+    expect(chip?.getAttribute("aria-label")).toContain("acme/study-site");
   });
 
   it.each(FAKE_TEAM_SITUATIONS)(

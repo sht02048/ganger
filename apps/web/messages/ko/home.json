@@ -53,7 +53,8 @@
     "team": {
       "agents": "에이전트 {count, number}명",
       "state": "{state} {count, number}",
-      "ended": "끝남"
+      "ended": "끝남",
+      "separator": " · "
     },
     "cancelling": "취소 중",
     "inputUnknown": "무엇을 기다리는지 아직 읽지 못했어요",
@@ -116,6 +117,7 @@
       "idleFor": "모두 {minutes, number}분째 쉬고 있어요",
       "idleNow": "모두 쉬고 있어요",
       "took": "{elapsed} 걸렸어요",
+      "tookNeedsCheck": "{elapsed} 걸렸어요 · 확인 필요",
       "needsCheck": "확인 필요"
     },
     "clearTodo": "확인했어요",

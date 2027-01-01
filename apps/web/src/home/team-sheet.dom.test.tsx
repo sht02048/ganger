@@ -203,6 +203,14 @@ describe("스웜 팀 런 시트(MIN-263)", () => {
     );
   });
 
+  it("확인이 필요한 채 끝난 팀은 걸린 시간 옆에 확인 필요를 보인다", async () => {
+    await show({ ...ended, summary: "needs-check" }, loadersOf("finished").loaders);
+    expect(sheet().querySelector("[data-sheet-status]")?.textContent).toBe(
+      homeJson.sheet.team.finished +
+        homeJson.sheet.team.tookNeedsCheck.replace("{elapsed}", "1시간 12분"),
+    );
+  });
+
   it("실패한 팀의 시트 머리는 실패다", async () => {
     await show({ ...ended, summary: "failed" }, loadersOf("finished").loaders);
     expect(sheet().querySelector("[data-sheet-status]")?.textContent).toBe(

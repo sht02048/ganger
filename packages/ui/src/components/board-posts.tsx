@@ -163,7 +163,10 @@ export function BoardEvent({
     >
       <span {...stylex.props(styles.eventIcon)}>{EVENT_ICONS[kind]}</span>
       <span {...stylex.props(styles.eventText)}>
-        <span title={children} {...stylex.props(styles.eventLine)}>
+        <span
+          {...(kind === "note" ? {} : { title: children })}
+          {...stylex.props(styles.eventLine, kind === "note" && styles.eventNote)}
+        >
           {children}
         </span>
         {detail === undefined ? null : (
@@ -262,6 +265,7 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  eventNote: { overflow: "visible", overflowWrap: "anywhere", whiteSpace: "normal" },
   eventDetail: { fontSize: fontSize.small },
   authorButton: {
     padding: 0,

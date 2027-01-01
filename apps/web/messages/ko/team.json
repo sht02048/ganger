@@ -5,6 +5,7 @@
   "pullRequest": {
     "name": "PR {pr}",
     "ofRepo": "{name} · {repo}",
+    "idOfRepo": "{pr} · {repo}",
     "open": "PR {pr} 보기",
     "newTab": "새 탭에서 열려요"
   },

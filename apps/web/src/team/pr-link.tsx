@@ -15,12 +15,13 @@ export function PrLink({
 }) {
   const t = useTranslations("team.pullRequest");
   const name = t("name", { pr: displayId });
+  const pr = repo === undefined ? displayId : t("idOfRepo", { pr: displayId, repo });
   return (
     <a
       href={url}
       target="_blank"
       rel="noreferrer"
-      aria-label={`${t("open", { pr: displayId })} (${t("newTab")})`}
+      aria-label={`${t("open", { pr })} (${t("newTab")})`}
       data-variant="secondary"
       {...stylex.props(...buttonStyles("secondary"), styles.link)}
     >
