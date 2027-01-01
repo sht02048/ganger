@@ -245,7 +245,7 @@ describe("swarmpost 찾기", () => {
   it("로그인 셸이 끝나지 않으면 기다리기를 그만두고 없다고 한다", async () => {
     installUnderNvm();
     machine.onLogin({ path: [nvmBin], profile: "sleep 20" });
-    machine.loginShellLimit = "login_limit_tenths=3";
+    machine.loginShellLimit = "login_limit_seconds=1";
     expect(await runner().check()).toMatchObject({ kind: "not-installed" });
     expect(readdirSync(machine.temporaryDir)).toEqual([]);
   });

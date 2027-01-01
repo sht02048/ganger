@@ -6,7 +6,7 @@ const SWARMPOST_MISSING_WITH_HOMEBREW_MARK = `${SWARMPOST_MISSING_MARK} homebrew
 const NPM_PREFIX_MARK = "@@ganger-npm-prefix";
 const LOGIN_NODE_MARK = "@@ganger-login-node";
 const LOGIN_DONE_MARK = "@@ganger-login-done";
-export const LOGIN_SHELL_LIMIT = "login_limit_tenths=150";
+export const LOGIN_SHELL_LIMIT = "login_limit_seconds=15";
 export const NODE_NOT_USED = "not-used";
 export const NODE_MISSING = "missing";
 
@@ -32,12 +32,12 @@ const ASK_LOGIN_SHELL = [
   "  asked=$!",
   "  set +m",
   `  ${LOGIN_SHELL_LIMIT}`,
+  "  login_deadline=$(($(date +%s) + login_limit_seconds))",
   `  while ! grep -q '^${LOGIN_DONE_MARK}$' "$answer" && kill -0 "$asked" 2>/dev/null; do`,
-  '    if [ "$login_limit_tenths" -le 0 ]; then',
+  '    if [ "$(date +%s)" -ge "$login_deadline" ]; then',
   '      kill -TERM -- "-$asked" 2>/dev/null || kill -TERM "$asked" 2>/dev/null',
   "      break",
   "    fi",
-  "    login_limit_tenths=$((login_limit_tenths - 1))",
   "    sleep 0.1",
   "  done",
   '  login=$(cat "$answer")',
