@@ -3,10 +3,13 @@ import { Button as SdkButton } from "@ui-sdk/react/button";
 import { createContext, use } from "react";
 import type { ReactNode } from "react";
 import { cx } from "../cx";
-import { colors, fonts, fontSize, fontWeight, lineHeight, space } from "../tokens.stylex";
+import { colors, fonts, fontSize, fontWeight, lineHeight, size, space } from "../tokens.stylex";
+import { AgentAvatar } from "./agent-avatar";
+import type { AgentRowState } from "./agent-avatar";
 import { ClampedText } from "./clamped-text";
 import type { ClampedTextLabels } from "./clamped-text";
 import { focusStyles } from "./focus";
+import { CloseIcon, InfoIcon, JoinedIcon, LeftIcon } from "./icons";
 import { touchTargetStyles } from "./touch-target";
 
 export type BoardMeasure = "normal" | "wide";
@@ -43,6 +46,7 @@ function useMeasure() {
 export interface BoardPostProps {
   seq: number;
   author: string;
+  authorState?: AgentRowState | undefined;
   room: string;
   to?: string | null;
   replyTo?: string | null;
@@ -57,6 +61,7 @@ export interface BoardPostProps {
 export function BoardPost({
   seq,
   author,
+  authorState,
   room,
   to,
   replyTo,
@@ -70,74 +75,104 @@ export function BoardPost({
   const measure = useMeasure();
   return (
     <li data-post={seq} {...stylex.props(styles.post, measure)}>
-      <div {...stylex.props(styles.head)}>
-        {authorHref !== undefined ? (
-          <a
-            href={authorHref}
-            className={cx(
-              styles.author,
-              styles.authorButton,
-              focusStyles.ring,
-              touchTargetStyles.coarse,
-            )}
-          >
-            {author}
-          </a>
-        ) : onAuthor === undefined ? (
-          <span {...stylex.props(styles.author)}>{author}</span>
-        ) : (
-          <SdkButton
-            onClick={onAuthor}
-            className={cx(
-              styles.author,
-              styles.authorButton,
-              focusStyles.ring,
-              touchTargetStyles.coarse,
-            )}
-          >
-            {author}
-          </SdkButton>
+      <AgentAvatar
+        name={author}
+        state={authorState === undefined ? undefined : { value: authorState }}
+      />
+      <div {...stylex.props(styles.content)}>
+        <div {...stylex.props(styles.head)}>
+          {authorHref !== undefined ? (
+            <a
+              href={authorHref}
+              className={cx(
+                styles.author,
+                styles.authorButton,
+                focusStyles.ring,
+                touchTargetStyles.coarse,
+              )}
+            >
+              {author}
+            </a>
+          ) : onAuthor === undefined ? (
+            <span {...stylex.props(styles.author)}>{author}</span>
+          ) : (
+            <SdkButton
+              onClick={onAuthor}
+              className={cx(
+                styles.author,
+                styles.authorButton,
+                focusStyles.ring,
+                touchTargetStyles.coarse,
+              )}
+            >
+              {author}
+            </SdkButton>
+          )}
+          {to == null ? null : <span {...stylex.props(styles.part)}>{to}</span>}
+          <span {...stylex.props(styles.part)}>{room}</span>
+          <span {...stylex.props(styles.time)}>{time}</span>
+        </div>
+        {replyTo == null ? null : <div {...stylex.props(styles.reply)}>{replyTo}</div>}
+        <div {...stylex.props(styles.body)}>
+          <ClampedText labels={labels} lines={6}>
+            {children}
+          </ClampedText>
+        </div>
+        {attachments === undefined || attachments.paths.length === 0 ? null : (
+          <ul aria-label={attachments.label} {...stylex.props(styles.attachments)}>
+            {attachments.paths.map((path) => (
+              <li key={path}>{path}</li>
+            ))}
+          </ul>
         )}
-        {to == null ? null : <span {...stylex.props(styles.part)}>{to}</span>}
-        <span {...stylex.props(styles.part)}>{room}</span>
-        <span {...stylex.props(styles.time)}>{time}</span>
       </div>
-      {replyTo == null ? null : <div {...stylex.props(styles.reply)}>{replyTo}</div>}
-      <div {...stylex.props(styles.body)}>
-        <ClampedText labels={labels} lines={6}>
-          {children}
-        </ClampedText>
-      </div>
-      {attachments === undefined || attachments.paths.length === 0 ? null : (
-        <ul aria-label={attachments.label} {...stylex.props(styles.attachments)}>
-          {attachments.paths.map((path) => (
-            <li key={path}>{path}</li>
-          ))}
-        </ul>
-      )}
     </li>
   );
 }
 
+export const BOARD_EVENT_KINDS = ["joined", "left", "dead", "note"] as const;
+
+export type BoardEventKind = (typeof BOARD_EVENT_KINDS)[number];
+
+const EVENT_ICONS: Record<BoardEventKind, ReactNode> = {
+  joined: <JoinedIcon />,
+  left: <LeftIcon />,
+  dead: <CloseIcon />,
+  note: <InfoIcon />,
+};
+
 export function BoardEvent({
   seq,
+  kind,
   time,
+  detail,
   children,
 }: {
   seq: number;
+  kind: BoardEventKind;
   time: ReactNode;
-  children: ReactNode;
+  detail?: string | undefined;
+  children: string;
 }) {
   const measure = useMeasure();
   return (
-    <li data-post={seq} data-board-event="" {...stylex.props(styles.event, measure)}>
-      <span
-        {...(measure !== null && typeof children === "string" ? { title: children } : {})}
-        {...stylex.props(styles.eventText, measure !== null && styles.eventLine)}
-      >
-        {children}
+    <li
+      data-post={seq}
+      data-board-event={kind}
+      {...stylex.props(styles.event, kind === "dead" && styles.eventDead, measure)}
+    >
+      <span {...stylex.props(styles.eventIcon)}>{EVENT_ICONS[kind]}</span>
+      <span {...stylex.props(styles.eventText)}>
+        <span title={children} {...stylex.props(styles.eventLine)}>
+          {children}
+        </span>
+        {detail === undefined ? null : (
+          <span title={detail} {...stylex.props(styles.eventLine, styles.eventDetail)}>
+            {detail}
+          </span>
+        )}
       </span>
-      <span {...stylex.props(styles.time)}>{time}</span>
+      <span {...stylex.props(styles.time, kind === "dead" && styles.eventDead)}>{time}</span>
     </li>
   );
 }
@@ -152,7 +187,14 @@ const styles = stylex.create({
     padding: 0,
     listStyle: "none",
   },
-  post: { display: "flex", flexDirection: "column", gap: space.px2, minWidth: 0 },
+  post: { display: "flex", alignItems: "flex-start", gap: space.s3, minWidth: 0 },
+  content: {
+    display: "flex",
+    flexDirection: "column",
+    flexGrow: 1,
+    gap: space.px2,
+    minWidth: 0,
+  },
   head: {
     display: "flex",
     flexWrap: "wrap",
@@ -197,15 +239,30 @@ const styles = stylex.create({
   },
   event: {
     display: "flex",
-    alignItems: "baseline",
-    gap: space.s2,
+    alignItems: "flex-start",
+    gap: space.s3,
     minWidth: 0,
     color: colors.textTertiary,
     fontSize: fontSize.small,
     lineHeight: lineHeight.normal,
   },
-  eventText: { minWidth: 0, fontSize: fontSize.small, overflowWrap: "anywhere" },
-  eventLine: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  eventDead: { color: colors.problem },
+  eventIcon: {
+    display: "flex",
+    flexShrink: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    width: size.avatar,
+    height: `calc(${fontSize.ui} * ${lineHeight.normal})`,
+  },
+  eventText: { display: "flex", flexDirection: "column", flexGrow: 1, minWidth: 0 },
+  eventLine: {
+    overflow: "hidden",
+    fontSize: fontSize.ui,
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  eventDetail: { fontSize: fontSize.small },
   authorButton: {
     padding: 0,
     borderWidth: 0,

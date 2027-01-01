@@ -3,23 +3,12 @@ import { Button as SdkButton } from "@ui-sdk/react/button";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { cx } from "../cx";
-import { colors, fontSize, fontWeight, lineHeight, space } from "../tokens.stylex";
+import { colors, fontSize, fontWeight, lineHeight, size, space } from "../tokens.stylex";
+import { AgentAvatar, AgentBadge } from "./agent-avatar";
+import type { AgentRowState } from "./agent-avatar";
 import { surfaceStyles } from "./card";
 import { Expand } from "./expand";
 import { focusStyles } from "./focus";
-import { toneDotStyles } from "./status-dot";
-import type { StatusTone } from "./status-pill";
-
-export const AGENT_ROW_STATES = ["working", "idle", "gone", "dead"] as const;
-
-export type AgentRowState = (typeof AGENT_ROW_STATES)[number];
-
-export const AGENT_STATE_TONES: Record<AgentRowState, StatusTone> = {
-  working: "progress",
-  idle: "idle",
-  gone: "idle",
-  dead: "problem",
-};
 
 export function AgentRows({ children }: { children: ReactNode }) {
   return <ul {...stylex.props(surfaceStyles("card"), styles.list)}>{children}</ul>;
@@ -27,6 +16,7 @@ export function AgentRows({ children }: { children: ReactNode }) {
 
 export interface AgentRowProps {
   name: string;
+  badge?: string | undefined;
   state: AgentRowState;
   stateLabel: string;
   now: ReactNode;
@@ -37,6 +27,7 @@ export interface AgentRowProps {
 
 export function AgentRow({
   name,
+  badge,
   state,
   stateLabel,
   now,
@@ -54,16 +45,24 @@ export function AgentRow({
         onClick={() => setOpen((value) => !value)}
         className={cx(styles.row, focusStyles.ringInset)}
       >
-        <span {...stylex.props(styles.dotCell)}>
-          <span aria-hidden="true" {...stylex.props(...toneDotStyles(AGENT_STATE_TONES[state]))} />
-        </span>
+        <AgentAvatar name={name} size="large" state={{ value: state }} />
         <span {...stylex.props(styles.main)}>
-          <span {...stylex.props(styles.name)}>{name}</span>
+          <span {...stylex.props(styles.nameLine)}>
+            <span {...stylex.props(styles.name)}>{name}</span>
+            {badge === undefined ? null : <AgentBadge>{badge}</AgentBadge>}
+          </span>
           <span {...stylex.props(styles.line)}>{now}</span>
           <span {...stylex.props(styles.line, styles.role)}>{role}</span>
         </span>
         <span {...stylex.props(styles.end)}>
-          <span {...stylex.props(state === "dead" && styles.dead)}>{stateLabel}</span>
+          <span
+            {...stylex.props(
+              state === "dead" && styles.dead,
+              state === "working" && styles.working,
+            )}
+          >
+            {stateLabel}
+          </span>
           <span {...stylex.props(styles.role)}>{lastActivity}</span>
         </span>
       </SdkButton>
@@ -112,12 +111,6 @@ const styles = stylex.create({
     textAlign: "start",
     cursor: "pointer",
   },
-  dotCell: {
-    display: "inline-flex",
-    flexShrink: 0,
-    alignItems: "center",
-    height: `calc(${fontSize.body} * ${lineHeight.normal})`,
-  },
   main: {
     display: "flex",
     flexDirection: "column",
@@ -125,7 +118,9 @@ const styles = stylex.create({
     gap: space.px2,
     minWidth: 0,
   },
+  nameLine: { display: "flex", alignItems: "center", gap: space.px6, minWidth: 0 },
   name: {
+    minWidth: 0,
     color: colors.textPrimary,
     fontSize: fontSize.body,
     fontWeight: fontWeight.medium,
@@ -142,8 +137,9 @@ const styles = stylex.create({
     fontVariantNumeric: "tabular-nums",
   },
   dead: { color: colors.problem },
+  working: { color: colors.progress },
   detail: {
-    paddingInlineStart: `calc(${space.s3} + ${space.s3} + ${space.s2})`,
+    paddingInlineStart: `calc(${space.s3} + ${size.avatarLarge} + ${space.s3})`,
     paddingInlineEnd: space.s3,
     paddingTop: space.s2,
     paddingBottom: space.s3,

@@ -955,6 +955,7 @@
     "newTab": "새 탭에서 열려요"
   },
   "agentRows": {
+    "lead": "lead",
     "working": "일하는 중",
     "idle": "쉬는 중",
     "gone": "나감",
@@ -967,7 +968,13 @@
   "boardPosts": {
     "label": "게시판 글",
     "time": "14:20",
-    "event": "web이 들어왔어요 · 사이트를 만들어요",
+    "event": {
+      "joined": "web 들어왔어요",
+      "left": "web 일을 마치고 나갔어요",
+      "dead": "web 죽었어요",
+      "note": "supervisor가 남긴 다른 글"
+    },
+    "eventDetail": "이유 한 줄",
     "to": "→ web",
     "replyTo": "web의 글에 답글: 첫 화면을 올렸어요",
     "body": "확인했어요. 이대로 이어서 만들어 주세요.",

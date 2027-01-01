@@ -20,6 +20,8 @@ import { focusStyles } from "./focus";
 import { visuallyHiddenStyles } from "./visually-hidden";
 import { useTitleBarHidden } from "./window-chrome";
 
+export const YIELDS_RAIL = "data-yields-rail";
+
 export interface AppFramePending {
   active: boolean;
   label: string;
@@ -52,7 +54,9 @@ export function AppFrame({
     main.focus();
   };
   return (
-    <div {...stylex.props(styles.app, fill ? styles.fill : styles.contained)}>
+    <div
+      {...stylex.props(stylex.defaultMarker(), styles.app, fill ? styles.fill : styles.contained)}
+    >
       {skipLabel === undefined ? null : (
         <a href={`#${mainId}`} onClick={skipToMain} {...stylex.props(styles.skipLink)}>
           {skipLabel}
@@ -221,7 +225,13 @@ const sweep = stylex.keyframes({
 const styles = stylex.create({
   app: {
     display: "grid",
-    gridTemplateColumns: `${size.railWidth} minmax(0, 1fr)`,
+    gridTemplateColumns: {
+      default: `${size.railWidth} minmax(0, 1fr)`,
+      [breakpoints.teamStacked]: {
+        default: `${size.railWidth} minmax(0, 1fr)`,
+        ":has([data-yields-rail])": "minmax(0, 1fr)",
+      },
+    },
   },
   fill: { height: "100dvh" },
   contained: { height: "100%" },
@@ -244,7 +254,13 @@ const styles = stylex.create({
     outlineOffset: 2,
   },
   rail: {
-    display: "flex",
+    display: {
+      default: "flex",
+      [breakpoints.teamStacked]: {
+        default: "flex",
+        [stylex.when.ancestor(":has([data-yields-rail])")]: "none",
+      },
+    },
     flexDirection: "column",
     minHeight: 0,
     backgroundColor: colors.bgSidebar,

@@ -33,7 +33,7 @@ const defaultElement: Record<TextVariant, TextElement> = {
   label: "span",
 };
 
-export const TEXT_TONES = ["strong", "muted", "disabled", "problem"] as const;
+export const TEXT_TONES = ["strong", "muted", "disabled", "problem", "progress"] as const;
 
 export type TextTone = (typeof TEXT_TONES)[number];
 
@@ -101,6 +101,7 @@ const tones = stylex.create({
   muted: { color: colors.textTertiary },
   disabled: { color: colors.textDisabled },
   problem: { color: colors.problem },
+  progress: { color: colors.progress },
 });
 
 const roles = stylex.create({

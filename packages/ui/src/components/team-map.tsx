@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Button as SdkButton } from "@ui-sdk/react/button";
 import { cx } from "../cx";
 import { breakpoints, colors, fontSize, fontWeight, radius, size, space } from "../tokens.stylex";
-import { AGENT_STATE_TONES, type AgentRowState } from "./agent-rows";
+import { AGENT_STATE_TONES, type AgentRowState } from "./agent-avatar";
 import { focusStyles } from "./focus";
 import { toneDotStyles } from "./status-dot";
 import { VisuallyHidden } from "./visually-hidden";
