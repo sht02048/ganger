@@ -9,6 +9,7 @@ import {
   CircleCheck,
   CircleQuestionMark,
   CircleX,
+  Contrast,
   Ellipsis,
   ExternalLink,
   GitMerge,
@@ -17,11 +18,13 @@ import {
   Layers,
   ListTree,
   MessageCircleQuestionMark,
+  MessageSquare,
   Minus,
   Pencil,
   Play,
   Plus,
   Shield,
+  Users,
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -106,6 +109,18 @@ export function RunIcon() {
 
 export function QuestionIcon({ size }: { size?: number }) {
   return <GlyphIcon icon={MessageCircleQuestionMark} size={size} />;
+}
+
+export function TeamIcon() {
+  return <GlyphIcon icon={Users} />;
+}
+
+export function BoardIcon() {
+  return <GlyphIcon icon={MessageSquare} />;
+}
+
+export function PartialIcon() {
+  return <ThinIcon icon={Contrast} />;
 }
 
 export function PullRequestIcon() {

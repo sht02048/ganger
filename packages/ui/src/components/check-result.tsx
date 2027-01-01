@@ -5,15 +5,24 @@ import { cx } from "../cx";
 import { colors, fontSize, fontWeight, radius, space } from "../tokens.stylex";
 import { surfaceStyles } from "./card";
 import { focusStyles } from "./focus";
-import { CheckIcon, ChevronDownIcon, CloseIcon, UnknownIcon } from "./icons";
+import { CheckIcon, ChevronDownIcon, CloseIcon, PartialIcon, UnknownIcon } from "./icons";
 import { VisuallyHidden } from "./visually-hidden";
 
 export type CheckResultState = "ok" | "broken" | "unknown";
 
-export function CheckResultIcon({ state }: { state: CheckResultState }) {
+export type CheckRowState = CheckResultState | "partial";
+
+const RESULT_ICONS: Record<CheckRowState, ReactNode> = {
+  ok: <CheckIcon />,
+  partial: <PartialIcon />,
+  broken: <CloseIcon />,
+  unknown: <UnknownIcon />,
+};
+
+export function CheckResultIcon({ state }: { state: CheckRowState }) {
   return (
     <span data-check-icon={state} {...stylex.props(styles.icon, iconTone[state])}>
-      {state === "ok" ? <CheckIcon /> : state === "broken" ? <CloseIcon /> : <UnknownIcon />}
+      {RESULT_ICONS[state]}
     </span>
   );
 }
@@ -23,7 +32,7 @@ export function CheckResultList({ children }: { children: ReactNode }) {
 }
 
 export interface CheckResultRowProps {
-  state: CheckResultState;
+  state: CheckRowState;
   stateLabel: string;
   name: ReactNode;
   reason?: ReactNode;
@@ -144,6 +153,7 @@ const styles = stylex.create({
 
 const iconTone = stylex.create({
   ok: { color: colors.progress },
+  partial: { color: colors.check },
   broken: { color: colors.problem },
   unknown: { color: colors.textTertiary },
 });

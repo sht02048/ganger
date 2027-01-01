@@ -494,7 +494,9 @@
     "reason": "인증 실패",
     "service": "Orca 상시 서비스",
     "agent": "Claude Code",
-    "allPassed": "4개 모두 통과"
+    "allPassed": "4개 모두 통과",
+    "partial": "일부만 했어요",
+    "exercises": "실습 모두 하기"
   },
   "problem": {
     "note": "문제와 해결 순서를 한 상자에 보여요. 단계와 행동은 고를 수 있어요.",
@@ -947,5 +949,25 @@
     "statePass": "통과",
     "stateUnknown": "결과를 읽지 못했어요",
     "newTab": "새 탭에서 열려요"
+  },
+  "agentRows": {
+    "working": "일하는 중",
+    "idle": "쉬는 중",
+    "gone": "나감",
+    "dead": "죽음",
+    "now": "지금 하는 일",
+    "role": "역할 첫 줄",
+    "time": "2분 전",
+    "detail": "도구와 들어간 방"
+  },
+  "boardPosts": {
+    "label": "게시판 글",
+    "time": "14:20",
+    "event": "web이 들어왔어요 · 사이트를 만들어요",
+    "to": "→ web",
+    "replyTo": "web의 글에 답글: 첫 화면을 올렸어요",
+    "body": "확인했어요. 이대로 이어서 만들어 주세요.",
+    "expand": "자세히",
+    "collapse": "접기"
   }
 }

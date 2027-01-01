@@ -27,6 +27,14 @@ export {
   type RailBadgeKind,
   type RailLinkContentProps,
 } from "./components/app-frame";
+export {
+  AGENT_ROW_STATES,
+  AgentRow,
+  AgentRows,
+  type AgentRowProps,
+  type AgentRowState,
+} from "./components/agent-rows";
+export { BoardEvent, BoardPost, BoardPosts, type BoardPostProps } from "./components/board-posts";
 export { Button, buttonStyles, type ButtonProps, type ButtonVariant } from "./components/button";
 export {
   CapacityBar,
@@ -192,6 +200,7 @@ export {
 } from "./components/layout";
 export {
   ArrowUpRightIcon,
+  BoardIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -209,6 +218,7 @@ export {
   PullRequestIcon,
   QuestionIcon,
   RunIcon,
+  TeamIcon,
   UnknownIcon,
 } from "./components/icons";
 export {
@@ -218,6 +228,7 @@ export {
   ExpandableRow,
   type CheckResultRowProps,
   type CheckResultState,
+  type CheckRowState,
   type ExpandableRowProps,
 } from "./components/check-result";
 export {

@@ -6,6 +6,14 @@ import {
   CapacityCells,
   CapacityTrack,
   CheckResultIcon,
+  AGENT_ROW_STATES,
+  AgentRow,
+  AgentRows,
+  BoardEvent,
+  BoardIcon,
+  TeamIcon,
+  BoardPost,
+  BoardPosts,
   CheckResultList,
   CheckResultRow,
   EditIcon,
@@ -521,6 +529,11 @@ export function RoleSections() {
                   name={t("checkResult.service")}
                 />
                 <CheckResultRow
+                  state="partial"
+                  stateLabel={t("checkResult.partial")}
+                  name={t("checkResult.exercises")}
+                />
+                <CheckResultRow
                   state="ok"
                   stateLabel={t("checkResult.ok")}
                   name={t("checkResult.agent")}
@@ -543,6 +556,45 @@ export function RoleSections() {
             </div>
             <EditIcon />
             <UnknownIcon />
+            <TeamIcon />
+            <BoardIcon />
+          </Demo>
+          <Demo>
+            <div {...stylex.props(styles.usageMeter)}>
+              <AgentRows>
+                {AGENT_ROW_STATES.map((state) => (
+                  <AgentRow
+                    key={state}
+                    name={state}
+                    state={state}
+                    stateLabel={t(`agentRows.${state}`)}
+                    now={t("agentRows.now")}
+                    role={t("agentRows.role")}
+                    lastActivity={t("agentRows.time")}
+                  >
+                    {t("agentRows.detail")}
+                  </AgentRow>
+                ))}
+              </AgentRows>
+            </div>
+            <div {...stylex.props(styles.usageMeter)}>
+              <BoardPosts label={t("boardPosts.label")}>
+                <BoardEvent seq={1} time={t("boardPosts.time")}>
+                  {t("boardPosts.event")}
+                </BoardEvent>
+                <BoardPost
+                  seq={2}
+                  author="lead"
+                  room="#general"
+                  to={t("boardPosts.to")}
+                  replyTo={t("boardPosts.replyTo")}
+                  time={t("boardPosts.time")}
+                  labels={{ expand: t("boardPosts.expand"), collapse: t("boardPosts.collapse") }}
+                >
+                  {t("boardPosts.body")}
+                </BoardPost>
+              </BoardPosts>
+            </div>
           </Demo>
         </Section>
       </div>
