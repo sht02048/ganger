@@ -41,6 +41,7 @@ import {
   SWARMPOST_MISSING_MARK,
   remoteScript,
 } from "./remote-script.js";
+import { supervisorEventOf } from "./supervisor-post.js";
 
 export const SWARMPOST_KIND = toTeamRunnerKind("swarmpost");
 
@@ -148,7 +149,11 @@ export class SwarmpostTeamRunner implements TeamRunner {
       chatOutputSchema,
     );
     return {
-      posts: posts.map(({ reply_to: replyTo, ...post }) => ({ ...post, replyTo })),
+      posts: posts.map(({ reply_to: replyTo, ...post }) => ({
+        ...post,
+        replyTo,
+        event: supervisorEventOf(post),
+      })),
       rooms,
     };
   }

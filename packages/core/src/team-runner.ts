@@ -74,6 +74,16 @@ export interface TeamStatus {
   agents: ReadonlyArray<TeamAgent>;
 }
 
+export type TeamEvent =
+  | { kind: "joined"; agent: string; detail: string }
+  | {
+      kind: "left";
+      agent: string;
+      how: "done" | "retired" | "dead" | (string & {});
+      detail: string;
+    }
+  | { kind: "note" };
+
 export interface TeamPost {
   seq: number;
   room: string;
@@ -82,6 +92,7 @@ export interface TeamPost {
   body: string;
   replyTo: number | null;
   attachments: ReadonlyArray<string>;
+  event: TeamEvent | null;
   createdAt: Date;
 }
 

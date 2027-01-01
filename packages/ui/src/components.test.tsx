@@ -173,6 +173,9 @@ describe("아이콘(GAN-33)", () => {
     ["CheckPassedIcon", icons.CheckPassedIcon, "circle-check"],
     ["CheckFailedIcon", icons.CheckFailedIcon, "circle-x"],
     ["NoticeIcon", icons.NoticeIcon, "circle-alert"],
+    ["TeamIcon", icons.TeamIcon, "users"],
+    ["BoardIcon", icons.BoardIcon, "message-square"],
+    ["PartialIcon", icons.PartialIcon, "contrast"],
   ] as const)("%s 은 화면 읽기에서 숨은 Lucide 아이콘을 그린다", (_, Icon, name) => {
     const html = renderToString(<Icon />);
     expect(svgClasses(html)).toContain(`lucide-${name}`);
@@ -180,7 +183,7 @@ describe("아이콘(GAN-33)", () => {
   });
 
   it("공용 아이콘을 빠짐없이 확인한다", () => {
-    expect(Object.keys(icons)).toHaveLength(26);
+    expect(Object.keys(icons)).toHaveLength(29);
   });
 
   it("16px 격자였던 아이콘은 화면에서 1.5px 선이고 24px 격자였던 아이콘은 선 2 다", () => {

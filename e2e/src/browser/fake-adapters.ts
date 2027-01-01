@@ -1,5 +1,6 @@
 import { AdapterRegistry } from "@ganger/core";
-import { FakeTracker } from "@ganger/core/testing";
+import type { TeamBoard, TeamName } from "@ganger/core";
+import { FakeTeamRunner, FakeTracker, fakeTeamSituation } from "@ganger/core/testing";
 import { SecretBox, parseBootConfig } from "@ganger/db";
 import type { RunnerEnrollments } from "@ganger/app/runner-setup/enrollment";
 import type { GangerSsh } from "@ganger/app/runner-setup/ganger-ssh";
@@ -9,10 +10,18 @@ import {
   EXTRA_TRACKER_TICKETS,
   extraTrackerTickets,
   fakeKind,
+  fakeTeamKind,
   trackerProject,
   trackerTickets,
 } from "./fixtures.js";
 import { fakeThisMac } from "./fake-this-mac.js";
+
+class WorkingTeamRunner extends FakeTeamRunner {
+  override readBoard(_team: TeamName, after: number): Promise<TeamBoard> {
+    const { board } = fakeTeamSituation("working", new Date());
+    return Promise.resolve({ ...board, posts: board.posts.filter((post) => post.seq > after) });
+  }
+}
 
 let registry: AdapterRegistry | undefined;
 let secretBox: SecretBox | undefined;
@@ -29,7 +38,12 @@ export function getAdapterRegistry(): AdapterRegistry {
       name: "Web",
       url: "https://tracker.example.com/projects/web",
     });
-    registry = new AdapterRegistry().registerTracker({ kind: fakeKind, create: () => tracker });
+    registry = new AdapterRegistry()
+      .registerTracker({ kind: fakeKind, create: () => tracker })
+      .registerTeamRunner({
+        kind: fakeTeamKind,
+        create: () => new WorkingTeamRunner(fakeTeamKind),
+      });
   }
   return registry;
 }

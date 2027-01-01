@@ -1,3 +1,5 @@
+import { fakeTeamSituation } from "./team-situations.js";
+import type { FakeTeamSituation } from "./team-situations.js";
 import { AdapterError } from "../adapters.js";
 import type { RunnerErrorDetail } from "../adapters.js";
 import { toAgentRef, toTeamRunnerKind, toWorktreeRef } from "../ids.js";
@@ -29,8 +31,11 @@ export class FakeTeamRunner implements TeamRunner {
   startsBeforeError = false;
   statusError: RunnerErrorDetail | null = null;
   stopError: RunnerErrorDetail | null = null;
+  boardError: RunnerErrorDetail | null = null;
   readonly statusReads: TeamName[] = [];
+  readonly boardReads: Array<{ team: TeamName; after: number }> = [];
   now: () => Date = () => new Date();
+  situationOf: (input: StartTeamInput) => FakeTeamSituation | null = () => null;
 
   constructor(kind: TeamRunnerKind = toTeamRunnerKind("fake-team")) {
     this.kind = kind;
@@ -47,10 +52,19 @@ export class FakeTeamRunner implements TeamRunner {
     if (this.startError !== null && !this.startsBeforeError) {
       return Promise.reject(new AdapterError(this.startError));
     }
-    if (!this.teams.has(input.team)) this.teams.set(input.team, this.newTeam(input));
+    if (!this.teams.has(input.team)) {
+      const situation = this.situationOf(input);
+      if (situation === null) this.teams.set(input.team, this.newTeam(input));
+      else this.putTeam(input, situation);
+    }
     return this.startError === null
       ? Promise.resolve(startedFake(input.team))
       : Promise.reject(new AdapterError(this.startError));
+  }
+
+  putTeam(input: StartTeamInput, situation: FakeTeamSituation): void {
+    const { status, board } = fakeTeamSituation(situation, this.now());
+    this.teams.set(input.team, { input, status: { ...status, limits: input.limits }, board });
   }
 
   findStartedTeam(team: TeamName): Promise<StartedTeam | null> {
@@ -64,6 +78,8 @@ export class FakeTeamRunner implements TeamRunner {
   }
 
   readBoard(team: TeamName, after: number): Promise<TeamBoard> {
+    this.boardReads.push({ team, after });
+    if (this.boardError !== null) return Promise.reject(new AdapterError(this.boardError));
     return this.read(team, ({ board }) => ({
       posts: board.posts.filter((post) => post.seq > after),
       rooms: board.rooms,

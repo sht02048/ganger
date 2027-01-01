@@ -118,7 +118,10 @@
       "questionNone": "질문 없음",
       "prCount": "PR {count, number}개",
       "prWithId": "PR {pr}",
-      "prNone": "PR 없음"
+      "prNone": "PR 없음",
+      "team": "팀",
+      "board": "게시판",
+      "pr": "PR"
     },
     "prDot": {
       "problem": "CI 실패나 충돌이 있어요",
@@ -383,5 +386,75 @@
     "tickets": "라벨 없이 맡기려면 Tickets에서 할당해요.",
     "ticketsLink": "Tickets에서 할당하기",
     "close": "닫기"
+  },
+  "team": {
+    "agents": "에이전트",
+    "agentsHint": "눌러서 자세히",
+    "agentsNow": "{count, number}명",
+    "agentsLimit": "동시 {max, number}",
+    "state": {
+      "working": "일하는 중",
+      "idle": "쉬는 중",
+      "gone": "나감",
+      "dead": "죽음"
+    },
+    "now": {
+      "thinking": "도구 없이 생각하는 중",
+      "idle": "글을 기다려요",
+      "gone": "나갔어요",
+      "dead": "더 일하지 않아요"
+    },
+    "lastActivity": "마지막 활동",
+    "noActivity": "활동 없음",
+    "tools": "도구",
+    "noTools": "쓸 수 있는 도구가 없어요",
+    "rooms": "들어간 방",
+    "noRooms": "들어간 방이 없어요",
+    "roomsUnread": "아직 읽지 못했어요",
+    "idleFor": "모두 {minutes, number}분째 쉬고 있어요.",
+    "idleNow": "모두 쉬고 있어요.",
+    "died": "{particle, select, i {{name}이} other {{name}가}} 죽었어요",
+    "diedLine": "{died} · {reason} · {time}",
+    "diedLineNoReason": "{died} · {time}",
+    "starting": "팀을 시작하고 있어요",
+    "failed": "팀 정보를 불러오지 못했어요",
+    "retry": "다시 시도",
+    "report": {
+      "title": "결과 보고",
+      "counts": "끝 {done, number} · 일부 {partial, number} · 못 함 {notDone, number}",
+      "status": {
+        "done": "끝",
+        "partial": "일부",
+        "not_done": "못 함",
+        "unknown": "알 수 없음"
+      },
+      "deviations": "스펙과 다르게 한 것",
+      "pullRequests": "PR",
+      "none": "팀이 결과 보고를 남기지 않았어요.",
+      "failure": "팀이 실패로 끝났어요 · {reason}"
+    },
+    "board": {
+      "label": "게시판 글",
+      "empty": "아직 글이 없어요",
+      "none": "팀을 시작하지 않아 게시판이 없어요",
+      "reading": "게시판을 읽고 있어요",
+      "unread": "게시판을 읽지 못했어요",
+      "unreadSince": "게시판을 읽지 못했어요 · {time}",
+      "older": "이전 글 {count, number}개 더 보기",
+      "to": "→ {names}",
+      "replyTo": "{name}의 글에 답글: {text}",
+      "replyToSeq": "{seq}번 글에 답글",
+      "timeLabel": "쓴 때",
+      "expand": "자세히",
+      "collapse": "접기",
+      "event": {
+        "joined": "{particle, select, i {{name}이} other {{name}가}} 들어왔어요",
+        "done": "{particle, select, i {{name}이} other {{name}가}} 일을 마치고 나갔어요",
+        "retired": "{particle, select, i {{name}이} other {{name}가}} 팀에서 빠졌어요",
+        "dead": "{particle, select, i {{name}이} other {{name}가}} 죽었어요",
+        "left": "{particle, select, i {{name}이} other {{name}가}} 나갔어요",
+        "withDetail": "{text} · {detail}"
+      }
+    }
   }
 }

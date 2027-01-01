@@ -51,6 +51,7 @@ export const LOG_EVENTS = {
   "run.state_change_failed": "could not change run state",
   "run.write_failed": "could not write run",
   "run.team_stop_failed": "could not stop the team",
+  "run.team_board_failed": "could not read the team board",
   "run.watch_failed": "could not watch run",
   "run.runner_missing": "run's runner is not registered",
   "run.start_failed": "could not start run",

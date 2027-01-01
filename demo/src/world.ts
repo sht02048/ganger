@@ -6,8 +6,9 @@ import {
   toRunnerKind,
   toTrackerKind,
 } from "@ganger/core";
-import type { RepoRef, RunnerProjectId, TrackerProject } from "@ganger/core";
+import type { RepoRef, RunnerProjectId, TicketKey, TrackerProject } from "@ganger/core";
 import { FakeCodeHost, FakeRunner, FakeTeamRunner, FakeTracker } from "@ganger/core/testing";
+import type { FakeTeamSituation } from "@ganger/core/testing";
 import { ASK_GUIDE } from "@ganger/runner-orca/agent-brief";
 import { SWARMPOST_KIND } from "@ganger/runner-swarmpost";
 import {
@@ -143,6 +144,7 @@ export class DemoWorld {
     const target = sshTarget.toLowerCase();
     const teamRunner = new FakeTeamRunner(SWARMPOST_KIND);
     teamRunner.now = this.now;
+    teamRunner.situationOf = ({ ticketKey }) => demoTeamSituation(ticketKey);
     teamRunner.checkResult = target.includes(FAIL_NO_SWARMPOST)
       ? { kind: "not-installed" }
       : { kind: "ready", version: DEMO_SWARMPOST_VERSION };
@@ -197,4 +199,11 @@ declare global {
 export function demoWorld(): DemoWorld {
   globalThis.__gangerDemoWorld ??= new DemoWorld();
   return globalThis.__gangerDemoWorld;
+}
+
+const STARTED_TEAM_SITUATIONS = ["working", "idle", "dead"] as const;
+
+export function demoTeamSituation(key: TicketKey): FakeTeamSituation {
+  const number = Number(/\d+$/u.exec(key)?.[0] ?? 0);
+  return STARTED_TEAM_SITUATIONS[number % STARTED_TEAM_SITUATIONS.length] ?? "working";
 }

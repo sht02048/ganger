@@ -86,6 +86,7 @@ export interface TabIcon {
   glyph: ReactNode;
   label: string;
   dim?: boolean;
+  text?: string;
 }
 
 export type TabProps = {
@@ -122,9 +123,11 @@ export function Tab(props: TabProps) {
 
 function IconTab({ value, icon, dot }: { value: string; icon: TabIcon; dot?: TabDot }) {
   const name = dot === undefined ? icon.label : `${icon.label} · ${dot.label}`;
+  const text = icon.text;
   return (
     <Tooltip
       content={icon.label}
+      disabled={text === icon.label}
       side="bottom"
       render={
         <TabsTab
@@ -132,7 +135,13 @@ function IconTab({ value, icon, dot }: { value: string; icon: TabIcon; dot?: Tab
           aria-label={name}
           {...(icon.dim === true ? { "data-dim": "" } : {})}
           className={(s) =>
-            cx(styles.tab, styles.iconTab, touchTargetStyles.coarse, s.selected && styles.selected)
+            cx(
+              styles.tab,
+              styles.iconTab,
+              text !== undefined && styles.iconTextTab,
+              touchTargetStyles.coarse,
+              s.selected && styles.selected,
+            )
           }
         />
       }
@@ -142,6 +151,7 @@ function IconTab({ value, icon, dot }: { value: string; icon: TabIcon; dot?: Tab
       ) : (
         icon.glyph
       )}
+      {text === undefined ? null : <span>{text}</span>}
       {dot === undefined ? null : (
         <span
           aria-hidden="true"
@@ -321,6 +331,7 @@ const styles = stylex.create({
     cursor: "pointer",
     borderRadius: 0,
   },
+  iconTextTab: { width: "auto", paddingInline: space.s3 },
   dimGlyph: { display: "inline-flex", opacity: 0.4 },
   iconDot: {
     position: "absolute",
