@@ -204,7 +204,7 @@ const styles = stylex.create({
     fontSize: fontSize.small,
     lineHeight: lineHeight.normal,
   },
-  eventText: { minWidth: 0, overflowWrap: "anywhere" },
+  eventText: { minWidth: 0, fontSize: fontSize.small, overflowWrap: "anywhere" },
   eventLine: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   authorButton: {
     padding: 0,

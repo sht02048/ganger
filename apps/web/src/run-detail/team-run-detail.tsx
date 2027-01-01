@@ -19,7 +19,7 @@ import type { BoardFilter, RunTeamView, TeamBoardView } from "@ganger/app/team/m
 import type { RunDetail, RunDetailTeam } from "@ganger/app/run-detail/model";
 import { toRunId } from "@ganger/core";
 import type { TeamRoom } from "@ganger/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { useRunTeam, useTeamBoard } from "../team/queries";
@@ -72,6 +72,12 @@ export function TeamRunBody({
   const [stackedView, setStackedView] = useState<StackedView>("main");
   const paneOpen = useTeamPaneOpen();
   const frame = useRef<HTMLDivElement>(null);
+  const focusRow = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const row = focusRow.current;
+    focusRow.current = null;
+    if (row !== null) focusRowOrBoard(frame.current, row);
+  });
   useEffect(() => {
     if (openAgent === null) return;
     setFilter({ kind: "agent", agent: openAgent });
@@ -83,19 +89,20 @@ export function TeamRunBody({
   const chosen = filter.kind === "agent" ? filter.agent : null;
   const agent = team?.agents.find(({ name }) => name === chosen) ?? null;
   const showPosts = (next: BoardFilter) => {
+    focusRow.current = rowNameOf(next, t("side.all"));
     setFilter(next);
     setTab("board");
     setStackedView("main");
   };
   const showAgent = (name: string) => {
+    if (tab === "board") focusRow.current = name;
     setFilter({ kind: "agent", agent: name });
     setTeamPaneOpen(true);
     setStackedView("info");
   };
   const backToTeam = () => {
+    focusRow.current = chosen;
     setFilter(ALL);
-    const rows = frame.current?.querySelectorAll<HTMLElement>("[data-side-row]") ?? [];
-    [...rows].find((row) => row.dataset["sideRow"] === chosen)?.focus({ preventScroll: true });
   };
 
   return (
@@ -155,6 +162,7 @@ export function TeamRunBody({
             <AgentInfo
               agent={agent}
               board={board}
+              state={state}
               onRoom={(room) => showPosts({ kind: "room", room })}
               onBack={backToTeam}
             />
@@ -186,6 +194,31 @@ export function TeamRunBody({
       </TeamDetailFrame>
     </div>
   );
+}
+
+function rowNameOf(filter: BoardFilter, all: string): string {
+  switch (filter.kind) {
+    case "all":
+      return all;
+    case "room":
+      return roomLabel(filter.room);
+    case "agent":
+      return filter.agent;
+  }
+}
+
+function focusRowOrBoard(frame: HTMLElement | null, name: string): void {
+  const rows = frame?.querySelectorAll<HTMLElement>("[data-team-side] [data-side-row]") ?? [];
+  const row = [...rows].find((candidate) => candidate.dataset["sideRow"] === name);
+  const target =
+    row !== undefined && isShown(row)
+      ? row
+      : frame?.querySelector<HTMLElement>("[data-board-scroller]");
+  target?.focus({ preventScroll: true });
+}
+
+function isShown(element: HTMLElement): boolean {
+  return typeof element.checkVisibility !== "function" || element.checkVisibility();
 }
 
 function Side({
@@ -317,10 +350,16 @@ function Board({
   const t = useTranslations("run.team");
   const text = useTranslations("team.board");
   const view = JSON.stringify(filter);
-  const [unfolded, setUnfolded] = useState<string | null>(null);
+  const [start, setStart] = useState<{ view: string; seq: number } | null>(null);
   const board = query.board ?? null;
   const posts = board === null ? [] : postsIn(board, filter);
-  const from = unfolded === view ? 0 : Math.max(0, posts.length - SHOWN_POSTS);
+  const firstShown = posts[Math.max(0, posts.length - SHOWN_POSTS)];
+  if (firstShown !== undefined && start?.view !== view) setStart({ view, seq: firstShown.seq });
+  const startSeq = start?.view === view ? start.seq : (firstShown?.seq ?? 0);
+  const from = Math.max(
+    0,
+    posts.findIndex(({ seq }) => seq >= startSeq),
+  );
   const message =
     query.board === null
       ? text("none")
@@ -362,7 +401,7 @@ function Board({
                 event.currentTarget
                   .closest<HTMLElement>("[data-board-scroller]")
                   ?.focus({ preventScroll: true });
-                setUnfolded(view);
+                setStart({ view, seq: 0 });
               }}
             >
               {text("older", { count: from })}

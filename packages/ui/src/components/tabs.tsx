@@ -2,7 +2,16 @@ import * as stylex from "@stylexjs/stylex";
 import { Tabs as SdkTabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { createContext, use, type ReactNode } from "react";
 import { cx } from "../cx";
-import { colors, fontSize, fontWeight, motion, radius, size, space } from "../tokens.stylex";
+import {
+  breakpoints,
+  colors,
+  fontSize,
+  fontWeight,
+  motion,
+  radius,
+  size,
+  space,
+} from "../tokens.stylex";
 import { toneDotStyles } from "./status-dot";
 import type { StatusTone } from "./status-pill";
 import { Tooltip } from "./tooltip";
@@ -283,7 +292,11 @@ const styles = stylex.create({
     color: { default: colors.textPrimary, ":hover": colors.textPrimary },
     boxShadow: `inset 0 -2px 0 ${colors.accent}`,
   },
-  barTab: { height: 40, lineHeight: "40px", outlineOffset: -2 },
+  barTab: {
+    height: { default: 40, [breakpoints.teamStacked]: size.touchRow },
+    lineHeight: { default: "40px", [breakpoints.teamStacked]: size.touchRow },
+    outlineOffset: -2,
+  },
   iconList: { gap: space.px2 },
   subList: { gap: space.s4, borderBottomColor: colors.borderDefault },
   subTab: { fontSize: fontSize.ui, fontWeight: fontWeight.medium, outlineOffset: -2 },

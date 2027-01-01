@@ -231,7 +231,7 @@ export interface RunDetailTeam {
 export interface RunDetail {
   id: string;
   kind?: RunKind;
-  team?: RunDetailTeam | null;
+  team?: RunDetailTeam;
   now: string;
   ticketId: string;
   ticketKey: string;

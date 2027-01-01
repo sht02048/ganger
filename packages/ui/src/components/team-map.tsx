@@ -10,6 +10,8 @@ import { VisuallyHidden } from "./visually-hidden";
 const CENTER = 50;
 const REACH_X = 36;
 const REACH_Y = 38;
+const ONE_RING = 8;
+const INNER_RING = 0.5;
 
 export interface TeamMapProps {
   label: string;
@@ -33,9 +35,13 @@ export function TeamMap({ label, caption, nodes, links, selected, onSelect }: Te
   const places = new Map(
     nodes.map(({ name }, index) => {
       const angle = -Math.PI / 2 + (index * 2 * Math.PI) / nodes.length;
+      const reach = nodes.length > ONE_RING && index % 2 === 1 ? INNER_RING : 1;
       return [
         name,
-        { x: CENTER + REACH_X * Math.cos(angle), y: CENTER + REACH_Y * Math.sin(angle) },
+        {
+          x: CENTER + reach * REACH_X * Math.cos(angle),
+          y: CENTER + reach * REACH_Y * Math.sin(angle),
+        },
       ];
     }),
   );

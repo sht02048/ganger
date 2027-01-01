@@ -190,11 +190,13 @@ function Moments({ posts }: { posts: ReadonlyArray<BoardPostView> }) {
 export function AgentInfo({
   agent,
   board,
+  state: runState,
   onRoom,
   onBack,
 }: {
   agent: TeamAgentView;
   board: TeamBoardView | null;
+  state: ReactNode;
   onRoom: (room: string) => void;
   onBack: () => void;
 }) {
@@ -215,6 +217,7 @@ export function AgentInfo({
           </Button>
         }
       />
+      {runState}
       <DefinitionList>
         <DefinitionItem label={t("state")}>
           <Text variant="ui" {...(state === "dead" ? { tone: "problem" as const } : {})}>

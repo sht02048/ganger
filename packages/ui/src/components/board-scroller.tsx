@@ -51,6 +51,7 @@ export class BoardScroller extends Component<BoardScrollerProps, State, Place | 
   }
 
   override componentDidUpdate(previous: BoardScrollerProps, _: State, before: Place | null): void {
+    if (previous === this.props) return;
     const place = before ?? this.place;
     const arrived = previous.newest < this.props.newest;
     this.settle(place, arrived);

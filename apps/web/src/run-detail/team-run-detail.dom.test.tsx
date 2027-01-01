@@ -284,6 +284,37 @@ describe("스웜 팀 런 상세(MIN-264)", () => {
     expect(document.activeElement).toBe(row("web"));
   });
 
+  it("쓴 이나 팀 칸의 방을 눌러 그 버튼이 사라져도 포커스는 고른 줄에 남는다", async () => {
+    await show(swarmRun(), loadersOf("working"));
+    const author = all("[data-post] button").find((button) => button.textContent === "reader");
+    await press(author);
+    expect(document.activeElement).toBe(row("reader"));
+    await press(pane()?.querySelector('[data-side-row="#general"]'));
+    expect(pane()?.querySelector("[data-agent-info]")).toBeNull();
+    expect(document.activeElement).toBe(row("#general"));
+  });
+
+  it("글이 80개를 넘어도 새 글이 오면 읽던 글을 지우지 않는다", async () => {
+    const loaders = loadersOf("working");
+    const last = posts.at(-1);
+    if (last === undefined) throw new Error("no posts");
+    const add = (count: number) => {
+      const from = posts.length;
+      for (let index = 1; index <= count; index += 1)
+        posts.push({ ...last, seq: from + index, body: `Page ${index}` });
+    };
+    add(90 - posts.length);
+    await show(swarmRun(), loaders);
+    expect(shownPosts()).toHaveLength(80);
+    const first = shownPosts()[0];
+    add(3);
+    await pass(BOARD_READ_INTERVAL_MS + 1);
+    expect(shownPosts()).toHaveLength(83);
+    expect(shownPosts()[0]).toBe(first);
+    await press(all("button").find((button) => button.textContent.includes("10")));
+    expect(shownPosts()).toHaveLength(93);
+  });
+
   it("팀 접기는 칸을 닫고 게시판을 넓히며, 새 글이 와도 접힌 채로 있다", async () => {
     await show(swarmRun(), loadersOf("working"));
     expect(toggle()?.getAttribute("aria-expanded")).toBe("true");

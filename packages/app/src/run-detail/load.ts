@@ -118,7 +118,7 @@ export function loadRunDetail(
   const detail: RunDetail = {
     id: run.id,
     kind: run.swarm === null ? "agent" : "swarm",
-    team: teamOf(db, run, runner),
+    ...(run.swarm === null ? {} : { team: teamOf(db, run, run.swarm, runner) }),
     now: now.toISOString(),
     ticketId: ticketId(run.ticket.connection, run.ticket.key),
     ticketKey: run.ticket.key,
@@ -179,14 +179,14 @@ export function loadRunDetail(
 function teamOf(
   db: Database,
   run: StoredRun,
+  swarm: NonNullable<StoredRun["swarm"]>,
   runner: StoredRunner | undefined,
-): RunDetailTeam | null {
-  if (run.swarm === null) return null;
+): RunDetailTeam {
   const pullRequests = pullRequestsOfRuns(db, [run.id]).get(run.id) ?? [];
   const project = runner?.projects.find(({ id }) => id === run.runnerProject);
   const repo = githubRepoOfRunnerProject(run.runnerProject);
   return {
-    name: run.swarm.teamName,
+    name: swarm.teamName,
     repo:
       repo === null
         ? repoNameOfRunnerProject(run.runnerProject, project?.displayName ?? null)
@@ -195,7 +195,7 @@ function teamOf(
       pullRequests
         .map(({ read }) => read?.record.signals?.baseBranch)
         .find((branch) => branch !== undefined) ?? null,
-    limits: run.swarm.limits,
+    limits: swarm.limits,
     pullRequests: pullRequests
       .filter(({ url }) => isWebUrl(url))
       .map(({ url, read }) => ({

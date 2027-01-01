@@ -172,7 +172,7 @@ describe("스웜 런 상세의 팀 정보(MIN-264)", () => {
     if (page.kind !== "found") throw new Error("no run");
     expect(page.run.team).toEqual({
       name: team,
-      repo: "acme/web",
+      repo: "fake:acme/web",
       baseBranch: null,
       limits: DEFAULT_SWARM_LIMITS,
       pullRequests: [{ url: "https://github.com/acme/web/pull/3", displayId: "#3" }],

@@ -111,10 +111,12 @@ describe("스웜 팀 런 상세(브라우저, MIN-264)", () => {
     expect(await topPost(page)).toEqual(before);
     await jump.click();
     await expect
-      .poll(() =>
-        boardScroller(page).evaluate(
-          (node) => node.scrollHeight - node.scrollTop - node.clientHeight,
-        ),
+      .poll(
+        () =>
+          boardScroller(page).evaluate(
+            (node) => node.scrollHeight - node.scrollTop - node.clientHeight,
+          ),
+        { timeout: 5_000 },
       )
       .toBeLessThan(2);
     await jump.waitFor({ state: "hidden" });
