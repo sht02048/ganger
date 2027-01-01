@@ -46,7 +46,7 @@ import {
   showToast,
 } from "@ganger/ui";
 import type { EventTone, PillStatus, SignalTone } from "@ganger/ui";
-import { breakpoints, space } from "@ganger/ui/tokens.stylex";
+import { breakpoints, size, space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode, RefObject } from "react";
 import { useTranslations } from "use-intl";
@@ -58,6 +58,8 @@ import { RUN_ANSWER_HASH } from "../navigation/back-target";
 import type { BackOrigin } from "../navigation/back-target";
 import { isPlainLinkClick } from "../navigation/in-app-links";
 import { answerRejection } from "../home/rejection";
+import type { TeamLoaders } from "../team/queries";
+import { TeamRunBody, useTeamRun } from "./team-run-detail";
 import { ActionFailed, ConfirmDanger, stopsTeam } from "./confirm-danger";
 import type { AnswerRejectReason } from "../home/rejection";
 import { HumanCheckAnswer, HumanCheckRequest } from "../question/human-check-answer";
@@ -91,6 +93,7 @@ import type {
   PendingInput,
   RunDetail,
   RunDetailPage,
+  RunDetailTeam,
   TimelineEvent,
 } from "@ganger/app/run-detail/model";
 
@@ -117,6 +120,8 @@ export interface RunDetailScreenProps extends RunDetailActions {
   back?: RunDetailBack;
   openAtAnswer?: boolean;
   openAtLog?: boolean;
+  openAgent?: string | null;
+  teamLoaders?: TeamLoaders;
   retry?: RetryOption;
   onAssign?: (input: AssignInput) => Promise<AssignResult>;
 }
@@ -143,7 +148,12 @@ function goBackOnPlainClick(go: () => void) {
 export function RunDetailScreen(props: RunDetailScreenProps) {
   const { page } = props;
   if (page.kind === "not-found") return <NotFound runsHref={props.runsHref} />;
-  return <Main {...props} run={page.run} />;
+  const { run } = page;
+  const { teamLoaders } = props;
+  const team = run.startedAt === null ? null : (run.team ?? null);
+  if (team !== null && teamLoaders !== undefined)
+    return <TeamMain {...props} run={run} team={team} teamLoaders={teamLoaders} />;
+  return <Main {...props} run={run} />;
 }
 
 function NotFound({ runsHref }: { runsHref: string }) {
@@ -159,6 +169,116 @@ function NotFound({ runsHref }: { runsHref: string }) {
         </div>
       </NoticeLayout>
     </ScreenLayout>
+  );
+}
+
+function TeamMain(
+  props: RunDetailScreenProps & { run: RunDetail; team: RunDetailTeam; teamLoaders: TeamLoaders },
+) {
+  const { run, team } = props;
+  const t = useTranslations("run");
+  const statusLine = useStatusLine();
+  const statusName = useStatusName();
+  const { duration } = useTime();
+  const agentName = useAgentName();
+  const teamRun = useTeamRun(run, props.teamLoaders);
+  const { status } = statusLine(run);
+  const disconnected = run.status.state === "disconnected";
+  const failed = runNextStep(nextStepInputOfDetail(run)) === "failed";
+  const loadedTeam = teamRun.query.team ?? null;
+  const loadedBoard = teamRun.board.board ?? null;
+  const summary = [
+    run.runner?.name ?? t("props.noRunner"),
+    agentName(run.agent),
+    run.executionMs === null
+      ? t("head.notStarted")
+      : t("head.worked", { duration: duration(run.executionMs) }),
+    ...(loadedTeam === null
+      ? []
+      : [t("team.agents", { running: loadedTeam.runningAgents, max: loadedTeam.maxAgents })]),
+    ...(loadedBoard === null ? [] : [t("team.posts", { count: loadedBoard.posts.length })]),
+  ].join(t("metaSeparator"));
+  const needsReason =
+    disconnected || (run.status.state === "ended" && run.status.summary !== "succeeded");
+  return (
+    <ScreenLayout
+      header={
+        <PageHeader
+          singleLine
+          lead={
+            <span {...stylex.props(styles.lead)}>
+              <BackToOrigin {...props} />
+              <StatusPill status={status}>{statusName(status)}</StatusPill>
+            </span>
+          }
+          title={run.ticketTitle ?? run.ticketKey}
+          titleId={RUN_TITLE_ID}
+          subtitle={summary}
+          actions={<HeadLinks run={run} pullRequests={team.pullRequests} iconsWhenStacked />}
+        />
+      }
+    >
+      <TeamRunBody
+        key={run.id}
+        run={run}
+        detail={team}
+        teamRun={teamRun}
+        openAgent={props.openAgent ?? null}
+        state={
+          <>
+            <Text variant="ui" as="p" role="status" tone="muted">
+              {run.cancelPending
+                ? t(disconnected ? "cancelPendingDisconnected" : "stop.requested")
+                : null}
+            </Text>
+            {needsReason && !run.cancelPending ? (
+              <Text variant="ui" as="p">
+                <Reason run={run} />
+              </Text>
+            ) : null}
+            {failed ? (
+              <FailedRunActions
+                offer={run.continueOffer}
+                retry={props.retry ?? RETRY_LOADING}
+                onContinue={props.onContinue}
+                onAssign={props.onAssign ?? assignUnavailable}
+                focusFallback={focusRunTitle}
+              />
+            ) : null}
+          </>
+        }
+        stop={
+          canCancel(run)
+            ? (size) => (
+                <ConfirmDanger
+                  messages="run.stop"
+                  size={size}
+                  pending={run.cancelPending}
+                  {...(disconnected ? { body: t("stop.bodyDisconnected") } : {})}
+                  onConfirm={props.onCancel}
+                  focusAfter={focusRunTitle}
+                />
+              )
+            : null
+        }
+      />
+    </ScreenLayout>
+  );
+}
+
+function BackToOrigin({ runsHref, back }: Pick<RunDetailScreenProps, "runsHref" | "back">) {
+  const t = useTranslations("run");
+  return (
+    <BackLink
+      label={t(`backTo.${back?.origin ?? "runs"}`)}
+      render={(anchor) => (
+        <a
+          href={runsHref}
+          {...(back === undefined ? {} : { onClick: goBackOnPlainClick(back.go) })}
+          {...anchor}
+        />
+      )}
+    />
   );
 }
 
@@ -264,18 +384,7 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
         <PageHeader
           lead={
             <span {...stylex.props(styles.lead)}>
-              <BackLink
-                label={t(`backTo.${props.back?.origin ?? "runs"}`)}
-                render={(anchor) => (
-                  <a
-                    href={props.runsHref}
-                    {...(props.back === undefined
-                      ? {}
-                      : { onClick: goBackOnPlainClick(props.back.go) })}
-                    {...anchor}
-                  />
-                )}
-              />
+              <BackToOrigin {...props} />
               <StatusPill status={status}>{statusName(status)}</StatusPill>
               {todoKind === null ? null : (
                 <Text variant="meta">{t("head.todoKind", { kind: statusName(todoKind) })}</Text>
@@ -546,10 +655,20 @@ function laterChainPr(run: RunDetail): ChainPullRequest | null {
   return isChained(run) && pr !== null && pr.runId !== run.id ? pr : null;
 }
 
-function HeadLinks({ run }: { run: RunDetail }) {
+function HeadLinks({
+  run,
+  pullRequests,
+  iconsWhenStacked = false,
+}: {
+  run: RunDetail;
+  pullRequests?: ReadonlyArray<{ url: string; displayId: string }>;
+  iconsWhenStacked?: boolean;
+}) {
   const t = useTranslations("run");
-  const link = stylex.props(...buttonStyles("secondary"));
-  const pr = laterChainPr(run) ?? run.pullRequest;
+  const link = stylex.props(...buttonStyles("secondary"), iconsWhenStacked && styles.linkStacked);
+  const words = stylex.props(iconsWhenStacked && styles.stackedHidden);
+  const own = laterChainPr(run) ?? run.pullRequest;
+  const shown = pullRequests ?? (own === null ? [] : [own]);
   return (
     <span {...stylex.props(styles.headLinks)}>
       <a
@@ -561,11 +680,12 @@ function HeadLinks({ run }: { run: RunDetail }) {
         {...link}
       >
         <LinearMark />
-        <span>{run.ticketKey}</span>
+        <span {...words}>{run.ticketKey}</span>
         <ArrowUpRightIcon />
       </a>
-      {pr === null ? null : (
+      {shown.map((pr) => (
         <a
+          key={pr.url}
           href={pr.url}
           target="_blank"
           rel="noreferrer"
@@ -574,10 +694,10 @@ function HeadLinks({ run }: { run: RunDetail }) {
           {...link}
         >
           <PullRequestIcon />
-          <span>{t("head.pr", { pr: pr.displayId })}</span>
+          <span {...words}>{t("head.pr", { pr: pr.displayId })}</span>
           <ArrowUpRightIcon />
         </a>
-      )}
+      ))}
     </span>
   );
 }
@@ -2249,6 +2369,12 @@ function useStatusLine(): (run: RunDetail) => { status: PillStatus; when: ReactN
 }
 
 const styles = stylex.create({
+  stackedHidden: { display: { default: null, [breakpoints.teamStacked]: "none" } },
+  linkStacked: {
+    minWidth: { default: null, [breakpoints.teamStacked]: size.touchRow },
+    height: { default: size.control, [breakpoints.teamStacked]: size.touchRow },
+    paddingInline: { default: space.s3, [breakpoints.teamStacked]: space.s2 },
+  },
   blockerWait: { display: "flex", flexDirection: "column", gap: space.s3 },
   noticeBody: { display: "flex", flexDirection: "column", gap: space.s4 },
   main: {

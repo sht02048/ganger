@@ -231,6 +231,7 @@ export function RunSheet({
             onTabChange={onTabChange}
             loaders={team}
             links={<RunLinks run={run} detailLink={detailLink} />}
+            detailHref={detailLink?.href(run) ?? runHref(run)}
             prTab={<PrTab run={run} text={t("tabs.pr")} />}
             pullRequests={
               <PrTabContent run={run} onMerge={onMerge} onLoadCommits={onLoadCommits} />

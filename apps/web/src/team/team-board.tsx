@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { BoardEvent, BoardPost, BoardPosts, Button, Text } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { roomLabel } from "@ganger/app/team/model";
+import type { BoardMeasure } from "@ganger/ui";
 import type { BoardPostView } from "@ganger/app/team/model";
 import type { TeamEvent } from "@ganger/core";
 import { useState } from "react";
@@ -14,7 +15,7 @@ import type { TeamBoardQuery } from "./queries";
 export const RECENT_POSTS = 30;
 
 export function BoardUnreadNotice({ board, unreadable }: TeamBoardQuery) {
-  const t = useTranslations("home.team.board");
+  const t = useTranslations("team.board");
   const { stamp } = useTime();
   if (!unreadable) return null;
   return (
@@ -24,8 +25,14 @@ export function BoardUnreadNotice({ board, unreadable }: TeamBoardQuery) {
   );
 }
 
-export function TeamBoard({ query }: { query: TeamBoardQuery }) {
-  const t = useTranslations("home.team.board");
+export function TeamBoard({
+  query,
+  authorHref,
+}: {
+  query: TeamBoardQuery;
+  authorHref?: ((author: string) => string) | undefined;
+}) {
+  const t = useTranslations("team.board");
   const [showsAll, setShowsAll] = useState(false);
   const { board, unreadable } = query;
   const posts = board?.posts ?? [];
@@ -54,17 +61,31 @@ export function TeamBoard({ query }: { query: TeamBoardQuery }) {
           {message}
         </Text>
       )}
-      {posts.length === 0 ? null : <PostList posts={posts} from={hidden} />}
+      {posts.length === 0 ? null : <PostList posts={posts} from={hidden} authorHref={authorHref} />}
       <BoardUnreadNotice {...query} />
     </div>
   );
 }
 
-function PostList({ posts, from }: { posts: ReadonlyArray<BoardPostView>; from: number }) {
-  const t = useTranslations("home.team.board");
+export function PostList({
+  posts,
+  all = posts,
+  from,
+  measure,
+  onAuthor,
+  authorHref,
+}: {
+  posts: ReadonlyArray<BoardPostView>;
+  all?: ReadonlyArray<BoardPostView>;
+  from: number;
+  measure?: BoardMeasure;
+  onAuthor?: ((author: string) => void) | undefined;
+  authorHref?: ((author: string) => string) | undefined;
+}) {
+  const t = useTranslations("team.board");
   const { stamp } = useTime();
   const eventText = useTeamEventText();
-  const bySeq = new Map(posts.map((post) => [post.seq, post]));
+  const bySeq = new Map(all.map((post) => [post.seq, post]));
   const now = new Date();
   const replyText = (seq: number): string => {
     const target = bySeq.get(seq);
@@ -73,7 +94,7 @@ function PostList({ posts, from }: { posts: ReadonlyArray<BoardPostView>; from: 
       : t("replyTo", { name: target.author, text: target.body.trim().split("\n", 1)[0] ?? "" });
   };
   return (
-    <BoardPosts label={t("label")}>
+    <BoardPosts label={t("label")} {...(measure === undefined ? {} : { measure })}>
       {posts.slice(from).map((post) => {
         const time = (
           <LabeledTime dateTime={post.createdAt} label={t("timeLabel")}>
@@ -90,6 +111,9 @@ function PostList({ posts, from }: { posts: ReadonlyArray<BoardPostView>; from: 
             replyTo={post.replyTo === null ? null : replyText(post.replyTo)}
             time={time}
             labels={{ expand: t("expand"), collapse: t("collapse") }}
+            attachments={{ label: t("attachments"), paths: post.attachments }}
+            {...(authorHref === undefined ? {} : { authorHref: authorHref(post.author) })}
+            {...(onAuthor === undefined ? {} : { onAuthor: () => onAuthor(post.author) })}
           >
             {post.body}
           </BoardPost>
@@ -103,8 +127,8 @@ function PostList({ posts, from }: { posts: ReadonlyArray<BoardPostView>; from: 
   );
 }
 
-function useTeamEventText(): (event: TeamEvent) => string | null {
-  const t = useTranslations("home.team.board.event");
+export function useTeamEventText(): (event: TeamEvent) => string | null {
+  const t = useTranslations("team.board.event");
   return (event) => {
     if (event.kind === "note") return null;
     const text = t(event.kind === "joined" ? "joined" : leftMessage(event.how), {

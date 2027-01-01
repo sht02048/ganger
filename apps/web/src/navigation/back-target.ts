@@ -64,6 +64,17 @@ export function originOfHistoryState(
 export const RUN_ANSWER_HASH = "answer";
 export const RUN_LOG_HASH = "log";
 
+const RUN_AGENT_HASH = "agent=";
+
+export function runAgentHash(agent: string): string {
+  return `${RUN_AGENT_HASH}${agent}`;
+}
+
+export function agentOfRunHash(hash: string): string | null {
+  const agent = hash.startsWith(RUN_AGENT_HASH) ? hash.slice(RUN_AGENT_HASH.length) : "";
+  return agent === "" ? null : agent;
+}
+
 export function ticketRunTarget(
   runId: string,
   search: { ws?: string | undefined; in?: string | undefined },

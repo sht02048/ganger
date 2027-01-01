@@ -469,5 +469,90 @@
     "body": "러너에 남은 마지막 출력이에요. 무엇을 하다 멈췄는지 확인하고 재개해 주세요.",
     "none": "러너에서 마지막 출력을 읽지 못했어요.",
     "linesLabel": "마지막 출력 줄"
+  },
+  "team": {
+    "agents": "에이전트 {running, number}/{max, number}",
+    "posts": "글 {count, number}개",
+    "tabs": {
+      "label": "팀 보기",
+      "board": "게시판",
+      "map": "지도"
+    },
+    "pane": {
+      "label": "팀 정보",
+      "close": "팀 접기",
+      "open": "팀 펴기"
+    },
+    "stacked": {
+      "label": "화면 나누기",
+      "main": "게시판",
+      "info": "정보"
+    },
+    "side": {
+      "label": "에이전트와 방",
+      "agents": "에이전트",
+      "rooms": "방",
+      "groups": "그룹",
+      "dms": "DM",
+      "all": "모든 방",
+      "recent": "최근 30분 글 {count, number}개"
+    },
+    "board": {
+      "allMeta": "새 글이 아래에 쌓여요",
+      "agent": "{name}의 글",
+      "agentMeta": "쓴 글과 받은 글",
+      "room": "{kind} · {members, number}명 · 글 {count, number}개",
+      "kind": {
+        "channel": "채널",
+        "group": "그룹",
+        "dm": "DM",
+        "other": "방"
+      },
+      "none": "여기에는 아직 글이 없어요",
+      "jump": "새 글 ↓"
+    },
+    "map": {
+      "label": "에이전트끼리 주고받은 글",
+      "meta": "누가 누구와 주고받았는지",
+      "caption": "선 굵기는 글 수, 밝은 선은 최근 10분이에요",
+      "link": "{from}, {to}: 글 {count, number}개"
+    },
+    "info": {
+      "title": "팀",
+      "started": "시작",
+      "deadline": "{time} 마감",
+      "ended": "끝",
+      "worked": "일한 시간",
+      "agents": "에이전트",
+      "agentsNow": "{count, number}명",
+      "runner": "러너",
+      "repo": "저장소",
+      "branch": "브랜치",
+      "branches": "{base} ← {team}",
+      "defaultBranch": "기본 브랜치",
+      "limits": "한도",
+      "limitAgents": "동시 {max, number}명",
+      "limitTotal": "누적 {max, number}명",
+      "limitHours": "{hours, number}시간",
+      "noHours": "시간 한도 없음",
+      "limitIdle": "쉬는 시간 {minutes, number}분"
+    },
+    "agent": {
+      "back": "팀 정보 보기",
+      "state": "상태",
+      "now": "지금 도구",
+      "noTool": "없음",
+      "tools": "도구",
+      "sent": "쓴 글",
+      "sentCount": "{count, number}개",
+      "rooms": "들어간 방"
+    },
+    "moments": {
+      "title": "지나온 일",
+      "none": "아직 들어오거나 나간 에이전트가 없어요",
+      "time": "있었던 때",
+      "more": "{count, number}개 더 보기",
+      "collapse": "접기"
+    }
   }
 }

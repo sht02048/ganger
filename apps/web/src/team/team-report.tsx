@@ -20,7 +20,7 @@ function itemStatusOf(status: string): ItemStatus {
 }
 
 export function TeamReportSection({ team }: { team: Pick<RunTeamView, "report" | "failure"> }) {
-  const t = useTranslations("home.team.report");
+  const t = useTranslations("team.report");
   const { report, failure } = team;
   const count = (status: ItemStatus) =>
     (report?.items ?? []).filter((item) => itemStatusOf(item.status) === status).length;

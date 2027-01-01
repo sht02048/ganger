@@ -14,6 +14,7 @@ import type { RunId } from "@ganger/core";
 import { FAKE_TEAM_SITUATIONS, fakeTeamSituation } from "@ganger/core/testing";
 import type { FakeTeamSituation } from "@ganger/core/testing";
 import homeJson from "../../messages/ko/home.json" with { type: "json" };
+import team from "../../messages/ko/team.json" with { type: "json" };
 import runJson from "../../messages/ko/run.json" with { type: "json" };
 import { followRead } from "../change-events/subscription";
 import { appMessages, defaultLocale } from "../i18n";
@@ -36,7 +37,6 @@ Object.assign(globalThis, {
 
 const now = new Date("2026-12-01T03:00:00.000Z");
 const RENDER_MS = 1;
-const team = homeJson.team;
 const runId = toRunId("run-team");
 
 const base = {
