@@ -1,14 +1,16 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { highestUsage, summarizeRunOutcome } from "@ganger/core";
+import { DEFAULT_SWARM_LIMITS, highestUsage, summarizeRunOutcome, toAgentId } from "@ganger/core";
 import type { RunnerId } from "@ganger/core";
 import {
   SecretBox,
   answerRunQuestion,
+  assignRun,
   getAutoAssignLabel,
   getInstallSettings,
   getMapping,
+  getRun,
   listCodeHostConnections,
   listTrackerConnections,
   listWorkspaceTrackerProjects,
@@ -22,6 +24,7 @@ import {
   migrate,
   openDatabase,
   requestRunControl,
+  saveRunnerCapacity,
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import { ASK_GUIDE } from "@ganger/runner-orca/agent-brief";
@@ -233,6 +236,44 @@ describe("seedDemo", () => {
       .filter((run) => before.some(([key]) => key === run.ticket.key) && run.state !== "ended")
       .map((run) => [run.ticket.key, run.state]);
     expect(after).toEqual(before);
+  });
+});
+
+describe("데모 스웜 팀 런(MIN-261)", () => {
+  it("스웜 런은 가짜 swarmpost 팀으로 시작하고, 개발 서버를 다시 켜도 팀이 남는다", async () => {
+    const world = new DemoWorld(() => now);
+    await seedDemo(db, box, world, now);
+    hydrateWorld(db, world);
+    for (const runner of listRunners(db)) saveRunnerCapacity(db, runner.id, 20);
+    const source = listRuns(db).find((run) => run.state === "ended");
+    if (source === undefined) throw new Error("no ended demo run");
+    const assigned = assignRun(db, {
+      ticket: source.ticket,
+      ticketTitle: source.ticketTitle ?? "",
+      trackerProject: source.trackerProject,
+      runnerProject: source.runnerProject,
+      agent: toAgentId("swarmpost"),
+      swarmLimits: DEFAULT_SWARM_LIMITS,
+      now,
+    });
+    if (!assigned.ok) throw new Error(assigned.reason);
+    const worker = createWorker({ dbPath, registry: world.registry(), secretBox: box });
+    try {
+      await worker.tick();
+      await worker.tick();
+    } finally {
+      await worker.close();
+    }
+    const run = getRun(db, assigned.run.id);
+    expect(run?.state).toBe("running");
+    const teamName = run?.swarm?.teamName;
+    if (teamName === undefined) throw new Error("no team");
+    const teamsIn = (from: DemoWorld) =>
+      [...from.teamRunners.values()].flatMap((teamRunner) => [...teamRunner.teams.keys()]);
+    expect(teamsIn(world)).toEqual([teamName]);
+    const restarted = new DemoWorld(() => now);
+    hydrateWorld(db, restarted);
+    expect(teamsIn(restarted)).toEqual([teamName]);
   });
 });
 

@@ -7,7 +7,13 @@ import {
 } from "@ganger/core";
 import type { UsageWindow } from "@ganger/core";
 import { listRunners, listRunsWithRecords, listWorkspaces, listTakenOverRunIds } from "@ganger/db";
-import type { Database, StoredGhAccounts, StoredProviderUsage, StoredRun } from "@ganger/db";
+import type {
+  Database,
+  StoredGhAccounts,
+  StoredProviderUsage,
+  StoredRun,
+  StoredRunner,
+} from "@ganger/db";
 import { z } from "zod";
 import { pendingInput } from "../home/load.js";
 import { prerequisiteHint, prerequisiteProject } from "../prerequisites.js";
@@ -17,6 +23,7 @@ import type {
   OccupyingRun,
   RunWorkspace,
   RunnerGhAccountsView,
+  RunnerTeamRunnerView,
   RunnerUsageView,
   RunnerView,
   RunnersPage,
@@ -27,6 +34,7 @@ import type {
 const runnerConfigSchema = z.object({
   sshTarget: z.string().min(1).optional().catch(undefined),
   orcaPath: z.string().min(1).optional().catch(undefined),
+  swarmpostPath: z.string().min(1).optional().catch(undefined),
 });
 
 export function loadRunnersPage(
@@ -35,7 +43,8 @@ export function loadRunnersPage(
   {
     includeLoad = false,
     includeGhAccounts = false,
-  }: { includeLoad?: boolean; includeGhAccounts?: boolean } = {},
+    includeTeamRunner = false,
+  }: { includeLoad?: boolean; includeGhAccounts?: boolean; includeTeamRunner?: boolean } = {},
 ): RunnersPage {
   const workspaces = new Map(listWorkspaces(db).map((w) => [w.id, { id: w.id, name: w.name }]));
   const workspaceOf = (run: StoredRun): RunWorkspace =>
@@ -132,6 +141,12 @@ export function loadRunnersPage(
         .toSorted((a, b) => a.resetsInMs - b.resetsInMs),
       ...(includeLoad ? { load: runnerLoadView(runner.load, runner.online, now) } : {}),
       ...(includeGhAccounts ? { ghAccounts: ghAccountsView(runner.ghAccounts, now) } : {}),
+      ...(includeTeamRunner
+        ? {
+            swarmpostPath: config.swarmpostPath ?? null,
+            teamRunner: teamRunnerView(runner.teamRunner, now),
+          }
+        : {}),
     };
   });
   return { runners };
@@ -165,6 +180,18 @@ export function usageView(stored: StoredProviderUsage | null, now: Date): Runner
     })),
     highest:
       highest === null ? null : { provider: highest.provider, window: windowView(highest.window) },
+  };
+}
+
+export function teamRunnerView(
+  stored: StoredRunner["teamRunner"],
+  now: Date,
+): RunnerTeamRunnerView | null {
+  if (stored === null) return null;
+  return {
+    ...stored.check,
+    checkedAt: stored.checkedAt.toISOString(),
+    agoMs: Math.max(0, now.getTime() - stored.checkedAt.getTime()),
   };
 }
 

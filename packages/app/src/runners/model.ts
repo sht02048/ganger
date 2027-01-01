@@ -1,6 +1,7 @@
 import type {
   CpuLoad,
   GhAccountsReading,
+  TeamRunnerCheck,
   GpuLoad,
   MemoryLoad,
   ProviderUsageStatus,
@@ -78,6 +79,8 @@ export type RunnerLoadView = { readAt: string; agoMs: number } & (
   | { kind: "unreadable" }
 );
 
+export type RunnerTeamRunnerView = { checkedAt: string; agoMs: number } & TeamRunnerCheck;
+
 export type RunnerGhAccountsView = { readAt: string; agoMs: number } & GhAccountsReading;
 
 export interface RunnerUsageLimitView {
@@ -112,10 +115,12 @@ export interface RunnerView {
   leftWorktrees: LeftWorktree[];
   sshTarget: string | null;
   orcaPath: string | null;
+  swarmpostPath?: string | null;
   usage: RunnerUsageView | null;
   usageLimits?: RunnerUsageLimitView[];
   load?: RunnerLoadView | null;
   ghAccounts?: RunnerGhAccountsView | null;
+  teamRunner?: RunnerTeamRunnerView | null;
 }
 
 export interface RunnersPage {

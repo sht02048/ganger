@@ -3,7 +3,7 @@ import { toDeliveryId, toTicketKey, toTrackerStateId } from "@ganger/core";
 import type { TrackerTicket } from "@ganger/core";
 import {
   addTrackerProject,
-  createAutoAssignLabel,
+  createStartLabel,
   removeTrackerProject,
 } from "@ganger/app/settings/actions";
 import { loadSettingsPage } from "@ganger/app/settings/load";
@@ -141,7 +141,7 @@ describe("담아 둔 트래커 읽기를 지우는 경로(0122)", () => {
       ) ?? [];
     expect(await labelNames()).toEqual([]);
 
-    const created = await createAutoAssignLabel(
+    const created = await createStartLabel(
       context,
       { ws: commerce, connectionId: connection },
       GANGER_YELLOW_HEX,

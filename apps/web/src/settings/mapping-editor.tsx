@@ -73,6 +73,7 @@ export function useMappingReason(): (reason: string) => string {
       case "default-has-label":
       case "duplicate-repo":
       case "auto-assign-label":
+      case "swarm-label":
         return t(value);
       default:
         return reason(value);

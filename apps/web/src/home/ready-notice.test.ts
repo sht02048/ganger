@@ -81,6 +81,7 @@ describe("첫 Dashboard 준비 안내의 바로 할당 라벨 이름(GAN-148 U3)
         ? { ok: true as const, items: [{ id: "lb-1", name: "ganger" }] }
         : { ok: false as const, error: "network" as const },
       repoLabels: [],
+      swarmLabelId: null,
     });
     const workspace = {
       labels: [connection("lb-1", true), connection(null, true), connection("lb-1", false)],
