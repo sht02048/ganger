@@ -3,6 +3,7 @@ export const FAIL_OFFLINE = "offline";
 export const FAIL_NO_ORCA = "no-orca";
 export const FAIL_NO_SWARMPOST = "no-swarmpost";
 export const DEMO_SWARMPOST_VERSION = "0.1.0";
+export const DEMO_SWARMPOST_PATH = "/opt/homebrew/bin/swarmpost";
 export const FAIL_PUSH_AUTH = "push-auth";
 export const SLOW_CHECK = "slow";
 export const SLOW_CHECK_MS = 20_000;

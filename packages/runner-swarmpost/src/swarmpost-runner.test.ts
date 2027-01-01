@@ -201,23 +201,152 @@ describe("시작한 팀 찾기", () => {
   });
 });
 
+describe("swarmpost 찾기", () => {
+  const version = { "'--version --json'": json({ version: "0.3.1" }) };
+  const NODE_SCRIPT = "#!/usr/bin/env node";
+  let nvmBin: string;
+
+  beforeEach(() => {
+    nvmBin = `${machine.dir}/nvm/v25/bin`;
+  });
+
+  function installUnderNvm(nodeVersion = "v25.1.0"): void {
+    machine
+      .install("swarmpost", version, { bin: nvmBin, shebang: NODE_SCRIPT })
+      .installNode(nvmBin, nodeVersion)
+      .installNpm(nvmBin, `${machine.dir}/nvm/v25/`)
+      .onLogin({ path: [nvmBin], greeting: "Welcome back\n" });
+  }
+
+  it("PATH, 고정 폴더, npm 전역 폴더 순서로 찾고 찾은 경로를 알린다", async () => {
+    installUnderNvm();
+    expect(await runner().check()).toEqual({
+      kind: "ready",
+      version: "0.3.1",
+      path: `${nvmBin}/swarmpost`,
+    });
+    expect(machine.loginShellCount).toBe(1);
+
+    machine.install("swarmpost", version, { bin: machine.homebrewBin });
+    expect(await runner().check()).toMatchObject({ path: `${machine.homebrewBin}/swarmpost` });
+
+    machine.install("swarmpost", version);
+    expect(await runner().check()).toMatchObject({ path: `${machine.bin}/swarmpost` });
+    expect(machine.loginShellCount).toBe(1);
+  });
+
+  it("로그인 셸이 줄바꿈 없이 인사하거나 뒤에서 도는 일을 남겨도 기다리지 않고 찾는다", async () => {
+    installUnderNvm();
+    machine.onLogin({ path: [nvmBin], greeting: "Welcome back", profile: "sleep 20 &" });
+    expect(await runner().check()).toMatchObject({ kind: "ready" });
+    expect(readdirSync(machine.temporaryDir)).toEqual([]);
+  });
+
+  it("로그인 셸이 끝나지 않으면 기다리기를 그만두고 없다고 한다", async () => {
+    installUnderNvm();
+    machine.onLogin({ path: [nvmBin], profile: "sleep 20" });
+    machine.loginShellLimit = "login_limit_seconds=1";
+    expect(await runner().check()).toMatchObject({ kind: "not-installed" });
+    expect(readdirSync(machine.temporaryDir)).toEqual([]);
+  });
+
+  it("npm 전역 폴더에서 찾은 swarmpost는 팀을 시작할 때도 그 폴더의 node로 돈다", async () => {
+    installUnderNvm();
+    machine
+      .installNode(machine.bin, "v18.0.0")
+      .install("git", { "*": { stdout: HEAD } })
+      .install(
+        "swarmpost",
+        { "list*": teams(), "start*": started },
+        { bin: nvmBin, shebang: NODE_SCRIPT },
+      );
+    await runner().startTeam(input);
+    expect(machine.nodeRuns).toEqual(["v25.1.0", "v25.1.0"]);
+    expect(machine.spec).toBe(input.spec);
+  });
+
+  it("npm 전역 폴더에 node가 없으면 로그인 셸의 node로 돈다", async () => {
+    const globalBin = `${machine.dir}/npm-global/bin`;
+    machine
+      .install("swarmpost", version, { bin: globalBin, shebang: NODE_SCRIPT })
+      .installNode(machine.bin, "v18.0.0")
+      .installNode(nvmBin, "v25.1.0")
+      .installNpm(nvmBin, `${machine.dir}/npm-global`)
+      .onLogin({ path: [nvmBin] });
+    expect(await runner().check()).toMatchObject({
+      kind: "ready",
+      path: `${globalBin}/swarmpost`,
+    });
+    expect(machine.nodeRuns).toEqual(["v25.1.0"]);
+  });
+
+  it("PATH에서 찾은 swarmpost도 같은 폴더에 node가 있으면 그 node로 돈다", async () => {
+    machine
+      .installNode(machine.bin, "v18.0.0")
+      .install("swarmpost", version, { bin: machine.homebrewBin, shebang: NODE_SCRIPT })
+      .installNode(machine.homebrewBin, "v24.0.0");
+    expect(await runner().check()).toMatchObject({ kind: "ready" });
+    expect(machine.nodeRuns).toEqual(["v24.0.0"]);
+  });
+
+  it("정한 경로가 있으면 그것만 보고, 거기에 없으면 다른 곳을 찾지 않는다", async () => {
+    installUnderNvm();
+    machine.install("swarmpost", version);
+    const path = `${machine.dir}/tools/swarmpost`;
+    expect(await runner({ swarmpostPath: path }).check()).toEqual({
+      kind: "not-installed",
+      homebrew: false,
+    });
+    expect(machine.loginShellCount).toBe(0);
+
+    machine.install("swarmpost", version, { bin: `${machine.dir}/tools` });
+    expect(await runner({ swarmpostPath: path }).check()).toMatchObject({ kind: "ready", path });
+  });
+
+  it("npm이 없거나 npm 전역 폴더에도 없으면 없다고 한다", async () => {
+    expect(await runner().check()).toEqual({ kind: "not-installed", homebrew: false });
+    machine
+      .installNpm(nvmBin, `${machine.dir}/nvm/v25`)
+      .installNode(nvmBin, "v25.1.0")
+      .onLogin({ path: [nvmBin] });
+    expect(await runner().check()).toEqual({ kind: "not-installed", homebrew: false });
+  });
+
+  it("Homebrew가 있는 맥인지 함께 알린다", async () => {
+    machine.install("brew", {}, { bin: machine.homebrewBin });
+    expect(await runner().check()).toEqual({ kind: "not-installed", homebrew: false });
+    machine.system("Darwin");
+    expect(await runner().check()).toEqual({ kind: "not-installed", homebrew: true });
+  });
+
+  it("swarmpost가 쓸 node가 24보다 낮거나 없으면 Node가 필요하다고 한다", async () => {
+    installUnderNvm("v23.11.0");
+    const path = `${nvmBin}/swarmpost`;
+    expect(await runner().check()).toEqual({
+      kind: "needs-node",
+      minimumMajor: 24,
+      found: "v23.11.0",
+      path,
+    });
+
+    machine.installNode(nvmBin, "v24.0.0");
+    expect(await runner().check()).toMatchObject({ kind: "ready" });
+
+    const missing = `${machine.dir}/no-such-node/node`;
+    machine.install("swarmpost", version, { bin: nvmBin, shebang: `#!${missing}` });
+    expect(await runner().check()).toMatchObject({ kind: "needs-node", found: null });
+  });
+
+  it("swarmpost가 정해 둔 node를 쓰면 PATH의 낮은 node를 탓하지 않는다", async () => {
+    machine
+      .installNode(machine.bin, "v18.0.0")
+      .installNode(nvmBin, "v25.1.0")
+      .install("swarmpost", version, { shebang: `#!${nvmBin}/node` });
+    expect(await runner().check()).toMatchObject({ kind: "ready" });
+  });
+});
+
 describe("점검", () => {
-  it("버전을 읽는다", async () => {
-    machine.install("swarmpost", { "'--version --json'": json({ version: "0.3.1" }) });
-    expect(await runner().check()).toEqual({ kind: "ready", version: "0.3.1" });
-  });
-
-  it("swarmpost가 없으면 없다고 한다", async () => {
-    const path = `${machine.dir}/nowhere/swarmpost`;
-    expect(await runner({ swarmpostPath: path }).check()).toEqual({ kind: "not-installed" });
-  });
-
-  it("정한 경로의 swarmpost를 쓴다", async () => {
-    machine.install("swarmpost", { "*": json({ version: "0.3.1" }) });
-    const path = `${machine.dir}/bin/swarmpost`;
-    expect(await runner({ swarmpostPath: path }).check()).toMatchObject({ kind: "ready" });
-  });
-
   it("protocol 번호가 다르거나 출력을 읽지 못하면 쓸 수 없다고 한다", async () => {
     machine.install("swarmpost", { "*": json({ version: "9.0.0" }, 2) });
     expect(await runner().check()).toMatchObject({ kind: "unusable" });

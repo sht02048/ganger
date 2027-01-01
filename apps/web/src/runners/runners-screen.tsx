@@ -54,6 +54,7 @@ import { ReportUnsavedContext, useRunnerCheckPolling } from "../settings/setting
 import type { ActionResult } from "../settings/settings-screen";
 import { runnerRunsHref } from "../runs/hrefs";
 import { useStatusName } from "../status";
+import { TeamRunnerSection } from "./team-runner-section";
 import {
   failedChecksFirst,
   problemRunnersFirst,
@@ -71,7 +72,6 @@ import type {
   ProviderUsageView,
   RunnerCheckItem,
   RunnerLoadView,
-  RunnerTeamRunnerView,
   RunnerUsageView,
   RunnerView,
   RunnersPage,
@@ -473,7 +473,10 @@ function RunnerPanel({
       <RunnerLoadSection runner={runner} />
       <ProviderUsage runner={runner} />
       <RunnerGhAccounts runner={runner} />
-      <RunnerTeamRunner runner={runner} />
+      <TeamRunnerSection
+        runner={runner}
+        recheckButton={<RecheckButton recheck={recheck} variant="secondary" />}
+      />
       {needsFix ? null : <CheckList runner={runner} target={target} />}
       <LeftWorktrees runner={runner} />
     </DetailPanel>
@@ -1071,45 +1074,6 @@ function RunnerGhAccounts({ runner }: { runner: RunnerView }) {
       )}
     </PanelSection>
   );
-}
-
-function RunnerTeamRunner({ runner }: { runner: RunnerView }) {
-  const t = useTranslations("runners.panel.teamRunner");
-  const { ago } = useTime();
-  const team = runner.teamRunner ?? null;
-  return (
-    <PanelSection
-      titleRole="subheading"
-      title={t("title")}
-      info={<InfoTip label={t("infoLabel")} content={t("info")} />}
-      {...(team === null
-        ? {}
-        : {
-            meta: (
-              <LabeledTime dateTime={team.checkedAt} label={t("readLabel")}>
-                {ago(team.checkedAt, team.agoMs)}
-              </LabeledTime>
-            ),
-          })}
-    >
-      <Text variant="ui">{teamRunnerText(team, t)}</Text>
-    </PanelSection>
-  );
-}
-
-function teamRunnerText(
-  team: RunnerTeamRunnerView | null,
-  t: ReturnType<typeof useTranslations<"runners.panel.teamRunner">>,
-): string {
-  if (team === null) return t("notRead");
-  switch (team.kind) {
-    case "ready":
-      return t("version", { version: team.version });
-    case "not-installed":
-      return t("notInstalled");
-    case "unusable":
-      return t("unusable", { detail: team.detail });
-  }
 }
 
 const GH_STATE_MESSAGE = {

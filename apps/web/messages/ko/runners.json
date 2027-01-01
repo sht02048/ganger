@@ -129,11 +129,21 @@
     "teamRunner": {
       "title": "스웜 (swarmpost)",
       "infoLabel": "스웜 (swarmpost) 안내",
-      "info": "스웜 라벨이 붙은 티켓은 swarmpost가 있는 러너에서만 시작해요. swarmpost는 러너에 직접 설치해요.",
+      "info": "스웜 라벨이 붙은 티켓은 swarmpost가 있는 러너에서만 시작해요. swarmpost는 러너에 직접 설치해요. 설치했는데도 없다고 나오면 러너 고치기에서 swarmpost 실행 파일 경로를 적어 주세요.",
       "readLabel": "마지막으로 확인한 때",
       "notRead": "아직 확인하지 않았어요. 러너가 Online이면 몇 분 안에 확인해요.",
       "version": "swarmpost {version}",
       "notInstalled": "swarmpost 없음",
+      "notAtConfiguredPath": "러너 설정에 적은 {path}만 찾아봤어요. 다른 곳에 설치했다면 경로를 고치거나 비워 주세요.",
+      "install": "러너에서 이 명령으로 설치한 뒤 다시 확인을 눌러 주세요.",
+      "installWithHomebrew": "Homebrew로 설치해도 돼요.",
+      "commandLabel": "설치 명령",
+      "copy": "복사",
+      "copyLabel": "{command} 복사",
+      "copied": "명령을 복사했어요",
+      "copyFailed": "복사하지 못했어요. 명령을 직접 골라 복사해 주세요",
+      "needsNode": "Node {minimum} 이상이 필요해요",
+      "needsNodeFound": "Node {minimum} 이상이 필요해요 (지금 {found})",
       "unusable": "이 swarmpost는 쓸 수 없어요: {detail}"
     },
     "usage": {

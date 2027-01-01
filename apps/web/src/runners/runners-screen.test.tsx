@@ -1108,9 +1108,9 @@ describe("러너의 gh 계정(0205)", () => {
     expect(panelText()).toContain(panel.teamRunner.notRead);
     const record = (check: TeamRunnerCheck) =>
       recordTeamRunnerCheck(db, { runnerId: toRunnerId("runner-a"), checkedAt: now, check });
-    record({ kind: "not-installed" });
+    record({ kind: "not-installed", homebrew: false });
     expect(panelText()).toContain("swarmpost 없음");
-    record({ kind: "ready", version: "0.1.0" });
+    record({ kind: "ready", version: "0.1.0", path: null });
     expect(panelText()).toContain("swarmpost 0.1.0");
     record({ kind: "unusable", detail: "protocol 2" });
     expect(panelText()).toContain("이 swarmpost는 쓸 수 없어요: protocol 2");

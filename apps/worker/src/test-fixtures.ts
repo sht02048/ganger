@@ -140,7 +140,7 @@ export class Harness {
     this.runners.set(id, fake);
     const team = new FakeTeamRunner(toTeamRunnerKind(fakeTeamKind));
     team.now = () => this.now;
-    if (input.teamRunner !== true) team.checkResult = { kind: "not-installed" };
+    if (input.teamRunner !== true) team.checkResult = { kind: "not-installed", homebrew: false };
     this.teamRunners.set(id, team);
     saveRunner(this.db, {
       id,

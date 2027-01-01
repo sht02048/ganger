@@ -628,8 +628,18 @@ export function recordGhAccounts(
 }
 
 const storedTeamRunnerCheck = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("ready"), version: z.string() }),
-  z.object({ kind: z.literal("not-installed") }),
+  z.object({
+    kind: z.literal("ready"),
+    version: z.string(),
+    path: z.string().nullable().default(null),
+  }),
+  z.object({ kind: z.literal("not-installed"), homebrew: z.boolean().default(false) }),
+  z.object({
+    kind: z.literal("needs-node"),
+    minimumMajor: z.number(),
+    found: z.string().nullable(),
+    path: z.string(),
+  }),
   z.object({ kind: z.literal("unusable"), detail: z.string() }),
 ]);
 

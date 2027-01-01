@@ -6,9 +6,12 @@ import {
   toTicketKey,
   toWorktreeRef,
 } from "@ganger/core";
+import type { TeamRunnerCheck } from "@ganger/core";
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "./database.js";
 import { assignRun, continueRunBlock, changeRunState, listRunPlacements } from "./runs.js";
+import { runners } from "./schema.js";
 import {
   getAutoAssignLabel,
   getSwarmLabel,
@@ -38,7 +41,7 @@ const readyRunner = (id: string, capacity: number) => {
   recordTeamRunnerCheck(db, {
     runnerId,
     checkedAt: new Date(1000),
-    check: { kind: "ready", version: "0.3.1" },
+    check: { kind: "ready", version: "0.3.1", path: "/opt/bin/swarmpost" },
   });
   return runnerId;
 };
@@ -130,14 +133,37 @@ describe("러너의 swarmpost 점검", () => {
     const runnerId = readyRunner("runner-a", 5);
     expect(listRunners(db)[0]?.teamRunner).toEqual({
       checkedAt: new Date(1000),
-      check: { kind: "ready", version: "0.3.1" },
+      check: { kind: "ready", version: "0.3.1", path: "/opt/bin/swarmpost" },
     });
     expect(listRunnerSnapshots(db)[0]?.teamRunnerReady).toBe(true);
     recordTeamRunnerCheck(db, {
       runnerId,
       checkedAt: new Date(2000),
-      check: { kind: "not-installed" },
+      check: { kind: "not-installed", homebrew: true },
     });
     expect(listRunnerSnapshots(db)[0]?.teamRunnerReady).toBe(false);
+    const needsNode: TeamRunnerCheck = {
+      kind: "needs-node",
+      minimumMajor: 24,
+      found: "v22.1.0",
+      path: "/opt/bin/swarmpost",
+    };
+    recordTeamRunnerCheck(db, { runnerId, checkedAt: new Date(3000), check: needsNode });
+    expect(listRunners(db)[0]?.teamRunner?.check).toEqual(needsNode);
+    expect(listRunnerSnapshots(db)[0]?.teamRunnerReady).toBe(false);
+  });
+
+  it("경로를 적기 전 버전이 남긴 점검 결과도 읽는다", () => {
+    const runnerId = readyRunner("runner-a", 5);
+    const stored = (teamRunner: string) => {
+      db.update(runners).set({ teamRunner }).where(eq(runners.id, runnerId)).run();
+      return listRunners(db)[0]?.teamRunner?.check;
+    };
+    expect(stored('{"kind":"ready","version":"0.1.0"}')).toEqual({
+      kind: "ready",
+      version: "0.1.0",
+      path: null,
+    });
+    expect(stored('{"kind":"not-installed"}')).toEqual({ kind: "not-installed", homebrew: false });
   });
 });

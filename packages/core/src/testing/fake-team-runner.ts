@@ -25,7 +25,11 @@ export class FakeTeamRunner implements TeamRunner {
   readonly teams = new Map<TeamName, FakeTeam>();
   readonly startCalls: StartTeamInput[] = [];
   readonly stopCalls: TeamName[] = [];
-  checkResult: TeamRunnerCheck = { kind: "ready", version: "1.0.0" };
+  checkResult: TeamRunnerCheck = {
+    kind: "ready",
+    version: "1.0.0",
+    path: "/opt/team/bin/team",
+  };
   checkError: RunnerErrorDetail | null = null;
   startError: RunnerErrorDetail | null = null;
   startsBeforeError = false;

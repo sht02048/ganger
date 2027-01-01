@@ -215,7 +215,7 @@ describe("스웜 팀 런의 배정", () => {
   });
 
   it("swarmpost가 없는 러너에는 가지 않고 에이전트 런은 간다", async () => {
-    h.teamRunner(runner).checkResult = { kind: "not-installed" };
+    h.teamRunner(runner).checkResult = { kind: "not-installed", homebrew: false };
     h.advance(10 * 60_000);
     attach("ENG-1", [swarm]);
     attach("ENG-2", [ganger]);
@@ -330,7 +330,10 @@ describe("팀 시작 실패", () => {
       startFailures: 0,
       startRequestedAt: null,
     });
-    expect(listRunners(h.db)[0]?.teamRunner?.check).toEqual({ kind: "not-installed" });
+    expect(listRunners(h.db)[0]?.teamRunner?.check).toEqual({
+      kind: "not-installed",
+      homebrew: false,
+    });
   });
 });
 

@@ -9,8 +9,9 @@ import type {
 import type { SwarmLimits } from "./swarm.js";
 
 export type TeamRunnerCheck =
-  | { kind: "ready"; version: string }
-  | { kind: "not-installed" }
+  | { kind: "ready"; version: string; path: string | null }
+  | { kind: "not-installed"; homebrew: boolean }
+  | { kind: "needs-node"; minimumMajor: number; found: string | null; path: string }
   | { kind: "unusable"; detail: string };
 
 export interface StartTeamInput {
