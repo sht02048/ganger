@@ -9,6 +9,7 @@ import {
   CircleCheck,
   CircleQuestionMark,
   CircleX,
+  Clock,
   Contrast,
   Ellipsis,
   ExternalLink,
@@ -17,6 +18,7 @@ import {
   Info,
   Layers,
   ListTree,
+  LogOut,
   MessageCircleQuestionMark,
   MessageSquare,
   PanelRight,
@@ -158,4 +160,16 @@ export function CheckFailedIcon() {
 
 export function NoticeIcon() {
   return <ThinIcon icon={CircleAlert} size={16} />;
+}
+
+export function ClockIcon() {
+  return <ThinIcon icon={Clock} />;
+}
+
+export function JoinedIcon() {
+  return <ThinIcon icon={Users} />;
+}
+
+export function LeftIcon() {
+  return <ThinIcon icon={LogOut} />;
 }

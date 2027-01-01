@@ -27,17 +27,21 @@ export {
   type RailBadgeKind,
   type RailLinkContentProps,
 } from "./components/app-frame";
+export { AgentRow, AgentRows, type AgentRowProps } from "./components/agent-rows";
 export {
   AGENT_ROW_STATES,
-  AgentRow,
-  AgentRows,
-  type AgentRowProps,
+  AgentAvatar,
+  AgentAvatarStack,
+  AgentBadge,
+  type AgentAvatarProps,
   type AgentRowState,
-} from "./components/agent-rows";
+} from "./components/agent-avatar";
 export {
+  BOARD_EVENT_KINDS,
   BoardEvent,
   BoardPost,
   BoardPosts,
+  type BoardEventKind,
   type BoardMeasure,
   type BoardPostProps,
 } from "./components/board-posts";
@@ -220,6 +224,7 @@ export {
 export {
   ArrowUpRightIcon,
   BoardIcon,
+  ClockIcon,
   SidePaneIcon,
   CheckIcon,
   ChevronDownIcon,

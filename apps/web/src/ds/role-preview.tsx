@@ -8,6 +8,11 @@ import {
   CapacityTrack,
   CheckResultIcon,
   AGENT_ROW_STATES,
+  AgentAvatar,
+  AgentAvatarStack,
+  AgentBadge,
+  BOARD_EVENT_KINDS,
+  ClockIcon,
   AgentRow,
   AgentRows,
   BoardEvent,
@@ -560,14 +565,26 @@ export function RoleSections() {
             <TeamIcon />
             <BoardIcon />
             <SidePaneIcon />
+            <ClockIcon />
           </Demo>
           <Demo>
+            {AGENT_ROW_STATES.map((state) => (
+              <AgentAvatar
+                key={state}
+                name={state}
+                size="large"
+                state={{ value: state, label: t(`agentRows.${state}`) }}
+              />
+            ))}
+            <AgentBadge>{t("agentRows.lead")}</AgentBadge>
+            <AgentAvatarStack names={["lead", "reader", "writer", "web"]} />
             <div {...stylex.props(styles.usageMeter)}>
               <AgentRows>
                 {AGENT_ROW_STATES.map((state) => (
                   <AgentRow
                     key={state}
                     name={state}
+                    badge={state === "working" ? t("agentRows.lead") : undefined}
                     state={state}
                     stateLabel={t(`agentRows.${state}`)}
                     now={t("agentRows.now")}
@@ -581,12 +598,21 @@ export function RoleSections() {
             </div>
             <div {...stylex.props(styles.usageMeter)}>
               <BoardPosts label={t("boardPosts.label")}>
-                <BoardEvent seq={1} time={t("boardPosts.time")}>
-                  {t("boardPosts.event")}
-                </BoardEvent>
+                {BOARD_EVENT_KINDS.map((kind, index) => (
+                  <BoardEvent
+                    key={kind}
+                    seq={index + 10}
+                    kind={kind}
+                    time={t("boardPosts.time")}
+                    detail={kind === "note" ? undefined : t("boardPosts.eventDetail")}
+                  >
+                    {t(`boardPosts.event.${kind}`)}
+                  </BoardEvent>
+                ))}
                 <BoardPost
                   seq={2}
                   author="lead"
+                  authorState="working"
                   room="#general"
                   to={t("boardPosts.to")}
                   replyTo={t("boardPosts.replyTo")}

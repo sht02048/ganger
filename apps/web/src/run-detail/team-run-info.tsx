@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import {
+  AgentAvatar,
   Button,
   DefinitionItem,
   DefinitionList,
@@ -210,6 +211,7 @@ export function AgentInfo({
     <div data-agent-info={agent.name} {...stylex.props(styles.info)}>
       <PaneHeading
         title={agent.name}
+        avatar={<AgentAvatar name={agent.name} size="pane" state={{ value: state }} />}
         detail={agent.role}
         aside={
           <Button variant="ghost" compact onClick={onBack}>
@@ -220,7 +222,14 @@ export function AgentInfo({
       {runState}
       <DefinitionList>
         <DefinitionItem label={t("state")}>
-          <Text variant="ui" {...(state === "dead" ? { tone: "problem" as const } : {})}>
+          <Text
+            variant="ui"
+            {...(state === "dead"
+              ? { tone: "problem" as const }
+              : state === "working"
+                ? { tone: "progress" as const }
+                : {})}
+          >
             {team(`state.${state}`)}
           </Text>
         </DefinitionItem>

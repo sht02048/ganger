@@ -3,6 +3,7 @@ import {
   BoardIcon,
   FactCell,
   FactCells,
+  StatusPill,
   Tab,
   TabPanel,
   Tabs,
@@ -18,8 +19,9 @@ import type { HomeRun } from "@ganger/app/home/model";
 import { useTime } from "../format/time";
 import { useRunTeam, useTeamBoard } from "../team/queries";
 import type { RunTeamQuery, TeamBoardQuery, TeamLoaders } from "../team/queries";
-import { TeamAgents } from "../team/team-agents";
+import { TeamAgents, agentStatesOf } from "../team/team-agents";
 import { BoardUnreadNotice, TeamBoard } from "../team/team-board";
+import type { AgentStates } from "../team/team-board";
 import { TeamMissing } from "../team/team-missing";
 import { TeamNotice } from "../team/team-notice";
 import { TeamReportSection } from "../team/team-report";
@@ -66,7 +68,7 @@ export function TeamSheetTabs({
             <TeamTab run={run} query={team} board={board} links={links} agentHref={agentHref} />
           </TabPanel>
           <TabPanel value="board">
-            <BoardTab board={board} authorHref={agentHref} />
+            <BoardTab board={board} states={agentStatesOf(team.team)} authorHref={agentHref} />
           </TabPanel>
           <TabPanel value="pr">{pullRequests}</TabPanel>
         </>
@@ -76,6 +78,63 @@ export function TeamSheetTabs({
       <Tab value="board" icon={{ glyph: <BoardIcon />, label: t("board"), text: t("board") }} />
       {prTab}
     </Tabs>
+  );
+}
+
+const MINUTE_MS = 60_000;
+
+export function TeamSheetStatus({
+  run,
+  open,
+  loaders,
+  fallback,
+}: {
+  run: HomeRun;
+  open: boolean;
+  loaders: TeamLoaders;
+  fallback: ReactNode;
+}) {
+  const t = useTranslations("home.sheet.team");
+  const { elapsed } = useTime();
+  const ended = run.state === "ended";
+  const { team } = useRunTeam({ runId: run.id, ended, open }, loaders.onLoadTeam);
+  if (run.state === "ended") {
+    if (run.summary === "failed") return <StatusPill status="failed">{t("failed")}</StatusPill>;
+    if (run.summary === "canceled") return fallback;
+    return (
+      <>
+        <StatusPill status={run.summary}>{t("finished")}</StatusPill>
+        {run.executionMs === null ? (
+          run.summary === "needs-check" ? (
+            <span>{t("needsCheck")}</span>
+          ) : null
+        ) : (
+          <span>
+            {t(run.summary === "needs-check" ? "tookNeedsCheck" : "took", {
+              elapsed: elapsed(run.executionMs),
+            })}
+          </span>
+        )}
+      </>
+    );
+  }
+  if (run.state !== "running") return fallback;
+  if ((team?.state ?? run.team?.state) === "idle") {
+    const minutes = Math.floor((team?.idleMs ?? 0) / MINUTE_MS);
+    return (
+      <>
+        <StatusPill status="running">{t("idle")}</StatusPill>
+        <span>{minutes === 0 ? t("idleNow") : t("idleFor", { minutes })}</span>
+      </>
+    );
+  }
+  return (
+    <>
+      <StatusPill status="running">{t("working")}</StatusPill>
+      {run.executionMs === null ? null : (
+        <span>{t("worked", { elapsed: elapsed(run.executionMs) })}</span>
+      )}
+    </>
   );
 }
 
@@ -159,16 +218,18 @@ function useNewestInView(ref: RefObject<HTMLElement | null>, newest: number): vo
 
 function BoardTab({
   board,
+  states,
   authorHref,
 }: {
   board: TeamBoardQuery;
+  states: AgentStates;
   authorHref: (agent: string) => string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useNewestInView(ref, board.board?.lastSeq ?? 0);
   return (
     <div ref={ref} {...stylex.props(styles.tab)}>
-      <TeamBoard query={board} authorHref={authorHref} />
+      <TeamBoard query={board} states={states} authorHref={authorHref} />
     </div>
   );
 }

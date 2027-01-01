@@ -14,7 +14,7 @@ import {
   Text,
 } from "@ganger/ui";
 import type { StackedView } from "@ganger/ui";
-import { postsIn, roomLabel, teamDeathsOf, teamLinksOf } from "@ganger/app/team/model";
+import { isTeamLead, postsIn, roomLabel, teamDeathsOf, teamLinksOf } from "@ganger/app/team/model";
 import type { BoardFilter, RunTeamView, TeamBoardView } from "@ganger/app/team/model";
 import type { RunDetail, RunDetailTeam } from "@ganger/app/run-detail/model";
 import { toRunId } from "@ganger/core";
@@ -24,8 +24,9 @@ import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { useRunTeam, useTeamBoard } from "../team/queries";
 import type { RunTeamQuery, TeamBoardQuery, TeamLoaders } from "../team/queries";
-import { AgentLastActivity, AgentNow, agentRowState } from "../team/team-agents";
+import { AgentLastActivity, AgentNow, agentRowState, agentStatesOf } from "../team/team-agents";
 import { BoardUnreadNotice, PostList } from "../team/team-board";
+import type { AgentStates } from "../team/team-board";
 import { setTeamPaneOpen, useTeamPaneOpen } from "./team-pane-memory";
 import { AgentInfo, TeamInfo } from "./team-run-info";
 
@@ -177,6 +178,7 @@ export function TeamRunBody({
         <TabPanel value="board" fill keepMounted>
           <Board
             query={boardQuery}
+            states={agentStatesOf(team)}
             filter={filter}
             ended={run.status.state === "ended"}
             wide={!paneOpen}
@@ -238,6 +240,7 @@ function Side({
 }) {
   const t = useTranslations("run.team.side");
   const states = useTranslations("team.state");
+  const teamText = useTranslations("team");
   const deaths = new Map(teamDeathsOf(board?.posts ?? []).map((one) => [one.agent, one.reason]));
   const rooms = board?.rooms ?? [];
   const since = board === null ? 0 : Date.parse(board.readAt) - RECENT_MS;
@@ -276,6 +279,7 @@ function Side({
               <SideRow
                 key={agent.name}
                 name={agent.name}
+                badge={isTeamLead(agent.name) ? teamText("lead") : undefined}
                 state={{ value: state, label: states(state) }}
                 selected={filter.kind === "agent" && filter.agent === agent.name}
                 trailing={<AgentLastActivity agent={agent} />}
@@ -338,6 +342,7 @@ function useBoardHead(board: TeamBoardView | null, filter: BoardFilter, ended: b
 
 function Board({
   query,
+  states,
   filter,
   ended,
   wide,
@@ -346,6 +351,7 @@ function Board({
 }: {
   query: TeamBoardQuery;
   filter: BoardFilter;
+  states: AgentStates;
   ended: boolean;
   wide: boolean;
   onAuthor: (author: string) => void;
@@ -421,6 +427,7 @@ function Board({
           <PostList
             posts={posts}
             all={board.posts}
+            states={states}
             from={from}
             measure={wide ? "wide" : "normal"}
             onAuthor={onAuthor}

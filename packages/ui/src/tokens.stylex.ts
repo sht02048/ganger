@@ -74,6 +74,30 @@ export const brand = stylex.defineVars({
   snore: "oklch(0.66 0 0)",
 });
 
+export const avatar = stylex.defineVars({
+  ember: "oklch(0.9 0.05 40)",
+  emberSoft: "oklch(0.33 0.045 40)",
+  amber: "oklch(0.9 0.05 85)",
+  amberSoft: "oklch(0.33 0.045 85)",
+  moss: "oklch(0.9 0.05 120)",
+  mossSoft: "oklch(0.33 0.045 120)",
+  green: "oklch(0.9 0.05 160)",
+  greenSoft: "oklch(0.33 0.045 160)",
+  teal: "oklch(0.9 0.05 195)",
+  tealSoft: "oklch(0.33 0.045 195)",
+  sky: "oklch(0.9 0.05 235)",
+  skySoft: "oklch(0.33 0.045 235)",
+  violet: "oklch(0.9 0.05 300)",
+  violetSoft: "oklch(0.33 0.045 300)",
+  rose: "oklch(0.9 0.05 350)",
+  roseSoft: "oklch(0.33 0.045 350)",
+  smallText: "9px",
+  text: "10px",
+  largeText: "11.5px",
+  paneText: "13px",
+  badgeText: "11px",
+});
+
 export const space = stylex.defineVars({
   px2: "2px",
   s1: "4px",
@@ -171,6 +195,11 @@ export const size = stylex.defineVars({
   pageHeadingMinWidth: "280px",
   iconButton: "40px",
   railAvatar: "36px",
+  avatarSmall: "20px",
+  avatar: "22px",
+  avatarLarge: "28px",
+  avatarPane: "36px",
+  avatarDot: "9px",
   railIcon: "24px",
   issueBadge: "16px",
   panelWidth: "384px",

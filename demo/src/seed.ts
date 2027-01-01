@@ -1,10 +1,13 @@
 import {
   CPU_HIGH_AFTER_MS,
+  DEFAULT_SWARM_LIMITS,
   EMPTY_WORKSPACE_BRIEF,
   composeAgentBrief,
   isAssignmentBlocked,
   ticketBriefText,
   summarizeRunOutcome,
+  teamPullRequestUrls,
+  teamStatusSummary,
   toAgentId,
   toAgentRef,
   toCommentId,
@@ -26,7 +29,10 @@ import type {
   TicketKey,
   WorktreeKeptReason,
 } from "@ganger/core";
+import { fakeTeamSituation } from "@ganger/core/testing";
+import type { FakeTeamSituation } from "@ganger/core/testing";
 import {
+  addRunPullRequests,
   assignRun,
   changeRunState,
   getRun,
@@ -38,8 +44,10 @@ import {
   recordRunnerLoad,
   recordRunQuestions,
   recordRunnerCheck,
+  recordRunPullRequestRead,
   recordStartRequested,
   recordTeamRunnerCheck,
+  recordTeamStatus,
   recordWebhookAccepted,
   recordWebhookBadSignature,
   saveAutoAssignLabel,
@@ -53,6 +61,7 @@ import {
   saveWorkspace,
   saveWorkspaceBrief,
   saveWorkspaceTrackerProject,
+  setQueuedRunRunner,
   toCodeHostConnectionId,
   updateRunRecords,
 } from "@ganger/db";
@@ -331,7 +340,7 @@ function ticket(prefix: string, n: number): Ticket {
 function assign(
   db: Database,
   t: Ticket,
-  input: { at: Date; runnerId: RunnerId | null; agentId?: AgentId },
+  input: { at: Date; runnerId: RunnerId | null; agentId?: AgentId; swarm?: true },
 ): { id: RunId; worktreeName: string } {
   const result = assignRun(db, {
     ticket: { connection: t.connection.id, key: t.key },
@@ -339,6 +348,7 @@ function assign(
     trackerProject: trackerProjectId(t.project),
     runnerProject: runnerProjectId(t.project),
     agent: input.agentId ?? agent,
+    ...(input.swarm === undefined ? {} : { swarmLimits: DEFAULT_SWARM_LIMITS }),
     model: t.project.repo.endsWith("api") ? "sonnet" : "opus",
     ...(input.runnerId === null ? {} : { runnerId: input.runnerId }),
     now: input.at,
@@ -633,6 +643,8 @@ function seedActive(db: Database, now: Date): SeededRuns {
   const [runnerA, runnerB, runnerC] = seededRunners;
   const ago = (minutes: number) => new Date(now.getTime() - minutes * MINUTE);
 
+  seedTeams(db, now);
+
   const running = [
     startedRun(db, ticket("ACME", 1), runnerA.id, ago(25), ago(24)),
     startedRun(db, ticket("ACME", 21), runnerB.id, ago(50), ago(48)),
@@ -740,6 +752,65 @@ function seedActive(db: Database, now: Date): SeededRuns {
     pausedUnreported,
     disconnected,
   };
+}
+
+const TEAM_TICKETS: ReadonlyArray<readonly [number, FakeTeamSituation]> = [
+  [36, "working"],
+  [37, "idle"],
+  [38, "dead"],
+  [39, "finished"],
+];
+const TEAM_REPO = "acme/study-site";
+const TEAM_MINUTES = 72;
+const TEAM_FINISHED_MINUTES_AGO = 5;
+
+function seedTeams(db: Database, now: Date): void {
+  const [, , , runner] = seededRunners;
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * MINUTE);
+  for (const [number, situation] of TEAM_TICKETS) {
+    const run = assign(db, ticket("ACME", number), {
+      at: ago(TEAM_MINUTES + 1),
+      runnerId: null,
+      agentId: toAgentId("swarmpost"),
+      swarm: true,
+    });
+    setQueuedRunRunner(db, run.id, runner.id);
+    start(db, run.id, run.worktreeName, ago(TEAM_MINUTES));
+    const { status } = fakeTeamSituation(situation, now);
+    recordTeamStatus(db, run.id, {
+      status: teamStatusSummary(status),
+      report: status.report,
+      readAt: now,
+    });
+    const urls = teamPullRequestUrls([], status);
+    addRunPullRequests(db, run.id, urls);
+    for (const url of urls) {
+      const prNumber = Number(url.split("/").at(-1));
+      recordRunPullRequestRead(db, run.id, url, {
+        state: "open",
+        headBranch: null,
+        record: pullRequestRecord({
+          at: now,
+          prNumber,
+          repo: TEAM_REPO,
+          prState: "open",
+        }),
+      });
+    }
+    if (situation !== "finished") continue;
+    ok(
+      changeRunState(
+        db,
+        run.id,
+        {
+          to: "ended",
+          agentResult: "reported-success",
+          prState: "open",
+        },
+        ago(TEAM_FINISHED_MINUTES_AGO),
+      ),
+    );
+  }
 }
 
 function startedRun(

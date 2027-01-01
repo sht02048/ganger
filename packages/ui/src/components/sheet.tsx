@@ -68,7 +68,9 @@ export function Sheet({
         className={cx(styles.content)}
       >
         <div ref={attachHead} {...stylex.props(styles.head)}>
-          <div {...stylex.props(styles.status)}>{status}</div>
+          <div data-sheet-status="" {...stylex.props(styles.status)}>
+            {status}
+          </div>
           <DialogClose data-variant="secondary" className={cx(...buttonStyles("secondary"))}>
             {closeLabel}
           </DialogClose>

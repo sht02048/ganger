@@ -20,6 +20,8 @@ import { focusStyles } from "./focus";
 import { visuallyHiddenStyles } from "./visually-hidden";
 import { useTitleBarHidden } from "./window-chrome";
 
+export const YIELDS_RAIL = "data-yields-rail";
+
 export interface AppFramePending {
   active: boolean;
   label: string;
@@ -52,13 +54,20 @@ export function AppFrame({
     main.focus();
   };
   return (
-    <div {...stylex.props(styles.app, fill ? styles.fill : styles.contained)}>
+    <div
+      {...stylex.props(
+        stylex.defaultMarker(),
+        styles.app,
+        !titleBarHidden && styles.appYielding,
+        fill ? styles.fill : styles.contained,
+      )}
+    >
       {skipLabel === undefined ? null : (
         <a href={`#${mainId}`} onClick={skipToMain} {...stylex.props(styles.skipLink)}>
           {skipLabel}
         </a>
       )}
-      <aside {...stylex.props(styles.rail)}>
+      <aside {...stylex.props(styles.rail, !titleBarHidden && styles.railYielding)}>
         {titleBarHidden ? (
           <div
             aria-hidden="true"
@@ -223,6 +232,15 @@ const styles = stylex.create({
     display: "grid",
     gridTemplateColumns: `${size.railWidth} minmax(0, 1fr)`,
   },
+  appYielding: {
+    gridTemplateColumns: {
+      default: `${size.railWidth} minmax(0, 1fr)`,
+      [breakpoints.teamStacked]: {
+        default: `${size.railWidth} minmax(0, 1fr)`,
+        ":has([data-yields-rail])": "minmax(0, 1fr)",
+      },
+    },
+  },
   fill: { height: "100dvh" },
   contained: { height: "100%" },
   skipLink: {
@@ -242,6 +260,15 @@ const styles = stylex.create({
     transform: { default: `translateY(calc(-100% - 2 * ${space.s2}))`, ":focus": "none" },
     outline: { default: "none", ":focus-visible": `2px solid ${colors.accentText}` },
     outlineOffset: 2,
+  },
+  railYielding: {
+    display: {
+      default: "flex",
+      [breakpoints.teamStacked]: {
+        default: "flex",
+        [stylex.when.ancestor(":has([data-yields-rail])")]: "none",
+      },
+    },
   },
   rail: {
     display: "flex",

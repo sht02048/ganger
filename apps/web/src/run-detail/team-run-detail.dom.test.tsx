@@ -5,7 +5,7 @@ import { runTeamViewOf, teamBoardReadOf } from "@ganger/app/team/model";
 import { DEFAULT_TIME_ZONE } from "@ganger/app/time-zone";
 import { DEFAULT_SWARM_LIMITS, teamStatusSummary, toRunnerId, toTeamName } from "@ganger/core";
 import type { TeamPost } from "@ganger/core";
-import { fakeTeamSituation } from "@ganger/core/testing";
+import { FAKE_TEAM_SITUATIONS, fakeTeamSituation } from "@ganger/core/testing";
 import type { FakeTeamSituation } from "@ganger/core/testing";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -395,5 +395,36 @@ describe("스웜 팀 런 상세(MIN-264)", () => {
     await show({ ...swarmRun("finished"), id: "run-finished" }, loadersOf("finished"));
     expect(stops()).toHaveLength(0);
     expect(pane()?.textContent).toContain(teamJson.report.title);
+    const chip = pane()?.querySelector('[data-team-report] a[href$="/pull/3"]');
+    expect(chip?.textContent).toBe("PR #3 · acme/study-site");
+    expect(chip?.getAttribute("aria-label")).toContain("acme/study-site");
+  });
+
+  it.each(FAKE_TEAM_SITUATIONS)(
+    "%s: 에이전트 목록과 글에 아바타와 상태 점이 있고 lead 에 배지가 있다",
+    async (situation) => {
+      await show(swarmRun(situation), loadersOf(situation));
+      for (const { name, state } of fakeTeamSituation(situation, now).status.agents) {
+        const avatar = row(name)?.querySelector<HTMLElement>(`[data-avatar="${name}"]`);
+        expect(avatar?.textContent).toBe(name.slice(0, 2).toUpperCase());
+        expect(
+          avatar?.querySelector<HTMLElement>("[data-avatar-state]")?.dataset["avatarState"],
+        ).toBe(state);
+      }
+      expect(row("lead")?.querySelector("[data-agent-badge]")?.textContent).toBe(teamJson.lead);
+      expect(row("web")?.querySelector("[data-agent-badge]")).toBeNull();
+      const written = all("[data-post]:not([data-board-event])");
+      expect(written.length).toBeGreaterThan(0);
+      for (const post of written) {
+        expect(post.querySelector("[data-avatar] [data-avatar-state]")).not.toBeNull();
+      }
+    },
+  );
+
+  it("게시판의 죽음 글은 죽음 표시와 이유 한 줄이다", async () => {
+    await show(swarmRun("dead"), loadersOf("dead"));
+    const dead = host.querySelector('[data-board-event="dead"]');
+    expect(dead?.textContent).toContain(teamJson.board.supervisor.dead.replace("{name}", "web"));
+    expect(dead?.textContent).toContain("exit code 1");
   });
 });

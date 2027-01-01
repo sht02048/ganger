@@ -11,7 +11,7 @@ import {
 } from "@ganger/ui";
 import type { AgentRowState } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
-import { roomLabel, roomsOfAgent, teamDeathsOf } from "@ganger/app/team/model";
+import { isTeamLead, roomLabel, roomsOfAgent, teamDeathsOf } from "@ganger/app/team/model";
 import type { TeamAgentView, TeamBoardView } from "@ganger/app/team/model";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
@@ -20,6 +20,12 @@ import { useTime } from "../format/time";
 
 export function agentRowState(state: TeamAgentView["state"]): AgentRowState {
   return AGENT_ROW_STATES.find((known) => known === state) ?? "idle";
+}
+
+export function agentStatesOf(
+  team: { agents: ReadonlyArray<Pick<TeamAgentView, "name" | "state">> } | null | undefined,
+): ReadonlyMap<string, AgentRowState> {
+  return new Map((team?.agents ?? []).map(({ name, state }) => [name, agentRowState(state)]));
 }
 
 export function TeamAgents({
@@ -43,6 +49,7 @@ export function TeamAgents({
             <AgentRow
               key={agent.name}
               name={agent.name}
+              badge={isTeamLead(agent.name) ? t("lead") : undefined}
               state={state}
               stateLabel={t(`state.${state}`)}
               now={<AgentNow agent={agent} reason={reason} />}

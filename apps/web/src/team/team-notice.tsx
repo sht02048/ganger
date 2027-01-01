@@ -1,4 +1,6 @@
-import { Card, Text } from "@ganger/ui";
+import * as stylex from "@stylexjs/stylex";
+import { Card, ClockIcon, CloseIcon, Text } from "@ganger/ui";
+import { space } from "@ganger/ui/tokens.stylex";
 import { teamDeathsOf } from "@ganger/app/team/model";
 import type { BoardPostView, RunTeamView } from "@ganger/app/team/model";
 import { useTranslations } from "use-intl";
@@ -22,9 +24,14 @@ export function TeamNotice({
     <>
       {team.state === "idle" ? (
         <Card surface="inset">
-          <Text variant="ui" as="p" tone="strong" role="status">
-            {minutes === 0 ? t("idleNow") : t("idleFor", { minutes })}
-          </Text>
+          <div data-idle-notice="" {...stylex.props(styles.line)}>
+            <span {...stylex.props(styles.icon)}>
+              <ClockIcon />
+            </span>
+            <Text variant="ui" as="p" tone="strong" role="status">
+              {minutes === 0 ? t("idleNow") : t("idleFor", { minutes })}
+            </Text>
+          </div>
         </Card>
       ) : null}
       {deaths.map(({ agent, reason, at }) => {
@@ -32,14 +39,26 @@ export function TeamNotice({
         const time = stamp(at, new Date());
         return (
           <Card key={agent} surface="problem">
-            <Text variant="ui" as="p" tone="problem" role="status" wrap="anywhere">
-              {reason === ""
-                ? t("diedLineNoReason", { died, time })
-                : t("diedLine", { died, reason, time })}
-            </Text>
+            <div {...stylex.props(styles.line)}>
+              <Text variant="ui" tone="problem">
+                <span {...stylex.props(styles.icon)}>
+                  <CloseIcon />
+                </span>
+              </Text>
+              <Text variant="ui" as="p" tone="problem" role="status" wrap="anywhere">
+                {reason === ""
+                  ? t("diedLineNoReason", { died, time })
+                  : t("diedLine", { died, reason, time })}
+              </Text>
+            </div>
           </Card>
         );
       })}
     </>
   );
 }
+
+const styles = stylex.create({
+  icon: { display: "flex", flexShrink: 0 },
+  line: { display: "flex", alignItems: "center", gap: space.s2, minWidth: 0 },
+});

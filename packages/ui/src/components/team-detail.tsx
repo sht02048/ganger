@@ -15,10 +15,10 @@ import {
   size,
   space,
 } from "../tokens.stylex";
-import { AGENT_STATE_TONES, type AgentRowState } from "./agent-rows";
+import { AgentAvatar, AgentBadge, type AgentRowState } from "./agent-avatar";
+import { YIELDS_RAIL } from "./app-frame";
 import { focusStyles } from "./focus";
 import { SlidingPane } from "./sliding-pane";
-import { toneDotStyles } from "./status-dot";
 import { VariantContext } from "./tabs";
 
 const COARSE = "@media (pointer: coarse)";
@@ -49,6 +49,7 @@ export function TeamDetailFrame<T extends string>(props: TeamDetailFrameProps<T>
   const info = props.stackedView === "info";
   return (
     <SdkTabs<T>
+      {...{ [YIELDS_RAIL]: "" }}
       value={props.tab}
       onValueChange={(next) => {
         if (next !== null) props.onTabChange(next);
@@ -160,15 +161,18 @@ export function PaneHeading({
   title,
   detail,
   mono = false,
+  avatar,
   aside,
 }: {
   title: string;
   detail: string;
   mono?: boolean;
+  avatar?: ReactNode;
   aside?: ReactNode;
 }) {
   return (
     <div {...stylex.props(styles.paneHead)}>
+      {avatar}
       <div {...stylex.props(styles.paneHeadText)}>
         <h2 {...stylex.props(styles.mainTitle)}>{title}</h2>
         <p {...stylex.props(styles.paneDetail, mono && styles.mono)}>{detail}</p>
@@ -204,6 +208,7 @@ export function SideGroup({
 export interface SideRowProps {
   rowKey?: string;
   name: string;
+  badge?: string | undefined;
   state?: { value: AgentRowState; label: string };
   selected?: boolean;
   trailing: ReactNode;
@@ -215,6 +220,7 @@ export interface SideRowProps {
 export function SideRow({
   name,
   rowKey = name,
+  badge,
   state,
   selected,
   trailing,
@@ -231,32 +237,39 @@ export function SideRow({
         className={cx(styles.row, selected === true && styles.rowSelected, focusStyles.ringInset)}
       >
         <span {...stylex.props(styles.rowLine)}>
-          {state === undefined ? null : (
-            <span
-              role="img"
-              aria-label={state.label}
-              data-agent-state={state.value}
-              {...stylex.props(...toneDotStyles(AGENT_STATE_TONES[state.value]))}
-            />
-          )}
-          <span
-            title={name}
-            {...stylex.props(styles.rowName, state !== undefined && styles.rowNameStrong)}
-          >
-            {name}
-          </span>
-          {activity === undefined ? null : (
-            <span title={activity.label} aria-hidden="true" {...stylex.props(styles.meter)}>
-              <span {...stylex.props(styles.meterFill(`${Math.round(activity.share * 100)}%`))} />
+          {state === undefined ? null : <AgentAvatar name={name} state={state} />}
+          <span {...stylex.props(styles.rowText)}>
+            <span {...stylex.props(styles.rowLine)}>
+              <span
+                title={name}
+                {...stylex.props(styles.rowName, state !== undefined && styles.rowNameStrong)}
+              >
+                {name}
+              </span>
+              {badge === undefined ? null : <AgentBadge>{badge}</AgentBadge>}
+              {activity === undefined ? null : (
+                <span title={activity.label} aria-hidden="true" {...stylex.props(styles.meter)}>
+                  <span
+                    {...stylex.props(styles.meterFill(`${Math.round(activity.share * 100)}%`))}
+                  />
+                </span>
+              )}
+              <span
+                {...stylex.props(
+                  styles.rowTrailing,
+                  activity === undefined && styles.rowTrailingAlone,
+                )}
+              >
+                {trailing}
+              </span>
             </span>
-          )}
-          <span {...stylex.props(styles.rowTrailing)}>{trailing}</span>
-        </span>
-        {detail === undefined ? null : (
-          <span {...stylex.props(styles.rowDetail, state?.value === "dead" && styles.rowDead)}>
-            {detail}
+            {detail === undefined ? null : (
+              <span {...stylex.props(styles.rowDetail, state?.value === "dead" && styles.rowDead)}>
+                {detail}
+              </span>
+            )}
           </span>
-        )}
+        </span>
       </SdkButton>
     </li>
   );
@@ -460,14 +473,15 @@ const styles = stylex.create({
     color: colors.textPrimary,
   },
   rowLine: { display: "flex", alignItems: "center", gap: space.s2, width: "100%", minWidth: 0 },
+  rowText: { display: "flex", flexDirection: "column", flexGrow: 1, minWidth: 0 },
   rowName: {
-    flexGrow: 1,
     minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
   rowNameStrong: { color: colors.textPrimary, fontWeight: fontWeight.medium },
+  rowTrailingAlone: { marginInlineStart: "auto" },
   rowTrailing: {
     flexShrink: 0,
     color: colors.textTertiary,
@@ -475,7 +489,6 @@ const styles = stylex.create({
     fontVariantNumeric: "tabular-nums",
   },
   rowDetail: {
-    paddingInlineStart: `calc(${size.dot} + ${space.s2})`,
     overflow: "hidden",
     color: colors.textTertiary,
     fontSize: fontSize.small,
@@ -485,6 +498,7 @@ const styles = stylex.create({
   rowDead: { color: colors.problem },
   meter: {
     flexShrink: 0,
+    marginInlineStart: "auto",
     width: 36,
     height: 3,
     overflow: "hidden",

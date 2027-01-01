@@ -1,8 +1,16 @@
 {
   "agents": "에이전트",
   "agentsHint": "눌러서 자세히",
+  "lead": "lead",
+  "pullRequest": {
+    "name": "PR {pr}",
+    "ofRepo": "{name} · {repo}",
+    "idOfRepo": "{pr} · {repo}",
+    "open": "PR {pr} 보기",
+    "newTab": "새 탭에서 열려요"
+  },
   "agentsNow": "{count, number}명",
-  "agentsLimit": "동시 {max, number}",
+  "agentsLimit": "· 동시 {max, number}",
   "state": {
     "working": "일하는 중",
     "idle": "쉬는 중",
@@ -65,6 +73,13 @@
       "dead": "{particle, select, i {{name}이} other {{name}가}} 죽었어요",
       "left": "{particle, select, i {{name}이} other {{name}가}} 나갔어요",
       "withDetail": "{text} · {detail}"
+    },
+    "supervisor": {
+      "joined": "{name} 들어왔어요",
+      "done": "{name} 일을 마치고 나갔어요",
+      "retired": "{name} 팀에서 빠졌어요",
+      "dead": "{name} 죽었어요",
+      "left": "{name} 나갔어요"
     },
     "attachments": "첨부"
   },

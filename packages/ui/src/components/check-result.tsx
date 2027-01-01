@@ -27,8 +27,24 @@ export function CheckResultIcon({ state }: { state: CheckRowState }) {
   );
 }
 
-export function CheckResultList({ children }: { children: ReactNode }) {
-  return <ul {...stylex.props(surfaceStyles("card"), styles.list)}>{children}</ul>;
+export function CheckResultList({
+  surface = "card",
+  children,
+}: {
+  surface?: "card" | "plain";
+  children: ReactNode;
+}) {
+  return (
+    <ul
+      {...stylex.props(
+        surfaceStyles(surface),
+        styles.list,
+        surface === "plain" && styles.listPlain,
+      )}
+    >
+      {children}
+    </ul>
+  );
 }
 
 export interface CheckResultRowProps {
@@ -97,6 +113,7 @@ const styles = stylex.create({
     listStyle: "none",
     minWidth: 0,
   },
+  listPlain: { padding: 0, marginInline: `calc(${space.s2} * -1)` },
   row: {
     display: "grid",
     gridTemplateColumns: "auto minmax(0, 1fr) auto",

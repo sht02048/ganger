@@ -188,6 +188,80 @@ describe("스웜 팀 런 시트(MIN-263)", () => {
     },
   );
 
+  it.each([
+    ["working", homeJson.sheet.team.working, "1시간 12분 일하고 있어요"],
+    ["idle", homeJson.sheet.team.idle, "모두 18분째 쉬고 있어요"],
+    ["dead", homeJson.sheet.team.working, "1시간 12분 일하고 있어요"],
+    ["finished", homeJson.sheet.team.finished, "1시간 12분 걸렸어요"],
+  ] as const)("%s: 시트 머리는 런이 아니라 팀 상태를 보인다", async (situation, name, since) => {
+    await show(situation === "finished" ? ended : running, loadersOf(situation).loaders);
+    const head = sheet().querySelector("[data-sheet-status]")?.textContent ?? "";
+    expect(head).toContain(name);
+    expect(head).toContain(since);
+    expect(text().includes(homeJson.sheet.since.running.replace("{elapsed} ", ""))).toBe(
+      situation === "working" || situation === "dead",
+    );
+  });
+
+  it("확인이 필요한 채 끝난 팀은 걸린 시간 옆에 확인 필요를 보인다", async () => {
+    await show({ ...ended, summary: "needs-check" }, loadersOf("finished").loaders);
+    expect(sheet().querySelector("[data-sheet-status]")?.textContent).toBe(
+      homeJson.sheet.team.finished +
+        homeJson.sheet.team.tookNeedsCheck.replace("{elapsed}", "1시간 12분"),
+    );
+  });
+
+  it("실패한 팀의 시트 머리는 실패다", async () => {
+    await show({ ...ended, summary: "failed" }, loadersOf("finished").loaders);
+    expect(sheet().querySelector("[data-sheet-status]")?.textContent).toBe(
+      homeJson.sheet.team.failed,
+    );
+  });
+
+  it.each(FAKE_TEAM_SITUATIONS)(
+    "%s: 에이전트 행마다 이니셜 아바타와 상태 점이 있고 lead 에만 배지가 있다",
+    async (situation) => {
+      const { fake, loaders } = loadersOf(situation);
+      await show(situation === "finished" ? ended : running, loaders);
+      const avatars = [...sheet().querySelectorAll<HTMLElement>("[data-avatar]")];
+      expect(
+        avatars.map((avatar) => [
+          avatar.dataset["avatar"],
+          avatar.textContent,
+          avatar.querySelector<HTMLElement>("[data-avatar-state]")?.dataset["avatarState"],
+        ]),
+      ).toEqual(
+        fake.status.agents.map(({ name, state }) => [name, name.slice(0, 2).toUpperCase(), state]),
+      );
+      const badges = [...sheet().querySelectorAll("[data-agent-badge]")];
+      expect(badges.map((badge) => badge.textContent)).toEqual([team.lead]);
+    },
+  );
+
+  it("런 멈추기는 아래 줄의 마지막 단추다. 연결이 끊긴 런도 같다", async () => {
+    const disconnected: HomeRun = { ...base, state: "disconnected", unreachableMs: 60_000 };
+    for (const run of [running, disconnected]) {
+      await show(run, loadersOf("working").loaders);
+      const controls = [...sheet().querySelectorAll("[data-sheet-footer] :is(a, button)")];
+      expect(controls.at(-1)?.closest("[data-cancel-run]")).not.toBeNull();
+    }
+  });
+
+  it("supervisor 의 죽음 글은 죽음 표시와 이유 한 줄, 나감 글은 나감 표시다", async () => {
+    await show(running, loadersOf("dead").loaders, { tab: "board" });
+    const dead = sheet().querySelector('[data-board-event="dead"]');
+    expect(dead?.textContent).toContain(team.board.supervisor.dead.replace("{name}", "web"));
+    expect(dead?.textContent).toContain("exit code 1");
+    expect(dead?.querySelector("svg")?.classList.contains("lucide-x")).toBe(true);
+    expect(sheet().querySelectorAll('[data-board-event="joined"]').length).toBeGreaterThan(0);
+
+    queryClient.clear();
+    await show(ended, loadersOf("finished").loaders, { tab: "board" });
+    const left = sheet().querySelector('[data-board-event="left"]');
+    expect(left?.textContent).toContain(team.board.supervisor.done.replace("{name}", "web"));
+    expect(left?.textContent).toContain("site built from the notes");
+  });
+
   it("머리 줄에 PR 칩을 모두 두고 에이전트 수를 지금과 동시 한도로 보인다", async () => {
     await show(running, loadersOf("working").loaders);
     for (const pr of base.teamPullRequests) {
