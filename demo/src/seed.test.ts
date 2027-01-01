@@ -1,7 +1,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_SWARM_LIMITS, highestUsage, summarizeRunOutcome, toAgentId } from "@ganger/core";
+import {
+  DEFAULT_SWARM_LIMITS,
+  highestUsage,
+  summarizeRunOutcome,
+  toAgentId,
+  toTicketKey,
+} from "@ganger/core";
 import type { RunnerId } from "@ganger/core";
 import {
   SecretBox,
@@ -11,6 +17,7 @@ import {
   getInstallSettings,
   getMapping,
   getRun,
+  getRunWithRecords,
   listCodeHostConnections,
   listTrackerConnections,
   listWorkspaceTrackerProjects,
@@ -184,16 +191,17 @@ describe("seedDemo", () => {
     expect(ended.every((run) => run.assignedAt.getTime() <= now.getTime())).toBe(true);
   });
 
-  it("러너 셋: Online, 저장소 하나의 push 실패, Offline", async () => {
+  it("러너 넷: Online, 저장소 하나의 push 실패, Offline, 스웜 팀이 도는 Online", async () => {
     await seedDemo(db, box, new DemoWorld(() => now), now);
     const runners = listRunners(db).map((r) => [r.name, r.online, r.assignmentBlocked]);
     expect(runners).toEqual([
       ["runner-a", true, false],
       ["runner-b", true, false],
       ["runner-c", false, false],
+      ["runner-d", true, false],
     ]);
     const blocked = listRunnerSnapshots(db, now).map((r) => r.blockedProjects);
-    expect(blocked).toEqual([[], [RUNNER_PROJECTS.at(-1)?.id], []]);
+    expect(blocked).toEqual([[], [RUNNER_PROJECTS.at(-1)?.id], [], []]);
   });
 
   it("러너마다 공급자 사용량: 정상, 90% 이상과 100%, 로그인 안 함·쓰지 않음", async () => {
@@ -212,6 +220,7 @@ describe("seedDemo", () => {
       ["runner-a", 72, ["ok", "signed-out", "unavailable"]],
       ["runner-b", 100, ["ok", "signed-out", "unavailable"]],
       ["runner-c", 54, ["ok"]],
+      ["runner-d", 72, ["ok", "signed-out", "unavailable"]],
     ]);
     const weekly = listRunners(db)[1]?.providerUsage?.reading;
     expect(
@@ -253,6 +262,26 @@ describe("데모 스웜 팀 런(MIN-261)", () => {
     runners: new Map(loadV1Runners(db, now).runners.map((runner) => [runner.id, runner.used])),
   });
 
+  it("스웜 팀 네 상황을 모두 심어 데모에서 바로 보인다", async () => {
+    const world = new DemoWorld(() => now);
+    await seedDemo(db, box, world, now);
+    hydrateWorld(db, world);
+    const teams = listRuns(db).filter((run) => run.swarm !== null);
+    expect(Object.fromEntries(teams.map((run) => [run.ticket.key, run.state]))).toEqual({
+      "ACME-36": "running",
+      "ACME-37": "running",
+      "ACME-38": "running",
+      "ACME-39": "ended",
+    });
+    const read = new Map(
+      teams.map((run) => [run.ticket.key, getRunWithRecords(db, run.id)?.records.team?.status]),
+    );
+    expect(read.get(toTicketKey("ACME-36"))?.state).toBe("working");
+    expect(read.get(toTicketKey("ACME-37"))?.state).toBe("idle");
+    expect(read.get(toTicketKey("ACME-38"))?.agents.map(({ state }) => state)).toContain("dead");
+    expect(read.get(toTicketKey("ACME-39"))?.state).toBe("finished");
+  });
+
   it("스웜 런은 가짜 swarmpost 팀으로 시작하고, 개발 서버를 다시 켜도 팀이 남는다", async () => {
     const world = new DemoWorld(() => now);
     await seedDemo(db, box, world, now);
@@ -271,6 +300,10 @@ describe("데모 스웜 팀 런(MIN-261)", () => {
     });
     if (!assigned.ok) throw new Error(assigned.reason);
     const before = usedSlotsOnScreens();
+    const teamsIn = (from: DemoWorld) =>
+      [...from.teamRunners.values()].flatMap((teamRunner) => [...teamRunner.teams.keys()]);
+    const seeded = teamsIn(world);
+    expect(seeded).toHaveLength(4);
     const worker = createWorker({ dbPath, registry: world.registry(), secretBox: box });
     try {
       await worker.tick();
@@ -291,12 +324,10 @@ describe("데모 스웜 팀 런(MIN-261)", () => {
     expect(expected - (before.home.get(runnerId) ?? 0)).toBeGreaterThanOrEqual(5);
     const teamName = run?.swarm?.teamName;
     if (teamName === undefined) throw new Error("no team");
-    const teamsIn = (from: DemoWorld) =>
-      [...from.teamRunners.values()].flatMap((teamRunner) => [...teamRunner.teams.keys()]);
-    expect(teamsIn(world)).toEqual([teamName]);
+    expect(teamsIn(world)).toEqual(expect.arrayContaining([...seeded, teamName]));
     const restarted = new DemoWorld(() => now);
     hydrateWorld(db, restarted);
-    expect(teamsIn(restarted)).toEqual([teamName]);
+    expect(teamsIn(restarted)).toEqual(expect.arrayContaining([...seeded, teamName]));
   });
 });
 
