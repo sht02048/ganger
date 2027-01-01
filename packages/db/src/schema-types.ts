@@ -5,6 +5,7 @@ import type {
   PrState,
   Run,
   RunId,
+  RunKind,
   RunPlacement,
   RunState,
   RunnerId,
@@ -31,6 +32,7 @@ export type SchemaMatchesCore = [
   Assert<Equals<NonNullable<RunRow["prState"]>, EndedRun["prState"]>>,
   Assert<Equals<(typeof runStateChanges.$inferSelect)["toState"], RunState>>,
   Assert<Equals<RunRow["id"], RunId>>,
+  Assert<Equals<RunRow["kind"], RunKind>>,
   Assert<Equals<RunRow["trackerConnectionId"], TrackerConnectionId>>,
   Assert<Equals<RunRow["ticketKey"], TicketKey>>,
   Assert<Equals<RunRow["trackerProjectId"], TrackerProjectId>>,
@@ -44,5 +46,5 @@ export type SchemaMatchesCore = [
   Assert<Equals<RunRow["runnerUnreached"], EndedRun["runnerUnreached"]>>,
   Assert<Equals<RunRow["assignedAt"], Date>>,
   Assert<Equals<RunRow["startedAt"], Date | null>>,
-  Assert<Equals<Pick<RunRow, "runnerId" | "state">, RunPlacement>>,
+  Assert<Equals<Pick<RunRow, "runnerId" | "state">, Pick<RunPlacement, "runnerId" | "state">>>,
 ];

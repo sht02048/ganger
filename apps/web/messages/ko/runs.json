@@ -59,6 +59,8 @@
     "runner-offline": "러너가 꺼져 있어요",
     "project-missing": "러너를 다시 골라요",
     "assignment-blocked": "러너 인증이 깨졌어요",
+    "team-runner-missing": "러너에 swarmpost가 없어요",
+    "team-slots-short": "스웜 팀 자리를 기다려요",
     "usage-limit": "사용 한도에 닿았어요"
   },
   "list": {

@@ -35,6 +35,9 @@ export const CAPACITY_OCCUPYING_STATES: ReadonlySet<RunState> = new Set([
   "disconnected",
 ]);
 
+export const RUN_KINDS = ["agent", "swarm"] as const;
+export type RunKind = (typeof RUN_KINDS)[number];
+
 export const PAUSE_SOURCES = ["operator", "runner", "unreported"] as const;
 export type PauseSource = (typeof PAUSE_SOURCES)[number];
 

@@ -1,6 +1,10 @@
-import { listRunners } from "@ganger/db";
+import { listRunners, requestRunnerCheck } from "@ganger/db";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PROVIDER_USAGE_INTERVAL_MS, RUNNER_CHECK_INTERVAL_MS } from "./runner-check.js";
+import {
+  PROVIDER_USAGE_INTERVAL_MS,
+  RUNNER_CHECK_INTERVAL_MS,
+  TEAM_RUNNER_CHECK_INTERVAL_MS,
+} from "./runner-check.js";
 import { Harness, projectA } from "./test-fixtures.js";
 
 const claudeAt = (usedPercent: number) => ({
@@ -155,5 +159,54 @@ describe("러너 점검의 공급자 사용량(0086)", () => {
       online: false,
       providerUsage: { readAt, reading: claudeAt(40) },
     });
+  });
+});
+
+describe("러너 점검의 swarmpost", () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = new Harness();
+  });
+  afterEach(() => h.cleanup());
+
+  const teamRunnerCheck = () => listRunners(h.db)[0]?.teamRunner;
+
+  it("버전을 몇 분에 한 번 읽어 저장하고, 없어지면 없다고 적는다", async () => {
+    const id = h.addRunner({ id: "runner-a", capacity: 1, projects: [projectA], teamRunner: true });
+    const check = vi.spyOn(h.teamRunner(id), "check");
+    const worker = h.worker();
+    h.advance(RUNNER_CHECK_INTERVAL_MS);
+    await worker.tick();
+    expect(check).not.toHaveBeenCalled();
+
+    h.advance(TEAM_RUNNER_CHECK_INTERVAL_MS);
+    await worker.tick();
+    expect(teamRunnerCheck()).toEqual({
+      checkedAt: h.now,
+      check: { kind: "ready", version: "1.0.0" },
+    });
+
+    h.teamRunner(id).checkResult = { kind: "not-installed" };
+    h.advance(TEAM_RUNNER_CHECK_INTERVAL_MS);
+    await worker.tick();
+    expect(teamRunnerCheck()?.check).toEqual({ kind: "not-installed" });
+    expect(listRunners(h.db)[0]).toMatchObject({ online: true, assignmentBlocked: false });
+  });
+
+  it("운영자가 점검을 누르면 기다리지 않고 다시 읽는다", async () => {
+    const id = h.addRunner({ id: "runner-a", capacity: 1, projects: [projectA] });
+    h.teamRunner(id).checkResult = { kind: "ready", version: "2.0.0" };
+    requestRunnerCheck(h.db, id, h.now);
+    await h.worker().tick();
+    expect(teamRunnerCheck()?.check).toEqual({ kind: "ready", version: "2.0.0" });
+  });
+
+  it("점검이 실패하면 전에 읽은 결과를 남기고 러너 상태를 바꾸지 않는다", async () => {
+    const id = h.addRunner({ id: "runner-a", capacity: 1, projects: [projectA], teamRunner: true });
+    h.teamRunner(id).checkError = { kind: "unreachable", detail: "ssh hiccup" };
+    h.advance(TEAM_RUNNER_CHECK_INTERVAL_MS);
+    await h.worker().tick();
+    expect(teamRunnerCheck()?.check).toEqual({ kind: "ready", version: "1.0.0" });
+    expect(listRunners(h.db)[0]?.online).toBe(true);
   });
 });

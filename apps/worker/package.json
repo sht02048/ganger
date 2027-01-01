@@ -19,6 +19,7 @@
     "@ganger/db": "workspace:*",
     "@ganger/log": "workspace:*",
     "@ganger/runner-orca": "workspace:*",
+    "@ganger/runner-swarmpost": "workspace:*",
     "@ganger/tracker-linear": "workspace:*",
     "zod": "4.6.7"
   },

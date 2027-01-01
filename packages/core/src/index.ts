@@ -15,6 +15,8 @@ export * from "./registry.js";
 export * from "./run.js";
 export * from "./runner-stop.js";
 export * from "./summary.js";
+export * from "./swarm.js";
+export * from "./team-runner.js";
 export * from "./timing.js";
 export * from "./transition.js";
 export * from "./usage-limit.js";

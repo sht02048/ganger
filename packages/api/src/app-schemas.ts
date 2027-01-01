@@ -83,6 +83,8 @@ const appQueuedReasonSchema = z.union([
     z.object({ kind: z.literal("runner-offline") }),
     z.object({ kind: z.literal("project-missing") }),
     z.object({ kind: z.literal("assignment-blocked") }),
+    z.object({ kind: z.literal("team-runner-missing") }),
+    z.object({ kind: z.literal("team-slots-short") }),
     z.object({ kind: z.literal("no-capacity"), runner: z.string() }),
     z.object({ kind: z.literal("usage-limit"), provider: z.string(), resetsInMs: z.number() }),
     z.object({
@@ -104,6 +106,8 @@ const appQueuedReasonSchema = z.union([
       "runner-offline",
       "project-missing",
       "assignment-blocked",
+      "team-runner-missing",
+      "team-slots-short",
       "no-capacity",
       "usage-limit",
       "blockers-waiting",

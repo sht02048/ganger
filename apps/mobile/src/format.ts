@@ -69,6 +69,10 @@ export function queuedLine(run: QueuedRun): string {
       return t("card.queued.projectMissing");
     case "assignment-blocked":
       return t("card.queued.assignmentBlocked");
+    case "team-runner-missing":
+      return t("card.queued.teamRunnerMissing");
+    case "team-slots-short":
+      return t("card.queued.teamSlotsShort");
     case "usage-limit":
       return t("card.queued.usageLimit", {
         provider: providerName(reason.provider),

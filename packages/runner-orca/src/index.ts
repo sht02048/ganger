@@ -6,3 +6,4 @@ export { serviceInstallArgs } from "./service-install.js";
 export { quoteArg, toRemoteCommand } from "./shell.js";
 export { sshArgs, sshExec } from "./ssh.js";
 export type { RemoteExec, RemoteResult, RemoteRunOptions, SshIdentity } from "./ssh.js";
+export { logRunnerCall } from "./runner-call-log.js";

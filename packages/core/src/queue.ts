@@ -1,4 +1,10 @@
-import { canRunnerTake, isProjectBlocked, pickRunner, remainingCapacity } from "./assignment.js";
+import {
+  canRunnerTake,
+  isProjectBlocked,
+  pickRunner,
+  pickTeamRunner,
+  remainingCapacity,
+} from "./assignment.js";
 import type { RunnerSnapshot, RunPlacement } from "./assignment.js";
 import { priorityRank } from "./blockers.js";
 import type { AgentId, RunId, RunnerId, RunnerProjectId } from "./ids.js";
@@ -15,6 +21,7 @@ export interface QueuedRun {
   pinnedToRunner?: boolean;
   startRequested?: boolean;
   priorityRank?: number;
+  teamSlots?: number | null;
 }
 
 export interface RunnerChoice {
@@ -22,7 +29,12 @@ export interface RunnerChoice {
   runnerId: RunnerId;
 }
 
-export type UnplacedReason = "runner-offline" | "assignment-blocked" | "project-missing";
+export type UnplacedReason =
+  | "runner-offline"
+  | "assignment-blocked"
+  | "project-missing"
+  | "team-runner-missing"
+  | "team-slots-short";
 
 export type Unplaced = { reason: UnplacedReason } | { reason: "usage-limit"; limit: UsageLimit };
 
@@ -47,6 +59,12 @@ export function planQueue(input: {
   for (const run of queueOrder(input.queued)) {
     if (run.unstartable) {
       if (run.runnerId === null || !waitedOn.has(run.runnerId)) plan.couldNotStart.push(run.id);
+      continue;
+    }
+
+    const teamSlots = run.teamSlots ?? null;
+    if (teamSlots !== null) {
+      placeTeamRun(plan, { run, teamSlots, runners: input.runners, placements, waitedOn });
       continue;
     }
 
@@ -106,6 +124,50 @@ export function planQueue(input: {
   }
 
   return plan;
+}
+
+function placeTeamRun(
+  plan: QueuePlan,
+  input: {
+    run: QueuedRun;
+    teamSlots: number;
+    runners: ReadonlyArray<RunnerSnapshot>;
+    placements: RunPlacement[];
+    waitedOn: Set<RunnerId>;
+  },
+): void {
+  const { run, teamSlots, runners, placements, waitedOn } = input;
+  const bound = run.startRequested === true;
+  const candidates = bound ? runners.filter((runner) => runner.id === run.runnerId) : runners;
+  const open = candidates.filter((runner) => !waitedOn.has(runner.id));
+  const wanted = { project: run.project, slots: teamSlots, runs: placements };
+  const picked = pickTeamRunner({ ...wanted, runners: open });
+  if (picked?.hasRoom === true) {
+    if (run.runnerId !== picked.runnerId) {
+      plan.assigned.push({ runId: run.id, runnerId: picked.runnerId });
+    }
+    plan.start.push({ runId: run.id, runnerId: picked.runnerId });
+    placements.push({ runnerId: picked.runnerId, state: "running", slots: teamSlots });
+    return;
+  }
+  if (picked !== null) waitedOn.add(picked.runnerId);
+  const reason = whyNoTeamRunner(candidates, run);
+  if (run.runnerId !== null && !bound) plan.cleared.push({ runId: run.id, reason });
+  plan.unplaced.push({ runId: run.id, reason });
+}
+
+function whyNoTeamRunner(
+  runners: ReadonlyArray<RunnerSnapshot>,
+  run: Pick<QueuedRun, "project">,
+): UnplacedReason {
+  const withProject = runners.filter((runner) => runner.projects.includes(run.project));
+  if (withProject.length === 0) return "project-missing";
+  const online = withProject.filter((runner) => runner.online);
+  if (online.length === 0) return "runner-offline";
+  const open = online.filter((runner) => canRunnerTake(runner, run.project));
+  if (open.length === 0) return "assignment-blocked";
+  if (!open.some((runner) => runner.teamRunnerReady === true)) return "team-runner-missing";
+  return "team-slots-short";
 }
 
 function pinnedRunnerHold(

@@ -22,6 +22,8 @@ export const queuedReasonSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("runner-offline") }),
   z.object({ kind: z.literal("project-missing") }),
   z.object({ kind: z.literal("assignment-blocked") }),
+  z.object({ kind: z.literal("team-runner-missing") }),
+  z.object({ kind: z.literal("team-slots-short") }),
   z.object({ kind: z.literal("no-capacity"), runner: z.string() }),
   z.object({
     kind: z.literal("usage-limit"),

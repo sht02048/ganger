@@ -78,8 +78,15 @@ async function afterRun(
     await attempt(context, run, "run.tracker_update_failed", () =>
       markInProgress(context, run, records),
     );
+    if (run.swarm !== null) return;
     await attempt(context, run, "run.pr_poll_failed", () => pollActivePullRequest(context, run));
     await attempt(context, run, "run.tracker_update_failed", () => markMerged(context, run));
+    return;
+  }
+  if (run.swarm !== null) {
+    await attempt(context, run, "run.result_comment_failed", () =>
+      commentResult(context, run, records),
+    );
     return;
   }
   if (run.startedAt !== null && (await followLateSignal(context, run, records, runnersById))) {

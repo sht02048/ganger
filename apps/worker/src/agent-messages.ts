@@ -70,7 +70,7 @@ async function deliver(context: TickContext, message: PendingAgentMessage): Prom
   const { run } = found;
   if (run.state === "queued" || run.state === "ended") return;
   const stored = findRunner(context.db, run.runnerId);
-  if (stored === undefined) {
+  if (stored === undefined || run.swarm !== null) {
     finish(context, message, "runner-error");
     return;
   }

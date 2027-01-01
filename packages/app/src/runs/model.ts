@@ -8,7 +8,14 @@ import type { PrReadDiagnosis } from "../pr-read-diagnosis.js";
 
 export type QueuedReason =
   | {
-      kind: "starting" | "behind" | "runner-offline" | "project-missing" | "assignment-blocked";
+      kind:
+        | "starting"
+        | "behind"
+        | "runner-offline"
+        | "project-missing"
+        | "assignment-blocked"
+        | "team-runner-missing"
+        | "team-slots-short";
     }
   | { kind: "no-capacity"; runner: string; position: number; waiting: number }
   | { kind: "usage-limit"; provider: string; resetsInMs: number }

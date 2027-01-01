@@ -9,6 +9,7 @@ import {
   recordProviderUsage,
   recordGhAccounts,
   recordRunnerLoad,
+  recordTeamRunnerCheck,
   updateRunRecords,
 } from "@ganger/db";
 import type { StoredRunner } from "@ganger/db";
@@ -17,6 +18,7 @@ import type { TickContext } from "./context.js";
 
 export const RUNNER_CHECK_INTERVAL_MS = 60_000;
 export const PROVIDER_USAGE_INTERVAL_MS = 5 * 60_000;
+export const TEAM_RUNNER_CHECK_INTERVAL_MS = 5 * 60_000;
 
 export async function checkRunners(context: TickContext): Promise<void> {
   const now = context.now().getTime();
@@ -35,6 +37,7 @@ export async function checkRunners(context: TickContext): Promise<void> {
 export async function checkRunner(
   context: TickContext,
   stored: StoredRunner,
+  options: { requested: boolean } = { requested: false },
 ): Promise<{ ok: true; health: RunnerHealth } | { ok: false; error: RunnerErrorDetail }> {
   const runner = context.adapters.runner(stored);
   let health: RunnerHealth;
@@ -72,6 +75,7 @@ export async function checkRunner(
   });
   if (health.online) {
     await readProviderUsage(context, stored, runner);
+    await checkTeamRunner(context, stored, options);
     try {
       await confirmRemovedWorktrees(context, stored, runner);
     } catch (error) {
@@ -79,6 +83,25 @@ export async function checkRunner(
     }
   }
   return { ok: true, health };
+}
+
+async function checkTeamRunner(
+  context: TickContext,
+  stored: StoredRunner,
+  options: { requested: boolean },
+): Promise<void> {
+  const kind = context.adapters.teamRunnerKind();
+  if (kind === null) return;
+  const checkedAt = stored.teamRunner?.checkedAt.getTime() ?? Number.NEGATIVE_INFINITY;
+  if (!options.requested && context.now().getTime() - checkedAt < TEAM_RUNNER_CHECK_INTERVAL_MS) {
+    return;
+  }
+  try {
+    const check = await context.adapters.teamRunner(stored, kind).check();
+    recordTeamRunnerCheck(context.db, { runnerId: stored.id, checkedAt: context.now(), check });
+  } catch (error) {
+    context.logger.warn("runner.team_runner_check_failed", { runnerId: stored.id, error });
+  }
 }
 
 async function readProviderUsage(
@@ -118,6 +141,7 @@ async function confirmRemovedWorktrees(
 ): Promise<void> {
   for (const run of listRuns(context.db, { states: ["ended"] })) {
     if (run.state !== "ended" || run.worktree === null || run.runnerId !== stored.id) continue;
+    if (run.swarm !== null) continue;
     const records = getRunWithRecords(context.db, run.id)?.records;
     if (records === undefined || records.worktreeRemovedAt !== null) continue;
     if (summarizeRunOutcome(run).worktree !== "operator-decides" && records.worktreeKept === null) {

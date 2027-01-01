@@ -5,7 +5,10 @@ import {
   checkAssignment,
   checkManualRunnerChoice,
   pickRunner,
+  pickTeamRunner,
   summarizeRunOutcome,
+  swarmSlots,
+  swarmTeamName,
   withinReviveWindow,
   toRunId,
   transitionRun,
@@ -33,6 +36,8 @@ import type {
   RunState,
   RunnerId,
   RunnerProjectId,
+  SwarmLimits,
+  SwarmRun,
   TicketKey,
   TicketRef,
   TrackerConnectionId,
@@ -73,12 +78,17 @@ export type StoredRun = Run & {
   ticketTitle: string | null;
   continuedFromRunId: RunId | null;
   runnerChosen: boolean;
+  swarm: SwarmRun | null;
 };
 
 export function isPinnedToRunner(
   run: Pick<StoredRun, "continuedFromRunId" | "runnerChosen">,
 ): boolean {
   return run.continuedFromRunId !== null || run.runnerChosen;
+}
+
+export function teamSlotsOf(run: Pick<StoredRun, "swarm">): number | null {
+  return run.swarm === null ? null : swarmSlots(run.swarm.limits);
 }
 
 export interface RunRecords {
@@ -131,6 +141,28 @@ export class RunRowError extends Error {
   }
 }
 
+function swarmOf(row: RunRow): SwarmRun | null {
+  if (row.kind === "agent") return null;
+  const { teamName, swarmMaxAgents, swarmMaxTotal, swarmHours, swarmIdleMinutes } = row;
+  if (
+    teamName === null ||
+    swarmMaxAgents === null ||
+    swarmMaxTotal === null ||
+    swarmIdleMinutes === null
+  ) {
+    throw new RunRowError(row.id, "swarm run without team name or limits");
+  }
+  return {
+    teamName,
+    limits: {
+      maxAgents: swarmMaxAgents,
+      maxTotal: swarmMaxTotal,
+      hours: swarmHours,
+      idleMinutes: swarmIdleMinutes,
+    },
+  };
+}
+
 function toStoredRun(row: RunRow): StoredRun {
   const base = {
     id: row.id,
@@ -139,6 +171,7 @@ function toStoredRun(row: RunRow): StoredRun {
     ticketTitle: row.ticketTitle,
     continuedFromRunId: row.continuedFromRunId,
     runnerChosen: row.runnerChosen,
+    swarm: swarmOf(row),
     trackerProject: row.trackerProjectId,
     runnerProject: row.runnerProjectId,
     agent: row.agentId,
@@ -378,10 +411,15 @@ function selectRunRows(db: Database, filter: ListRunsFilter): RunRow[] {
 
 export function listRunPlacements(db: Database): RunPlacement[] {
   return db
-    .select({ runnerId: runs.runnerId, state: runs.state })
+    .select({ runnerId: runs.runnerId, state: runs.state, maxAgents: runs.swarmMaxAgents })
     .from(runs)
     .where(ne(runs.state, "ended"))
-    .all();
+    .all()
+    .map(({ runnerId, state, maxAgents }) => ({
+      runnerId,
+      state,
+      slots: maxAgents === null ? 1 : swarmSlots({ maxAgents }),
+    }));
 }
 
 export interface AssignRunInput {
@@ -392,6 +430,7 @@ export interface AssignRunInput {
   agent: AgentId;
   model?: string | null;
   runnerId?: RunnerId;
+  swarmLimits?: SwarmLimits;
   now?: Date;
 }
 
@@ -419,7 +458,16 @@ export function assignRun(db: Database, input: AssignRunInput): AssignRunResult 
     if (!check.ok) return { ok: false, reason: "active-run" };
 
     let runnerId: RunnerId | null;
-    if (input.runnerId === undefined) {
+    const { swarmLimits } = input;
+    if (swarmLimits !== undefined) {
+      const picked = pickTeamRunner({
+        project: input.runnerProject,
+        slots: swarmSlots(swarmLimits),
+        runners: listRunnerSnapshots(db, now),
+        runs: listRunPlacements(db),
+      });
+      runnerId = picked?.hasRoom === true ? picked.runnerId : null;
+    } else if (input.runnerId === undefined) {
       runnerId = pickRunner({
         project: input.runnerProject,
         agent: input.agent,
@@ -436,6 +484,7 @@ export function assignRun(db: Database, input: AssignRunInput): AssignRunResult 
     }
 
     const id = toRunId(randomUUID());
+    const teamName = swarmLimits === undefined ? null : swarmTeamName(input.ticket.key, id);
     db.insert(runs)
       .values({
         id,
@@ -447,7 +496,13 @@ export function assignRun(db: Database, input: AssignRunInput): AssignRunResult 
         runnerProjectId: input.runnerProject,
         agentId: input.agent,
         model: input.model ?? null,
-        worktreeName: nextWorktreeName(db, input.ticket.key),
+        kind: swarmLimits === undefined ? "agent" : "swarm",
+        teamName,
+        swarmMaxAgents: swarmLimits?.maxAgents ?? null,
+        swarmMaxTotal: swarmLimits?.maxTotal ?? null,
+        swarmHours: swarmLimits?.hours ?? null,
+        swarmIdleMinutes: swarmLimits?.idleMinutes ?? null,
+        worktreeName: teamName ?? nextWorktreeName(db, input.ticket.key),
         state: "queued",
         runnerId,
         runnerChosen: input.runnerId !== undefined,
@@ -500,6 +555,7 @@ export function continueRunBlock(db: Database, runId: RunId): ContinueRunBlock |
   const { run, records } = found;
   if (run.state !== "ended") return "not-ended";
   if (run.startedAt === null) return "not-started";
+  if (run.swarm !== null) return "worktree-settled";
   const ticketRuns = listRuns(db, { ticket: run.ticket });
   if (!checkAssignment({ ticket: run.ticket, runs: ticketRuns }).ok) return "active-run";
   const later = ticketRuns.slice(ticketRuns.findIndex((other) => other.id === run.id) + 1);
