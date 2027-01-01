@@ -19,6 +19,7 @@ import {
   ListTree,
   MessageCircleQuestionMark,
   MessageSquare,
+  PanelRight,
   Minus,
   Pencil,
   Play,
@@ -117,6 +118,10 @@ export function TeamIcon() {
 
 export function BoardIcon() {
   return <GlyphIcon icon={MessageSquare} />;
+}
+
+export function SidePaneIcon() {
+  return <GlyphIcon icon={PanelRight} />;
 }
 
 export function PartialIcon() {

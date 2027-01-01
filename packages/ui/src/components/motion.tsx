@@ -66,11 +66,11 @@ const VIEW_TRANSITION_STYLE_ID = "ganger-motion-view-transition";
 const VIEW_TRANSITION_PSEUDO = "::view-transition";
 const MOVE_THRESHOLD = 0.5;
 
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   return window.matchMedia(REDUCED_MOTION_QUERY).matches;
 }
 
-function canAnimate(): boolean {
+export function canAnimate(): boolean {
   return (
     typeof document !== "undefined" &&
     document.visibilityState === "visible" &&

@@ -16,6 +16,7 @@ import { BlockSections, blockSectionIds } from "./block-preview";
 import { ComponentSections } from "./component-preview";
 import { MotionSection } from "./motion-preview";
 import { RoleSections, roleSectionIds } from "./role-preview";
+import { TeamSections, teamSectionIds } from "./team-preview";
 import { TokenSections } from "./token-preview";
 
 const tokenLinks = ["colors", "typography", "space", "size", "radius", "shadow", "motion"] as const;
@@ -35,6 +36,7 @@ const componentLinks = [
   "dependencyGraph",
   "toast",
   ...roleSectionIds,
+  ...teamSectionIds,
   ...blockSectionIds,
   "motionPrimitives",
 ] as const;
@@ -70,6 +72,7 @@ export function DesignSystemPage() {
             <TokenSections />
             <ComponentSections />
             <RoleSections />
+            <TeamSections />
             <BlockSections />
             <MotionSection />
           </div>

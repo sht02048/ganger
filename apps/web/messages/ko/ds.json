@@ -61,7 +61,8 @@
     "sectionNav": "설정 목차",
     "settingsNav": "설정 페이지 메뉴",
     "motionPrimitives": "움직임",
-    "saveFeedback": "SaveStatus·Expand"
+    "saveFeedback": "SaveStatus·Expand",
+    "teamDetail": "스웜 런 상세"
   },
   "motionDemo": {
     "title": "움직임",
@@ -972,5 +973,22 @@
     "body": "확인했어요. 이대로 이어서 만들어 주세요.",
     "expand": "자세히",
     "collapse": "접기"
+  },
+  "teamDetail": {
+    "note": "왼쪽 목록, 가운데 게시판·지도, 오른쪽 접는 칸이에요. 760px 아래에서는 아래 탭으로 나눠요.",
+    "tabs": "팀 보기",
+    "board": "게시판",
+    "map": "지도",
+    "close": "팀 접기",
+    "open": "팀 펴기",
+    "side": "에이전트와 방",
+    "agents": "에이전트",
+    "activity": "최근 30분 글 3개",
+    "pane": "팀 정보",
+    "stacked": "화면 나누기",
+    "info": "정보",
+    "meta": "새 글이 아래에 쌓여요",
+    "jump": "새 글 ↓",
+    "caption": "선 굵기는 글 수예요"
   }
 }

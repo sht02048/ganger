@@ -9,9 +9,9 @@ import { Tooltip } from "./tooltip";
 import { visuallyHiddenStyles } from "./visually-hidden";
 import { touchTargetStyles } from "./touch-target";
 
-export type TabsVariant = "underline" | "chips" | "icons" | "sub";
+export type TabsVariant = "underline" | "chips" | "icons" | "sub" | "bar";
 
-const VariantContext = createContext<TabsVariant>("underline");
+export const VariantContext = createContext<TabsVariant>("underline");
 
 export interface TabsProps<T extends string> {
   value: T | null;
@@ -193,7 +193,12 @@ function TextTab({
                 s.selected && styles.selected,
                 s.selected && styles.subSelected,
               )
-            : cx(styles.tab, s.selected && styles.selected)
+            : cx(
+                styles.tab,
+                variant === "bar" && styles.barTab,
+                variant === "bar" && touchTargetStyles.coarse,
+                s.selected && styles.selected,
+              )
       }
     >
       {children}
@@ -226,13 +231,14 @@ export interface TabPanelProps {
   value: string;
   children: ReactNode;
   keepMounted?: boolean;
+  fill?: boolean;
 }
 
-export function TabPanel({ value, children, keepMounted }: TabPanelProps) {
+export function TabPanel({ value, children, keepMounted, fill = false }: TabPanelProps) {
   return (
     <TabsPanel
       value={value}
-      className={cx(styles.panel)}
+      className={cx(styles.panel, fill && styles.fillPanel)}
       {...(keepMounted === undefined ? {} : { keepMounted })}
     >
       {children}
@@ -277,6 +283,7 @@ const styles = stylex.create({
     color: { default: colors.textPrimary, ":hover": colors.textPrimary },
     boxShadow: `inset 0 -2px 0 ${colors.accent}`,
   },
+  barTab: { height: 40, lineHeight: "40px", outlineOffset: -2 },
   iconList: { gap: space.px2 },
   subList: { gap: space.s4, borderBottomColor: colors.borderDefault },
   subTab: { fontSize: fontSize.ui, fontWeight: fontWeight.medium, outlineOffset: -2 },
@@ -320,6 +327,7 @@ const styles = stylex.create({
     fontWeight: fontWeight.semibold,
   },
   panel: { outline: "none" },
+  fillPanel: { height: "100%", minHeight: 0, minWidth: 0 },
   note: { color: colors.textTertiary, fontSize: fontSize.ui },
   dotFrame: { position: "relative", display: "inline-flex", alignSelf: "center" },
   iconTab: {

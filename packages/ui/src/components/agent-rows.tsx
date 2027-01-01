@@ -14,7 +14,7 @@ export const AGENT_ROW_STATES = ["working", "idle", "gone", "dead"] as const;
 
 export type AgentRowState = (typeof AGENT_ROW_STATES)[number];
 
-const STATE_TONES: Record<AgentRowState, StatusTone> = {
+export const AGENT_STATE_TONES: Record<AgentRowState, StatusTone> = {
   working: "progress",
   idle: "idle",
   gone: "idle",
@@ -55,7 +55,7 @@ export function AgentRow({
         className={cx(styles.row, focusStyles.ringInset)}
       >
         <span {...stylex.props(styles.dotCell)}>
-          <span aria-hidden="true" {...stylex.props(...toneDotStyles(STATE_TONES[state]))} />
+          <span aria-hidden="true" {...stylex.props(...toneDotStyles(AGENT_STATE_TONES[state]))} />
         </span>
         <span {...stylex.props(styles.main)}>
           <span {...stylex.props(styles.name)}>{name}</span>
