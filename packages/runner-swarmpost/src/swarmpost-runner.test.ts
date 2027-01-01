@@ -320,6 +320,38 @@ describe("상태·게시판·중단 출력", () => {
     ]);
   });
 
+  it("supervisor 글만 들어옴·나감 사건으로 읽고, 모르는 supervisor 글은 알림으로 남긴다", async () => {
+    const bodies: Array<[author: string, body: string]> = [
+      ["supervisor", "joined: web — You build the site."],
+      ["supervisor", "left: web (dead: exit code 1 (signal: none))"],
+      ["supervisor", "left: reader (retired)"],
+      ["supervisor", "deadline in 10 minutes"],
+      ["lead", "left: web (dead: a quote, not an event)"],
+    ];
+    machine.install("swarmpost", {
+      "chat*": json({
+        posts: bodies.map(([author, body], index) => ({
+          seq: index + 1,
+          room: "#general",
+          author,
+          to: [],
+          body,
+          reply_to: null,
+          attachments: [],
+          createdAt: "2026-12-01T00:30:00.000Z",
+        })),
+        rooms: [],
+      }),
+    });
+    expect((await runner().readBoard(team, 0)).posts.map(({ event }) => event)).toEqual([
+      { kind: "joined", agent: "web", detail: "You build the site." },
+      { kind: "left", agent: "web", how: "dead", detail: "exit code 1 (signal: none)" },
+      { kind: "left", agent: "reader", how: "retired", detail: "" },
+      { kind: "note" },
+      null,
+    ]);
+  });
+
   it("멈추기가 닿지 않은 것과 닿았는지 모르는 것을 구별한다", async () => {
     const lostBy = async (lost: typeof machine.lost) => {
       machine.lost = lost;
