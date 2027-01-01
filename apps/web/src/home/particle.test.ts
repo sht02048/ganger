@@ -24,6 +24,8 @@ describe("조사 고르기", () => {
     expect(endsWithFinalConsonant("make clean")).toBe(true);
     expect(endsWithFinalConsonant('"pnpm install"')).toBe(true);
     expect(endsWithFinalConsonant("staging")).toBe(true);
+    expect(subjectParticle("web")).toBe("i");
+    expect(subjectParticle("writer")).toBe("ga");
   });
 
   it("읽을 글자가 없으면 받침 없는 쪽을 고른다", () => {

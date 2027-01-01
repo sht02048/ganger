@@ -5,14 +5,13 @@ import type { RunBoardConditions, RunListView } from "@ganger/app/runs/board";
 import { CONTROL_POLL_MS } from "../home/query";
 import { RUNNERS_LIST_KEY } from "../runners/runners-query";
 import { getRunDetail, getPanelRun, getRunsPage } from "../server/functions";
+import { runDetailKey } from "./run-detail-key";
 import { SHELL_KEY } from "../shell/shell-query";
 import { TICKET_RUNS_KEY } from "../tickets/tickets-query";
 
-export const runsListKey = ["runs", "list"] as const;
+export { runDetailKey };
 
-export function runDetailKey(runId: string) {
-  return ["runs", "detail", runId] as const;
-}
+export const runsListKey = ["runs", "list"] as const;
 
 export function keysChangedByRunWrite(runId: RunId): ReadonlyArray<QueryKey> {
   return [

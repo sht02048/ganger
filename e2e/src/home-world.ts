@@ -50,6 +50,7 @@ import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, onTestFailed } from "vitest";
 import home from "../../apps/web/messages/ko/home.json" with { type: "json" };
 import {
+  fakeTeamKind,
   EXTRA_TRACKER_TICKETS,
   connection,
   extraTrackerTicketsEnv,
@@ -330,7 +331,7 @@ export function startRun(
     ticket: { connection, key },
     trackerProject: project,
     runnerProject,
-    agent,
+    agent: swarmLimits === undefined ? agent : toAgentId(fakeTeamKind),
     ...(swarmLimits === undefined ? { runnerId } : { swarmLimits }),
     now: new Date(startedAt.getTime() - 3 * 60_000),
   });

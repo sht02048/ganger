@@ -1,6 +1,7 @@
 import {
   toTicketKey,
   toTrackerConnectionId,
+  toTeamRunnerKind,
   toTrackerKind,
   toTrackerProjectId,
   toTrackerStateId,
@@ -9,6 +10,7 @@ import type { TrackerTicket } from "@ganger/core";
 import { toWorkspaceId } from "@ganger/db";
 
 export const fakeKind = toTrackerKind("fake");
+export const fakeTeamKind = toTeamRunnerKind("fake-team");
 export const connection = toTrackerConnectionId("conn-acme");
 export const workspaceId = toWorkspaceId("ws-acme");
 export const trackerProject = toTrackerProjectId("tp-web");

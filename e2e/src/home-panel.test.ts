@@ -1,4 +1,6 @@
-import { listRunQuestions } from "@ganger/db";
+import { teamStatusSummary, toTicketKey } from "@ganger/core";
+import { fakeTeamSituation } from "@ganger/core/testing";
+import { listRunQuestions, recordTeamStatus } from "@ganger/db";
 import { describe, expect, it } from "vitest";
 import home from "../../apps/web/messages/ko/home.json" with { type: "json" };
 import questionJson from "../../apps/web/messages/ko/question.json" with { type: "json" };
@@ -18,6 +20,7 @@ import {
   focusedSoon,
   hydrated,
   setUpHome,
+  startSwarmRun,
 } from "./home-world.js";
 
 setUpHome();
@@ -421,3 +424,37 @@ function unansweredQuestions(key: string): string[] {
 function answerOf(key: string): string | undefined {
   return questionsOf(key).find((q) => q.answer !== null)?.answer?.text;
 }
+
+describe("스웜 팀 런 시트(브라우저, MIN-263)", () => {
+  it("스웜 카드를 누르면 팀·게시판·PR 탭이 있는 시트가 열리고, 런 상세로 간다", async () => {
+    const key = toTicketKey("ACME-296");
+    const id = startSwarmRun(key);
+    const now = new Date();
+    const { status } = fakeTeamSituation("working", now);
+    recordTeamStatus(db, id, { status: teamStatusSummary(status), report: null, readAt: now });
+    await openHome(page);
+    await page
+      .getByRole("region", { name: home.column.running })
+      .getByRole("button", { name: /개 더 보기$/ })
+      .click();
+    await cardButton(page, key).click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByText(home.team.agentsHint).waitFor();
+    expect(await sheet.getByRole("tab").allInnerTexts()).toEqual([
+      home.sheet.tabs.team,
+      home.sheet.tabs.board,
+      home.sheet.tabs.pr,
+    ]);
+    const reader = sheet.getByRole("button", { name: /^reader/ });
+    await reader.click();
+    await sheet.getByText("#general", { exact: true }).first().waitFor();
+    await sheet.getByRole("tab", { name: home.sheet.tabs.board }).click();
+    await sheet.getByText("Lessons 1-20 are saved.", { exact: true }).waitFor();
+    await expect
+      .poll(() => sheet.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight))
+      .toBeLessThan(2);
+    await sheet.getByRole("tab", { name: home.sheet.tabs.team }).click();
+    await sheet.getByRole("link", { name: home.sheet.runDetail }).click();
+    await page.waitForURL((url) => url.pathname === `/runs/${id}`);
+  });
+});
