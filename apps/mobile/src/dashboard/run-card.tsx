@@ -151,7 +151,9 @@ export function detailOf(run: DashboardRun): string | null {
     case "queued":
       return queuedLine(run);
     case "ended":
-      return run.summary === "failed" ? t(`card.agentResult.${run.agentResult}`) : null;
+      return run.summary === "failed" || run.summary === "needs-check"
+        ? t(`card.agentResult.${run.agentResult}`)
+        : null;
     case "running":
     case "unknown":
       return null;
@@ -184,6 +186,7 @@ function actionOf(
     case "permission":
       return { action: "deny", key: "card.deny", variant: "danger" };
     case "failed":
+    case "needs-check":
     case "disconnected":
     case "unknown":
       return { action: "detail", key: "card.detail", variant: "secondary" };

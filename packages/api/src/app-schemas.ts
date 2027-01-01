@@ -8,6 +8,7 @@ import {
   dashboardWorkspaceSchema,
   inputWaitSchema,
   runBaseSchema,
+  V1_RUN_KINDS,
 } from "./dashboard.js";
 import { V1_ERROR_REASONS, v1MetaSchema, v1ResponseSchema } from "./envelope.js";
 import type { V1RunRefusal } from "./envelope.js";
@@ -63,8 +64,11 @@ const AGENT_RESULTS = [
   "worktree-missing",
   "canceled",
   "could-not-start",
+  "reported-partial",
+  "team-stopped",
+  "team-failed",
 ] as const;
-const RUN_OUTCOMES = ["succeeded", "failed", "canceled"] as const;
+const RUN_OUTCOMES = ["succeeded", "needs-check", "failed", "canceled"] as const;
 const RUN_STATES = ["queued", "running", "paused", "waiting-for-input", "disconnected", "ended"];
 
 const appPrProblemSchema = z.union([
@@ -131,6 +135,7 @@ const appRunControlSchema = z
   .nullable();
 
 const appRunBaseSchema = runBaseSchema.extend({
+  kind: tolerantEnum(V1_RUN_KINDS).optional(),
   repo: z.string().optional(),
   pullRequest: z
     .object({
@@ -245,6 +250,7 @@ const appPrMergeSchema = z
 export type AppPrMerge = NonNullable<z.infer<typeof appPrMergeSchema>>;
 
 export const appRunDetailSchema = runDetailSchema.extend({
+  kind: tolerantEnum(V1_RUN_KINDS).optional(),
   state: tolerantEnum([
     "queued",
     "running",

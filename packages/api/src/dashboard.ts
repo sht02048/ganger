@@ -81,6 +81,7 @@ export const TODO_TAGS = [
   "waiting-for-input",
   "disconnected",
   "failed",
+  "needs-check",
 ] as const;
 
 export const V1_TODO_CLEARED = ["pr-merged", "operator"] as const;
@@ -100,6 +101,8 @@ const runControlSchema = z.discriminatedUnion("status", [
     ]),
   }),
 ]);
+
+export const V1_RUN_KINDS = ["agent", "swarm"] as const;
 
 export const runBaseSchema = z.object({
   id: z.string(),
@@ -123,6 +126,7 @@ export const runBaseSchema = z.object({
   cancelling: z.boolean(),
   control: runControlSchema.nullable(),
   todoTag: z.enum(TODO_TAGS).nullable(),
+  kind: z.enum(V1_RUN_KINDS).optional(),
 });
 
 export const dashboardRunSchema = z.discriminatedUnion("state", [
@@ -144,7 +148,7 @@ export const dashboardRunSchema = z.discriminatedUnion("state", [
   }),
   runBaseSchema.extend({
     state: z.literal("ended"),
-    summary: z.enum(["succeeded", "failed", "canceled"]),
+    summary: z.enum(["succeeded", "needs-check", "failed", "canceled"]),
     agentResult: z.enum([
       "reported-success",
       "reported-failure",
@@ -155,6 +159,9 @@ export const dashboardRunSchema = z.discriminatedUnion("state", [
       "worktree-missing",
       "canceled",
       "could-not-start",
+      "reported-partial",
+      "team-stopped",
+      "team-failed",
     ]),
     prState: z.enum(["none", "open", "merged", "closed", "unknown"]),
     prReadError: z.enum(["no-access", "other"]).nullable(),

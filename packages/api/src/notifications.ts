@@ -10,6 +10,7 @@ export const V1_NOTIFICATION_PATHS = {
 
 export const NOTIFICATION_OVERVIEW_MIN_CONTRACT_VERSION = 9;
 export const LATE_SIGNAL_MIN_CONTRACT_VERSION = 11;
+export const FINISHED_MIN_CONTRACT_VERSION = 12;
 export const NOTIFICATION_HISTORY_DAYS = 7;
 export const NOTIFICATION_HISTORY_LIMIT = 50;
 
@@ -22,6 +23,7 @@ export const NOTIFICATION_KINDS = [
   "permission",
   "human-check",
   "failed",
+  "finished",
   "disconnected",
   "late-signal",
   "runner-offline",
@@ -34,10 +36,14 @@ export function notificationKindReaches(
   kind: NotificationKind,
   clientContractVersion: number | null,
 ): boolean {
-  if (kind !== "late-signal") return true;
-  return (
-    clientContractVersion !== null && clientContractVersion >= LATE_SIGNAL_MIN_CONTRACT_VERSION
-  );
+  const since = minContractVersionOf(kind);
+  return since === null || (clientContractVersion !== null && clientContractVersion >= since);
+}
+
+function minContractVersionOf(kind: NotificationKind): number | null {
+  if (kind === "late-signal") return LATE_SIGNAL_MIN_CONTRACT_VERSION;
+  if (kind === "finished") return FINISHED_MIN_CONTRACT_VERSION;
+  return null;
 }
 
 export const notificationTargetSchema = z.discriminatedUnion("kind", [

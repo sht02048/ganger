@@ -51,6 +51,7 @@ export function toV1DashboardRun(run: HomeRun): V1DashboardRun {
     cancelling: run.cancelling,
     control: run.control,
     todoTag: todoTagOf(run),
+    kind: run.kind ?? "agent",
   };
   switch (run.state) {
     case "queued":

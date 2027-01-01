@@ -6,6 +6,7 @@ import {
   checkManualRunnerChoice,
   pickRunner,
   pickTeamRunner,
+  outcomeNeedsOperator,
   summarizeRunOutcome,
   swarmSlots,
   swarmTeamName,
@@ -38,6 +39,8 @@ import type {
   RunnerProjectId,
   SwarmLimits,
   SwarmRun,
+  TeamReport,
+  TeamStatusSummary,
   TicketKey,
   TicketRef,
   TrackerConnectionId,
@@ -69,6 +72,7 @@ import type { Database } from "./database.js";
 import { inTransaction, onCommit } from "./database.js";
 import { log } from "@ganger/log";
 import type { WorkspaceId } from "./ids.js";
+import { clearPullRequestMergeDenials } from "./run-pull-requests.js";
 import { runStateChanges, runs } from "./schema.js";
 import type { LATER_PR_STATES } from "./schema.js";
 import { getWorkspaceTrackerProject, listRunnerSnapshots } from "./settings.js";
@@ -80,6 +84,8 @@ export type StoredRun = Run & {
   runnerChosen: boolean;
   swarm: SwarmRun | null;
 };
+
+export type PullRequestRecord = NonNullable<RunRecords["pullRequest"]>;
 
 export function isPinnedToRunner(
   run: Pick<StoredRun, "continuedFromRunId" | "runnerChosen">,
@@ -128,6 +134,15 @@ export interface RunRecords {
   pauseSource: PauseSource | null;
   lastLog: string[] | null;
   todoSettledAt: Date | null;
+  team: RunTeamRecords | null;
+}
+
+export interface RunTeamRecords {
+  status: TeamStatusSummary | null;
+  report: TeamReport | null;
+  readAt: Date | null;
+  stopSentAt: Date | null;
+  stopTriedAt: Date | null;
 }
 
 export const LAST_LOG_LINES = 200;
@@ -283,6 +298,16 @@ function toRunRecords(row: RunRow): RunRecords {
     pauseSource: row.pauseSource,
     lastLog: row.lastLog,
     todoSettledAt: row.todoSettledAt,
+    team:
+      row.kind === "agent"
+        ? null
+        : {
+            status: row.teamStatus,
+            report: row.teamReport,
+            readAt: row.teamReadAt,
+            stopSentAt: row.teamStopSentAt,
+            stopTriedAt: row.teamStopTriedAt,
+          },
   };
 }
 
@@ -721,7 +746,7 @@ export function settleRunTodo(db: Database, runId: RunId, now: Date): SettleRunT
     const row = getRunRow(db, runId);
     if (row === undefined) return { ok: false, reason: "not-found" };
     const run = toStoredRun(row);
-    if (run.state !== "ended" || summarizeRunOutcome(run).outcome !== "failed") {
+    if (run.state !== "ended" || !outcomeNeedsOperator(summarizeRunOutcome(run).outcome)) {
       return { ok: false, reason: "not-failed" };
     }
     if (row.todoSettledAt !== null) return { ok: true };
@@ -1297,6 +1322,7 @@ export function updateRunRecords(
       | "prReadError"
       | "worktreeRemoveRequestedAt"
       | "todoSettledAt"
+      | "team"
     >
   >,
 ): boolean {
@@ -1338,6 +1364,14 @@ export function updateRunRecords(
   if (patch.lastLog !== undefined) {
     set.lastLog = patch.lastLog === null ? null : patch.lastLog.slice(-LAST_LOG_LINES);
   }
+  return updateRunColumns(db, runId, set);
+}
+
+function updateRunColumns(
+  db: Database,
+  runId: RunId,
+  set: Partial<typeof runs.$inferInsert>,
+): boolean {
   if (Object.keys(set).length === 0) return false;
 
   return inTransaction(db, () => {
@@ -1353,6 +1387,26 @@ export function updateRunRecords(
       recordRunChange(db, runId);
     return updated;
   });
+}
+
+export function recordTeamStatus(
+  db: Database,
+  runId: RunId,
+  input: { status: TeamStatusSummary; report: TeamReport | null; readAt: Date },
+): void {
+  updateRunColumns(db, runId, {
+    teamStatus: input.status,
+    teamReport: input.report,
+    teamReadAt: input.readAt,
+  });
+}
+
+export function recordTeamStopTried(db: Database, runId: RunId, at: Date | null): void {
+  updateRunColumns(db, runId, { teamStopTriedAt: at });
+}
+
+export function recordTeamStopSent(db: Database, runId: RunId, at: Date): void {
+  updateRunColumns(db, runId, { teamStopSentAt: at });
 }
 
 export function fillUnreadPrState(db: Database, runId: RunId, prState: ReadPrState): boolean {
@@ -1397,7 +1451,7 @@ export function requestWorktreeRemoval(
     const row = getRunRow(db, runId);
     if (row === undefined) return { ok: false, reason: "not-found" };
     if (row.state !== "ended") return { ok: false, reason: "not-ended" };
-    if (row.worktreeRef === null || row.worktreeRemovedAt !== null) {
+    if (row.kind === "swarm" || row.worktreeRef === null || row.worktreeRemovedAt !== null) {
       return { ok: false, reason: "nothing-to-remove" };
     }
     if (worktreeTakenOverBy(db, runId) !== null) return { ok: false, reason: "taken-over" };
@@ -1430,8 +1484,8 @@ export function countUnreadPrRuns(db: Database): Record<PrReadError, number> {
   return counts;
 }
 
-function withStoredDetails(
-  row: RunRow | undefined,
+export function withStoredDetails(
+  row: Pick<RunRow, "prId" | "prSignals"> | undefined,
   pr: { id: PullRequestId },
   signals: PullRequestSignals,
 ): PullRequestSignals {
@@ -1493,7 +1547,7 @@ export function clearMergeDenials(db: Database): number {
       db.update(runs).set({ prSignals: signals }).where(eq(runs.id, row.id)).run();
       recordRunChange(db, row.id);
     }
-    return denied.length;
+    return denied.length + clearPullRequestMergeDenials(db);
   });
 }
 
@@ -1518,7 +1572,11 @@ function sameCommitAsStored(
   return row?.prId === pr.id && row.prSignals?.headCommit === pr.headCommit;
 }
 
-const UNSEEN_RUN_COLUMNS: ReadonlySet<string> = new Set(["prCheckedAt", "prSignalsReadAt"]);
+const UNSEEN_RUN_COLUMNS: ReadonlySet<string> = new Set([
+  "prCheckedAt",
+  "prSignalsReadAt",
+  "teamReadAt",
+]);
 
 function visiblyChanged(set: Partial<typeof runs.$inferInsert>, before: RunRow, after: RunRow) {
   return Object.keys(set).some((column) => {

@@ -1,4 +1,4 @@
-import { summarizeRunOutcome } from "@ganger/core";
+import { outcomeNeedsOperator, summarizeRunOutcome } from "@ganger/core";
 import type { RunRecords, StoredRun } from "@ganger/db";
 import type { TodoClearedBy } from "./home/model.js";
 import { isOpenFailed } from "./home/model.js";
@@ -15,11 +15,12 @@ export function latestPrStateOf(run: StoredRun, records: RunRecords): LatestPrSt
   if (run.state === "ended" && (run.prState === "merged" || run.prState === "closed")) {
     return { state: run.prState, at: null };
   }
+  if (run.swarm !== null) return { state: "open", at: null };
   return settledPrStateOf(records) ?? { state: "open", at: null };
 }
 
 export function todoClearedOf(run: StoredRun, records: RunRecords): TodoClearedBy | null {
-  if (run.state !== "ended" || summarizeRunOutcome(run).outcome !== "failed") return null;
+  if (run.state !== "ended" || !outcomeNeedsOperator(summarizeRunOutcome(run).outcome)) return null;
   if (latestPrStateOf(run, records).state === "merged") return "pr-merged";
   return records.todoSettledAt === null ? null : "operator";
 }

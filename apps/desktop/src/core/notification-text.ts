@@ -47,6 +47,8 @@ export function notificationText(content: NotificationContent): { title: string;
       };
     case "failed":
       return { title: t("failed.title"), body: t("failed.body", { ticket }) };
+    case "finished":
+      return { title: t("finished.title"), body: t("finished.body", { ticket }) };
     case "disconnected":
       return { title: t("disconnected.title"), body: t("disconnected.body", { ticket }) };
     case "late-signal":

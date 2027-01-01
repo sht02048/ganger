@@ -20,6 +20,8 @@ export const FAILURE_REASONS = [
   "runner-disconnected",
   "worktree-missing",
   "could-not-start",
+  "team-stopped",
+  "team-failed",
 ] as const;
 export type FailureReason = (typeof FAILURE_REASONS)[number];
 
@@ -111,6 +113,7 @@ export function inPeriod(day: number, period: StatsPeriod): boolean {
 export function failureReasonOf(agentResult: AgentResult): FailureReason | null {
   switch (agentResult) {
     case "reported-success":
+    case "reported-partial":
     case "canceled":
       return null;
     case "reported-failure":
@@ -120,12 +123,14 @@ export function failureReasonOf(agentResult: AgentResult): FailureReason | null 
     case "runner-disconnected":
     case "worktree-missing":
     case "could-not-start":
+    case "team-stopped":
+    case "team-failed":
       return agentResult;
   }
 }
 
 function emptyOutcomes(): OutcomeCounts {
-  return { succeeded: 0, failed: 0, canceled: 0 };
+  return { succeeded: 0, "needs-check": 0, failed: 0, canceled: 0 };
 }
 
 function emptyPrStates(): PrStateCounts {

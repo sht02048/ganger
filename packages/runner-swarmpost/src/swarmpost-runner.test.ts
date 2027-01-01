@@ -319,4 +319,23 @@ describe("상태·게시판·중단 출력", () => {
       ["stop", team, "--json"],
     ]);
   });
+
+  it("멈추기가 닿지 않은 것과 닿았는지 모르는 것을 구별한다", async () => {
+    const lostBy = async (lost: typeof machine.lost) => {
+      machine.lost = lost;
+      return errorOf(runner().stopTeam(team));
+    };
+    const refused = "ssh: connect to host runner.example.com port 22: Connection refused";
+    expect(await lostBy({ exitCode: 255, stderr: refused })).toEqual({
+      kind: "unreachable",
+      detail: refused,
+    });
+    for (const lost of [
+      { exitCode: 255, stderr: "client_loop: send disconnect: Broken pipe" },
+      { timedOut: true },
+      { exitCode: null },
+    ]) {
+      expect(await lostBy(lost)).toMatchObject({ kind: "unreachable", mayHaveRun: true });
+    }
+  });
 });

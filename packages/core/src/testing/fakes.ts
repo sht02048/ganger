@@ -874,6 +874,14 @@ export class FakeCodeHost implements CodeHost {
     );
   }
 
+  pullRequestOfUrl(url: string): { repo: RepoRef; id: PullRequestId } | null {
+    for (const [repo, prs] of this.prs) {
+      const found = prs.find((pr) => pr.url === url);
+      if (found !== undefined) return { repo, id: found.id };
+    }
+    return null;
+  }
+
   getPullRequest(repo: RepoRef, id: PullRequestId): Promise<PullRequestSnapshot | null> {
     return Promise.resolve(this.list(repo).find((pr) => pr.id === id) ?? null);
   }

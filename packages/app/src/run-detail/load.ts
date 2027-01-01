@@ -108,6 +108,7 @@ export function loadRunDetail(
 
   const detail: RunDetail = {
     id: run.id,
+    kind: run.swarm === null ? "agent" : "swarm",
     now: now.toISOString(),
     ticketId: ticketId(run.ticket.connection, run.ticket.key),
     ticketKey: run.ticket.key,
@@ -147,7 +148,7 @@ export function loadRunDetail(
     cancelPending,
     control: run.state === "running" || run.state === "paused" ? runControlOf(db, run, now) : null,
     agentMessage: {
-      accepting: acceptsAgentMessage(run.state) && !cancelPending,
+      accepting: run.swarm === null && acceptsAgentMessage(run.state) && !cancelPending,
       latest: agentMessages.at(-1)?.delivery ?? null,
     },
     timeline,
@@ -260,7 +261,9 @@ export function keptWorktreeOf(
   records: RunRecords,
   disposition: WorktreeDisposition,
 ): KeptWorktree | null {
-  if (run.startedAt === null || records.worktreeRemovedAt !== null) return null;
+  if (run.startedAt === null || run.swarm !== null || records.worktreeRemovedAt !== null) {
+    return null;
+  }
   const reason = keptWorktreeReason(run, records, disposition);
   return reason === null ? null : { reason, removing: records.worktreeRemoveRequestedAt !== null };
 }

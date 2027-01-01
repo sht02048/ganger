@@ -84,7 +84,7 @@ describe("successRateChange", () => {
 
   it("성공률은 에이전트 보고로만 세고, PR 병합 수는 따로 센다 (R1·R5)", () => {
     const summary = summarizeStats([merged, succeededWithoutPr, failed]);
-    expect(summary.outcomes).toEqual({ succeeded: 2, failed: 1, canceled: 0 });
+    expect(summary.outcomes).toEqual({ succeeded: 2, "needs-check": 0, failed: 1, canceled: 0 });
     expect(summary.prMerged).toBe(2);
     expect(successRate(summary)).toBe(67);
   });

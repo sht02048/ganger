@@ -51,6 +51,9 @@ export const AGENT_RESULTS = [
   "worktree-missing",
   "canceled",
   "could-not-start",
+  "reported-partial",
+  "team-stopped",
+  "team-failed",
 ] as const;
 export type AgentResult = (typeof AGENT_RESULTS)[number];
 
@@ -64,7 +67,7 @@ export type ReadPrState = Exclude<PrState, "unknown">;
 export const PR_READ_ERRORS = ["no-access", "other"] as const;
 export type PrReadError = (typeof PR_READ_ERRORS)[number];
 
-export const SUMMARY_OUTCOMES = ["succeeded", "failed", "canceled"] as const;
+export const SUMMARY_OUTCOMES = ["succeeded", "needs-check", "failed", "canceled"] as const;
 export type SummaryOutcome = (typeof SUMMARY_OUTCOMES)[number];
 
 export const WORKTREE_DISPOSITIONS = [

@@ -66,6 +66,10 @@
       "title": "Failed",
       "body": "{ticket} 런이 실패했어요. 다시 맡길지 확인해 주세요."
     },
+    "finished": {
+      "title": "런 끝남",
+      "body": "{ticket} 팀이 일을 끝냈어요. 결과를 확인해 주세요."
+    },
     "disconnected": {
       "title": "Disconnected",
       "body": "{ticket} 런의 러너에 5분 넘게 닿지 않아요."

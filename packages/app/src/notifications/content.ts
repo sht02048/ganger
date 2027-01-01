@@ -55,8 +55,9 @@ function firstLine(text: string | null): string | null {
 
 function failedBody(run: EndedRun, report: string | null): string {
   switch (run.agentResult) {
+    case "team-failed":
     case "reported-failure": {
-      const reason = m.failed.reasons["reported-failure"];
+      const reason = m.failed.reasons[run.agentResult];
       const line = firstLine(report);
       return line === null ? reason : `${reason}${m.separator}${line}`;
     }
@@ -66,8 +67,10 @@ function failedBody(run: EndedRun, report: string | null): string {
     case "runner-disconnected":
     case "worktree-missing":
     case "could-not-start":
+    case "team-stopped":
       return m.failed.reasons[run.agentResult];
     case "reported-success":
+    case "reported-partial":
     case "canceled":
       return m.failed.fallback;
   }
@@ -100,6 +103,12 @@ export function humanCheckContent(
 
 export function failedContent(run: EndedRun, report: string | null): NotificationContent {
   return content(run, failedBody(run, report));
+}
+
+export function finishedContent(run: EndedRun, report: string | null): NotificationContent {
+  const result = run.summary === "needs-check" ? m.finished.needsCheck : m.finished.succeeded;
+  const line = firstLine(report);
+  return content(run, line === null ? result : `${result}${m.separator}${line}`);
 }
 
 export function lateSignalContent(input: {
@@ -189,7 +198,9 @@ export function todoLine(run: HomeRun, report: string | null): string {
     case "disconnected":
       return oneLine(disconnectedContent(run).body, m.disconnectedUnknownRunner);
     case "ended":
-      return oneLine(failedContent(run, report).body, m.failed.fallback);
+      return run.summary === "needs-check"
+        ? oneLine(finishedContent(run, report).body, m.finished.needsCheck)
+        : oneLine(failedContent(run, report).body, m.failed.fallback);
     case "queued":
     case "running":
     case "paused":

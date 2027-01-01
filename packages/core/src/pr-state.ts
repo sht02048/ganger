@@ -61,7 +61,7 @@ function latest(prs: ReadonlyArray<PullRequestSnapshot>): PullRequestSnapshot | 
   return best;
 }
 
-function toPrState(state: PullRequestSnapshot["state"]): ReadPrState {
+export function toPrState(state: PullRequestSnapshot["state"]): ReadPrState {
   switch (state) {
     case "merged":
       return "merged";

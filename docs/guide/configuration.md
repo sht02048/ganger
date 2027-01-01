@@ -79,7 +79,19 @@ Add the swarm label to a ticket and Ganger gives it to a team of agents instead 
 - A changed limit applies to runs assigned after the change.
 - A team needs one more free slot than its concurrent agents. Until a runner has that many, the run stays in Queued.
 
-This version starts teams but does not follow them yet. The run stays in Running, and keeps its slots, after the team ends. To watch or stop a team, run `swarmpost status <team>` or `swarmpost stop <team>` on the runner.
+Ganger reads the team's status every 15 seconds and ends the run when the team ends:
+
+| Team                                           | Run result                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Finished, and every item in the report is done | **Succeeded**                                                                        |
+| Finished, but some items are not done          | **확인 필요** (needs a check). It stays in To do until you clear it or its PRs merge |
+| Stopped                                        | **Failed**, stopped by the operator                                                  |
+| Failed                                         | **Failed**, with the reason the team gave                                            |
+
+- A team can open several pull requests. The run's **PR** tab shows each one with its own merge button. The ticket moves to your merged state only when all of them are merged, or when the team succeeds without opening any. If the team closes one without merging it, move the ticket yourself.
+- You get a notification when the run ends, not when a single agent leaves or dies.
+- To end a team early, choose **런 멈추기** (stop run). The team commits and pushes its work first, and can't be started again. Swarm team runs can't be paused.
+- Ganger never runs `swarmpost clean`. Clean up old teams on the runner yourself.
 
 ## Ticket state after a merge
 

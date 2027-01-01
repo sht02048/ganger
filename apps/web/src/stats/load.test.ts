@@ -20,7 +20,7 @@ describe("loadStatsPage", () => {
   it("처리량과 요약 결과 분포를 core 요약 계산으로 센다", () => {
     const page = loaded(loadStatsPage(seedStatsDatabase(), undefined, now, "UTC", 14));
     expect(page.total.runs).toBe(9);
-    expect(page.total.outcomes).toEqual({ succeeded: 5, failed: 4, canceled: 0 });
+    expect(page.total.outcomes).toEqual({ succeeded: 5, "needs-check": 0, failed: 4, canceled: 0 });
   });
 
   it("PR 병합 수는 요약 결과와 따로, 끝날 때나 그 뒤에 병합된 PR 로 센다 (R5)", () => {
@@ -61,7 +61,12 @@ describe("loadStatsPage", () => {
     const page = loaded(loadStatsPage(seedStatsDatabase(), undefined, now, "UTC", 14));
     expect(page.period.days).toBe(14);
     expect(page.previous.runs).toBe(1);
-    expect(page.previous.outcomes).toEqual({ succeeded: 1, failed: 0, canceled: 0 });
+    expect(page.previous.outcomes).toEqual({
+      succeeded: 1,
+      "needs-check": 0,
+      failed: 0,
+      canceled: 0,
+    });
   });
 
   it("기간을 7일로 바꾸면 그 7일과 바로 앞 7일만 센다", () => {
@@ -69,9 +74,14 @@ describe("loadStatsPage", () => {
     expect(new Date(page.period.firstDay).toISOString()).toBe("2026-11-11T00:00:00.000Z");
     expect(page.daily).toHaveLength(7);
     expect(page.total.runs).toBe(7);
-    expect(page.total.outcomes).toEqual({ succeeded: 4, failed: 3, canceled: 0 });
+    expect(page.total.outcomes).toEqual({ succeeded: 4, "needs-check": 0, failed: 3, canceled: 0 });
     expect(page.previous.runs).toBe(2);
-    expect(page.previous.outcomes).toEqual({ succeeded: 1, failed: 1, canceled: 0 });
+    expect(page.previous.outcomes).toEqual({
+      succeeded: 1,
+      "needs-check": 0,
+      failed: 1,
+      canceled: 0,
+    });
     expect(page.groups.runner.reduce((n, g) => n + g.runs, 0)).toBe(7);
   });
 
@@ -93,13 +103,13 @@ describe("loadStatsPage", () => {
         .map((d) => [new Date(d.day).toISOString().slice(0, 10), d.outcomes]),
     );
     expect(nonZero).toEqual({
-      "2026-11-04": { succeeded: 1, failed: 0, canceled: 0 },
-      "2026-11-10": { succeeded: 0, failed: 1, canceled: 0 },
-      "2026-11-12": { succeeded: 0, failed: 1, canceled: 0 },
-      "2026-11-14": { succeeded: 0, failed: 1, canceled: 0 },
-      "2026-11-15": { succeeded: 2, failed: 0, canceled: 0 },
-      "2026-11-16": { succeeded: 1, failed: 1, canceled: 0 },
-      "2026-11-17": { succeeded: 1, failed: 0, canceled: 0 },
+      "2026-11-04": { succeeded: 1, "needs-check": 0, failed: 0, canceled: 0 },
+      "2026-11-10": { succeeded: 0, "needs-check": 0, failed: 1, canceled: 0 },
+      "2026-11-12": { succeeded: 0, "needs-check": 0, failed: 1, canceled: 0 },
+      "2026-11-14": { succeeded: 0, "needs-check": 0, failed: 1, canceled: 0 },
+      "2026-11-15": { succeeded: 2, "needs-check": 0, failed: 0, canceled: 0 },
+      "2026-11-16": { succeeded: 1, "needs-check": 0, failed: 1, canceled: 0 },
+      "2026-11-17": { succeeded: 1, "needs-check": 0, failed: 0, canceled: 0 },
     });
   });
 
@@ -108,13 +118,23 @@ describe("loadStatsPage", () => {
     expect(seoul.total.runs).toBe(10);
     const seoulDay = (date: string) =>
       seoul.daily.find((d) => new Date(d.day).toISOString().slice(0, 10) === date)?.outcomes;
-    expect(seoulDay("2026-11-04")).toEqual({ succeeded: 2, failed: 0, canceled: 0 });
+    expect(seoulDay("2026-11-04")).toEqual({
+      succeeded: 2,
+      "needs-check": 0,
+      failed: 0,
+      canceled: 0,
+    });
     const la = loaded(
       loadStatsPage(seedStatsDatabase(), undefined, now, "America/Los_Angeles", 14),
     );
     expect(new Date(la.period.firstDay).toISOString()).toBe("2026-11-04T00:00:00.000Z");
     expect(la.total.runs).toBe(8);
-    expect(la.daily[0]?.outcomes).toEqual({ succeeded: 0, failed: 0, canceled: 0 });
+    expect(la.daily[0]?.outcomes).toEqual({
+      succeeded: 0,
+      "needs-check": 0,
+      failed: 0,
+      canceled: 0,
+    });
   });
 
   it("기간의 오늘은 운영자 시간대의 오늘이다", () => {
@@ -130,13 +150,13 @@ describe("loadStatsPage", () => {
     const runners = byName(page.groups.runner);
     expect(runners.get("runner-a")).toMatchObject({
       runs: 5,
-      outcomes: { succeeded: 4, failed: 1, canceled: 0 },
+      outcomes: { succeeded: 4, "needs-check": 0, failed: 1, canceled: 0 },
       prMerged: 3,
       leadTime: { p50Ms: 22 * min },
     });
     expect(runners.get("runner-b")).toMatchObject({
       runs: 4,
-      outcomes: { succeeded: 1, failed: 3, canceled: 0 },
+      outcomes: { succeeded: 1, "needs-check": 0, failed: 3, canceled: 0 },
       prMerged: 0,
       leadTime: { p50Ms: 18 * min },
     });
@@ -149,21 +169,21 @@ describe("loadStatsPage", () => {
     ]);
     expect(projects.get("Web")).toMatchObject({
       runs: 6,
-      outcomes: { succeeded: 4, failed: 2, canceled: 0 },
+      outcomes: { succeeded: 4, "needs-check": 0, failed: 2, canceled: 0 },
     });
     expect(projects.get("API")).toMatchObject({
       runs: 3,
-      outcomes: { succeeded: 1, failed: 2, canceled: 0 },
+      outcomes: { succeeded: 1, "needs-check": 0, failed: 2, canceled: 0 },
     });
 
     const agents = byName(page.groups.agent);
     expect(agents.get("claude")).toMatchObject({
       runs: 6,
-      outcomes: { succeeded: 2, failed: 4, canceled: 0 },
+      outcomes: { succeeded: 2, "needs-check": 0, failed: 4, canceled: 0 },
     });
     expect(agents.get("codex")).toMatchObject({
       runs: 3,
-      outcomes: { succeeded: 3, failed: 0, canceled: 0 },
+      outcomes: { succeeded: 3, "needs-check": 0, failed: 0, canceled: 0 },
     });
   });
 
@@ -206,7 +226,7 @@ describe("loadStatsPage", () => {
     expect(page.total).toEqual({
       runs: 0,
       rated: 0,
-      outcomes: { succeeded: 0, failed: 0, canceled: 0 },
+      outcomes: { succeeded: 0, "needs-check": 0, failed: 0, canceled: 0 },
       prMerged: 0,
       leadTime: null,
       failureReasons: [],
@@ -225,11 +245,16 @@ describe("loadStatsPage", () => {
     it("Canceled 런은 취소로 따로 세고 성공·실패율의 분모에서 뺀다(Q82.9·Q82.18)", () => {
       const page = withDecisions();
       expect(page.total.runs).toBe(13);
-      expect(page.total.outcomes).toEqual({ succeeded: 5, failed: 6, canceled: 2 });
+      expect(page.total.outcomes).toEqual({
+        succeeded: 5,
+        "needs-check": 0,
+        failed: 6,
+        canceled: 2,
+      });
       expect(page.total.rated).toBe(11);
       const gemini = byName(page.groups.agent).get("gemini");
       expect(gemini).toMatchObject({ runs: 2, rated: 1 });
-      expect(gemini?.outcomes).toEqual({ succeeded: 0, failed: 1, canceled: 1 });
+      expect(gemini?.outcomes).toEqual({ succeeded: 0, "needs-check": 0, failed: 1, canceled: 1 });
       expect(gemini?.failureReasons.map((r) => r.reason)).toEqual(["ended-without-report"]);
     });
 
@@ -249,7 +274,7 @@ describe("loadStatsPage", () => {
 
     it("날짜별 처리량에 취소를 따로 센다", () => {
       const day = withDecisions().daily.at(-1);
-      expect(day?.outcomes).toEqual({ succeeded: 1, failed: 2, canceled: 2 });
+      expect(day?.outcomes).toEqual({ succeeded: 1, "needs-check": 0, failed: 2, canceled: 2 });
     });
   });
 });

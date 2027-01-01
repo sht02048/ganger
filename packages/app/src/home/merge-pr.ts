@@ -4,6 +4,7 @@ import {
   MERGE_REJECTIONS,
   pullRequestRecord,
   toRunActionRequestId,
+  toPrState,
   toRunId,
 } from "@ganger/core";
 import type {
@@ -13,19 +14,29 @@ import type {
   PullRequestSnapshot,
   RepoRef,
   RunId,
-  RunnerProjectId,
 } from "@ganger/core";
 import {
   getRunWithRecords,
   listCodeHostConnections,
+  listRunPullRequests,
   listRunQuestions,
   recordMergeDenied,
   recordRunActionRequest,
+  recordRunPullRequestMergeDenied,
+  recordRunPullRequestRead,
   runActionRequestStatus,
   updateRunRecords,
   worktreeTakenOverBy,
 } from "@ganger/db";
-import type { Database, RunActionRequest, RunRecords, SecretBox } from "@ganger/db";
+import type {
+  Database,
+  PullRequestRecord,
+  RunActionRequest,
+  RunPullRequestRead,
+  RunRecords,
+  SecretBox,
+  StoredRun,
+} from "@ganger/db";
 import { log } from "@ganger/log";
 import { z } from "zod";
 import { AnswerRejectedError, submitHumanCheckAnswer } from "./actions.js";
@@ -56,9 +67,10 @@ export const mergePrInput = z.object({
   method: z.enum(MERGE_METHODS).nullable(),
   expectedHead: z.string().min(1).max(200).nullable(),
   requestId: z.string().min(16).max(64),
+  pullRequestUrl: z.string().min(1).max(2000).nullable().default(null),
 });
 
-export type MergePrInput = z.infer<typeof mergePrInput>;
+export type MergePrInput = z.input<typeof mergePrInput>;
 
 export interface MergePrContext {
   db: Database;
@@ -73,7 +85,12 @@ export function mergeRunPullRequest(
   input: MergePrInput,
   now: () => Date,
 ): Promise<MergePrResult> {
-  const key = JSON.stringify([input.runId, input.requestId, input.method]);
+  const key = JSON.stringify([
+    input.runId,
+    input.requestId,
+    input.method,
+    input.pullRequestUrl ?? null,
+  ]);
   const running = inFlight.get(key);
   if (running !== undefined) return running;
   const merging = mergeOnce(context, input, now).finally(() => inFlight.delete(key));
@@ -98,14 +115,18 @@ async function mergeOnce(
     runId,
     requestId: toRunActionRequestId(input.requestId),
     action: MERGE_PR_ACTION,
-    payload: [input.method ?? ""],
+    payload:
+      input.pullRequestUrl == null
+        ? [input.method ?? ""]
+        : [input.method ?? "", input.pullRequestUrl],
   };
   const status = runActionRequestStatus(db, request);
   if (status === "reused") return rejected("request-reused");
   if (status === "handled") return { ok: true, replayed: true };
   if (worktreeTakenOverBy(db, runId) !== null) return rejected("superseded");
 
-  const pr = found.records.pullRequest;
+  const target = mergeTargetOf(db, found, input.pullRequestUrl ?? null);
+  const pr = target.pullRequest;
   if (pr === null) return rejected("no-pull-request");
   const signals = pr.signals ?? null;
   if (signals !== null && !signals.open) return rejected("not-open");
@@ -114,7 +135,10 @@ async function mergeOnce(
   if (method !== null && allowed !== undefined && !allowed.includes(method)) {
     return rejected("method-not-allowed");
   }
-  const host = codeHostFor(context, found.run.runnerProject);
+  const host =
+    target.teamUrl === null
+      ? codeHostFor(context, (codeHost) => codeHost.repoOf(found.run.runnerProject))
+      : codeHostFor(context, (codeHost) => codeHost.pullRequestOfUrl(pr.url)?.repo ?? null);
   if (host === null) return rejected("no-code-host");
 
   let outcome;
@@ -128,14 +152,49 @@ async function mergeOnce(
   }
   const at = now();
   if (!outcome.ok) {
-    if (outcome.reason === "no-write-access") recordMergeDenied(db, runId, at);
-    await rereadPullRequest(context, host, runId, pr.id, at, null).catch(() => undefined);
+    if (outcome.reason === "no-write-access") target.deny(at);
+    await rereadPullRequest(host, target, pr.id, at, null).catch(() => undefined);
     return rejected(outcome.reason, outcome.message);
   }
   recordRunActionRequest(db, request, at);
   answerWaitingHumanCheck(db, runId, at);
-  await rereadPullRequest(context, host, runId, pr.id, at, pr).catch(() => undefined);
+  await rereadPullRequest(host, target, pr.id, at, pr).catch(() => undefined);
   return { ok: true, replayed: false };
+}
+
+interface MergeTarget {
+  teamUrl: string | null;
+  pullRequest: PullRequestRecord | null;
+  store: (record: PullRequestRecord, state: RunPullRequestRead["state"]) => void;
+  deny: (at: Date) => void;
+}
+
+function mergeTargetOf(
+  db: Database,
+  { run, records }: { run: StoredRun; records: RunRecords },
+  requestedUrl: string | null,
+): MergeTarget {
+  if (run.swarm === null) {
+    return {
+      teamUrl: null,
+      pullRequest: records.pullRequest,
+      store: (pullRequest) => updateRunRecords(db, run.id, { pullRequest }),
+      deny: (at) => recordMergeDenied(db, run.id, at),
+    };
+  }
+  const url = requestedUrl ?? records.pullRequest?.url ?? "";
+  const stored = listRunPullRequests(db, run.id).find((pr) => pr.url === url)?.read ?? null;
+  return {
+    teamUrl: url,
+    pullRequest: stored?.record ?? null,
+    store: (record, state) =>
+      recordRunPullRequestRead(db, run.id, url, {
+        state,
+        headBranch: stored?.headBranch ?? null,
+        record: { ...record, url },
+      }),
+    deny: (at) => recordRunPullRequestMergeDenied(db, run.id, url, at),
+  };
 }
 
 interface FoundCodeHost {
@@ -143,7 +202,10 @@ interface FoundCodeHost {
   repo: RepoRef;
 }
 
-function codeHostFor(context: MergePrContext, project: RunnerProjectId): FoundCodeHost | null {
+function codeHostFor(
+  context: MergePrContext,
+  repoIn: (codeHost: CodeHost) => RepoRef | null,
+): FoundCodeHost | null {
   for (const connection of listCodeHostConnections(context.db, context.secretBox)) {
     let codeHost: CodeHost;
     try {
@@ -154,7 +216,7 @@ function codeHostFor(context: MergePrContext, project: RunnerProjectId): FoundCo
     } catch {
       continue;
     }
-    const repo = codeHost.repoOf(project);
+    const repo = repoIn(codeHost);
     if (repo !== null) return { codeHost, repo };
   }
   return null;
@@ -169,9 +231,8 @@ function remoteFailureOf(error: unknown): MergePrRejection {
 }
 
 async function rereadPullRequest(
-  context: MergePrContext,
   host: FoundCodeHost,
-  runId: RunId,
+  target: MergeTarget,
   prId: PullRequestId,
   at: Date,
   merged: NonNullable<RunRecords["pullRequest"]> | null,
@@ -179,9 +240,9 @@ async function rereadPullRequest(
   const operatorMerged = merged === null ? {} : { operatorMergedAt: at.toISOString() };
   const read = await host.codeHost.getPullRequest(host.repo, prId).catch(() => null);
   if (read !== null && (merged === null || read.state === "merged")) {
-    updateRunRecords(context.db, runId, {
-      pullRequest: pullRequestRecord(read, at, operatorMerged),
-    });
+    const state = toPrState(read.state);
+    if (state === "none") return;
+    target.store(pullRequestRecord(read, at, operatorMerged), state);
     return;
   }
   if (merged === null) return;
@@ -190,7 +251,7 @@ async function rereadPullRequest(
     at,
     operatorMerged,
   );
-  updateRunRecords(context.db, runId, { pullRequest: assumed });
+  target.store(assumed, "merged");
 }
 
 function assumedMerged(

@@ -193,7 +193,7 @@ export interface Tracker {
 }
 
 export type RunnerErrorDetail =
-  | { kind: "unreachable"; detail: string }
+  | { kind: "unreachable"; detail: string; mayHaveRun?: true }
   | { kind: "not-installed"; detail: string }
   | { kind: "not-ready"; detail: string }
   | { kind: "mailbox-missing"; detail: string }
@@ -537,6 +537,7 @@ export interface CodeHost {
     ticketKey: TicketKey,
     opts: { createdSince: Date },
   ): Promise<ReadonlyArray<PullRequestSnapshot>>;
+  pullRequestOfUrl(url: string): { repo: RepoRef; id: PullRequestId } | null;
   getPullRequest(repo: RepoRef, id: PullRequestId): Promise<PullRequestSnapshot | null>;
   mergePullRequest(
     repo: RepoRef,

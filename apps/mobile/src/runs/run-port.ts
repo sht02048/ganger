@@ -253,6 +253,7 @@ function demoNextStep(run: DashboardRun): AppRunDetail["nextStep"] {
     case "human-check":
     case "disconnected":
     case "failed":
+    case "needs-check":
     case "unknown":
       return run.todoTag;
     case "waiting-for-input":

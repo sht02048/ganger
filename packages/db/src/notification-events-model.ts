@@ -3,6 +3,7 @@ export const NOTIFICATION_EVENT_KINDS = [
   "permission",
   "human-check",
   "failed",
+  "finished",
   "disconnected",
   "runner-offline",
   "runner-auth",

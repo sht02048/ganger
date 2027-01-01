@@ -17,6 +17,7 @@ export function deviceGroupOfKind(kind: NotificationEventKind): DeviceNotificati
     case "human-check":
       return "humanCheckRequest";
     case "failed":
+    case "finished":
     case "disconnected":
     case "late-signal":
       return "failedDisconnected";

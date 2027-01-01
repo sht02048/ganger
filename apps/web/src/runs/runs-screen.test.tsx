@@ -300,7 +300,10 @@ describe("Runs 문제 탭 내역(GAN-146 S1)", () => {
     const none = problemTab(
       render({
         ...page,
-        summary: { ...page.summary, problemKinds: { failed: 0, canceled: 0, ciFailed: 0 } },
+        summary: {
+          ...page.summary,
+          problemKinds: { failed: 0, needsCheck: 0, canceled: 0, ciFailed: 0 },
+        },
       }),
     );
     expect(withKinds).toContain("aria-describedby");

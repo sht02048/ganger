@@ -1,6 +1,12 @@
 import { withLogContext } from "@ganger/log";
 import type { LogEvent } from "@ganger/log";
-import { AdapterError, decideRevival, summarizeRunOutcome, withinReviveWindow } from "@ganger/core";
+import {
+  AdapterError,
+  isTeamTicketDone,
+  decideRevival,
+  summarizeRunOutcome,
+  withinReviveWindow,
+} from "@ganger/core";
 import type {
   AgentCheck,
   PullRequestSnapshot,
@@ -17,6 +23,7 @@ import {
   hasNewerRunOfTicket,
   recordLateSignal,
   listRunners,
+  listRunPullRequests,
   listRuns,
   inTransaction,
   markTrackerChanged,
@@ -28,7 +35,7 @@ import {
   updateRunRecords,
   worktreeTakenOverBy,
 } from "@ganger/db";
-import type { RunRecords, StoredRun, StoredRunner } from "@ganger/db";
+import type { RunRecords, StoredRun, StoredRunPullRequest, StoredRunner } from "@ganger/db";
 import {
   decideRunPrState,
   isNewMerge,
@@ -45,6 +52,7 @@ import {
 } from "./context.js";
 import type { ActiveRun, StartedStoredRun, TickContext } from "./context.js";
 import { messages } from "./messages.js";
+import { readTeamPullRequests } from "./team-pull-requests.js";
 
 export const PR_POLL_INTERVAL_MS = 60_000;
 export const AGENT_CHECK_INTERVAL_MS = 30_000;
@@ -78,7 +86,12 @@ async function afterRun(
     await attempt(context, run, "run.tracker_update_failed", () =>
       markInProgress(context, run, records),
     );
-    if (run.swarm !== null) return;
+    if (run.swarm !== null) {
+      await attempt(context, run, "run.pr_poll_failed", async () => {
+        if (pollDue(context, run)) await readTeamPullRequests(context, run);
+      });
+      return;
+    }
     await attempt(context, run, "run.pr_poll_failed", () => pollActivePullRequest(context, run));
     await attempt(context, run, "run.tracker_update_failed", () => markMerged(context, run));
     return;
@@ -87,6 +100,10 @@ async function afterRun(
     await attempt(context, run, "run.result_comment_failed", () =>
       commentResult(context, run, records),
     );
+    await attempt(context, run, "run.pr_poll_failed", () =>
+      followTeamPullRequests(context, run, records),
+    );
+    await attempt(context, run, "run.tracker_update_failed", () => markMerged(context, run));
     return;
   }
   if (run.startedAt !== null && (await followLateSignal(context, run, records, runnersById))) {
@@ -106,6 +123,35 @@ async function afterRun(
     context.prPolledAt.delete(run.id);
   }
   await attempt(context, run, "run.tracker_update_failed", () => markMerged(context, run));
+}
+
+async function followTeamPullRequests(
+  context: TickContext,
+  run: EndedRun,
+  records: RunRecords,
+): Promise<void> {
+  const settled = run.prState !== "open" && run.prState !== "unknown";
+  if (settled || records.laterPrState !== null) {
+    context.prPolledAt.delete(run.id);
+    return;
+  }
+  if (!pollDue(context, run)) return;
+  const read = await readTeamPullRequests(context, run);
+  if (read.prState === "unknown") {
+    tryWrite(context, run.id, () => recordPrReadError(context.db, run.id, read.error));
+    return;
+  }
+  const { prState } = read;
+  const recorded = tryWrite(context, run.id, () => {
+    if (run.prState === "unknown") return fillUnreadPrState(context.db, run.id, prState);
+    if (prState !== "merged" && prState !== "closed") return false;
+    return updateRunRecords(context.db, run.id, {
+      laterPrState: { state: prState, at: context.now() },
+    });
+  });
+  if (recorded === true && isTeamTicketDone({ agentResult: run.agentResult, prState })) {
+    context.unmarkedMerges.add(run.id);
+  }
 }
 
 function inReviveWindow(context: TickContext, run: EndedRun, records: RunRecords): boolean {
@@ -297,7 +343,11 @@ async function addResultComment(
   run: EndedRun,
   records: RunRecords,
 ): Promise<{ id: NonNullable<RunRecords["trackerComment"]>["id"]; at: Date }> {
-  const { id } = await tracker.addComment(run.ticket.key, resultCommentBody(run, records));
+  const pullRequests = listRunPullRequests(context.db, run.id);
+  const { id } = await tracker.addComment(
+    run.ticket.key,
+    resultCommentBody(run, records, pullRequests),
+  );
   return { id, at: context.now() };
 }
 
@@ -315,17 +365,29 @@ async function findResultComment(
   return null;
 }
 
-export function resultCommentBody(run: EndedRun, records: RunRecords): string {
+export function resultCommentBody(
+  run: EndedRun,
+  records: RunRecords,
+  teamPullRequests: ReadonlyArray<StoredRunPullRequest> = [],
+): string {
   const m = messages.resultComment;
   const { outcome } = summarizeRunOutcome(run);
-  const pr = records.pullRequest;
+  const prs =
+    run.swarm !== null
+      ? teamPullRequests.map((pr) => ({
+          displayId: pr.read?.record.displayId ?? pr.url,
+          url: pr.url,
+        }))
+      : records.pullRequest === null
+        ? []
+        : [records.pullRequest];
   return [
     m.title,
     "",
     `- ${m.summary}: ${messages.summary[outcome]}`,
     `- ${m.agentResult}: ${messages.agentResult[run.agentResult]}`,
     `- ${m.prState}: ${messages.prState[run.prState]}`,
-    `- ${m.pr}: ${pr === null ? m.noPr : `[${pr.displayId}](${pr.url})`}`,
+    `- ${m.pr}: ${prs.length === 0 ? m.noPr : prs.map((pr) => `[${pr.displayId}](${pr.url})`).join(", ")}`,
     "",
     `${m.runId}: \`${run.id}\``,
   ].join("\n");

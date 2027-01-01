@@ -91,7 +91,9 @@ export const getHomePage = createServerFn({ method: "GET" })
 
 export const getRunPrCommits = createServerFn({ method: "GET" })
   .validator(runPrCommitsInput)
-  .handler(({ data }) => loadRunPrCommits(getDatabase(), data.runId, new Date()));
+  .handler(({ data }) =>
+    loadRunPrCommits(getDatabase(), data.runId, new Date(), data.pullRequestUrl),
+  );
 
 export const getRunInputHistory = createServerFn({ method: "GET" })
   .validator(runInputHistoryInput)

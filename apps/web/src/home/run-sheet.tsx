@@ -38,6 +38,7 @@ import { todoTagOf } from "@ganger/app/home/model";
 import { readQuestion, sentAnswerOf } from "@ganger/app/question";
 import { availableRunControl } from "@ganger/app/run-control-view";
 import type { RunControlOutcome } from "@ganger/app/run-control-view";
+import { outcomeNeedsOperator } from "@ganger/core";
 import type { RunControl } from "@ganger/core";
 import { HumanCheckAnswer } from "../question/human-check-answer";
 import { QuestionAnswer } from "../question/question-answer";
@@ -46,7 +47,7 @@ import { runTicketHref } from "../run-ticket-href";
 import type { SheetMode } from "./run-card";
 import { RunKey, cardStatus, href, runHref, useRunText } from "./run-text";
 import { PanelFailedRunContext } from "../failed-run/panel-failed-run-context";
-import { ConfirmDanger } from "../run-detail/confirm-danger";
+import { ConfirmDanger, stopsTeam } from "../run-detail/confirm-danger";
 import type { AnswerInput, ControlInput, DenyInput, HumanCheckInput } from "./home-screen";
 import { answerRejection, denyRejection } from "./rejection";
 import { PrTabContent } from "./sheet-pr-tab";
@@ -61,7 +62,7 @@ import type { InputHistoryLoader, SharedInputHistoryLoader } from "./sheet-input
 import { RunTimeline } from "./sheet-timeline";
 import { RUN_LOG_HASH } from "../navigation/back-target";
 import type { PanelTimelineLoader } from "./sheet-timeline";
-import { hadInput, prTabDot, questionTabDot, sheetTabs } from "./sheet-tabs";
+import { hadInput, prHasProblem, prTabDot, questionTabDot, sheetTabs } from "./sheet-tabs";
 import type { SheetTab } from "./sheet-tabs";
 import type { AnswerRejectReason, DenyRejectReason } from "./rejection";
 
@@ -266,15 +267,24 @@ function QuestionTab({ run }: { run: HomeRun }) {
 function PrTab({ run }: { run: HomeRun }) {
   const t = useTranslations("home.sheet");
   const pr = run.pullRequest;
+  const count = (run.teamPullRequests ?? []).length;
+  if (pr === null && count > 0)
+    return (
+      <Tab value="pr" icon={{ glyph: <PullRequestIcon />, label: t("tabs.prCount", { count }) }} />
+    );
   if (pr === null)
     return (
       <Tab value="pr" icon={{ glyph: <PullRequestIcon />, label: t("tabs.prNone"), dim: true }} />
     );
-  const dot = prTabDot(pr);
+  const all = (run.teamPullRequests ?? []).flatMap(({ pullRequest }) =>
+    pullRequest === null ? [] : [pullRequest],
+  );
+  const dot = prTabDot(all.find(prHasProblem) ?? pr);
+  const label = count > 1 ? t("tabs.prCount", { count }) : t("tabs.prWithId", { pr: pr.displayId });
   return (
     <Tab
       value="pr"
-      icon={{ glyph: <PullRequestIcon />, label: t("tabs.prWithId", { pr: pr.displayId }) }}
+      icon={{ glyph: <PullRequestIcon />, label }}
       {...(dot === null ? {} : { dot: { state: dot.state, label: t(`prDot.${dot.reason}`) } })}
     />
   );
@@ -572,7 +582,7 @@ function RunAction({
     return <ControlBlock key={run.id} run={run} onControl={onControl} onCancel={onCancel} />;
   if (run.state === "disconnected")
     return <DisconnectedActions key={run.id} run={run} onCancel={onCancel} />;
-  if (run.state === "ended" && run.summary === "failed")
+  if (run.state === "ended" && outcomeNeedsOperator(run.summary))
     return (
       <FailedActions
         key={run.id}
@@ -594,11 +604,12 @@ function CancelRun({
   onCancel: CancelRunHandler;
   focusAfter: () => void;
 }) {
-  const t = useTranslations("run.cancel");
+  const messages = stopsTeam(run.kind, run.state) ? "run.stop" : "run.cancel";
+  const t = useTranslations(messages);
   return (
     <div data-cancel-run="" {...stylex.props(styles.cancel)}>
       <ConfirmDanger
-        messages="run.cancel"
+        messages={messages}
         {...(run.state === "disconnected" ? { body: t("bodyDisconnected") } : {})}
         pending={run.cancelling}
         onConfirm={() => onCancel(run.id)}
@@ -769,7 +780,7 @@ function ControlBlock({
   const [rejected, setRejected] = useState(false);
   const [sent, setSent] = useState<RunControl | null>(null);
   const control = run.control;
-  const available = availableRunControl(run.state, run.cancelling, control);
+  const available = availableRunControl(run.kind, run.state, run.cancelling, control);
   const requested = !run.cancelling && control?.status === "pending" ? control.control : null;
   const shown = available ?? requested;
   useEffect(() => {

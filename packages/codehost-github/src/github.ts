@@ -28,7 +28,7 @@ import {
   VIEWER,
 } from "./queries.js";
 import { readPullRequestSignals } from "./pr-signals.js";
-import { normalizeRepo, repoOfProject, splitRepo } from "./repo.js";
+import { normalizeRepo, pullRequestOfUrl, repoOfProject, splitRepo } from "./repo.js";
 
 export const GITHUB_KIND: CodeHostKind = toCodeHostKind("github");
 
@@ -152,6 +152,10 @@ export class GitHubCodeHost implements CodeHost {
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
       return snapshots(http, owner, name, nodes);
     });
+  }
+
+  pullRequestOfUrl(url: string): { repo: RepoRef; id: PullRequestId } | null {
+    return pullRequestOfUrl(url);
   }
 
   async getPullRequest(repo: RepoRef, id: PullRequestId): Promise<PullRequestSnapshot | null> {

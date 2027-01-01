@@ -8,6 +8,7 @@ import type {
   QuestionKind,
   RevivalSignal,
   RunId,
+  RunKind,
   RunnerId,
   RunState,
   SummaryOutcome,
@@ -219,6 +220,7 @@ export interface ContinueOffer {
 
 export interface RunDetail {
   id: string;
+  kind?: RunKind;
   now: string;
   ticketId: string;
   ticketKey: string;

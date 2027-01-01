@@ -26,6 +26,7 @@ export function nextStepAction(kind: RunNextStep): RunNextStepAction | null {
     case "blockers-stuck":
     case "kept-worktree":
     case "failed":
+    case "needs-check":
     case "none":
       return null;
   }

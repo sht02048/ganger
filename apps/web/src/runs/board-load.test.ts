@@ -187,6 +187,7 @@ describe("Runs 한 목록 읽기(GAN-43)", () => {
       merged: 3,
       problem: endedCases.filter((c) => c.summary === "failed").length,
       problemKinds: {
+        needsCheck: 0,
         failed: endedCases.filter((c) => c.summary === "failed").length,
         canceled: 0,
         ciFailed: 0,

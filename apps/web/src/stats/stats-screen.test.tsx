@@ -129,7 +129,7 @@ describe("Stats 화면(0072)", () => {
   it("차트의 마지막 날 이름은 오늘이고 범례는 제목 옆에 있다", () => {
     const html = render(seeded());
     const head = text(between(html, "날짜별로 끝난 런</h2>", 'role="img"'));
-    expect(head).toContain("Succeeded Failed Canceled");
+    expect(head).toContain("Succeeded 확인 필요 Failed Canceled");
     expect(head).not.toContain("Human Check");
     const days = text(between(html, 'role="img"', "표로 보기")).trim();
     expect(days.endsWith("오늘")).toBe(true);
@@ -148,9 +148,11 @@ describe("Stats 화면(0072)", () => {
     const table = html.slice(html.indexOf(`<table id="${tableId ?? ""}"`));
     const throughput = table.slice(0, table.indexOf("</table>"));
     expect(throughput).toContain("<caption");
-    expect(text(throughput)).toContain("날짜별로 끝난 런 수 날짜 Succeeded Failed Canceled");
+    expect(text(throughput)).toContain(
+      "날짜별로 끝난 런 수 날짜 Succeeded 확인 필요 Failed Canceled",
+    );
     expect(throughput.match(/<th scope="row"/g)).toHaveLength(14);
-    expect(text(throughput)).toContain("11월 16일 1 1 0");
+    expect(text(throughput)).toContain("11월 16일 1 0 1 0");
     expect(throughput).not.toMatch(/\shidden|display:\s*none|aria-hidden/);
     expect(html).toContain("표로 보기");
   });

@@ -207,7 +207,7 @@ describe("Stats 날짜별 처리량(브라우저, 0053)", () => {
 
     await page.getByRole("button", { name: stats.throughput.hideTable }).waitFor();
     expect((await box.boundingBox())?.height ?? 0).toBeGreaterThan(100);
-    expect(await todayRow.getByRole("cell").allTextContents()).toEqual(["1", "0", "0"]);
+    expect(await todayRow.getByRole("cell").allTextContents()).toEqual(["1", "0", "0", "0"]);
   });
 });
 

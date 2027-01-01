@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { breakpoints, colors, radius, space } from "../tokens.stylex";
 import { textStyles } from "./text";
 
-export const OUTCOME_TONES = ["succeeded", "failed", "canceled"] as const;
+export const OUTCOME_TONES = ["succeeded", "needs-check", "failed", "canceled"] as const;
 
 export type OutcomeTone = (typeof OUTCOME_TONES)[number];
 
@@ -196,6 +196,7 @@ const hatch = `repeating-linear-gradient(135deg, transparent 0 2px, ${colors.bgC
 
 const fill = stylex.create({
   succeeded: { backgroundColor: colors.merged },
+  "needs-check": { backgroundColor: colors.check },
   failed: { backgroundColor: colors.problem },
   canceled: { backgroundColor: colors.idle, backgroundImage: hatch },
 });

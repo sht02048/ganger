@@ -16,7 +16,13 @@ import { space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import type { MergePrResult } from "@ganger/app/home/merge-pr";
-import type { HomeCommitSummary, HomePullRequest, HomeRun } from "@ganger/app/home/model";
+import type {
+  HomeCommitSummary,
+  HomePullRequest,
+  HomeRun,
+  HomeTeamPullRequest,
+} from "@ganger/app/home/model";
+import { isWebUrl } from "@ganger/app/format/url";
 import { prCheckGroupsOf, prStatusOf, prTitleWithoutKey } from "@ganger/app/pr-signals-view";
 import type {
   MergeView,
@@ -35,9 +41,13 @@ export type MergeHandler = (
   runId: RunId,
   method: MergeMethod,
   expectedHead: string,
+  pullRequestUrl?: string,
 ) => Promise<MergePrResult>;
 
-export type CommitsLoader = (runId: RunId) => Promise<PrCommitView[] | null>;
+export type CommitsLoader = (
+  runId: RunId,
+  pullRequestUrl?: string,
+) => Promise<PrCommitView[] | null>;
 
 export function PrTabContent({
   run,
@@ -49,7 +59,24 @@ export function PrTabContent({
   onLoadCommits: CommitsLoader;
 }) {
   const pr = run.pullRequest;
+  const team = run.teamPullRequests ?? [];
   const columnRef = useRef<HTMLDivElement>(null);
+  if (team.length > 0) {
+    return (
+      <div ref={columnRef} tabIndex={-1} {...stylex.props(styles.column)}>
+        {team.map((entry) => (
+          <TeamPullRequest
+            key={entry.url}
+            run={run}
+            entry={entry}
+            onMerge={onMerge}
+            onMerged={() => columnRef.current?.focus()}
+            onLoadCommits={onLoadCommits}
+          />
+        ))}
+      </div>
+    );
+  }
   return (
     <div ref={columnRef} tabIndex={-1} {...stylex.props(styles.column)}>
       {pr === null ? (
@@ -67,6 +94,57 @@ export function PrTabContent({
         </>
       )}
     </div>
+  );
+}
+
+function TeamPullRequest({
+  run,
+  entry,
+  onMerge,
+  onMerged,
+  onLoadCommits,
+}: {
+  run: HomeRun;
+  entry: HomeTeamPullRequest;
+  onMerge: MergeHandler;
+  onMerged: () => void;
+  onLoadCommits: CommitsLoader;
+}) {
+  const t = useTranslations("home.sheet");
+  const { pullRequest: pr, url, displayId } = entry;
+  return (
+    <section
+      aria-label={t("openPr", { pr: displayId })}
+      data-team-pr=""
+      {...stylex.props(styles.block)}
+    >
+      {pr === null ? (
+        <div {...stylex.props(styles.empty)}>
+          <Text variant="body">
+            {isWebUrl(url) ? (
+              <TextLink href={url} external>
+                {displayId}
+              </TextLink>
+            ) : (
+              displayId
+            )}
+          </Text>
+          <Text variant="ui" tone="muted" as="p">
+            {t(entry.readError === null ? "pr.reading" : "pr.unread")}
+          </Text>
+        </div>
+      ) : (
+        <>
+          <PullRequestCard
+            run={run}
+            pr={pr}
+            onMerge={(runId, method, head) => onMerge(runId, method, head, url)}
+            onMerged={onMerged}
+          />
+          <PrSubTabs runId={run.id} pr={pr} onLoadCommits={(runId) => onLoadCommits(runId, url)} />
+        </>
+      )}
+    </section>
   );
 }
 
@@ -506,5 +584,6 @@ const styles = stylex.create({
     minWidth: 0,
     paddingTop: space.s2,
   },
+  block: { display: "flex", flexDirection: "column", gap: space.s4, minWidth: 0 },
   empty: { display: "flex", flexDirection: "column", gap: space.s1 },
 });

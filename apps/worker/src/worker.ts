@@ -82,6 +82,7 @@ import { processWebRequests } from "./requests.js";
 import { checkRunners } from "./runner-check.js";
 import { startTickLoop } from "./tick-loop.js";
 import { watchActiveRuns } from "./watch.js";
+import { unmarkedTeamTickets, watchTeamRuns } from "./watch-teams.js";
 
 export type { WorkerLogger } from "./context.js";
 
@@ -170,10 +171,12 @@ export function createWorker(options: WorkerOptions): Worker {
     prReadRetries: new Map(),
     agentCheckedAt: new Map(),
     revivalCheckedAt: new Map(),
+    teamReadDueAt: new Map(),
+    teamStops: new Map(),
     unrecordedComments: new Map(),
     ticketsGone: new Set(),
     confirmedMerges: new Set(),
-    unmarkedMerges: new Set(),
+    unmarkedMerges: unmarkedTeamTickets(db, now()),
     autoAssign: createAutoAssignState(),
     blockerRefresh: createBlockerRefreshState(),
   };
@@ -239,6 +242,7 @@ async function tick(context: TickContext): Promise<void> {
     await checkRunners(context);
     await processRunControlRequests(context);
     await watchActiveRuns(context);
+    await watchTeamRuns(context);
     await processAgentMessages(context);
     await cancelQueuedRuns(context);
     await assignAutomatically(context);

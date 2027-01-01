@@ -10,7 +10,7 @@ import {
   appRunnerSchema,
 } from "./app-schemas.js";
 import { CONTRACT_VERSION } from "./contract.js";
-import { dashboardRunSchema } from "./dashboard.js";
+import { dashboardRunSchema, runBaseSchema } from "./dashboard.js";
 import { notificationOverviewResponseSchema } from "./notifications.js";
 import { runnerSchema } from "./runners.js";
 import { inputHistoryResponseSchema, runDetailSchema, v1RunInputHistoryPath } from "./runs.js";
@@ -532,5 +532,29 @@ describe("알림 모아보기(GAN-51)", () => {
     ["거절 응답", { meta, error: { reason: "invalid-token" } }],
   ])("%s는 지원 안 함으로 숨기지 않고 거부한다", (_name, body) => {
     expect(appNotificationOverviewResponseSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe("런 종류(MIN-262)", () => {
+  const swarmRun = { ...base, state: "running", kind: "swarm" };
+
+  it("v1 목록의 런은 종류를 담고, 종류가 없는 옛 응답도 읽는다", () => {
+    expect(dashboardRunSchema.parse(swarmRun)).toMatchObject({ state: "running", kind: "swarm" });
+    const { kind: _kind, ...withoutKind } = swarmRun;
+    expect(dashboardRunSchema.parse(withoutKind)).not.toHaveProperty("kind");
+    expect(appDashboardRunSchema.parse(withoutKind)).toMatchObject({ state: "running" });
+  });
+
+  it("종류를 모르는 옛 앱의 스키마로도 스웜 런을 읽는다", () => {
+    const oldSchema = runBaseSchema.omit({ kind: true });
+    const { kind: _kind, state: _state, ...known } = swarmRun;
+    expect(oldSchema.parse(swarmRun)).toEqual(known);
+  });
+
+  it("이 앱이 모르는 새 종류가 와도 런을 읽는다", () => {
+    expect(appDashboardRunSchema.parse({ ...swarmRun, kind: "future" })).toMatchObject({
+      state: "running",
+      kind: "unknown",
+    });
   });
 });
