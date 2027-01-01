@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { prProblemSchema } from "./dashboard.js";
+import { prProblemSchema, V1_RUN_KINDS } from "./dashboard.js";
 import { v1ResponseSchema } from "./envelope.js";
 
 export const V1_RUN_ACTIONS = [
@@ -155,6 +155,7 @@ export const V1_NEXT_STEPS = [
   "blockers-stuck",
   "kept-worktree",
   "failed",
+  "needs-check",
   "none",
 ] as const;
 export type V1NextStep = (typeof V1_NEXT_STEPS)[number];
@@ -256,12 +257,13 @@ export const runDetailSchema = z.object({
   workspace: z.object({ id: z.string(), name: z.string() }),
   runner: z.object({ name: z.string(), online: z.boolean() }).nullable(),
   agent: z.string(),
+  kind: z.enum(V1_RUN_KINDS).optional(),
   state: z.enum(["queued", "running", "paused", "waiting-for-input", "disconnected", "ended"]),
   nextStep: z.enum(V1_NEXT_STEPS),
   cancelling: z.boolean(),
   pausedSince: z.iso.datetime().nullable(),
   summary: z.object({
-    outcome: z.enum(["succeeded", "failed", "canceled"]).nullable(),
+    outcome: z.enum(["succeeded", "needs-check", "failed", "canceled"]).nullable(),
     agentResult: z
       .enum([
         "reported-success",
@@ -273,6 +275,9 @@ export const runDetailSchema = z.object({
         "worktree-missing",
         "canceled",
         "could-not-start",
+        "reported-partial",
+        "team-stopped",
+        "team-failed",
       ])
       .nullable(),
     report: z.string().nullable(),

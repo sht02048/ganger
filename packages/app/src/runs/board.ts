@@ -1,3 +1,4 @@
+import { outcomeNeedsOperator } from "@ganger/core";
 import { z } from "zod";
 import type { WorkspaceChoice } from "../shell/model.js";
 import { DEFAULT_STATS_PERIOD_DAYS, STATS_PERIOD_DAYS } from "../stats/model.js";
@@ -56,6 +57,7 @@ export type RunListCounts = Record<RunListView, number>;
 
 export interface ProblemKinds {
   failed: number;
+  needsCheck: number;
   canceled: number;
   ciFailed: number;
 }
@@ -130,7 +132,7 @@ export function isPrCiFailed(run: BoardRun): boolean {
 
 export function isProblemRun(run: BoardRun): boolean {
   if (run.state !== "ended") return false;
-  return run.summary === "failed" || run.summary === "canceled" || isPrCiFailed(run);
+  return outcomeNeedsOperator(run.summary) || run.summary === "canceled" || isPrCiFailed(run);
 }
 
 export type EndedPrResult = "merged" | "open" | "closed" | "ci-failed" | "unknown";
@@ -167,6 +169,7 @@ export function problemKindsOf(ended: ReadonlyArray<BoardRun>): ProblemKinds {
   const problems = ended.filter(isProblemRun);
   return {
     failed: problems.filter((run) => summaryOf(run) === "failed").length,
+    needsCheck: problems.filter((run) => summaryOf(run) === "needs-check").length,
     canceled: problems.filter((run) => summaryOf(run) === "canceled").length,
     ciFailed: problems.filter((run) => summaryOf(run) === "succeeded").length,
   };

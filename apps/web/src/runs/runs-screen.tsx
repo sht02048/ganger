@@ -311,7 +311,7 @@ function ListTools({
 
 function useProblemHint(kinds: ProblemKinds): string | null {
   const t = useTranslations("runs");
-  const parts = (["failed", "canceled", "ciFailed"] as const).flatMap((kind) =>
+  const parts = (["failed", "needsCheck", "canceled", "ciFailed"] as const).flatMap((kind) =>
     kinds[kind] === 0 ? [] : [t(`views.problemKinds.${kind}`, { count: kinds[kind] })],
   );
   return parts.length === 0 ? null : parts.join(t("metaSeparator"));

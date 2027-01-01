@@ -17,6 +17,7 @@ export const RUN_NEXT_STEP_KINDS = [
   "blockers-stuck",
   "kept-worktree",
   "failed",
+  "needs-check",
   "none",
 ] as const;
 export type RunNextStep = (typeof RUN_NEXT_STEP_KINDS)[number];
@@ -82,7 +83,7 @@ function endedNextStep(run: Extract<RunNextStepInput, { state: "ended" }>): RunN
     if (run.pullRequest?.signals?.ciFailed === true) return "pr-ci-failed";
     if (run.pullRequest?.signals?.conflict === true) return "pr-conflict";
   }
-  if (isOpenFailed(run)) return "failed";
+  if (isOpenFailed(run)) return run.summary === "needs-check" ? "needs-check" : "failed";
   return run.keptWorktree !== null && !run.keptWorktree.removing ? "kept-worktree" : "none";
 }
 

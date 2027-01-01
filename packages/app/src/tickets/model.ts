@@ -279,6 +279,7 @@ function isDone(run: TicketRun): boolean {
     case "canceled":
       return true;
     case "failed":
+    case "needs-check":
       return false;
   }
 }

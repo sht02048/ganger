@@ -31,6 +31,7 @@ export function useStatusName(): (status: PillStatus) => string {
       case "disconnected":
         return t(`runState.${status}`);
       case "succeeded":
+      case "needs-check":
       case "failed":
       case "canceled":
         return t(`summary.${status}`);

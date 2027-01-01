@@ -5,7 +5,7 @@ import {
   toPullRequestId,
   toQuestionId,
 } from "@ganger/core";
-import type { RunId } from "@ganger/core";
+import type { AgentResult, RunId } from "@ganger/core";
 import type { Database } from "@ganger/db";
 import {
   changeRunState,
@@ -49,13 +49,19 @@ function detail(db: Parameters<typeof loadRunDetail>[0], id: RunId | undefined):
   return page.run;
 }
 
+const TEAM_RESULTS: ReadonlySet<AgentResult> = new Set([
+  "reported-partial",
+  "team-stopped",
+  "team-failed",
+]);
+
 describe("loadRunDetail", () => {
   it("모르는 런이면 not-found 다", () => {
     const { db } = seedDatabase();
     expect(loadRunDetail(db, "run-missing", now)).toEqual({ kind: "not-found" });
   });
 
-  it("에이전트 결과 아홉과 PR 상태 넷에 core 로 계산한 요약 결과(Canceled 포함)를 담는다", () => {
+  it("에이전트 런의 결과 아홉과 PR 상태 넷에 core 로 계산한 요약 결과(Canceled 포함)를 담는다", () => {
     const { db, ids } = seedDatabase();
     const extra = addExtraEnded(db);
     const cases = [
@@ -73,7 +79,9 @@ describe("loadRunDetail", () => {
         },
       });
     }
-    expect(new Set(cases.map((c) => c.agentResult))).toEqual(new Set(AGENT_RESULTS));
+    expect(new Set(cases.map((c) => c.agentResult))).toEqual(
+      new Set(AGENT_RESULTS.filter((result) => !TEAM_RESULTS.has(result))),
+    );
     expect(new Set(cases.map((c) => c.prState)).size).toBe(4);
   });
 

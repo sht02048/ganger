@@ -18,7 +18,13 @@ export const notificationMessages = {
       "runner-disconnected": "러너와 연결이 끊겼어요",
       "worktree-missing": "워크트리를 찾지 못했어요",
       "could-not-start": "런을 시작하지 못했어요",
+      "team-stopped": "운영자가 팀을 멈췄어요",
+      "team-failed": "팀이 실패했어요",
     } satisfies Partial<Record<AgentResult, string>>,
+  },
+  finished: {
+    succeeded: "팀이 일을 끝냈어요",
+    needsCheck: "팀이 끝냈지만 다 하지 못한 항목이 있어요",
   },
   lateSignal: {
     title: (number: number) => `${number}회차 에이전트가 늦게 보고했어요`,

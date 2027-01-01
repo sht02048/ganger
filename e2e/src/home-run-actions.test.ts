@@ -3,12 +3,14 @@ import type { RunId } from "@ganger/core";
 import {
   changeRunState,
   completeRunControlRequest,
+  listPendingCancelRequests,
   listPendingRunControlRequests,
   recordPermissionWaits,
   recordRunQuestions,
 } from "@ganger/db";
 import type { Locator, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
+import domain from "../../apps/web/messages/ko/domain.json" with { type: "json" };
 import home from "../../apps/web/messages/ko/home.json" with { type: "json" };
 import questionJson from "../../apps/web/messages/ko/question.json" with { type: "json" };
 import runJson from "../../apps/web/messages/ko/run.json" with { type: "json" };
@@ -22,6 +24,7 @@ import {
   runIds,
   doneHeadLink,
   startRun,
+  startSwarmRun,
   ok,
   card,
   cardButton,
@@ -622,6 +625,59 @@ function numbersOf(json: string | null): number[] {
     ? value.filter((item): item is number => typeof item === "number")
     : [];
 }
+
+describe("스웜 런 멈추기(브라우저, MIN-262)", () => {
+  const requests = (id: RunId) => listPendingCancelRequests(db).filter((r) => r.runId === id);
+
+  const places = [
+    { name: "런 패널", open: (key: string) => openRun(page, key) },
+    {
+      name: "Run 상세",
+      open: async (key: string) => {
+        await page.goto(`/runs/${runIds.get(key)}?ws=${workspaceId}`);
+        await hydrated(page);
+      },
+    },
+  ];
+
+  it.each(places)(
+    "$name: 계속 두기와 Esc는 보내지 않고 포커스를 버튼으로 돌려주며, 런 멈추기는 한 번 보낸다",
+    async ({ name, open }) => {
+      const key = name === "런 패널" ? "ACME-291" : "ACME-292";
+      const id = startSwarmRun(toTicketKey(key));
+      await open(key);
+      const trigger = page.getByRole("button", { name: runJson.stop.trigger, exact: true });
+      const confirm = page.getByRole("dialog", { name: runJson.stop.title });
+      const leaves = [
+        () => confirm.getByRole("button", { name: runJson.stop.dismiss }).click(),
+        () => page.keyboard.press("Escape"),
+      ];
+      for (const leave of leaves) {
+        await trigger.click();
+        await confirm.waitFor();
+        expect(await confirm.innerText()).toContain(runJson.stop.body);
+        await leave();
+        await confirm.waitFor({ state: "hidden" });
+        expect(await focusedSoon(trigger)).toBe(true);
+        expect(requests(id)).toHaveLength(0);
+      }
+      await trigger.click();
+      await confirm.getByRole("button", { name: runJson.stop.confirm }).click();
+      await confirm.waitFor({ state: "hidden" });
+      await expect.poll(() => requests(id).length).toBe(1);
+    },
+  );
+
+  it("끝난 스웜 런에는 멈추기 버튼이 없다", async () => {
+    const id = startSwarmRun(toTicketKey("ACME-293"));
+    ok(changeRunState(db, id, { to: "ended", agentResult: "reported-partial", prState: "none" }));
+    for (const { open } of places) {
+      await open("ACME-293");
+      await page.getByText(domain.summary["needs-check"]).first().waitFor();
+      expect(await page.getByRole("button", { name: runJson.stop.trigger }).count()).toBe(0);
+    }
+  });
+});
 
 async function openRun(target: Page, key: string): Promise<void> {
   await target.goto(`/?ws=${workspaceId}&run=${runIds.get(key)}`);

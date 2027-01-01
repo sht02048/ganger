@@ -25,6 +25,7 @@ const GRID_LINES = 4;
 export function outcomeSegments(outcomes: OutcomeCounts): ReadonlyArray<OutcomeSegment> {
   return [
     { tone: "succeeded", value: outcomes.succeeded },
+    { tone: "needs-check", value: outcomes["needs-check"] },
     { tone: "failed", value: outcomes.failed },
     { tone: "canceled", value: outcomes.canceled },
   ];
@@ -56,7 +57,9 @@ export function ThroughputChart({
   const { statsDay: dayLabel } = useTime();
   const tableId = useId();
   const [showTable, setShowTable] = useState(false);
-  const totals = daily.map((d) => d.outcomes.succeeded + d.outcomes.failed + d.outcomes.canceled);
+  const totals = daily.map((d) =>
+    outcomeSegments(d.outcomes).reduce((sum, segment) => sum + segment.value, 0),
+  );
   const max = Math.max(0, ...totals);
 
   if (max === 0) return <Text variant="meta">{t("empty", { days })}</Text>;
@@ -78,6 +81,7 @@ export function ThroughputChart({
           title: t("day", {
             day: dayLabel(d.day).long,
             succeeded: d.outcomes.succeeded,
+            needsCheck: d.outcomes["needs-check"],
             failed: d.outcomes.failed,
             canceled: d.outcomes.canceled,
           }),
@@ -103,6 +107,7 @@ export function ThroughputChart({
             <DataTableHead>
               <DataTableHeader>{t("columns.day")}</DataTableHeader>
               <DataTableHeader align="end">{t("columns.succeeded")}</DataTableHeader>
+              <DataTableHeader align="end">{t("columns.needs-check")}</DataTableHeader>
               <DataTableHeader align="end">{t("columns.failed")}</DataTableHeader>
               <DataTableHeader align="end">{t("columns.canceled")}</DataTableHeader>
             </DataTableHead>
@@ -111,6 +116,7 @@ export function ThroughputChart({
                 <DataTableRow key={d.day}>
                   <DataTableRowHeader>{dayLabel(d.day).long}</DataTableRowHeader>
                   <DataTableCell align="end">{d.outcomes.succeeded}</DataTableCell>
+                  <DataTableCell align="end">{d.outcomes["needs-check"]}</DataTableCell>
                   <DataTableCell align="end">{d.outcomes.failed}</DataTableCell>
                   <DataTableCell align="end">{d.outcomes.canceled}</DataTableCell>
                 </DataTableRow>

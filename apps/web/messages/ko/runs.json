@@ -9,6 +9,7 @@
     "problem": "문제",
     "problemKinds": {
       "failed": "Failed {count}",
+      "needsCheck": "확인 필요 {count}",
       "canceled": "Canceled {count}",
       "ciFailed": "CI 실패 {count}"
     }

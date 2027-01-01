@@ -10,6 +10,7 @@ import {
   Text,
 } from "@ganger/ui";
 import type { PillStatus } from "@ganger/ui";
+import { outcomeNeedsOperator } from "@ganger/core";
 import type { RunControl, RunId } from "@ganger/core";
 import { useId, useState } from "react";
 import type { ReactNode, Ref } from "react";
@@ -179,7 +180,7 @@ function useCardParts(
       .filter((part) => part !== null)
       .join(" · ");
   const runner = withFlags(text.runnerLine(run, all));
-  const available = availableRunControl(run.state, run.cancelling, run.control);
+  const available = availableRunControl(run.kind, run.state, run.cancelling, run.control);
   const failed = rejected
     ? { detail: t("requestFailed"), detailTone: "problem" as const }
     : run.control?.status === "failed"
@@ -340,7 +341,7 @@ function useCardParts(
           : t(run.todoCleared === "pr-merged" ? "pullRequestMerged" : "pullRequest", {
               pr: pr.displayId,
             }));
-      if (tagged && run.summary === "failed")
+      if (tagged && outcomeNeedsOperator(run.summary))
         return {
           detail: text.agentResult(run),
           meta: prUnread === null ? runner : `${runner} · ${prUnread}`,

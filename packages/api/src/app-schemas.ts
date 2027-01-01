@@ -63,8 +63,11 @@ const AGENT_RESULTS = [
   "worktree-missing",
   "canceled",
   "could-not-start",
+  "reported-partial",
+  "team-stopped",
+  "team-failed",
 ] as const;
-const RUN_OUTCOMES = ["succeeded", "failed", "canceled"] as const;
+const RUN_OUTCOMES = ["succeeded", "needs-check", "failed", "canceled"] as const;
 const RUN_STATES = ["queued", "running", "paused", "waiting-for-input", "disconnected", "ended"];
 
 const appPrProblemSchema = z.union([

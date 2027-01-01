@@ -676,6 +676,7 @@
     "outcomes": {
       "note": "Stats의 범례·실패 이유 막대·날짜별 쌓은 막대 차트예요. 결과 막대(OutcomeBar)는 지금 화면에서 쓰지 않아요. 결과 색은 상태 뜻 그대로 써요.",
       "succeeded": "Succeeded",
+      "needs-check": "확인 필요",
       "failed": "Failed",
       "canceled": "Canceled",
       "barLabel": "Succeeded 6, Failed 2, Canceled 1",

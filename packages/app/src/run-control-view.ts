@@ -1,4 +1,4 @@
-import type { RunControl, RunControlFailure, RunState } from "@ganger/core";
+import type { RunControl, RunControlFailure, RunKind, RunState } from "@ganger/core";
 
 export type RunControlView =
   | { control: RunControl; status: "pending" }
@@ -7,11 +7,12 @@ export type RunControlView =
 export type RunControlOutcome = "requested" | "state-changed";
 
 export function availableRunControl(
+  kind: RunKind | undefined,
   state: RunState,
   cancelling: boolean,
   control: RunControlView | null,
 ): RunControl | null {
-  if (cancelling || control?.status === "pending") return null;
+  if (kind === "swarm" || cancelling || control?.status === "pending") return null;
   if (state === "running") return "pause";
   if (state === "paused") return "resume";
   return null;

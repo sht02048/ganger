@@ -51,12 +51,18 @@ export interface TickContext {
   prReadRetries: Map<RunId, PrReadRetry>;
   agentCheckedAt: Map<RunId, number>;
   revivalCheckedAt: Map<RunId, number>;
+  teamReadDueAt: Map<RunId, number>;
+  teamStops: Map<RunId, TeamStopJob>;
   unrecordedComments: Map<RunId, { id: CommentId; at: Date }>;
   ticketsGone: Set<RunId>;
   confirmedMerges: Set<RunId>;
   unmarkedMerges: Set<RunId>;
   autoAssign: AutoAssignState;
   blockerRefresh: BlockerRefreshState;
+}
+
+export interface TeamStopJob {
+  outcome: { kind: "sent" } | { kind: "failed"; error: unknown } | null;
 }
 
 export interface WorktreeSetupJob {

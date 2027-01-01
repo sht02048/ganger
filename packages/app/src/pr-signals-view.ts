@@ -28,6 +28,7 @@ export interface PrSignalsView {
 
 export function isStillReread(run: StoredRun, records: RunRecords): boolean {
   if (run.state !== "ended") return true;
+  if (run.swarm !== null) return run.prState === "open" && records.laterPrState === null;
   return (
     run.prState === "open" &&
     records.laterPrState === null &&

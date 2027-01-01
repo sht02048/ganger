@@ -333,6 +333,8 @@ function endedLook(outcome: SummaryOutcome): { icon: EventIcon; tone: EventTone 
   switch (outcome) {
     case "succeeded":
       return { icon: "succeeded", tone: "merged" };
+    case "needs-check":
+      return { icon: "succeeded", tone: "check" };
     case "failed":
       return { icon: "failed", tone: "problem" };
     case "canceled":

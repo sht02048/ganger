@@ -27,6 +27,9 @@ export class FakeTeamRunner implements TeamRunner {
   checkError: RunnerErrorDetail | null = null;
   startError: RunnerErrorDetail | null = null;
   startsBeforeError = false;
+  statusError: RunnerErrorDetail | null = null;
+  stopError: RunnerErrorDetail | null = null;
+  readonly statusReads: TeamName[] = [];
   now: () => Date = () => new Date();
 
   constructor(kind: TeamRunnerKind = toTeamRunnerKind("fake-team")) {
@@ -55,6 +58,8 @@ export class FakeTeamRunner implements TeamRunner {
   }
 
   readStatus(team: TeamName): Promise<TeamStatus> {
+    this.statusReads.push(team);
+    if (this.statusError !== null) return Promise.reject(new AdapterError(this.statusError));
     return this.read(team, (found) => found.status);
   }
 
@@ -67,6 +72,7 @@ export class FakeTeamRunner implements TeamRunner {
 
   stopTeam(team: TeamName): Promise<TeamState> {
     this.stopCalls.push(team);
+    if (this.stopError !== null) return Promise.reject(new AdapterError(this.stopError));
     return this.read(team, (found) => {
       found.status = { ...found.status, state: "stopped", supervisor: "none", endedAt: this.now() };
       return found.status.state;

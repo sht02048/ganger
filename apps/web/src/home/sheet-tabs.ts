@@ -49,8 +49,15 @@ export function prHasProblem(pr: HomePullRequest | null): boolean {
   return prCiFailed(pr) || pr.signals?.conflict === true;
 }
 
+export function runHasPrProblem(run: HomeRun): boolean {
+  return (
+    prHasProblem(run.pullRequest) ||
+    (run.teamPullRequests ?? []).some(({ pullRequest }) => prHasProblem(pullRequest))
+  );
+}
+
 export function initialSheetTab(run: HomeRun, mode: SheetMode): SheetTab {
-  return sharedInitialTab(run.state, mode, prHasProblem(run.pullRequest));
+  return sharedInitialTab(run.state, mode, runHasPrProblem(run));
 }
 
 export function prTabDot(pr: HomePullRequest): PrTabDot | null {

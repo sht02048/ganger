@@ -536,6 +536,16 @@ describe("저장소와 factory", () => {
     expect(codeHost.repoOf(toRunnerProjectId("github:acme/app/extra"))).toBeNull();
   });
 
+  it("GitHub PR 주소에서 저장소와 번호를 읽고, 다른 주소는 읽지 않는다", () => {
+    const { codeHost } = host(() => new Error("no request"));
+    const found = { repo: "acme/app", id: "12" };
+    expect(codeHost.pullRequestOfUrl("https://github.com/Acme/App/pull/12")).toEqual(found);
+    expect(codeHost.pullRequestOfUrl("https://github.com/acme/app/pull/12/files")).toEqual(found);
+    expect(codeHost.pullRequestOfUrl("https://github.com/acme/app/issues/12")).toBeNull();
+    expect(codeHost.pullRequestOfUrl("https://example.com/acme/app/pull/12")).toBeNull();
+    expect(codeHost.pullRequestOfUrl("https://github.com/acme/app/pull/12abc")).toBeNull();
+  });
+
   it("레지스트리에 github 종류로 등록하고 저장한 토큰으로 만든다", async () => {
     const { fetch, sent } = fakeFetch(route({ graphql: fixture("by-branch-none") }));
     const registry = new AdapterRegistry().registerCodeHost(

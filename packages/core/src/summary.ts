@@ -22,6 +22,10 @@ export function summarizeRunOutcome(axes: RunAxes): RunOutcomeSummary {
       return { outcome: "failed", worktree: keepIfOpen(prState) };
     case "runner-disconnected":
       return { outcome: "failed", worktree: "operator-decides" };
+    case "reported-partial":
+      return { outcome: "needs-check", worktree: "nothing-to-remove" };
+    case "team-stopped":
+    case "team-failed":
     case "worktree-missing":
       return { outcome: "failed", worktree: "nothing-to-remove" };
     case "reported-success":
@@ -34,4 +38,8 @@ export function summarizeRunOutcome(axes: RunAxes): RunOutcomeSummary {
 
 function keepIfOpen(prState: PrState): WorktreeDisposition {
   return prState === "open" || prState === "unknown" ? "keep-until-pr-settles" : "remove-now";
+}
+
+export function outcomeNeedsOperator(outcome: SummaryOutcome): boolean {
+  return outcome === "failed" || outcome === "needs-check";
 }

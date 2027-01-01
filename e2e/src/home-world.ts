@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   toAgentId,
+  DEFAULT_SWARM_LIMITS,
   toAgentRef,
   toCodeHostKind,
   toLabelId,
@@ -20,7 +21,7 @@ import {
   toTrackerStateId,
   toWorktreeRef,
 } from "@ganger/core";
-import type { RunId, TicketKey } from "@ganger/core";
+import type { RunId, SwarmLimits, TicketKey } from "@ganger/core";
 import {
   SecretBox,
   assignRun,
@@ -40,6 +41,7 @@ import {
   toCodeHostConnectionId,
   toWorkspaceId,
   updateRunRecords,
+  setQueuedRunRunner,
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import { chromium } from "playwright-core";
@@ -313,17 +315,27 @@ function prCommit(oid: string, headline: string, minutesAgo: number) {
   };
 }
 
-export function startRun(key: TicketKey, project = trackerProject, startedMinutesAgo = 0): RunId {
+export function startSwarmRun(key: TicketKey): RunId {
+  return startRun(key, trackerProject, 0, DEFAULT_SWARM_LIMITS);
+}
+
+export function startRun(
+  key: TicketKey,
+  project = trackerProject,
+  startedMinutesAgo = 0,
+  swarmLimits?: SwarmLimits,
+): RunId {
   const startedAt = new Date(Date.now() - startedMinutesAgo * 60_000);
   const assigned = assignRun(db, {
     ticket: { connection, key },
     trackerProject: project,
     runnerProject,
     agent,
-    runnerId,
+    ...(swarmLimits === undefined ? { runnerId } : { swarmLimits }),
     now: new Date(startedAt.getTime() - 3 * 60_000),
   });
   if (!assigned.ok) throw new Error(`assign ${key} failed: ${assigned.reason}`);
+  if (swarmLimits !== undefined) setQueuedRunRunner(db, assigned.run.id, runnerId);
   const worktree = `wt-${key}`;
   ok(
     changeRunState(

@@ -436,6 +436,7 @@ function end(
 function lastLogOf(ending: Ending): string[] {
   switch (ending.agentResult) {
     case "reported-success":
+    case "reported-partial":
       return ["$ pnpm test", "✓ 42 tests passed", "$ git push", "done"];
     case "reported-failure":
       return [
@@ -451,6 +452,8 @@ function lastLogOf(ending: Ending): string[] {
     case "could-not-start":
     case "runner-disconnected":
     case "worktree-missing":
+    case "team-stopped":
+    case "team-failed":
       return ["$ pnpm test", "Running 42 tests…"];
   }
 }

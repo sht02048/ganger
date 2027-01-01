@@ -26,6 +26,7 @@ export const messages = {
   },
   summary: {
     succeeded: "Succeeded",
+    "needs-check": "확인 필요",
     failed: "Failed",
     canceled: "취소",
   } satisfies Record<SummaryOutcome, string>,
@@ -39,6 +40,9 @@ export const messages = {
     "worktree-missing": "워크트리 없음",
     canceled: "운영자가 취소함",
     "could-not-start": "시작할 수 없음",
+    "reported-partial": "일부만 끝냄",
+    "team-stopped": "운영자가 멈춤",
+    "team-failed": "팀이 실패함",
   } satisfies Record<AgentResult, string>,
   prState: {
     none: "없음",

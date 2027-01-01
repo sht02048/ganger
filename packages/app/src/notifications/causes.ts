@@ -1,5 +1,5 @@
 import { usageLimitsAt } from "@ganger/core";
-import type { RunId } from "@ganger/core";
+import type { AgentResult, RunId } from "@ganger/core";
 import { getRunWithRecords, listOpenLateSignals, listRunners, toWorkspaceId } from "@ganger/db";
 import type {
   Database,
@@ -15,6 +15,7 @@ import { localTimeZone } from "../time-zone.js";
 import {
   disconnectedContent,
   failedContent,
+  finishedContent,
   humanCheckContent,
   lateSignalContent,
   permissionContent,
@@ -80,6 +81,7 @@ function runCause(
       return null;
     }
     case "disconnected":
+      if (run.kind === "swarm") return null;
       return {
         ...base,
         kind: "disconnected",
@@ -94,8 +96,16 @@ function runCause(
           cause: `failed:${run.id}`,
           content: failedContent(
             run,
-            run.agentResult === "reported-failure" ? context.reportOf(run.id) : null,
+            reportsFailure(run.agentResult) ? context.reportOf(run.id) : null,
           ),
+        };
+      }
+      if (run.kind === "swarm" && run.summary !== "canceled") {
+        return {
+          ...base,
+          kind: "finished",
+          cause: `finished:${run.id}`,
+          content: finishedContent(run, context.reportOf(run.id)),
         };
       }
       return null;
@@ -104,6 +114,16 @@ function runCause(
     case "paused":
       return null;
   }
+}
+
+export function reportsFailure(agentResult: AgentResult): boolean {
+  return agentResult === "reported-failure" || agentResult === "team-failed";
+}
+
+function finishedTeams(page: HomePage): HomeRun[] {
+  return page.endedRecently.filter(
+    (run) => run.kind === "swarm" && run.state === "ended" && run.summary === "succeeded",
+  );
 }
 
 function runnerCauses(
@@ -180,7 +200,7 @@ export function notificationCauses(
   lateSignals: ReadonlyArray<LateSignal> = [],
 ): NotificationCauseWithContent[] {
   return [
-    ...page.attention.flatMap(({ run }) => {
+    ...[...page.attention.map(({ run }) => run), ...finishedTeams(page)].flatMap((run) => {
       const cause = runCause(run, context);
       return cause === null ? [] : [cause];
     }),

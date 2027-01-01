@@ -1,6 +1,11 @@
 import { Dialog, DialogClose, Text } from "@ganger/ui";
+import type { RunKind, RunState } from "@ganger/core";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
+
+export function stopsTeam(kind: RunKind | undefined, state: RunState): boolean {
+  return kind === "swarm" && state !== "queued";
+}
 
 export function ConfirmDanger({
   messages,
@@ -9,7 +14,7 @@ export function ConfirmDanger({
   onConfirm,
   focusAfter,
 }: {
-  messages: "run.cancel" | "run.removeWorktree";
+  messages: "run.cancel" | "run.stop" | "run.removeWorktree";
   body?: string;
   pending?: boolean;
   onConfirm: () => Promise<void>;

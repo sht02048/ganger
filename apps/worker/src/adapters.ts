@@ -286,6 +286,10 @@ class PausableCodeHost implements CodeHost {
     return this.inner.repoOf(project);
   }
 
+  pullRequestOfUrl(url: string): ReturnType<CodeHost["pullRequestOfUrl"]> {
+    return this.inner.pullRequestOfUrl(url);
+  }
+
   findPullRequestsByBranch(
     ...args: Parameters<CodeHost["findPullRequestsByBranch"]>
   ): ReturnType<CodeHost["findPullRequestsByBranch"]> {

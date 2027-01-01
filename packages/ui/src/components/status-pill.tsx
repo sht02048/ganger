@@ -4,7 +4,7 @@ import { colors, fontSize, fontWeight, motion, radius, size, space } from "../to
 import { motionTokenMs, motionTokenEasing } from "./motion-token";
 
 export type RunStateStatus = "queued" | "running" | "waiting-for-input" | "paused" | "disconnected";
-export type SummaryStatus = "succeeded" | "failed" | "canceled";
+export type SummaryStatus = "succeeded" | "needs-check" | "failed" | "canceled";
 export type RunnerStatus = "online" | "offline";
 export type ConnectionStatus = "connected" | "connection-problem";
 export type AttentionStatus =
@@ -31,6 +31,7 @@ export const PILL_STATUSES = [
   "paused",
   "disconnected",
   "succeeded",
+  "needs-check",
   "failed",
   "canceled",
   "online",
@@ -50,6 +51,7 @@ export function statusTone(status: PillStatus): StatusTone {
     case "waiting-for-input":
       return "answer";
     case "human-check":
+    case "needs-check":
       return "check";
     case "failed":
     case "disconnected":

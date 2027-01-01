@@ -244,7 +244,7 @@ describe("서버 렌더", () => {
   it("StatusPill 은 상태 값마다 ADR 0010 5번의 색을 고른다", () => {
     const expected: Record<StatusTone, PillStatus[]> = {
       answer: ["waiting-for-input", "question", "permission"],
-      check: ["human-check"],
+      check: ["needs-check", "human-check"],
       problem: ["disconnected", "failed", "offline", "connection-problem", "runner-issue"],
       progress: ["running", "online", "connected"],
       merged: ["succeeded"],

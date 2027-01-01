@@ -58,7 +58,7 @@ import { RUN_ANSWER_HASH } from "../navigation/back-target";
 import type { BackOrigin } from "../navigation/back-target";
 import { isPlainLinkClick } from "../navigation/in-app-links";
 import { answerRejection } from "../home/rejection";
-import { ActionFailed, ConfirmDanger } from "./confirm-danger";
+import { ActionFailed, ConfirmDanger, stopsTeam } from "./confirm-danger";
 import type { AnswerRejectReason } from "../home/rejection";
 import { HumanCheckAnswer, HumanCheckRequest } from "../question/human-check-answer";
 import { QuestionAnswer } from "../question/question-answer";
@@ -176,7 +176,7 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
     !nextStepInput.superseded;
   const retry = props.retry ?? RETRY_LOADING;
   const cancelable = canCancel(run) && !run.cancelPending;
-  const control = availableRunControl(run.status.state, run.cancelPending, run.control);
+  const control = availableRunControl(run.kind, run.status.state, run.cancelPending, run.control);
   const resumeInBand = nextStep === "paused" && control === "resume";
   const headControl = resumeInBand ? null : control;
   const inputRef = useRef<HTMLDivElement>(null);
@@ -289,8 +289,16 @@ function Main(props: RunDetailScreenProps & { run: RunDetail }) {
             <span {...stylex.props(styles.headLinks)}>
               {cancelable ? (
                 <ConfirmDanger
-                  messages="run.cancel"
-                  {...(disconnected ? { body: t("cancel.bodyDisconnected") } : {})}
+                  messages={stopsTeam(run.kind, run.status.state) ? "run.stop" : "run.cancel"}
+                  {...(disconnected
+                    ? {
+                        body: t(
+                          run.kind === "swarm"
+                            ? "stop.bodyDisconnected"
+                            : "cancel.bodyDisconnected",
+                        ),
+                      }
+                    : {})}
                   onConfirm={props.onCancel}
                   focusAfter={focusRunTitle}
                 />
@@ -728,6 +736,7 @@ function isProblemStep(step: Exclude<RunNextStep, "none">): boolean {
     case "human-check":
     case "waiting-input":
     case "paused":
+    case "needs-check":
       return false;
   }
 }

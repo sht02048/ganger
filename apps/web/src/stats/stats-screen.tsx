@@ -192,6 +192,10 @@ function Legend({ placement }: { placement: "head" | "body" }) {
         <Text variant="meta">{t("succeeded")}</Text>
       </span>
       <span {...stylex.props(styles.legendItem)}>
+        <OutcomeSwatch tone="needs-check" />
+        <Text variant="meta">{t("needs-check")}</Text>
+      </span>
+      <span {...stylex.props(styles.legendItem)}>
         <OutcomeSwatch tone="failed" />
         <Text variant="meta">{t("failed")}</Text>
       </span>

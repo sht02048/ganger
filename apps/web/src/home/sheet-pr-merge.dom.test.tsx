@@ -115,6 +115,10 @@ async function settle(work: () => void = () => {}): Promise<void> {
 }
 
 async function render(pullRequest: HomePullRequest, onMerge: MergeHandler = unusedMerge) {
+  await renderRun(run(pullRequest), onMerge);
+}
+
+async function renderRun(shown: HomeRun, onMerge: MergeHandler = unusedMerge) {
   await settle(() =>
     root.render(
       <IntlProvider
@@ -122,7 +126,7 @@ async function render(pullRequest: HomePullRequest, onMerge: MergeHandler = unus
         messages={{ ...appMessages, ...homeMessages }}
         timeZone={DEFAULT_TIME_ZONE}
       >
-        <PrTabContent run={run(pullRequest)} onMerge={onMerge} onLoadCommits={unusedCommits} />
+        <PrTabContent run={shown} onMerge={onMerge} onLoadCommits={unusedCommits} />
       </IntlProvider>,
     ),
   );
@@ -299,5 +303,63 @@ describe("「PR」 탭 머지 버튼 (0201, MIN-231)", () => {
     expect(container.querySelector("[data-merge-button]")).toBeNull();
     await render(pr(ready, { state: "merged" }));
     expect(container.querySelector("[data-merge-button]")).toBeNull();
+  });
+});
+
+describe("스웜 런의 PR 탭(MIN-262)", () => {
+  const first = pr(ready);
+  const second = pr(ready, {
+    displayId: "#43",
+    url: "https://code.example.com/acme/web/pull/43",
+    title: "Add logout",
+  });
+  const swarmRun: HomeRun = {
+    ...run(first),
+    kind: "swarm",
+    teamPullRequests: [first, second].map((pullRequest) => ({
+      url: pullRequest.url,
+      displayId: pullRequest.displayId,
+      readError: null,
+      pullRequest,
+    })),
+  };
+  const blocks = () => [...container.querySelectorAll("[data-team-pr]")];
+
+  it("PR이 둘이면 블록 둘을 위에서 아래로 그리고 저마다 상태와 머지 버튼이 있다", async () => {
+    await renderRun(swarmRun);
+    expect(blocks().map((block) => block.textContent)).toEqual([
+      expect.stringContaining("Add login"),
+      expect.stringContaining("Add logout"),
+    ]);
+    for (const block of blocks()) {
+      expect(block.textContent).toContain(p.status.ready);
+      expect(block.querySelectorAll("[data-merge-button]")).toHaveLength(1);
+    }
+  });
+
+  it("머지 버튼은 누른 블록의 PR 주소를 보낸다", async () => {
+    const onMerge = vi.fn<MergeHandler>(() => Promise.resolve({ ok: true, replayed: false }));
+    await renderRun(swarmRun, onMerge);
+    const button = blocks()[1]?.querySelector<HTMLButtonElement>('button[data-variant="merge"]');
+    await settle(() => button?.click());
+    expect(onMerge).toHaveBeenCalledExactlyOnceWith("run-1", "merge", "head-sha", second.url);
+  });
+
+  it("읽지 못한 PR은 링크와 못 읽었다는 글만 보여 준다", async () => {
+    const url = "https://code.example.com/acme/web/pull/44";
+    await renderRun({
+      ...swarmRun,
+      teamPullRequests: [{ url, displayId: "#44", readError: "no-access", pullRequest: null }],
+    });
+    expect(blocks()).toHaveLength(1);
+    expect(blocks()[0]?.querySelector("a")?.getAttribute("href")).toBe(url);
+    expect(blocks()[0]?.textContent).toContain(p.unread);
+    expect(container.querySelector("[data-merge-button]")).toBeNull();
+  });
+
+  it("에이전트 런은 지금처럼 블록 없이 PR 하나를 그린다", async () => {
+    await render(first);
+    expect(blocks()).toHaveLength(0);
+    expect(container.querySelectorAll("[data-merge-button]")).toHaveLength(1);
   });
 });

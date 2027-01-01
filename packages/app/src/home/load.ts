@@ -24,8 +24,17 @@ import {
   listTakenOverRunIds,
   listWorkspaces,
   toWorkspaceId,
+  listRunPullRequests,
+  pullRequestsOfRuns,
 } from "@ganger/db";
-import type { Database, LastAnswer, RunRecords, StoredRun, StoredRunner } from "@ganger/db";
+import type {
+  Database,
+  LastAnswer,
+  RunPullRequestRead,
+  RunRecords,
+  StoredRun,
+  StoredRunner,
+} from "@ganger/db";
 import { z } from "zod";
 import {
   isStillReread,
@@ -42,6 +51,7 @@ import { runControlOf, withoutPauses } from "../run-control.js";
 import { describeQueuedReason, loadQueueReasons } from "../runs/queue-reasons.js";
 import { isWebUrl } from "../format/url.js";
 import { latestPrStateOf, todoClearedOf } from "../todo-cleared.js";
+import type { LatestPrState } from "../todo-cleared.js";
 import { runnerLoadView } from "../runners/load-view.js";
 import { runnerLoadHigh } from "../runners/model.js";
 import { resolveWorkspace, runnerIssueCause } from "../shell/model.js";
@@ -50,6 +60,7 @@ import { ticketId } from "../tickets/load.js";
 import type { QueuedReason } from "../runs/model.js";
 import type { QueuedReasonCode } from "../runs/queue-reasons.js";
 import type {
+  HomeTeamPullRequest,
   DashboardRunner,
   DoneRun,
   HomeLastAnswer,
@@ -68,11 +79,9 @@ import {
 } from "./model.js";
 
 function homePrStateOf(
-  run: StoredRun,
-  records: RunRecords,
+  { state, at }: LatestPrState,
   now: Date,
 ): Pick<HomePullRequest, "state" | "settledAt" | "settledAgoMs"> {
-  const { state, at } = latestPrStateOf(run, records);
   if (state === "open") return { state, settledAt: null, settledAgoMs: null };
   return {
     state,
@@ -89,10 +98,45 @@ function prSummaryOf(
   return { title, baseBranch, commitSummary: commitSummaryOf(commits) };
 }
 
-export const runPrCommitsInput = z.object({ runId: z.string().min(1).max(200).transform(toRunId) });
+export const runPrCommitsInput = z.object({
+  runId: z.string().min(1).max(200).transform(toRunId),
+  pullRequestUrl: z.string().min(1).max(2000).nullable().default(null),
+});
 
-export function loadRunPrCommits(db: Database, runId: RunId, now: Date): PrCommitView[] | null {
+function teamPullRequestScope(
+  run: StoredRun,
+  records: RunRecords,
+  read: RunPullRequestRead,
+): { run: StoredRun; records: RunRecords } {
+  return {
+    run: run.state === "ended" && run.startedAt !== null ? { ...run, prState: read.state } : run,
+    records: { ...records, pullRequest: read.record, laterPrState: null },
+  };
+}
+
+function teamPrStateOf(read: RunPullRequestRead): LatestPrState {
+  if (read.state !== "merged") return { state: read.state, at: null };
+  return { state: "merged", at: read.record.mergedAt ?? null };
+}
+
+function displayIdOfUrl(url: string): string {
+  const number = /\/(\d+)\/?$/u.exec(url)?.[1];
+  return number === undefined ? url : `#${number}`;
+}
+
+export function loadRunPrCommits(
+  db: Database,
+  runId: RunId,
+  now: Date,
+  pullRequestUrl: string | null = null,
+): PrCommitView[] | null {
   const found = getRunWithRecords(db, runId);
+  if (found !== null && pullRequestUrl !== null) {
+    const pr = listRunPullRequests(db, runId).find(({ url }) => url === pullRequestUrl);
+    return pr?.read == null
+      ? null
+      : prDetailsOf(teamPullRequestScope(found.run, found.records, pr.read).records, now).commits;
+  }
   if (found === null || found.records.pullRequest === null) return null;
   return prDetailsOf(found.records, now).commits;
 }
@@ -287,6 +331,40 @@ function homeRunViewer(
     return repoNameOfRunnerProject(run.runnerProject, project?.displayName ?? null);
   };
 
+  const teamPullRequests = pullRequestsOfRuns(
+    db,
+    runs.flatMap((run) => (run.swarm === null ? [] : [run.id])),
+  );
+
+  const pullRequestView = (
+    run: StoredRun,
+    records: RunRecords,
+    latest: LatestPrState,
+    branch: string | null,
+  ): HomePullRequest | null => {
+    const pr = records.pullRequest;
+    if (pr === null || !isWebUrl(pr.url)) return null;
+    const handedOver = takenOver.has(run.id);
+    return {
+      displayId: pr.displayId,
+      url: pr.url,
+      signals: handedOver ? null : prSignalsViewOf(run, records),
+      ci: handedOver || !isStillReread(run, records) ? "unknown" : toCiView(pr.ci),
+      ...homePrStateOf(latest, now),
+      branch,
+      ...prSummaryOf(records, now),
+      ...(includeChecks
+        ? {
+            checks: prChecksViewOf(run, records, {
+              takenOver: handedOver,
+              settled: latest.state !== "open",
+            }),
+          }
+        : {}),
+      merge: handedOver ? null : mergeViewOf(run, records),
+    };
+  };
+
   return (run: StoredRun, records: RunRecords): HomeRun => {
     const runner = run.runnerId === null ? undefined : runners.get(run.runnerId);
     const durations = runDurations({
@@ -295,9 +373,9 @@ function homeRunViewer(
       endedAt: run.state === "ended" ? run.endedAt : null,
       now,
     });
-    const pr = records.pullRequest;
     const base = {
       id: run.id,
+      kind: run.swarm === null ? ("agent" as const) : ("swarm" as const),
       ticketId: ticketId(run.ticket.connection, run.ticket.key),
       ticketKey: run.ticket.key,
       ticketTitle: run.ticketTitle,
@@ -311,28 +389,34 @@ function homeRunViewer(
       repo: repoName(run, runner),
       waitMs: durations.waitMs ?? 0,
       executionMs: withoutPauses(durations.executionMs, records, now),
-      pullRequest:
-        pr === null || !isWebUrl(pr.url)
-          ? null
-          : {
-              displayId: pr.displayId,
-              url: pr.url,
-              signals: takenOver.has(run.id) ? null : prSignalsViewOf(run, records),
-              ci:
-                takenOver.has(run.id) || !isStillReread(run, records) ? "unknown" : toCiView(pr.ci),
-              ...homePrStateOf(run, records, now),
-              branch: run.state === "queued" ? null : run.branch,
-              ...prSummaryOf(records, now),
-              ...(includeChecks
-                ? {
-                    checks: prChecksViewOf(run, records, {
-                      takenOver: takenOver.has(run.id),
-                      settled: latestPrStateOf(run, records).state !== "open",
-                    }),
-                  }
-                : {}),
-              merge: takenOver.has(run.id) ? null : mergeViewOf(run, records),
-            },
+      pullRequest: pullRequestView(
+        run,
+        records,
+        latestPrStateOf(run, records),
+        run.state === "queued" ? null : run.branch,
+      ),
+      teamPullRequests: (teamPullRequests.get(run.id) ?? []).map((pr): HomeTeamPullRequest => {
+        if (pr.read === null) {
+          return {
+            url: pr.url,
+            displayId: displayIdOfUrl(pr.url),
+            readError: pr.readError,
+            pullRequest: null,
+          };
+        }
+        const scope = teamPullRequestScope(run, records, pr.read);
+        return {
+          url: pr.url,
+          displayId: pr.read.record.displayId,
+          readError: pr.readError,
+          pullRequest: pullRequestView(
+            scope.run,
+            scope.records,
+            teamPrStateOf(pr.read),
+            pr.read.headBranch,
+          ),
+        };
+      }),
       cancelling: cancelling.has(run.id),
       lastAnswer: lastAnswerView(lastAnswers.get(run.id)),
       hadInput: askedRunIds.has(run.id) || permissionRunIds.has(run.id),

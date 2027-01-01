@@ -100,12 +100,17 @@ export function useDashboardActions(): DashboardActions {
     onSuccess: (_outcome, input) => afterWrite(toRunId(input.runId)),
   });
   const merge = useMutation({
-    mutationFn: (input: { runId: RunId; method: MergeMethod; expectedHead: string }) =>
+    mutationFn: (input: {
+      runId: RunId;
+      method: MergeMethod;
+      expectedHead: string;
+      pullRequestUrl: string | null;
+    }) =>
       withRunActionRequestId(
         queryClient,
         input.runId,
         "merge-pr",
-        `${input.method}:${input.expectedHead}`,
+        `${input.method}:${input.expectedHead}:${input.pullRequestUrl ?? ""}`,
         (requestId) => mergePullRequest({ data: { ...input, requestId } }),
       ),
     onSettled: (_result, _error, input) => afterWrite(toRunId(input.runId)),
@@ -136,8 +141,10 @@ export function useDashboardActions(): DashboardActions {
       await deny.mutateAsync(input);
     },
     onControl: (input) => control.mutateAsync(input),
-    onMerge: (runId, method, expectedHead) => merge.mutateAsync({ runId, method, expectedHead }),
-    onLoadCommits: (runId) => getRunPrCommits({ data: { runId } }),
+    onMerge: (runId, method, expectedHead, pullRequestUrl) =>
+      merge.mutateAsync({ runId, method, expectedHead, pullRequestUrl: pullRequestUrl ?? null }),
+    onLoadCommits: (runId, pullRequestUrl) =>
+      getRunPrCommits({ data: { runId, pullRequestUrl: pullRequestUrl ?? null } }),
     onLoadInputHistory: (runId) => getRunInputHistory({ data: { runId } }),
     onLoadTimeline: (runId) => getRunPanelTimeline({ data: { runId } }),
     onClearTodo: async (runId) => {

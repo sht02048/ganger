@@ -39,6 +39,8 @@ import type {
   RunnerKind,
   RunnerProjectId,
   TeamName,
+  TeamReport,
+  TeamStatusSummary,
   TicketKey,
   TrackerConnectionId,
   TrackerKind,
@@ -64,6 +66,8 @@ const jsonConfig = () => text("config").notNull().default("{}");
 
 const inList = (values: ReadonlyArray<string>) =>
   sql.raw(`(${values.map((v) => `'${v.replaceAll("'", "''")}'`).join(", ")})`);
+
+export const READ_PR_STATES = ["open", "merged", "closed"] as const;
 
 export const LATER_PR_STATES = ["merged", "closed"] as const;
 
@@ -362,6 +366,10 @@ export const runs = sqliteTable(
     pauseSource: text("pause_source", { enum: PAUSE_SOURCES }),
     lastLog: text("last_log", { mode: "json" }).$type<string[]>(),
     todoSettledAt: timeMs("todo_settled_at"),
+    teamStatus: text("team_status", { mode: "json" }).$type<TeamStatusSummary>(),
+    teamReport: text("team_report", { mode: "json" }).$type<TeamReport>(),
+    teamReadAt: timeMs("team_read_at"),
+    teamStopSentAt: timeMs("team_stop_sent_at"),
   },
   (t) => [
     check("runs_state", sql`${t.state} IN ${inList(RUN_STATES)}`),
@@ -429,6 +437,38 @@ export const runs = sqliteTable(
     index("runs_state").on(t.state, t.assignedAt),
     index("runs_workspace").on(t.workspaceId, t.assignedAt),
     index("runs_continued_from").on(t.continuedFromRunId),
+  ],
+);
+
+export const runPullRequests = sqliteTable(
+  "run_pull_requests",
+  {
+    runId: text("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" })
+      .$type<RunId>(),
+    url: text("url").notNull(),
+    position: integer("position").notNull(),
+    pullRequestId: text("pull_request_id").$type<PullRequestId>(),
+    displayId: text("display_id"),
+    ciState: text("ci_state"),
+    signals: text("signals", { mode: "json" }).$type<PullRequestSignals>(),
+    signalsReadAt: timeMs("signals_read_at"),
+    checkedAt: timeMs("checked_at"),
+    openedAt: timeMs("opened_at"),
+    mergedAt: timeMs("merged_at"),
+    headBranch: text("head_branch"),
+    state: text("state", { enum: READ_PR_STATES }),
+    readError: text("read_error", { enum: PR_READ_ERRORS }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.runId, t.url] }),
+    check("run_pull_requests_state", sql`${t.state} IN ${inList(READ_PR_STATES)}`),
+    check("run_pull_requests_read_error", sql`${t.readError} IN ${inList(PR_READ_ERRORS)}`),
+    check(
+      "run_pull_requests_read",
+      sql`(${t.state} IS NULL) = (${t.pullRequestId} IS NULL) AND (${t.state} IS NULL) = (${t.checkedAt} IS NULL)`,
+    ),
   ],
 );
 

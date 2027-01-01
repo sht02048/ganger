@@ -50,6 +50,7 @@ export const LOG_EVENTS = {
     "an ended run's agent showed up again after a newer run of the ticket was assigned; recorded once for the newer run",
   "run.state_change_failed": "could not change run state",
   "run.write_failed": "could not write run",
+  "run.team_stop_failed": "could not stop the team",
   "run.watch_failed": "could not watch run",
   "run.runner_missing": "run's runner is not registered",
   "run.start_failed": "could not start run",

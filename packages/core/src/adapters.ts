@@ -537,6 +537,7 @@ export interface CodeHost {
     ticketKey: TicketKey,
     opts: { createdSince: Date },
   ): Promise<ReadonlyArray<PullRequestSnapshot>>;
+  pullRequestOfUrl(url: string): { repo: RepoRef; id: PullRequestId } | null;
   getPullRequest(repo: RepoRef, id: PullRequestId): Promise<PullRequestSnapshot | null>;
   mergePullRequest(
     repo: RepoRef,

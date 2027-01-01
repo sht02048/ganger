@@ -27,6 +27,7 @@ const TERMS: Record<PillStatus, string> = {
   paused: "Paused",
   disconnected: "Disconnected",
   succeeded: "Succeeded",
+  "needs-check": "확인 필요",
   failed: "Failed",
   canceled: "Canceled",
   online: "Online",
@@ -53,6 +54,7 @@ describe("메시지 파일 낱말(ADR 0010 1·3번)", () => {
     });
     expect(domain.summary).toEqual({
       succeeded: TERMS.succeeded,
+      "needs-check": TERMS["needs-check"],
       failed: TERMS.failed,
       canceled: TERMS.canceled,
     });
@@ -66,6 +68,7 @@ describe("메시지 파일 낱말(ADR 0010 1·3번)", () => {
       permission: TERMS.permission,
       "human-check": TERMS["human-check"],
       failed: TERMS.failed,
+      "needs-check": TERMS["needs-check"],
       disconnected: TERMS.disconnected,
       "runner-issue": TERMS["runner-issue"],
     });

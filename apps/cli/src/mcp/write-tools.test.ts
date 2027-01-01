@@ -1111,6 +1111,7 @@ describe("MCP 이어서 맡기기(0190)", () => {
         "cancelPending",
         "control",
         "agentMessage",
+        "kind",
         "timeline",
         "exchangeCount",
         "log",
