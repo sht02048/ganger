@@ -24,6 +24,7 @@ ALTER TABLE `runs` ADD `team_status` text;--> statement-breakpoint
 ALTER TABLE `runs` ADD `team_report` text;--> statement-breakpoint
 ALTER TABLE `runs` ADD `team_read_at` integer;--> statement-breakpoint
 ALTER TABLE `runs` ADD `team_stop_sent_at` integer;--> statement-breakpoint
+ALTER TABLE `runs` ADD `team_stop_tried_at` integer;--> statement-breakpoint
 PRAGMA foreign_keys=OFF;--> statement-breakpoint
 CREATE TABLE `__new_notification_events` (
 	`id` integer PRIMARY KEY AUTOINCREMENT,
@@ -126,6 +127,7 @@ CREATE TABLE `__new_runs` (
 	`team_report` text,
 	`team_read_at` integer,
 	`team_stop_sent_at` integer,
+	`team_stop_tried_at` integer,
 	CONSTRAINT `fk_runs_tracker_connection_id_tracker_connections_id_fk` FOREIGN KEY (`tracker_connection_id`) REFERENCES `tracker_connections`(`id`),
 	CONSTRAINT `fk_runs_workspace_id_workspaces_id_fk` FOREIGN KEY (`workspace_id`) REFERENCES `workspaces`(`id`),
 	CONSTRAINT `fk_runs_runner_id_runners_id_fk` FOREIGN KEY (`runner_id`) REFERENCES `runners`(`id`),

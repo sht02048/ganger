@@ -550,4 +550,11 @@ describe("런 종류(MIN-262)", () => {
     const { kind: _kind, state: _state, ...known } = swarmRun;
     expect(oldSchema.parse(swarmRun)).toEqual(known);
   });
+
+  it("이 앱이 모르는 새 종류가 와도 런을 읽는다", () => {
+    expect(appDashboardRunSchema.parse({ ...swarmRun, kind: "future" })).toMatchObject({
+      state: "running",
+      kind: "unknown",
+    });
+  });
 });

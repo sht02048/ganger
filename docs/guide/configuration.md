@@ -88,7 +88,7 @@ Ganger reads the team's status every 15 seconds and ends the run when the team e
 | Stopped                                        | **Failed**, stopped by the operator                                                  |
 | Failed                                         | **Failed**, with the reason the team gave                                            |
 
-- A team can open several pull requests. The run's **PR** tab shows each one with its own merge button. The ticket moves to your merged state only when all of them are merged, or when the team succeeds without opening any.
+- A team can open several pull requests. The run's **PR** tab shows each one with its own merge button. The ticket moves to your merged state only when all of them are merged, or when the team succeeds without opening any. If the team closes one without merging it, move the ticket yourself.
 - You get a notification when the run ends, not when a single agent leaves or dies.
 - To end a team early, choose **런 멈추기** (stop run). The team commits and pushes its work first, and can't be started again. Swarm team runs can't be paused.
 - Ganger never runs `swarmpost clean`. Clean up old teams on the runner yourself.

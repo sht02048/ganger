@@ -267,6 +267,11 @@ function QuestionTab({ run }: { run: HomeRun }) {
 function PrTab({ run }: { run: HomeRun }) {
   const t = useTranslations("home.sheet");
   const pr = run.pullRequest;
+  const count = (run.teamPullRequests ?? []).length;
+  if (pr === null && count > 0)
+    return (
+      <Tab value="pr" icon={{ glyph: <PullRequestIcon />, label: t("tabs.prCount", { count }) }} />
+    );
   if (pr === null)
     return (
       <Tab value="pr" icon={{ glyph: <PullRequestIcon />, label: t("tabs.prNone"), dim: true }} />
@@ -275,10 +280,7 @@ function PrTab({ run }: { run: HomeRun }) {
     pullRequest === null ? [] : [pullRequest],
   );
   const dot = prTabDot(all.find(prHasProblem) ?? pr);
-  const label =
-    (run.teamPullRequests ?? []).length > 1
-      ? t("tabs.prCount", { count: (run.teamPullRequests ?? []).length })
-      : t("tabs.prWithId", { pr: pr.displayId });
+  const label = count > 1 ? t("tabs.prCount", { count }) : t("tabs.prWithId", { pr: pr.displayId });
   return (
     <Tab
       value="pr"

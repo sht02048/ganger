@@ -1,13 +1,14 @@
 import { withLogContext } from "@ganger/log";
 import {
   TEAM_READ_INTERVAL_MS,
+  TEAM_STOP_CONFIRM_MS,
   decideConnection,
   decideTeamProgress,
   decideTimeout,
   isTeamTicketDone,
   teamStatusSummary,
 } from "@ganger/core";
-import type { AgentResult, SwarmRun, TeamRunner, TeamStatus } from "@ganger/core";
+import type { AgentResult, SwarmRun, TeamRunner, TeamStatus, RunId } from "@ganger/core";
 import {
   DEFAULT_MAX_RUN_MS,
   changeRunState,
@@ -20,9 +21,10 @@ import {
   markCancelRequestProcessed,
   recordTeamStatus,
   recordTeamStopSent,
+  recordTeamStopTried,
   updateRunRecords,
 } from "@ganger/db";
-import type { RunRecords, StoredRunner } from "@ganger/db";
+import type { Database, RunRecords, StoredRunner } from "@ganger/db";
 import {
   isUnreachable,
   reportFailure,
@@ -30,11 +32,10 @@ import {
   runnerErrorDetail,
   tryWrite,
 } from "./context.js";
-import type { ActiveRun, TeamStopJob, TickContext } from "./context.js";
+import type { ActiveRun, TickContext } from "./context.js";
 import { addTeamPullRequests, readTeamPullRequests } from "./team-pull-requests.js";
 
 type TeamRun = ActiveRun & { swarm: SwarmRun };
-type StopProgress = "not-requested" | "sending" | "settled";
 
 export async function watchTeamRuns(context: TickContext): Promise<void> {
   const { db, logger } = context;
@@ -77,7 +78,7 @@ async function watchTeamRun(
   const teamRunner = context.adapters.teamRunnerOf(storedRunner, run.agent);
   if (cancelRequested) sendTeamStop(context, run, records, teamRunner);
   if (!teamReadDue(context, run)) return;
-  const stop = cancelRequested ? settleTeamStop(context, run, records) : "not-requested";
+  const stopSettled = cancelRequested && takeStopSettled(context, run, records);
 
   let status: TeamStatus;
   try {
@@ -89,7 +90,7 @@ async function watchTeamRun(
     }
     forgetUnreachable(context, run, records);
     const kind = runnerErrorDetail(error)?.kind;
-    if (stop === "settled" && (kind === "runner-error" || kind === "not-installed")) {
+    if (stopSettled && (kind === "runner-error" || kind === "not-installed")) {
       await endTeamRun(context, run, { agentResult: "team-stopped", reportBody: null });
     }
     throw error;
@@ -115,7 +116,7 @@ async function watchTeamRun(
     });
     return;
   }
-  if (progress.state === "disconnected" && stop === "settled") {
+  if (progress.state === "disconnected" && stopSettled) {
     await endTeamRun(context, run, { agentResult: "team-stopped", reportBody: null });
     return;
   }
@@ -143,38 +144,59 @@ function sendTeamStop(
   records: RunRecords,
   teamRunner: TeamRunner,
 ): void {
-  if ((records.team?.stopSentAt ?? null) !== null || context.teamStops.has(run.id)) return;
-  const job: TeamStopJob = { outcome: null };
-  context.teamStops.set(run.id, job);
+  const { db, teamStops } = context;
+  const now = context.now();
+  const triedAt = records.team?.stopTriedAt ?? null;
+  if ((records.team?.stopSentAt ?? null) !== null || teamStops.has(run.id)) return;
+  if (triedAt !== null && now.getTime() - triedAt.getTime() < TEAM_STOP_CONFIRM_MS) return;
+  const tried = tryWrite(context, run.id, () => {
+    recordTeamStopTried(db, run.id, now);
+    return true;
+  });
+  if (tried !== true) return;
+  teamStops.set(run.id, "sending");
   void teamRunner.stopTeam(run.swarm.teamName).then(
     () => {
-      job.outcome = { kind: "sent" };
+      tryWrite(context, run.id, () => recordTeamStopSent(db, run.id, context.now()));
+      teamStops.delete(run.id);
     },
     (error: unknown) => {
-      job.outcome = { kind: "failed", error };
+      context.logger.warn("run.team_stop_failed", { runId: run.id, error });
+      if (!teamStops.has(run.id)) return;
+      if (mayHaveStopped(error)) {
+        teamStops.delete(run.id);
+        return;
+      }
+      tryWrite(context, run.id, () => recordTeamStopTried(db, run.id, null));
+      const refused = runnerErrorDetail(error)?.kind === "runner-error";
+      teamStops.set(run.id, refused ? "refused" : "not-sent");
     },
   );
 }
 
-function settleTeamStop(
-  context: TickContext,
-  run: TeamRun,
-  records: RunRecords,
-): Exclude<StopProgress, "not-requested"> {
-  if ((records.team?.stopSentAt ?? null) !== null) return "settled";
-  const outcome = context.teamStops.get(run.id)?.outcome ?? null;
-  if (outcome === null) return "sending";
-  if (outcome.kind === "sent") {
-    const recorded = tryWrite(context, run.id, () => {
-      recordTeamStopSent(context.db, run.id, context.now());
+function mayHaveStopped(error: unknown): boolean {
+  const detail = runnerErrorDetail(error);
+  switch (detail?.kind) {
+    case "runner-error":
+    case "not-installed":
+    case "not-ready":
+    case "mailbox-missing":
+      return false;
+    case "unreachable":
+      return detail.mayHaveRun === true;
+    case "malformed-output":
+    case "start-outcome-unknown":
+    case undefined:
       return true;
-    });
-    if (recorded === true) context.teamStops.delete(run.id);
-    return "settled";
   }
-  context.logger.warn("run.team_stop_failed", { runId: run.id, error: outcome.error });
+}
+
+function takeStopSettled(context: TickContext, run: TeamRun, records: RunRecords): boolean {
+  if ((records.team?.stopSentAt ?? null) !== null) return true;
+  const progress = context.teamStops.get(run.id);
+  if (progress === undefined || progress === "sending") return false;
   context.teamStops.delete(run.id);
-  return runnerErrorDetail(outcome.error)?.kind === "runner-error" ? "settled" : "sending";
+  return progress === "refused";
 }
 
 function forgetUnreachable(context: TickContext, run: TeamRun, records: RunRecords): void {
@@ -256,4 +278,21 @@ async function endTeamRun(
   context.teamStops.delete(run.id);
   context.prPolledAt.delete(run.id);
   if (isTeamTicketDone({ agentResult, prState: read.prState })) context.unmarkedMerges.add(run.id);
+}
+
+const UNFINISHED_MARK_MS = 24 * 60 * 60_000;
+
+export function unmarkedTeamTickets(db: Database, now: Date): Set<RunId> {
+  const since = now.getTime() - UNFINISHED_MARK_MS;
+  return new Set(
+    listRuns(db, { states: ["ended"] }).flatMap((run) => {
+      if (run.state !== "ended" || run.swarm === null) return [];
+      const records = getRunWithRecords(db, run.id)?.records;
+      if (records === undefined || records.mergedStateSetAt !== null) return [];
+      const prState = records.laterPrState?.state ?? run.prState;
+      const doneAt = records.laterPrState?.at ?? run.endedAt;
+      const done = isTeamTicketDone({ agentResult: run.agentResult, prState });
+      return done && doneAt.getTime() >= since ? [run.id] : [];
+    }),
+  );
 }

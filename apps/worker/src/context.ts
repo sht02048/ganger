@@ -52,7 +52,7 @@ export interface TickContext {
   agentCheckedAt: Map<RunId, number>;
   revivalCheckedAt: Map<RunId, number>;
   teamReadDueAt: Map<RunId, number>;
-  teamStops: Map<RunId, TeamStopJob>;
+  teamStops: Map<RunId, TeamStopProgress>;
   unrecordedComments: Map<RunId, { id: CommentId; at: Date }>;
   ticketsGone: Set<RunId>;
   confirmedMerges: Set<RunId>;
@@ -61,9 +61,7 @@ export interface TickContext {
   blockerRefresh: BlockerRefreshState;
 }
 
-export interface TeamStopJob {
-  outcome: { kind: "sent" } | { kind: "failed"; error: unknown } | null;
-}
+export type TeamStopProgress = "sending" | "refused" | "not-sent";
 
 export interface WorktreeSetupJob {
   outcome: WorktreeSetupResult | { kind: "threw"; error: unknown } | null;
@@ -277,6 +275,11 @@ export function runnerErrorDetail(error: unknown): RunnerErrorDetail | null {
   if (typeof detail !== "object" || detail === null || !("kind" in detail)) return null;
   switch (detail.kind) {
     case "unreachable":
+      return {
+        kind: "unreachable",
+        detail: describe(detail),
+        ...("mayHaveRun" in detail && detail.mayHaveRun === true ? { mayHaveRun: true } : {}),
+      };
     case "not-installed":
     case "not-ready":
     case "mailbox-missing":

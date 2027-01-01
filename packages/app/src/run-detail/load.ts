@@ -261,7 +261,9 @@ export function keptWorktreeOf(
   records: RunRecords,
   disposition: WorktreeDisposition,
 ): KeptWorktree | null {
-  if (run.startedAt === null || records.worktreeRemovedAt !== null) return null;
+  if (run.startedAt === null || run.swarm !== null || records.worktreeRemovedAt !== null) {
+    return null;
+  }
   const reason = keptWorktreeReason(run, records, disposition);
   return reason === null ? null : { reason, removing: records.worktreeRemoveRequestedAt !== null };
 }

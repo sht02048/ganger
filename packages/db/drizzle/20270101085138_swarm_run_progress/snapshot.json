@@ -2711,6 +2711,16 @@
       "entityType": "columns"
     },
     {
+      "table": "runs",
+      "name": "team_stop_tried_at",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "swarm_labels",
       "name": "workspace_id",
       "type": "text",

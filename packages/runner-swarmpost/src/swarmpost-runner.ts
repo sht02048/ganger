@@ -262,10 +262,11 @@ export class SwarmpostTeamRunner implements TeamRunner {
       );
     }
     logRunnerCall(log(), call, performance.now() - startedAt, { kind: "result", result });
-    if (result.timedOut) throw unreachable(`timed out: ${verb}`);
-    if (result.exitCode === null) throw unreachable(`ssh was interrupted: ${verb}`);
+    if (result.timedOut) throw lostMidway(`timed out: ${verb}`);
+    if (result.exitCode === null) throw lostMidway(`ssh was interrupted: ${verb}`);
     if (result.exitCode === SSH_FAILED) {
-      throw unreachable(result.stderr.trim() || "ssh exited with 255");
+      const detail = result.stderr.trim() || "ssh exited with 255";
+      throw NEVER_CONNECTED.test(detail) ? unreachable(detail) : lostMidway(detail);
     }
     return result;
   }
@@ -346,6 +347,13 @@ function runnerError(code: string, message: string): SwarmpostError {
 function unreachable(detail: string): SwarmpostError {
   return new SwarmpostError({ kind: "unreachable", detail });
 }
+
+function lostMidway(detail: string): SwarmpostError {
+  return new SwarmpostError({ kind: "unreachable", detail, mayHaveRun: true });
+}
+
+const NEVER_CONNECTED =
+  /^(ssh: |kex_exchange_identification|Host key verification failed|.*Permission denied \()/m;
 
 const RAW_OUTPUT_LENGTH = 2000;
 

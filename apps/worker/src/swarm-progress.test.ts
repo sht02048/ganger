@@ -1,5 +1,6 @@
 import {
   TEAM_READ_INTERVAL_MS,
+  TEAM_STOP_CONFIRM_MS,
   DISCONNECT_AFTER_MS,
   toDeliveryId,
   toLabelId,
@@ -8,8 +9,14 @@ import {
   toTicketKey,
   toTrackerStateId,
 } from "@ganger/core";
-import type { FakeTeam } from "@ganger/core/testing";
-import type { PullRequestSnapshot, RunnerId, TeamReport, TeamStatus } from "@ganger/core";
+import type { FakeTeam, FakeTeamRunner } from "@ganger/core/testing";
+import type {
+  PullRequestSnapshot,
+  RunnerId,
+  TeamReport,
+  TeamState,
+  TeamStatus,
+} from "@ganger/core";
 import {
   getRunWithRecords,
   listOpenNotificationEvents,
@@ -21,6 +28,7 @@ import {
   saveWorkspaceTrackerProject,
 } from "@ganger/db";
 import { loadHomePage } from "@ganger/app/home/load";
+import { keptWorktreeOf } from "@ganger/app/run-detail/load";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Harness, connection, projectA, trackerProject, workspaceId } from "./test-fixtures.js";
 import type { Worker } from "./worker.js";
@@ -271,6 +279,28 @@ describe("스웜 팀 런의 PR 여러 개", () => {
     expect(stateChanges()).toEqual([done]);
   });
 
+  it("PR 없이 성공한 런에는 남긴 워크트리를 처리하라고 하지 않는다", async () => {
+    setStatus({ state: "finished", supervisor: "none", report: report(["done"]) });
+    await nextRead();
+    const run = theRun();
+    const stored = records();
+    if (run.state !== "ended" || stored === undefined) throw new Error("run did not end");
+    expect(keptWorktreeOf(run, stored, "operator-decides")).toBeNull();
+  });
+
+  it("Done으로 옮기지 못한 채 서버가 다시 켜져도 이어서 옮긴다", async () => {
+    const setState = h.tracker.setState.bind(h.tracker);
+    h.tracker.setState = () => Promise.reject(new Error("tracker down"));
+    setStatus({ state: "finished", supervisor: "none", report: report(["done"]) });
+    await nextRead();
+    expect(theRun().state).toBe("ended");
+    expect(stateChanges()).toEqual([]);
+    h.tracker.setState = setState;
+    worker = h.worker();
+    await nextRead();
+    expect(stateChanges()).toEqual([done]);
+  });
+
   it("PR 없이 확인 필요로 끝나면 Done으로 옮기지 않는다", async () => {
     setStatus({ state: "finished", supervisor: "none", report: report(["partial"]) });
     await nextRead();
@@ -312,6 +342,17 @@ describe("스웜 팀 런의 알림", () => {
 });
 
 describe("스웜 팀 런 멈추기", () => {
+  function keepsWorkingAfterStop(
+    reply: () => Promise<TeamState> = () => Promise.resolve("working"),
+  ): FakeTeamRunner {
+    const fake = h.teamRunner(runner);
+    fake.stopTeam = (name) => {
+      fake.stopCalls.push(name);
+      return reply();
+    };
+    return fake;
+  }
+
   it("멈추기를 한 번만 보내고, 팀이 멈추면 실패(운영자가 멈춤)로 끝낸다", async () => {
     requestRunCancel(h.db, theRun().id, h.now);
     for (let i = 0; i < 4; i += 1) await nextRead();
@@ -320,11 +361,7 @@ describe("스웜 팀 런 멈추기", () => {
   });
 
   it("서버를 다시 켜도 이미 보낸 멈추기를 다시 보내지 않는다", async () => {
-    const fake = h.teamRunner(runner);
-    fake.stopTeam = (name) => {
-      fake.stopCalls.push(name);
-      return Promise.resolve("working");
-    };
+    keepsWorkingAfterStop();
     requestRunCancel(h.db, theRun().id, h.now);
     await nextRead();
     await nextRead();
@@ -334,6 +371,43 @@ describe("스웜 팀 런 멈추기", () => {
     await nextRead();
     expect(h.teamRunner(runner).stopCalls).toHaveLength(1);
     expect(theRun().state).toBe("running");
+  });
+
+  it("멈추기를 보낸 바로 뒤 상태를 읽기 전에 서버가 다시 켜져도 다시 보내지 않는다", async () => {
+    const fake = keepsWorkingAfterStop();
+    requestRunCancel(h.db, theRun().id, h.now);
+    h.advance(1000);
+    await worker.tick();
+    expect(fake.stopCalls).toHaveLength(1);
+    worker = h.worker();
+    for (let i = 0; i < 50; i += 1) await nextRead();
+    expect(fake.stopCalls).toHaveLength(1);
+  });
+
+  it("멈추기를 보내는 사이 서버가 다시 켜지면 10분 동안 상태만 읽고, 그래도 일하면 다시 보낸다", async () => {
+    const fake = keepsWorkingAfterStop(() => new Promise(() => undefined));
+    requestRunCancel(h.db, theRun().id, h.now);
+    await nextRead();
+    worker = h.worker();
+    for (let i = 0; i < 4; i += 1) await nextRead();
+    expect(fake.stopCalls).toHaveLength(1);
+    h.advance(TEAM_STOP_CONFIRM_MS);
+    await worker.tick();
+    expect(fake.stopCalls).toHaveLength(2);
+  });
+
+  it.each([
+    { kind: "malformed-output", raw: "" },
+    { kind: "unreachable", detail: "timed out", mayHaveRun: true },
+  ] as const)("닿았는지 모르는 멈추기($kind)는 바로 다시 보내지 않는다", async (stopError) => {
+    const fake = h.teamRunner(runner);
+    fake.stopError = stopError;
+    requestRunCancel(h.db, theRun().id, h.now);
+    for (let i = 0; i < 8; i += 1) await nextRead();
+    expect(fake.stopCalls).toHaveLength(1);
+    setStatus({ state: "stopped", supervisor: "none" });
+    await nextRead();
+    expect(theRun()).toMatchObject({ state: "ended", agentResult: "team-stopped" });
   });
 
   it("러너에 닿지 않아 보내지 못한 멈추기는 다시 닿을 때 보낸다", async () => {

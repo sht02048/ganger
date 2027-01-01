@@ -82,7 +82,7 @@ import { processWebRequests } from "./requests.js";
 import { checkRunners } from "./runner-check.js";
 import { startTickLoop } from "./tick-loop.js";
 import { watchActiveRuns } from "./watch.js";
-import { watchTeamRuns } from "./watch-teams.js";
+import { unmarkedTeamTickets, watchTeamRuns } from "./watch-teams.js";
 
 export type { WorkerLogger } from "./context.js";
 
@@ -176,7 +176,7 @@ export function createWorker(options: WorkerOptions): Worker {
     unrecordedComments: new Map(),
     ticketsGone: new Set(),
     confirmedMerges: new Set(),
-    unmarkedMerges: new Set(),
+    unmarkedMerges: unmarkedTeamTickets(db, now()),
     autoAssign: createAutoAssignState(),
     blockerRefresh: createBlockerRefreshState(),
   };

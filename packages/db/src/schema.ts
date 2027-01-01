@@ -370,6 +370,7 @@ export const runs = sqliteTable(
     teamReport: text("team_report", { mode: "json" }).$type<TeamReport>(),
     teamReadAt: timeMs("team_read_at"),
     teamStopSentAt: timeMs("team_stop_sent_at"),
+    teamStopTriedAt: timeMs("team_stop_tried_at"),
   },
   (t) => [
     check("runs_state", sql`${t.state} IN ${inList(RUN_STATES)}`),

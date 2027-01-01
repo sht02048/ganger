@@ -1,8 +1,10 @@
 import type { AgentResult, PrState, ReadPrState } from "./run.js";
+import { summarizeRunOutcome } from "./summary.js";
 import type { SwarmLimits } from "./swarm.js";
 import type { TeamAgentState, TeamReport, TeamState, TeamStatus } from "./team-runner.js";
 
 export const TEAM_READ_INTERVAL_MS = 15_000;
+export const TEAM_STOP_CONFIRM_MS = 10 * 60_000;
 
 export interface TeamStatusSummary {
   state: TeamState;
@@ -100,6 +102,8 @@ export function teamPrState(states: ReadonlyArray<ReadPrState>): ReadPrState {
 
 export function isTeamTicketDone(run: { agentResult: AgentResult; prState: PrState }): boolean {
   return (
-    run.prState === "merged" || (run.prState === "none" && run.agentResult === "reported-success")
+    run.prState === "merged" ||
+    (run.prState === "none" &&
+      summarizeRunOutcome({ ...run, runnerUnreached: false }).outcome === "succeeded")
   );
 }

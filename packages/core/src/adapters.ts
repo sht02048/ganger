@@ -193,7 +193,7 @@ export interface Tracker {
 }
 
 export type RunnerErrorDetail =
-  | { kind: "unreachable"; detail: string }
+  | { kind: "unreachable"; detail: string; mayHaveRun?: true }
   | { kind: "not-installed"; detail: string }
   | { kind: "not-ready"; detail: string }
   | { kind: "mailbox-missing"; detail: string }

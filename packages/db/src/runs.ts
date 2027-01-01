@@ -142,6 +142,7 @@ export interface RunTeamRecords {
   report: TeamReport | null;
   readAt: Date | null;
   stopSentAt: Date | null;
+  stopTriedAt: Date | null;
 }
 
 export const LAST_LOG_LINES = 200;
@@ -305,6 +306,7 @@ function toRunRecords(row: RunRow): RunRecords {
             report: row.teamReport,
             readAt: row.teamReadAt,
             stopSentAt: row.teamStopSentAt,
+            stopTriedAt: row.teamStopTriedAt,
           },
   };
 }
@@ -1397,6 +1399,10 @@ export function recordTeamStatus(
     teamReport: input.report,
     teamReadAt: input.readAt,
   });
+}
+
+export function recordTeamStopTried(db: Database, runId: RunId, at: Date | null): void {
+  updateRunColumns(db, runId, { teamStopTriedAt: at });
 }
 
 export function recordTeamStopSent(db: Database, runId: RunId, at: Date): void {
