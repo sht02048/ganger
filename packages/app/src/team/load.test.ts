@@ -17,6 +17,7 @@ import {
 } from "@ganger/core";
 import { FakeTeamRunner, fakeTeamSituation } from "@ganger/core/testing";
 import {
+  addRunPullRequests,
   SecretBox,
   assignRun,
   changeRunState,
@@ -33,6 +34,7 @@ import {
   toWorkspaceId,
 } from "@ganger/db";
 import { describe, expect, it } from "vitest";
+import { loadRunDetail } from "../run-detail/load.js";
 import { loadRunTeam, readRunTeamBoard } from "./load.js";
 
 const now = new Date("2026-12-01T03:00:00.000Z");
@@ -159,5 +161,21 @@ describe("스웜 팀 상태(MIN-263)", () => {
     recordTeamStatus(db, runId, { status: teamStatusSummary(status), report: null, readAt: now });
     const later = new Date(now.getTime() + 2 * 60_000);
     expect(loadRunTeam(db, runId, later)?.idleMs).toBe(20 * 60_000);
+  });
+});
+
+describe("스웜 런 상세의 팀 정보(MIN-264)", () => {
+  it("팀 이름·저장소·한도와 팀이 만든 PR을 싣고, 아직 모르는 기본 브랜치는 비운다", () => {
+    const { db, runId, team } = world();
+    addRunPullRequests(db, runId, ["https://github.com/acme/web/pull/3", "not a url"]);
+    const page = loadRunDetail(db, runId, now);
+    if (page.kind !== "found") throw new Error("no run");
+    expect(page.run.team).toEqual({
+      name: team,
+      repo: "acme/web",
+      baseBranch: null,
+      limits: DEFAULT_SWARM_LIMITS,
+      pullRequests: [{ url: "https://github.com/acme/web/pull/3", displayId: "#3" }],
+    });
   });
 });
