@@ -202,6 +202,7 @@ export function SideGroup({
 }
 
 export interface SideRowProps {
+  rowKey?: string;
   name: string;
   state?: { value: AgentRowState; label: string };
   selected?: boolean;
@@ -213,6 +214,7 @@ export interface SideRowProps {
 
 export function SideRow({
   name,
+  rowKey = name,
   state,
   selected,
   trailing,
@@ -223,7 +225,7 @@ export function SideRow({
   return (
     <li {...stylex.props(styles.item)}>
       <SdkButton
-        data-side-row={name}
+        data-side-row={rowKey}
         {...(selected === undefined ? {} : { "aria-pressed": selected })}
         onClick={onClick}
         className={cx(styles.row, selected === true && styles.rowSelected, focusStyles.ringInset)}

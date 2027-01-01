@@ -263,7 +263,7 @@ describe("스웜 팀 런 상세(MIN-264)", () => {
       posts.filter(({ room }) => room === "#review").map(({ seq }) => seq),
     );
     expect(row("#review")?.getAttribute("aria-pressed")).toBe("true");
-    await press(row(labels.side.all));
+    await press(row("all-rooms"));
     expect(shownPosts()).toEqual(everything);
   });
 
@@ -292,6 +292,18 @@ describe("스웜 팀 런 상세(MIN-264)", () => {
     await press(pane()?.querySelector('[data-side-row="#general"]'));
     expect(pane()?.querySelector("[data-agent-info]")).toBeNull();
     expect(document.activeElement).toBe(row("#general"));
+  });
+
+  it("이미 고른 모든 방을 다시 눌러도 나중에 온 새 글이 포커스를 옮기지 않는다", async () => {
+    await show(swarmRun(), loadersOf("working"));
+    await press(row("all-rooms"));
+    toggle()?.focus();
+    const last = posts.at(-1);
+    if (last === undefined) throw new Error("no posts");
+    posts.push({ ...last, seq: last.seq + 1 });
+    await pass(BOARD_READ_INTERVAL_MS + 1);
+    expect(shownPosts().at(-1)).toBe(last.seq + 1);
+    expect(document.activeElement).toBe(toggle());
   });
 
   it("글이 80개를 넘어도 새 글이 오면 읽던 글을 지우지 않는다", async () => {

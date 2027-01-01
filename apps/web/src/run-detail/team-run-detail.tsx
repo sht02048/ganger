@@ -72,12 +72,10 @@ export function TeamRunBody({
   const [stackedView, setStackedView] = useState<StackedView>("main");
   const paneOpen = useTeamPaneOpen();
   const frame = useRef<HTMLDivElement>(null);
-  const focusRow = useRef<string | null>(null);
+  const [chosenRow, setChosenRow] = useState<{ row: string } | null>(null);
   useLayoutEffect(() => {
-    const row = focusRow.current;
-    focusRow.current = null;
-    if (row !== null) focusRowOrBoard(frame.current, row);
-  });
+    if (chosenRow !== null) keepFocus(frame.current, chosenRow.row);
+  }, [chosenRow]);
   useEffect(() => {
     if (openAgent === null) return;
     setFilter({ kind: "agent", agent: openAgent });
@@ -89,19 +87,19 @@ export function TeamRunBody({
   const chosen = filter.kind === "agent" ? filter.agent : null;
   const agent = team?.agents.find(({ name }) => name === chosen) ?? null;
   const showPosts = (next: BoardFilter) => {
-    focusRow.current = rowNameOf(next, t("side.all"));
+    setChosenRow({ row: rowOf(next) });
     setFilter(next);
     setTab("board");
     setStackedView("main");
   };
   const showAgent = (name: string) => {
-    if (tab === "board") focusRow.current = name;
+    setChosenRow({ row: name });
     setFilter({ kind: "agent", agent: name });
     setTeamPaneOpen(true);
     setStackedView("info");
   };
   const backToTeam = () => {
-    focusRow.current = chosen;
+    if (chosen !== null) setChosenRow({ row: chosen });
     setFilter(ALL);
   };
 
@@ -196,18 +194,22 @@ export function TeamRunBody({
   );
 }
 
-function rowNameOf(filter: BoardFilter, all: string): string {
+const ALL_ROW = "all-rooms";
+
+function rowOf(filter: BoardFilter): string {
   switch (filter.kind) {
     case "all":
-      return all;
+      return ALL_ROW;
     case "room":
-      return roomLabel(filter.room);
+      return filter.room;
     case "agent":
       return filter.agent;
   }
 }
 
-function focusRowOrBoard(frame: HTMLElement | null, name: string): void {
+function keepFocus(frame: HTMLElement | null, name: string): void {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && focused !== document.body && isShown(focused)) return;
   const rows = frame?.querySelectorAll<HTMLElement>("[data-team-side] [data-side-row]") ?? [];
   const row = [...rows].find((candidate) => candidate.dataset["sideRow"] === name);
   const target =
@@ -253,6 +255,7 @@ function Side({
     return (
       <SideRow
         key={name}
+        rowKey={name}
         name={roomLabel(name)}
         selected={isSelected(name)}
         trailing={posts}
@@ -285,6 +288,7 @@ function Side({
       )}
       <SideGroup title={t("rooms")}>
         <SideRow
+          rowKey={ALL_ROW}
           name={t("all")}
           selected={filter.kind === "all"}
           trailing={board?.posts.length ?? null}

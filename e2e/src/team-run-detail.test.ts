@@ -184,6 +184,25 @@ describe("스웜 팀 런 상세(브라우저, MIN-264)", () => {
     expect(box?.y).toBeGreaterThan((lastSide?.y ?? 0) + (lastSide?.height ?? 0) - 1);
   });
 
+  it("390px에서 고르면서 누른 버튼이 가려져도 포커스는 보이는 곳에 남는다", async () => {
+    await page.setViewportSize(NARROW);
+    await openRun(page, startTeam("ACME-408"));
+    const focused = () =>
+      page.evaluate(() => {
+        const element = document.activeElement;
+        return element instanceof HTMLElement && element.checkVisibility()
+          ? (element.dataset["sideRow"] ?? element.getAttribute("role"))
+          : null;
+      });
+    await page.getByRole("tab", { name: run.team.tabs.map }).click();
+    await page.locator('[data-map-agent="reader"]').focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(focused).toBe("reader");
+    await page.locator('[data-team-side] [data-side-row="#review"]').focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(focused).toBe("region");
+  });
+
   it("끝난 팀에는 런 멈추기가 없고 결과 보고가 있다", async () => {
     await page.setViewportSize(WIDE);
     const id = startTeam("ACME-407", "finished");
