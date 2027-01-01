@@ -25,6 +25,7 @@ const now = new Date("2026-11-23T09:00:00Z");
 const actions: SettingsActions = {
   saveGeneral: () => Promise.resolve({ ok: true }),
   saveBrief: () => Promise.resolve({ ok: true }),
+  saveSwarm: () => Promise.resolve({ ok: true }),
   addProject: () => Promise.resolve({ ok: true }),
   removeProject: () => Promise.resolve({ ok: true }),
   saveMapping: () => Promise.resolve({ ok: true }),

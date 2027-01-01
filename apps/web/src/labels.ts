@@ -79,6 +79,9 @@ export function useQueuedReasonText(): (reason: QueuedReason) => string {
       case "runner-offline":
       case "project-missing":
       case "assignment-blocked":
+      case "team-runner-missing":
+      case "team-slots-short":
+      case "team-capacity-short":
         return t(reason.kind);
       case "blockers-waiting": {
         const [first, ...rest] = reason.blockers;

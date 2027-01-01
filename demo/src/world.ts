@@ -7,8 +7,9 @@ import {
   toTrackerKind,
 } from "@ganger/core";
 import type { RepoRef, RunnerProjectId, TrackerProject } from "@ganger/core";
-import { FakeCodeHost, FakeRunner, FakeTracker } from "@ganger/core/testing";
+import { FakeCodeHost, FakeRunner, FakeTeamRunner, FakeTracker } from "@ganger/core/testing";
 import { ASK_GUIDE } from "@ganger/runner-orca/agent-brief";
+import { SWARMPOST_KIND } from "@ganger/runner-swarmpost";
 import {
   RUNNER_PROJECTS,
   demoRelations,
@@ -19,8 +20,10 @@ import {
   trackerSpecFor,
 } from "./fixtures.js";
 import {
+  DEMO_SWARMPOST_VERSION,
   FAIL_AUTH,
   FAIL_NO_ORCA,
+  FAIL_NO_SWARMPOST,
   FAIL_OFFLINE,
   FAIL_PUSH_AUTH,
   SLOW_CHECK,
@@ -42,6 +45,7 @@ class UnreachableProjectsTracker extends FakeTracker {
 export class DemoWorld {
   readonly trackers = new Map<string, FakeTracker>();
   readonly runners = new Map<string, FakeRunner>();
+  readonly teamRunners = new Map<string, FakeTeamRunner>();
   readonly codeHost = new FakeCodeHost(CODE_HOST_KIND, "");
   private readonly badCodeHost = new FakeCodeHost(CODE_HOST_KIND, "");
   private readonly now: () => Date;
@@ -133,6 +137,22 @@ export class DemoWorld {
     return runner;
   }
 
+  teamRunner(sshTarget: string): FakeTeamRunner {
+    const found = this.teamRunners.get(sshTarget);
+    if (found !== undefined) return found;
+    const target = sshTarget.toLowerCase();
+    const teamRunner = new FakeTeamRunner(SWARMPOST_KIND);
+    teamRunner.now = this.now;
+    teamRunner.checkResult = target.includes(FAIL_NO_SWARMPOST)
+      ? { kind: "not-installed" }
+      : { kind: "ready", version: DEMO_SWARMPOST_VERSION };
+    if (target.includes(FAIL_OFFLINE)) {
+      teamRunner.checkError = { kind: "unreachable", detail: "demo runner is offline" };
+    }
+    this.teamRunners.set(sshTarget, teamRunner);
+    return teamRunner;
+  }
+
   repoOf(project: RunnerProjectId): RepoRef {
     return toRepoRef(project);
   }
@@ -146,6 +166,10 @@ export class DemoWorld {
       .registerRunner({
         kind: RUNNER_KIND,
         create: (config) => this.runner(stringAt(config, "sshTarget")),
+      })
+      .registerTeamRunner({
+        kind: SWARMPOST_KIND,
+        create: (config) => this.teamRunner(stringAt(config, "sshTarget")),
       })
       .registerCodeHost({
         kind: CODE_HOST_KIND,

@@ -1,6 +1,7 @@
 import type {
   CpuLoad,
   GhAccountsReading,
+  TeamRunnerCheck,
   GpuLoad,
   MemoryLoad,
   ProviderUsageStatus,
@@ -21,6 +22,11 @@ export interface OccupyingRun {
   state: "running" | "waiting-for-input" | "paused" | "disconnected";
   waitingFor: "question" | "permission" | "human-check" | null;
   executionMs: number;
+  slots?: number;
+}
+
+export function usedSlots(runner: Pick<RunnerView, "occupying">): number {
+  return runner.occupying.reduce((sum, run) => sum + (run.slots ?? 1), 0);
 }
 
 export interface QueuedRunView {
@@ -78,6 +84,8 @@ export type RunnerLoadView = { readAt: string; agoMs: number } & (
   | { kind: "unreadable" }
 );
 
+export type RunnerTeamRunnerView = { checkedAt: string; agoMs: number } & TeamRunnerCheck;
+
 export type RunnerGhAccountsView = { readAt: string; agoMs: number } & GhAccountsReading;
 
 export interface RunnerUsageLimitView {
@@ -112,10 +120,12 @@ export interface RunnerView {
   leftWorktrees: LeftWorktree[];
   sshTarget: string | null;
   orcaPath: string | null;
+  swarmpostPath?: string | null;
   usage: RunnerUsageView | null;
   usageLimits?: RunnerUsageLimitView[];
   load?: RunnerLoadView | null;
   ghAccounts?: RunnerGhAccountsView | null;
+  teamRunner?: RunnerTeamRunnerView | null;
 }
 
 export interface RunnersPage {

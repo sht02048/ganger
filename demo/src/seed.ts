@@ -39,6 +39,7 @@ import {
   recordRunQuestions,
   recordRunnerCheck,
   recordStartRequested,
+  recordTeamRunnerCheck,
   recordWebhookAccepted,
   recordWebhookBadSignature,
   saveAutoAssignLabel,
@@ -126,7 +127,12 @@ export async function seedDemo(
     seededRunners.map(async (runner) => {
       const fake = world.runner(runner.sshTarget);
       const health = await fake.checkHealth();
-      return { runner, health, projects: health.online ? await fake.listProjects() : null };
+      return {
+        runner,
+        health,
+        projects: health.online ? await fake.listProjects() : null,
+        team: health.online ? await world.teamRunner(runner.sshTarget).check() : null,
+      };
     }),
   );
   return inTransaction(db, () => {
@@ -143,7 +149,7 @@ export async function seedDemo(
     }
     seedHistory(db, now);
     const active = seedActive(db, now);
-    for (const { runner, health, projects } of checks) {
+    for (const { runner, health, projects, team } of checks) {
       if (!health.online) {
         recordRunnerCheck(db, {
           runnerId: runner.id,
@@ -163,6 +169,9 @@ export async function seedDemo(
         assignmentBlocked: isAssignmentBlocked(health),
         prerequisites: health.prerequisites,
       });
+      if (team !== null) {
+        recordTeamRunnerCheck(db, { runnerId: runner.id, checkedAt: now, check: team });
+      }
       const readAt = new Date(
         now.getTime() - (health.online ? USAGE_READ_MINUTES_AGO : OFFLINE_FOR_MINUTES) * MINUTE,
       );

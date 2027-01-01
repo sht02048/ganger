@@ -126,6 +126,16 @@
       "account": "{login} · {host}{active, select, true { · 사용 중} other {}}",
       "accountExpired": "{login} · {host}{active, select, true { · 사용 중} other {}} · 로그인이 만료됐어요"
     },
+    "teamRunner": {
+      "title": "스웜 (swarmpost)",
+      "infoLabel": "스웜 (swarmpost) 안내",
+      "info": "스웜 라벨이 붙은 티켓은 swarmpost가 있는 러너에서만 시작해요. swarmpost는 러너에 직접 설치해요.",
+      "readLabel": "마지막으로 확인한 때",
+      "notRead": "아직 확인하지 않았어요. 러너가 Online이면 몇 분 안에 확인해요.",
+      "version": "swarmpost {version}",
+      "notInstalled": "swarmpost 없음",
+      "unusable": "이 swarmpost는 쓸 수 없어요: {detail}"
+    },
     "usage": {
       "title": "사용량",
       "privacyLabel": "사용량 정보 안내",

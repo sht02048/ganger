@@ -35,6 +35,16 @@ export function hydrateWorld(db: Database, world: DemoWorld): void {
       continue;
     }
     if (sshTarget === undefined) continue;
+    if (run.swarm !== null) {
+      void world.teamRunner(sshTarget).startTeam({
+        team: run.swarm.teamName,
+        project: run.runnerProject,
+        ticketKey: run.ticket.key,
+        spec: "",
+        limits: run.swarm.limits,
+      });
+      continue;
+    }
     const runner = world.runner(sshTarget);
     const questions = listRunQuestions(db, run.id);
     runner.runs.set(run.worktreeName, {

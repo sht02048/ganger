@@ -63,6 +63,9 @@ export function useRunText() {
       case "starting":
       case "project-missing":
       case "assignment-blocked":
+      case "team-runner-missing":
+      case "team-slots-short":
+      case "team-capacity-short":
         return tDomain(`queuedReason.${reason.kind}`);
       case "usage-limit":
       case "blockers-waiting":

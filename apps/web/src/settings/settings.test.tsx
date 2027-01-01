@@ -40,7 +40,9 @@ import { renderWithMessages } from "../testing/render";
 import {
   addTrackerProject,
   briefInput,
-  createAutoAssignLabel,
+  createStartLabel,
+  saveSwarmLimits,
+  swarmLimitsInput,
   mappingStateInput,
   removeTrackerProject,
   saveMappingState,
@@ -170,6 +172,7 @@ function addRunner(f: Fixture): RunnerId {
 const noopActions: ProjectDetailActions = {
   saveGeneral: () => Promise.resolve({ ok: true }),
   saveBrief: () => Promise.resolve({ ok: true }),
+  saveSwarm: () => Promise.resolve({ ok: true }),
   addProject: () => Promise.resolve({ ok: true }),
   removeProject: () => Promise.resolve({ ok: true }),
   saveMapping: () => Promise.resolve({ ok: true }),
@@ -396,6 +399,7 @@ describe("Settings 저장하고 다시 열기", () => {
         labelId: "lb-auto",
         labels: { ok: true, items: [{ id: "lb-auto", name: "factory" }] },
         repoLabels: [],
+        swarmLabelId: null,
       },
     ]);
     expect(page.install.connections).toEqual([
@@ -417,6 +421,7 @@ describe("Settings 저장하고 다시 열기", () => {
         name: "runner-a",
         sshTarget: "factory@runner-a.example.com",
         orcaPath: "/usr/local/bin/orca",
+        swarmpostPath: "",
         access: "manual",
         capacity: 3,
         check: { status: "pending", requestedAt: now.toISOString(), requestedAgoMs: 0 },
@@ -754,6 +759,27 @@ describe("Mapping 여러 저장소와 Auto-assign Label 만들기(0115)", () => 
     return { connectionId, project };
   }
 
+  it("스웜 한도는 바꾼 칸만 저장하고, 동시가 총보다 많으면 저장하지 않는다(MIN-261)", async () => {
+    const f = fixture();
+    const limitsNow = async () =>
+      (await loadSettingsPage(f.context, commerce, now)).workspace?.general.swarmLimits;
+    expect(await limitsNow()).toEqual({ maxAgents: 4, maxTotal: 8, hours: 4, idleMinutes: 30 });
+    const save = (limits: object) =>
+      saveSwarmLimits(f.context, swarmLimitsInput.parse({ ws: commerce, limits }));
+    expect(save({ maxTotal: 10 })).toEqual({ ok: true });
+    expect(save({ hours: null })).toEqual({ ok: true });
+    expect(save({ maxAgents: 11 })).toEqual({ ok: false, reason: "max-agents-over-total" });
+    expect(swarmLimitsInput.safeParse({ ws: commerce, limits: { maxAgents: 0 } }).success).toBe(
+      false,
+    );
+    expect(await limitsNow()).toEqual({
+      maxAgents: 4,
+      maxTotal: 10,
+      hours: null,
+      idleMinutes: 30,
+    });
+  });
+
   it("저장소 목록을 한 번에 저장하고, 한 라벨을 두 저장소에 붙이면 거절한다", async () => {
     const f = fixture();
     const { project } = await bound(f);
@@ -795,6 +821,32 @@ describe("Mapping 여러 저장소와 Auto-assign Label 만들기(0115)", () => 
     expect(
       saveLabel(f.context, { ws: commerce, connectionId: project.connectionId, labelId: "lb-api" }),
     ).toEqual({ ok: false, reason: "repo-label" });
+    const swarm = { ws: commerce, connectionId: project.connectionId, use: "swarm" } as const;
+    expect(saveLabel(f.context, { ...swarm, labelId: "lb-api" })).toEqual({
+      ok: false,
+      reason: "repo-label",
+    });
+    expect(saveLabel(f.context, { ...swarm, labelId: "lb-auto" })).toEqual({
+      ok: false,
+      reason: "auto-assign-label-used",
+    });
+    expect(saveLabel(f.context, { ...swarm, labelId: "lb-swarm" })).toEqual({ ok: true });
+    expect(saveLabel(f.context, { ...swarm, use: "auto-assign", labelId: "lb-swarm" })).toEqual({
+      ok: false,
+      reason: "swarm-label-used",
+    });
+    expect(
+      saveMappingState(
+        f.context,
+        mappingStateInput.parse({
+          ...state,
+          repos: [
+            state.repos[0],
+            { runnerProjectId: "github:acme/api", isDefault: false, labelId: "lb-swarm" },
+          ],
+        }),
+      ),
+    ).toEqual({ ok: false, reason: "swarm-label" });
     const page = await loadSettingsPage(f.context, commerce, now);
     expect(page.workspace?.bound[0]?.mapping?.repos).toEqual([
       { id: "github:acme/web", isDefault: true, labelId: null },
@@ -807,7 +859,7 @@ describe("Mapping 여러 저장소와 Auto-assign Label 만들기(0115)", () => 
     const f = fixture();
     const { connectionId } = await bound(f);
 
-    const created = await createAutoAssignLabel(
+    const created = await createStartLabel(
       f.context,
       { ws: commerce, connectionId },
       GANGER_YELLOW_HEX,
@@ -822,7 +874,7 @@ describe("Mapping 여러 저장소와 Auto-assign Label 만들기(0115)", () => 
       { label: { id: "label-created-1", name: "ganger" }, color: GANGER_YELLOW_HEX },
     ]);
 
-    const again = await createAutoAssignLabel(
+    const again = await createStartLabel(
       f.context,
       { ws: commerce, connectionId },
       GANGER_YELLOW_HEX,
@@ -839,7 +891,7 @@ describe("Mapping 여러 저장소와 Auto-assign Label 만들기(0115)", () => 
     f.tracker.createLabel = () => Promise.reject(new Error("Only admins can create labels"));
 
     expect(
-      await createAutoAssignLabel(f.context, { ws: commerce, connectionId }, GANGER_YELLOW_HEX),
+      await createStartLabel(f.context, { ws: commerce, connectionId }, GANGER_YELLOW_HEX),
     ).toEqual({ ok: false, reason: "rejected" });
     expect((await loadSettingsPage(f.context, commerce, now)).workspace?.labels[0]?.labelId).toBe(
       null,
@@ -1227,6 +1279,29 @@ describe("러너 확인", () => {
       orcaPath: "/opt/orca",
       extra: 1,
     });
+  });
+
+  it("swarmpost 경로는 적으면 저장하고, 비우면 지우고, 보내지 않으면 그대로 둔다(MIN-261)", () => {
+    const f = fixture();
+    const id = addRunner(f);
+    const save = (path: { swarmpostPath?: string }) => {
+      const input = runnerInput.parse({
+        id,
+        name: "runner-a",
+        sshTarget: "factory@runner-a.example.com",
+        orcaPath: "/usr/local/bin/orca",
+        capacity: 3,
+        ...path,
+      });
+      expect(saveRunnerSetting(f.context, input, now).ok).toBe(true);
+      return listRunners(f.context.db)[0]?.config;
+    };
+    expect(save({ swarmpostPath: "/opt/bin/swarmpost" })).toMatchObject({
+      swarmpostPath: "/opt/bin/swarmpost",
+    });
+    expect(save({})).toMatchObject({ swarmpostPath: "/opt/bin/swarmpost" });
+    expect(save({ swarmpostPath: "" })).not.toHaveProperty("swarmpostPath");
+    expect(runnerInput.shape.swarmpostPath.safeParse("-rf").success).toBe(false);
   });
 
   it("ssh 옵션으로 읽힐 대상(- 로 시작)과 공백이 든 대상은 받지 않는다", () => {
@@ -1893,6 +1968,7 @@ describe("직접 입력 러너 폼(0095 M2b)", () => {
           name: "runner-a",
           sshTarget: "dev@runner-a.example.com",
           orcaPath: "/opt/orca/bin/orca",
+          swarmpostPath: "",
           capacity: 2,
         }}
         actions={noopActions}

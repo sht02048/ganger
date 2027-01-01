@@ -1,6 +1,6 @@
 import type { AgentId, LabelId, RunnerId, RunnerProjectId } from "./ids.js";
 import { ACTIVE_RUN_STATES, CAPACITY_OCCUPYING_STATES, sameTicket } from "./run.js";
-import type { AgentResult, RunState, TicketRef } from "./run.js";
+import type { AgentResult, RunKind, RunState, TicketRef } from "./run.js";
 import { usageLimitOf } from "./usage-limit.js";
 import type { UsageLimit } from "./usage-limit.js";
 
@@ -12,11 +12,13 @@ export interface RunnerSnapshot {
   projects: ReadonlyArray<RunnerProjectId>;
   blockedProjects?: ReadonlyArray<RunnerProjectId>;
   usageLimits: ReadonlyArray<UsageLimit>;
+  teamRunnerReady?: boolean;
 }
 
 export interface RunPlacement {
   runnerId: RunnerId | null;
   state: RunState;
+  slots?: number;
 }
 
 export type AssignmentCheck =
@@ -63,6 +65,21 @@ export function checkAutoAssignment(input: {
   return { ok: true };
 }
 
+export function startLabelOf(input: {
+  labelIds: ReadonlyArray<LabelId>;
+  autoAssignLabelId: LabelId | null;
+  swarmLabelId: LabelId | null;
+}): { kind: RunKind; labelId: LabelId } | null {
+  const { labelIds, autoAssignLabelId, swarmLabelId } = input;
+  if (swarmLabelId !== null && labelIds.includes(swarmLabelId)) {
+    return { kind: "swarm", labelId: swarmLabelId };
+  }
+  if (autoAssignLabelId !== null && labelIds.includes(autoAssignLabelId)) {
+    return { kind: "agent", labelId: autoAssignLabelId };
+  }
+  return null;
+}
+
 function lastRunOf(
   runs: ReadonlyArray<AutoAssignmentRun>,
   ticket: TicketRef,
@@ -79,9 +96,9 @@ export function remainingCapacity(
   runner: Pick<RunnerSnapshot, "id" | "capacity">,
   runs: ReadonlyArray<RunPlacement>,
 ): number {
-  const occupied = runs.filter(
-    (run) => run.runnerId === runner.id && CAPACITY_OCCUPYING_STATES.has(run.state),
-  ).length;
+  const occupied = runs
+    .filter((run) => run.runnerId === runner.id && CAPACITY_OCCUPYING_STATES.has(run.state))
+    .reduce((sum, run) => sum + (run.slots ?? 1), 0);
   return Math.max(0, runner.capacity - occupied);
 }
 
@@ -99,6 +116,31 @@ export function canRunnerTake(runner: RunnerSnapshot, project: RunnerProjectId):
     runner.projects.includes(project) &&
     !isProjectBlocked(runner, project)
   );
+}
+
+export function canRunnerTakeTeam(
+  runner: RunnerSnapshot,
+  project: RunnerProjectId,
+  slots: number,
+): boolean {
+  return (
+    canRunnerTake(runner, project) && runner.teamRunnerReady === true && runner.capacity >= slots
+  );
+}
+
+export function pickTeamRunner(input: {
+  project: RunnerProjectId;
+  slots: number;
+  runners: ReadonlyArray<RunnerSnapshot>;
+  runs: ReadonlyArray<RunPlacement>;
+}): { runnerId: RunnerId; hasRoom: boolean } | null {
+  let best: { id: RunnerId; remaining: number } | null = null;
+  for (const runner of input.runners) {
+    if (!canRunnerTakeTeam(runner, input.project, input.slots)) continue;
+    const remaining = remainingCapacity(runner, input.runs);
+    if (best === null || remaining > best.remaining) best = { id: runner.id, remaining };
+  }
+  return best === null ? null : { runnerId: best.id, hasRoom: best.remaining >= input.slots };
 }
 
 export function pickRunner(input: {

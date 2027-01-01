@@ -61,6 +61,26 @@ Choose **+ 저장소 더하기** (add a repository) at the right of the section 
 
 The first repository you pick becomes the default. Pick a label for each other repository so tickets with that label go there; a row without a label reaches its repository only when you choose it in the assign dialog. Change a row's label, make it the default, or remove it from the row's **…** menu.
 
+## Swarm team runs
+
+Add the swarm label to a ticket and Ganger gives it to a team of agents instead of one. At least one runner needs [swarmpost](runners.md#install-swarmpost-for-swarm-team-runs). Set the label and the limits for each workspace under Settings > **일반** (general) > **스웜** (swarm).
+
+| Setting                                | Default | Meaning                                                                                          |
+| -------------------------------------- | ------- | ------------------------------------------------------------------------------------------------ |
+| **스웜 시작 라벨** (swarm start label) | `swarm` | One label per tracker connection.                                                                |
+| **동시 에이전트** (concurrent agents)  | 4       | How many agents work at the same time, not counting the lead.                                    |
+| **총 에이전트** (total agents)         | 8       | How many agents the team may create before it ends, counting the lead and agents that have left. |
+| **시간 한도** (time limit)             | 4 hours | The team stops after this long. Leave it empty for no limit.                                     |
+| **유휴 한도** (idle limit)             | 30 min  | When every agent has been idle this long, the lead is asked to finish or go on.                  |
+
+- If you don't pick a label, Ganger uses the label named `swarm`. If the tracker has no such label, or that label is already your auto-assign label or chooses a repository, tickets don't start teams on their own, and the setting says so.
+- A ticket with both the swarm label and the auto-assign label starts only the team. The two can't be the same label, and neither can be a label that chooses a repository.
+- Concurrent agents can't be more than total agents.
+- A changed limit applies to runs assigned after the change.
+- A team needs one more free slot than its concurrent agents. Until a runner has that many, the run stays in Queued.
+
+This version starts teams but does not follow them yet. The run stays in Running, and keeps its slots, after the team ends. To watch or stop a team, run `swarmpost status <team>` or `swarmpost stop <team>` on the runner.
+
 ## Ticket state after a merge
 
 Ganger can move a ticket to a tracker state you choose when the run's pull request is merged. Open a tracker project under Settings > **프로젝트** (projects), then pick the state in **PR이 머지되면** (when the PR is merged) under **Linear 티켓 상태** (Linear ticket state). The default is **바꾸지 않음** (don't change).

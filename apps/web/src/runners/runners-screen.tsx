@@ -59,6 +59,7 @@ import {
   problemRunnersFirst,
   runnerRowStatus,
   runnerRunsWorkspace,
+  usedSlots,
 } from "@ganger/app/runners/model";
 import {
   isPushCheck,
@@ -70,6 +71,7 @@ import type {
   ProviderUsageView,
   RunnerCheckItem,
   RunnerLoadView,
+  RunnerTeamRunnerView,
   RunnerUsageView,
   RunnerView,
   RunnersPage,
@@ -313,7 +315,7 @@ function RunnerRow({
 
 function RunnerCapacity({ runner }: { runner: RunnerView }) {
   const t = useTranslations("runners");
-  const used = runner.occupying.length;
+  const used = usedSlots(runner);
   return (
     <CapacityCells
       used={used}
@@ -338,8 +340,8 @@ function RowSentence({
   const t = useTranslations("runners.row");
   const { duration } = useTime();
   const names = useUsageNames();
-  const free = Math.max(0, runner.capacity - runner.occupying.length);
-  const over = runner.occupying.length - runner.capacity;
+  const free = Math.max(0, runner.capacity - usedSlots(runner));
+  const over = usedSlots(runner) - runner.capacity;
   if (!runner.online)
     return runner.offlineMs === null
       ? t("offline")
@@ -471,6 +473,7 @@ function RunnerPanel({
       <RunnerLoadSection runner={runner} />
       <ProviderUsage runner={runner} />
       <RunnerGhAccounts runner={runner} />
+      <RunnerTeamRunner runner={runner} />
       {needsFix ? null : <CheckList runner={runner} target={target} />}
       <LeftWorktrees runner={runner} />
     </DetailPanel>
@@ -714,7 +717,7 @@ function FixCard({
 function CapacityRuns({ runner, ws }: { runner: RunnerView; ws: string | undefined }) {
   const t = useTranslations("runners.panel");
   const tRunners = useTranslations("runners");
-  const used = runner.occupying.length;
+  const used = usedSlots(runner);
   return (
     <PanelSection
       titleRole="subheading"
@@ -1068,6 +1071,45 @@ function RunnerGhAccounts({ runner }: { runner: RunnerView }) {
       )}
     </PanelSection>
   );
+}
+
+function RunnerTeamRunner({ runner }: { runner: RunnerView }) {
+  const t = useTranslations("runners.panel.teamRunner");
+  const { ago } = useTime();
+  const team = runner.teamRunner ?? null;
+  return (
+    <PanelSection
+      titleRole="subheading"
+      title={t("title")}
+      info={<InfoTip label={t("infoLabel")} content={t("info")} />}
+      {...(team === null
+        ? {}
+        : {
+            meta: (
+              <LabeledTime dateTime={team.checkedAt} label={t("readLabel")}>
+                {ago(team.checkedAt, team.agoMs)}
+              </LabeledTime>
+            ),
+          })}
+    >
+      <Text variant="ui">{teamRunnerText(team, t)}</Text>
+    </PanelSection>
+  );
+}
+
+function teamRunnerText(
+  team: RunnerTeamRunnerView | null,
+  t: ReturnType<typeof useTranslations<"runners.panel.teamRunner">>,
+): string {
+  if (team === null) return t("notRead");
+  switch (team.kind) {
+    case "ready":
+      return t("version", { version: team.version });
+    case "not-installed":
+      return t("notInstalled");
+    case "unusable":
+      return t("unusable", { detail: team.detail });
+  }
 }
 
 const GH_STATE_MESSAGE = {

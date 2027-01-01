@@ -70,7 +70,11 @@ export const getTitleBarHidden = createServerFn({ method: "GET" }).handler(() =>
 export const getShell = createServerFn({ method: "GET" }).handler(() => loadShell(getDatabase()));
 
 export const getRunnersPage = createServerFn({ method: "GET" }).handler(() =>
-  loadRunnersPage(getDatabase(), new Date(), { includeLoad: true, includeGhAccounts: true }),
+  loadRunnersPage(getDatabase(), new Date(), {
+    includeLoad: true,
+    includeGhAccounts: true,
+    includeTeamRunner: true,
+  }),
 );
 
 export const getHomePage = createServerFn({ method: "GET" })

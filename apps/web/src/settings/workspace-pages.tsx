@@ -9,6 +9,7 @@ import { SettingsFrame, withSettingsEditors } from "./settings-frame";
 import { ChangeButton, NoWorkspace, type WorkspaceView } from "./settings-page";
 import type { SettingsActions } from "./settings-screen";
 import { WorkspaceBriefRow } from "./workspace-brief";
+import { WorkspaceSwarmSection } from "./workspace-swarm";
 
 export interface WorkspacePageProps {
   page: SettingsPage;
@@ -27,15 +28,23 @@ function GeneralPage({ page, workspaceView, actions, onCreateWorkspace, nav }: W
       {workspace === null ? (
         <NoWorkspace view={workspaceView} onCreate={onCreateWorkspace} />
       ) : (
-        <SettingsGroup>
-          <WorkspaceNameRow workspace={workspace} actions={actions} />
-          <MaxRunRow workspace={workspace} actions={actions} />
-          <WorkspaceBriefRow
-            workspace={workspace}
+        <>
+          <SettingsGroup>
+            <WorkspaceNameRow workspace={workspace} actions={actions} />
+            <MaxRunRow workspace={workspace} actions={actions} />
+            <WorkspaceBriefRow
+              workspace={workspace}
+              actions={actions}
+              changeButton={(edit, label) => <ChangeButton edit={edit} label={label} />}
+            />
+          </SettingsGroup>
+          <WorkspaceSwarmSection
+            ws={workspace.general.id}
+            limits={workspace.general.swarmLimits}
+            labels={workspace.labels}
             actions={actions}
-            changeButton={(edit, label) => <ChangeButton edit={edit} label={label} />}
           />
-        </SettingsGroup>
+        </>
       )}
     </SettingsFrame>
   );

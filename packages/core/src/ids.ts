@@ -3,6 +3,7 @@ export type Brand<T, B extends string> = T & { readonly __brand: B };
 export type TrackerKind = Brand<string, "TrackerKind">;
 export type RunnerKind = Brand<string, "RunnerKind">;
 export type CodeHostKind = Brand<string, "CodeHostKind">;
+export type TeamRunnerKind = Brand<string, "TeamRunnerKind">;
 
 export type TrackerConnectionId = Brand<string, "TrackerConnectionId">;
 export type TicketKey = Brand<string, "TicketKey">;
@@ -22,6 +23,7 @@ export type FollowUpRef = Brand<string, "FollowUpRef">;
 export type AgentId = Brand<string, "AgentId">;
 export type AgentRef = Brand<string, "AgentRef">;
 export type MailboxRef = Brand<string, "MailboxRef">;
+export type TeamName = Brand<string, "TeamName">;
 export type QuestionId = Brand<string, "QuestionId">;
 export type PermissionRequestId = Brand<string, "PermissionRequestId">;
 
@@ -42,6 +44,7 @@ function brand<B extends string>(kind: B, value: string): Brand<string, B> {
 export const toTrackerKind = (value: string): TrackerKind => brand("TrackerKind", value);
 export const toRunnerKind = (value: string): RunnerKind => brand("RunnerKind", value);
 export const toCodeHostKind = (value: string): CodeHostKind => brand("CodeHostKind", value);
+export const toTeamRunnerKind = (value: string): TeamRunnerKind => brand("TeamRunnerKind", value);
 export const toTrackerConnectionId = (value: string): TrackerConnectionId =>
   brand("TrackerConnectionId", value);
 export const toCommentId = (value: string): CommentId => brand("CommentId", value);
@@ -49,6 +52,7 @@ export const toDeliveryId = (value: string): DeliveryId => brand("DeliveryId", v
 export const toAgentId = (value: string): AgentId => brand("AgentId", value);
 export const toAgentRef = (value: string): AgentRef => brand("AgentRef", value);
 export const toMailboxRef = (value: string): MailboxRef => brand("MailboxRef", value);
+export const toTeamName = (value: string): TeamName => brand("TeamName", value);
 export const toQuestionId = (value: string): QuestionId => brand("QuestionId", value);
 export const toPermissionRequestId = (value: string): PermissionRequestId =>
   brand("PermissionRequestId", value);

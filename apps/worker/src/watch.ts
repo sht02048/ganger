@@ -62,7 +62,10 @@ export async function watchActiveRuns(context: TickContext): Promise<void> {
   const maxRunMs = new Map(listWorkspaces(db).map((ws) => [ws.id, ws.maxRunMs]));
   const runs = listRuns(db, {
     states: ["running", "waiting-for-input", "paused", "disconnected"],
-  }).filter((run): run is ActiveRun => run.state !== "queued" && run.state !== "ended");
+  }).filter(
+    (run): run is ActiveRun =>
+      run.state !== "queued" && run.state !== "ended" && run.swarm === null,
+  );
   const cycleRunners = beginPollCycles(context, runnersById, runs);
   try {
     for (const run of runs) {

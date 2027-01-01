@@ -1,4 +1,4 @@
-import type { PrReadError, WorkspaceBrief } from "@ganger/core";
+import type { PrReadError, SwarmLimits, WorkspaceBrief } from "@ganger/core";
 import type { WorkspaceId } from "@ganger/db";
 import type { McpActionView } from "../mcp/actions.js";
 import type { CheckFailure } from "../prerequisites.js";
@@ -19,6 +19,7 @@ export interface WorkspaceGeneral {
   name: string;
   maxRunMinutes: number;
   brief: WorkspaceBrief;
+  swarmLimits: SwarmLimits;
   agentProtocol: string;
 }
 
@@ -81,9 +82,13 @@ export interface RepoLabelUse {
   project: string;
 }
 
+export const LABEL_USES = ["auto-assign", "swarm"] as const;
+export type LabelUse = (typeof LABEL_USES)[number];
+
 export interface ConnectionLabel {
   connection: Choice;
   labelId: string | null;
+  swarmLabelId: string | null;
   labels: Remote<Choice>;
   repoLabels: RepoLabelUse[];
 }
@@ -223,6 +228,7 @@ export interface RunnerSettingsView {
   name: string;
   sshTarget: string;
   orcaPath: string;
+  swarmpostPath: string;
   access: RunnerAccess;
   capacity: number;
   check: RunnerCheckView | null;
@@ -339,11 +345,14 @@ export type MappingSaveReason =
   | "default-has-label"
   | "duplicate-repo"
   | "label-in-use"
-  | "auto-assign-label";
+  | "auto-assign-label"
+  | "swarm-label";
 
 export type LabelCreateResult =
   | { ok: true; labelId: string; name: string; created: boolean }
-  | { ok: false; reason: RemoteError | "not-found" | "rejected" | "repo-label" };
+  | { ok: false; reason: RemoteError | "not-found" | "rejected" | LabelConflict };
+
+export type LabelConflict = "repo-label" | "auto-assign-label-used" | "swarm-label-used";
 
 export type ConnectionSaveReason = RemoteError | "missing-key" | "not-found";
 

@@ -10,7 +10,7 @@ import {
   checkWebhookAddressNow,
   checkTrackerConnectionNow,
   checkTrackerKeyNow,
-  createWorkspaceAutoAssignLabel,
+  createWorkspaceLabel,
   getRunnerChecksPending,
   removeWorkspaceTrackerProject,
   requestRunnerCheckNow,
@@ -21,6 +21,7 @@ import {
   saveRunnerSettings,
   saveTrackerConnection,
   saveWorkspaceBrief,
+  saveWorkspaceSwarm,
   saveWorkspaceGeneral,
   saveWorkspaceInProgressState,
   saveWorkspaceLabel,
@@ -116,6 +117,11 @@ export function useSettingsActions(afterChange: AfterChange): ProjectDetailActio
     WORKSPACE,
     afterChange,
   );
+  const saveSwarm = useSaveMutation(
+    (data: Parameters<SettingsActions["saveSwarm"]>[0]) => saveWorkspaceSwarm({ data }),
+    WORKSPACE,
+    afterChange,
+  );
   const addProject = useSaveMutation(
     (data: Parameters<SettingsActions["addProject"]>[0]) => addWorkspaceTrackerProject({ data }),
     SETTINGS_AND_TRACKER,
@@ -150,8 +156,7 @@ export function useSettingsActions(afterChange: AfterChange): ProjectDetailActio
     afterChange,
   );
   const createLabel = useSaveMutation(
-    (data: Parameters<SettingsActions["createLabel"]>[0]) =>
-      createWorkspaceAutoAssignLabel({ data }),
+    (data: Parameters<SettingsActions["createLabel"]>[0]) => createWorkspaceLabel({ data }),
     SETTINGS_AND_TRACKER,
     afterChange,
   );
@@ -220,6 +225,7 @@ export function useSettingsActions(afterChange: AfterChange): ProjectDetailActio
     (): ProjectDetailActions => ({
       saveGeneral,
       saveBrief,
+      saveSwarm,
       addProject,
       removeProject,
       saveMapping,
@@ -257,6 +263,7 @@ export function useSettingsActions(afterChange: AfterChange): ProjectDetailActio
       afterChange,
       saveGeneral,
       saveBrief,
+      saveSwarm,
       addProject,
       removeProject,
       saveMapping,

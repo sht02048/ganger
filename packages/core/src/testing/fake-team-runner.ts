@@ -1,0 +1,125 @@
+import { AdapterError } from "../adapters.js";
+import type { RunnerErrorDetail } from "../adapters.js";
+import { toAgentRef, toTeamRunnerKind, toWorktreeRef } from "../ids.js";
+import type { TeamName, TeamRunnerKind } from "../ids.js";
+import type {
+  StartTeamInput,
+  StartedTeam,
+  TeamBoard,
+  TeamRunner,
+  TeamRunnerCheck,
+  TeamState,
+  TeamStatus,
+} from "../team-runner.js";
+
+export interface FakeTeam {
+  input: StartTeamInput;
+  status: TeamStatus;
+  board: TeamBoard;
+}
+
+export class FakeTeamRunner implements TeamRunner {
+  readonly kind: TeamRunnerKind;
+  readonly teams = new Map<TeamName, FakeTeam>();
+  readonly startCalls: StartTeamInput[] = [];
+  readonly stopCalls: TeamName[] = [];
+  checkResult: TeamRunnerCheck = { kind: "ready", version: "1.0.0" };
+  checkError: RunnerErrorDetail | null = null;
+  startError: RunnerErrorDetail | null = null;
+  startsBeforeError = false;
+  now: () => Date = () => new Date();
+
+  constructor(kind: TeamRunnerKind = toTeamRunnerKind("fake-team")) {
+    this.kind = kind;
+  }
+
+  check(): Promise<TeamRunnerCheck> {
+    return this.checkError === null
+      ? Promise.resolve(this.checkResult)
+      : Promise.reject(new AdapterError(this.checkError));
+  }
+
+  startTeam(input: StartTeamInput): Promise<StartedTeam> {
+    this.startCalls.push(input);
+    if (this.startError !== null && !this.startsBeforeError) {
+      return Promise.reject(new AdapterError(this.startError));
+    }
+    if (!this.teams.has(input.team)) this.teams.set(input.team, this.newTeam(input));
+    return this.startError === null
+      ? Promise.resolve(startedFake(input.team))
+      : Promise.reject(new AdapterError(this.startError));
+  }
+
+  findStartedTeam(team: TeamName): Promise<StartedTeam | null> {
+    return Promise.resolve(this.teams.has(team) ? startedFake(team) : null);
+  }
+
+  readStatus(team: TeamName): Promise<TeamStatus> {
+    return this.read(team, (found) => found.status);
+  }
+
+  readBoard(team: TeamName, after: number): Promise<TeamBoard> {
+    return this.read(team, ({ board }) => ({
+      posts: board.posts.filter((post) => post.seq > after),
+      rooms: board.rooms,
+    }));
+  }
+
+  stopTeam(team: TeamName): Promise<TeamState> {
+    this.stopCalls.push(team);
+    return this.read(team, (found) => {
+      found.status = { ...found.status, state: "stopped", supervisor: "none", endedAt: this.now() };
+      return found.status.state;
+    });
+  }
+
+  private read<T>(team: TeamName, pick: (found: FakeTeam) => T): Promise<T> {
+    const found = this.teams.get(team);
+    return found === undefined
+      ? Promise.reject(
+          new AdapterError<RunnerErrorDetail>({
+            kind: "runner-error",
+            code: "team_not_found",
+            message: `no team ${team}`,
+          }),
+        )
+      : Promise.resolve(pick(found));
+  }
+
+  private newTeam(input: StartTeamInput): FakeTeam {
+    return {
+      input,
+      status: {
+        state: "working",
+        failure: null,
+        supervisor: "running",
+        startedAt: this.now(),
+        endedAt: null,
+        limits: input.limits,
+        runningAgents: 1,
+        totalAgents: 1,
+        lastSeq: 0,
+        openPullRequestUrls: [],
+        report: null,
+        agents: [
+          {
+            name: "lead",
+            role: "Leads the team",
+            tools: [],
+            state: "working",
+            currentTool: null,
+            lastActivityAt: this.now(),
+          },
+        ],
+      },
+      board: {
+        posts: [],
+        rooms: [{ name: "#general", kind: "channel", members: ["lead"] }],
+      },
+    };
+  }
+}
+
+function startedFake(team: TeamName): StartedTeam {
+  return { worktree: toWorktreeRef(team), branch: `swarm/${team}`, agentRef: toAgentRef(team) };
+}

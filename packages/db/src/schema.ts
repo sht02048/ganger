@@ -5,10 +5,12 @@ import {
   PAUSE_SOURCES,
   AGENT_CHECKS,
   CONTINUATION_PLACES,
+  DEFAULT_SWARM_LIMITS,
   PR_READ_ERRORS,
   PR_STATES,
   QUESTION_KINDS,
   REVIVAL_SIGNALS,
+  RUN_KINDS,
   RUN_STATES,
   TICKET_PRIORITIES,
   WORKTREE_KEPT_REASONS,
@@ -36,6 +38,7 @@ import type {
   RunnerId,
   RunnerKind,
   RunnerProjectId,
+  TeamName,
   TicketKey,
   TrackerConnectionId,
   TrackerKind,
@@ -125,6 +128,8 @@ export const runners = sqliteTable(
     loadReadAt: timeMs("load_read_at"),
     ghAccounts: text("gh_accounts"),
     ghAccountsReadAt: timeMs("gh_accounts_read_at"),
+    teamRunner: text("team_runner"),
+    teamRunnerCheckedAt: timeMs("team_runner_checked_at"),
     createdAt: timeMs("created_at").notNull(),
   },
   (t) => [
@@ -162,6 +167,12 @@ export const workspaces = sqliteTable(
     maxRunMs: integer("max_run_ms").notNull().default(7_200_000),
     briefBefore: text("brief_before").notNull().default(""),
     briefAfter: text("brief_after").notNull().default(""),
+    swarmMaxAgents: integer("swarm_max_agents").notNull().default(DEFAULT_SWARM_LIMITS.maxAgents),
+    swarmMaxTotal: integer("swarm_max_total").notNull().default(DEFAULT_SWARM_LIMITS.maxTotal),
+    swarmHours: integer("swarm_hours").default(4),
+    swarmIdleMinutes: integer("swarm_idle_minutes")
+      .notNull()
+      .default(DEFAULT_SWARM_LIMITS.idleMinutes),
     createdAt: timeMs("created_at").notNull(),
   },
   (t) => [check("workspaces_max_run_ms", sql`${t.maxRunMs} > 0`)],
@@ -252,6 +263,22 @@ export const autoAssignLabels = sqliteTable(
   (t) => [primaryKey({ columns: [t.workspaceId, t.trackerConnectionId] })],
 );
 
+export const swarmLabels = sqliteTable(
+  "swarm_labels",
+  {
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" })
+      .$type<WorkspaceId>(),
+    trackerConnectionId: text("tracker_connection_id")
+      .notNull()
+      .references(() => trackerConnections.id)
+      .$type<TrackerConnectionId>(),
+    labelId: text("label_id").notNull().$type<LabelId>(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.trackerConnectionId] })],
+);
+
 export const runs = sqliteTable(
   "runs",
   {
@@ -268,6 +295,12 @@ export const runs = sqliteTable(
       .$type<WorkspaceId>(),
     trackerProjectId: text("tracker_project_id").notNull().$type<TrackerProjectId>(),
     runnerProjectId: text("runner_project_id").notNull().$type<RunnerProjectId>(),
+    kind: text("kind", { enum: RUN_KINDS }).notNull().default("agent"),
+    teamName: text("team_name").$type<TeamName>(),
+    swarmMaxAgents: integer("swarm_max_agents"),
+    swarmMaxTotal: integer("swarm_max_total"),
+    swarmHours: integer("swarm_hours"),
+    swarmIdleMinutes: integer("swarm_idle_minutes"),
     agentId: text("agent_id").notNull().$type<AgentId>(),
     model: text("model"),
     worktreeName: text("worktree_name").notNull(),

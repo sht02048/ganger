@@ -164,6 +164,7 @@ const noopActions: OnboardingActions = {
   checkTrackerKey: reject,
   saveGeneral: reject,
   saveBrief: reject,
+  saveSwarm: reject,
   addProject: reject,
   removeProject: reject,
   saveMapping: reject,
@@ -772,6 +773,7 @@ describe("다섯 단계를 마치기", () => {
         maxRunMinutes: 120,
         brief: { before: "", after: "" },
         agentProtocol: "",
+        swarmLimits: { maxAgents: 4, maxTotal: 8, hours: 4, idleMinutes: 30 },
       },
       trackerProjects: [],
       bound: [bound],
@@ -781,6 +783,7 @@ describe("다섯 단계를 마치기", () => {
           labelId: "lb-auto",
           labels: { ok: true as const, items: [] },
           repoLabels: [],
+          swarmLabelId: null,
         },
       ],
     };

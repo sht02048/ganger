@@ -4,8 +4,8 @@ import type { SelectOption } from "@ganger/ui";
 import { size, space } from "@ganger/ui/tokens.stylex";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
-import { AUTO_ASSIGN_LABEL_NAME, findLabelNamed } from "@ganger/core";
-import type { Choice, ConnectionLabel } from "@ganger/app/settings/model";
+import { AUTO_ASSIGN_LABEL_NAME, SWARM_LABEL_NAME, findLabelNamed } from "@ganger/core";
+import type { Choice, ConnectionLabel, LabelUse } from "@ganger/app/settings/model";
 import { directionParticle } from "../home/particle";
 import { ReloadFromTracker, useLabelCreatedToast } from "./mapping-editor";
 import { useReason } from "./settings-screen";
@@ -23,7 +23,29 @@ export function useLabelReason(): (reason: string) => string {
       ? t("rejected")
       : value === "repo-label"
         ? t("repoLabelRejected")
-        : reason(value);
+        : value === "swarm-label-used"
+          ? t("swarmLabelRejected")
+          : value === "auto-assign-label-used"
+            ? t("autoAssignLabelRejected")
+            : reason(value);
+}
+
+const LABEL_NAMES: Record<LabelUse, string> = {
+  "auto-assign": AUTO_ASSIGN_LABEL_NAME,
+  swarm: SWARM_LABEL_NAME,
+};
+
+function chosenLabelId(label: ConnectionLabel, use: LabelUse): string | null {
+  switch (use) {
+    case "auto-assign":
+      return label.labelId;
+    case "swarm":
+      return label.swarmLabelId;
+  }
+}
+
+function labelIdOfOtherUse(label: ConnectionLabel, use: LabelUse): string | null {
+  return chosenLabelId(label, use === "swarm" ? "auto-assign" : "swarm");
 }
 
 export function labelOptions(
@@ -34,40 +56,39 @@ export function labelOptions(
     pickExisting: (name: string) => string;
     missing: (id: string) => string;
     repoLabel: (name: string, repo: string) => string;
+    otherUse: (name: string) => string;
   },
   current: string | null,
+  use: LabelUse = "auto-assign",
 ): SelectOption[] {
   const items = label.labels.ok ? [...label.labels.items] : [];
   if (extra !== null && !items.some((item) => item.id === extra.id)) items.push(extra);
-  const existing = findLabelNamed(items, AUTO_ASSIGN_LABEL_NAME);
-  const existingUse =
-    existing === null ? undefined : label.repoLabels.find((use) => use.labelId === existing.id);
+  const otherUseId = labelIdOfOtherUse(label, use);
+  const unavailable = (item: Choice): string | null => {
+    const repoUse = label.repoLabels.find((repo) => repo.labelId === item.id);
+    if (repoUse !== undefined) return text.repoLabel(item.name, repoUse.repo);
+    return item.id === otherUseId ? text.otherUse(item.name) : null;
+  };
+  const optionOf = (item: Choice, value: string, name: string): SelectOption => {
+    const reason = unavailable(item);
+    return reason === null ? { value, label: name } : { value, label: reason, disabled: true };
+  };
+  const existing = findLabelNamed(items, LABEL_NAMES[use]);
   const first: SelectOption =
     existing === null
-      ? { value: CREATE_LABEL, label: text.create(AUTO_ASSIGN_LABEL_NAME) }
-      : existingUse === undefined
-        ? { value: CREATE_LABEL, label: text.pickExisting(existing.name) }
-        : {
-            value: CREATE_LABEL,
-            label: text.repoLabel(existing.name, existingUse.repo),
-            disabled: true,
-          };
-  const options = items.map((item): SelectOption => {
-    const use = label.repoLabels.find((repo) => repo.labelId === item.id);
-    return use === undefined
-      ? { value: item.id, label: item.name }
-      : { value: item.id, label: text.repoLabel(item.name, use.repo), disabled: true };
-  });
+      ? { value: CREATE_LABEL, label: text.create(LABEL_NAMES[use]) }
+      : optionOf(existing, CREATE_LABEL, text.pickExisting(existing.name));
   const missing =
     current !== null && !items.some((item) => item.id === current)
       ? [{ value: current, label: text.missing(current) }]
       : [];
-  return [first, ...options, ...missing];
+  return [first, ...items.map((item) => optionOf(item, item.id, item.name)), ...missing];
 }
 
-export function AutoAssignLabelPicker({
+export function StartLabelPicker({
   ws,
   label,
+  use = "auto-assign",
   actions,
   onSaved,
   selectLabel,
@@ -78,6 +99,7 @@ export function AutoAssignLabelPicker({
 }: {
   ws: string;
   label: ConnectionLabel;
+  use?: LabelUse;
   actions: Pick<SettingsActions, "saveLabel" | "createLabel" | "reloadFromTracker">;
   onSaved?: () => void;
   selectLabel: string;
@@ -87,28 +109,30 @@ export function AutoAssignLabelPicker({
   layout?: (parts: { picker: ReactNode; status: ReactNode }) => ReactNode;
 }) {
   const t = useTranslations("settings.label");
+  const labelName = LABEL_NAMES[use];
+  const savedLabelId = chosenLabelId(label, use);
   const labelReason = useLabelReason();
   const toast = useLabelCreatedToast();
   const goneId = useId();
   const [extra, setExtra] = useState<Choice | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
-  const [askingName, setAskingName] = useState(AUTO_ASSIGN_LABEL_NAME);
+  const [askingName, setAskingName] = useState(labelName);
   const [askingPrevious, setAskingPrevious] = useState<string | null>(null);
   const [creating, setCreating] = useState<
     { kind: "idle" } | { kind: "sending" } | { kind: "failed"; reason: string }
   >({ kind: "idle" });
   const save = useSyncedSave<string | null>({
-    saved: label.labelId,
-    savedKey: label.labelId ?? "",
+    saved: savedLabelId,
+    savedKey: savedLabelId ?? "",
     send: (labelId) =>
       labelId === null
         ? Promise.resolve<ActionResult>({ ok: true })
-        : actions.saveLabel({ ws, connectionId: label.connection.id, labelId }),
+        : actions.saveLabel({ ws, connectionId: label.connection.id, labelId, use }),
     onSaved: () => onSaved?.(),
   });
   const items = label.labels.ok ? label.labels.items : [];
   const known = [...items, ...(extra === null ? [] : [extra])];
-  const existing = findLabelNamed(known, AUTO_ASSIGN_LABEL_NAME);
+  const existing = findLabelNamed(known, labelName);
   const options = labelOptions(
     label,
     extra,
@@ -117,8 +141,11 @@ export function AutoAssignLabelPicker({
       pickExisting: (name) => t("pickExisting", { name }),
       missing: (id) => t("unknown", { id }),
       repoLabel: (name, repo) => t("repoLabelUsed", { name, repo }),
+      otherUse: (name) =>
+        use === "swarm" ? t("autoAssignLabelUsed", { name }) : t("swarmLabelUsed", { name }),
     },
     save.draft,
+    use,
   );
   const gone =
     label.labels.ok && save.draft !== null && !known.some((item) => item.id === save.draft);
@@ -130,7 +157,7 @@ export function AutoAssignLabelPicker({
     }
     if (creating.kind === "sending") return;
     setCreating({ kind: "sending" });
-    actions.createLabel({ ws, connectionId: label.connection.id }).then(
+    actions.createLabel({ ws, connectionId: label.connection.id, use }).then(
       (result) => {
         if (!result.ok) {
           setCreating({ kind: "failed", reason: result.reason });
@@ -151,9 +178,9 @@ export function AutoAssignLabelPicker({
       ? creating.reason === "rejected"
         ? t("rejected")
         : creating.reason === "unknown" || creating.reason === "failed"
-          ? t("createFailedRetry", { name: AUTO_ASSIGN_LABEL_NAME })
+          ? t("createFailedRetry", { name: labelName })
           : t("createFailed", {
-              name: AUTO_ASSIGN_LABEL_NAME,
+              name: labelName,
               reason: labelReason(creating.reason),
             })
       : save.state.kind === "failed"
@@ -169,7 +196,7 @@ export function AutoAssignLabelPicker({
 
   const nameOf = (value: string) =>
     value === CREATE_LABEL
-      ? (existing?.name ?? AUTO_ASSIGN_LABEL_NAME)
+      ? (existing?.name ?? labelName)
       : (known.find((item) => item.id === value)?.name ?? value);
   const statusOf = (live: boolean) =>
     creating.kind === "idle" ? (
@@ -244,7 +271,7 @@ export function AutoAssignLabelPicker({
       )}
       {gone ? (
         <Text variant="ui" as="p" tone="problem" id={goneId}>
-          {t("gone", { name: AUTO_ASSIGN_LABEL_NAME })}
+          {t("gone", { name: labelName })}
         </Text>
       ) : null}
       {failureText === null ? null : (

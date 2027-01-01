@@ -73,6 +73,7 @@ async function applyRunControl(
   if (found === null) return "state-changed";
   const { run } = found;
   if (run.state === "queued" || run.state === "ended") return "state-changed";
+  if (run.swarm !== null) return "runner-error";
   const unknownResume =
     request.outcomeUnknown && (run.state === "paused" || run.state === "disconnected");
   if (!unknownResume && !planRunControl(run.state, request.control).ok) return "state-changed";

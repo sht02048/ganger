@@ -7,6 +7,7 @@ const text = {
   pickExisting: (name: string) => `pick ${name}`,
   missing: (id: string) => `missing ${id}`,
   repoLabel: (name: string, repo: string) => `${name} used by ${repo}`,
+  otherUse: (name: string) => `${name} in use`,
 };
 
 function connection(
@@ -16,6 +17,7 @@ function connection(
   return {
     connection: { id: "c", name: "Acme" },
     labelId: null,
+    swarmLabelId: null,
     labels: { ok: true, items },
     repoLabels,
   };

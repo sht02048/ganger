@@ -4,24 +4,25 @@ Read [`AGENTS.md`](./AGENTS.md) for the working rules, [`GLOSSARY.md`](./GLOSSAR
 
 ## Structure
 
-| Path                       | Role                                                                                      |
-| -------------------------- | ----------------------------------------------------------------------------------------- |
-| `apps/web`                 | UI, server functions, and the Linear webhook receiver (TanStack Start)                    |
-| `apps/worker`              | Long-running daemon for the assignment queue, runner commands, and run and PR polling     |
-| `apps/cli`                 | `init`, `start`, `logs`, `mcp`, and launchd/systemd service registration                  |
-| `apps/desktop`             | macOS desktop app (Electron): window, tray, and notifications; runs the server bundle     |
-| `apps/mobile`              | iOS app (Expo) with its own design system and an in-app demo mode                         |
-| `packages/core`            | Domain logic and the Tracker, Runner, and CodeHost adapter interfaces                     |
-| `packages/app`             | What each screen reads and writes, shared by the web server functions and `ganger mcp`    |
-| `packages/api`             | `/api/v1` request and response contract (zod schemas), shared by the server and the app   |
-| `packages/db`              | SQLite (WAL) schema, access, and migrations                                               |
-| `packages/log`             | Server log writing and reading                                                            |
-| `packages/ui`              | Design system (StyleX + UI SDK)                                                           |
-| `packages/tracker-linear`  | Tracker adapter for Linear (GraphQL API and webhooks)                                     |
-| `packages/runner-orca`     | Runner adapter that runs `orca` on a remote runner over ssh                               |
-| `packages/codehost-github` | Code host adapter for GitHub (finding pull requests and reading their state and CI state) |
-| `e2e`                      | End-to-end tests with fake adapters, including operator actions in a real browser         |
-| `demo`                     | The `pnpm dev` entry point: web and worker with fake adapters and seeded data             |
+| Path                        | Role                                                                                      |
+| --------------------------- | ----------------------------------------------------------------------------------------- |
+| `apps/web`                  | UI, server functions, and the Linear webhook receiver (TanStack Start)                    |
+| `apps/worker`               | Long-running daemon for the assignment queue, runner commands, and run and PR polling     |
+| `apps/cli`                  | `init`, `start`, `logs`, `mcp`, and launchd/systemd service registration                  |
+| `apps/desktop`              | macOS desktop app (Electron): window, tray, and notifications; runs the server bundle     |
+| `apps/mobile`               | iOS app (Expo) with its own design system and an in-app demo mode                         |
+| `packages/core`             | Domain logic and the Tracker, Runner, TeamRunner, and CodeHost adapter interfaces         |
+| `packages/app`              | What each screen reads and writes, shared by the web server functions and `ganger mcp`    |
+| `packages/api`              | `/api/v1` request and response contract (zod schemas), shared by the server and the app   |
+| `packages/db`               | SQLite (WAL) schema, access, and migrations                                               |
+| `packages/log`              | Server log writing and reading                                                            |
+| `packages/ui`               | Design system (StyleX + UI SDK)                                                           |
+| `packages/tracker-linear`   | Tracker adapter for Linear (GraphQL API and webhooks)                                     |
+| `packages/runner-orca`      | Runner adapter that runs `orca` on a remote runner over ssh                               |
+| `packages/runner-swarmpost` | Team runner adapter that runs `swarmpost` on a registered runner over ssh                 |
+| `packages/codehost-github`  | Code host adapter for GitHub (finding pull requests and reading their state and CI state) |
+| `e2e`                       | End-to-end tests with fake adapters, including operator actions in a real browser         |
+| `demo`                      | The `pnpm dev` entry point: web and worker with fake adapters and seeded data             |
 
 `packages/ui` holds the design system: tokens, components, and the usage rules in [`packages/ui/DESIGN.md`](./packages/ui/DESIGN.md). `apps/web` shows a design system preview at `/ds`. The artwork and the rules for using it are in the [brand guide](packages/ui/brand/README.md).
 

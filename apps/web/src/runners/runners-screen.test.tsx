@@ -5,8 +5,14 @@ import runnersJson from "../../messages/ko/runners.json" with { type: "json" };
 import { labeledTimesOf } from "../testing/labeled-times";
 import { pillsOf } from "../testing/pills";
 import { renderWithMessages } from "../testing/render";
-import { recordGhAccounts, recordProviderUsage, recordRunnerCheck } from "@ganger/db";
+import {
+  recordGhAccounts,
+  recordProviderUsage,
+  recordRunnerCheck,
+  recordTeamRunnerCheck,
+} from "@ganger/db";
 import { toRunnerId } from "@ganger/core";
+import type { TeamRunnerCheck } from "@ganger/core";
 import {
   addUnreachedCanceledRun,
   breakGitHubAuth,
@@ -1089,6 +1095,25 @@ describe("러너의 gh 계정(0205)", () => {
         { login: "old", expired: true },
       ],
     });
+  });
+
+  it("swarmpost 가 없으면 없다고, 있으면 버전을, 쓸 수 없으면 까닭을 보여 준다(MIN-261)", () => {
+    const { db } = seedDatabase();
+    const panelText = () => {
+      const page = loadRunnersPage(db, now, { includeTeamRunner: true });
+      const runner = page.runners.find((r) => r.id === "runner-a");
+      if (runner === undefined) throw new Error("no runner-a");
+      return textOf(panelHtml(render({ runners: [runner] })));
+    };
+    expect(panelText()).toContain(panel.teamRunner.notRead);
+    const record = (check: TeamRunnerCheck) =>
+      recordTeamRunnerCheck(db, { runnerId: toRunnerId("runner-a"), checkedAt: now, check });
+    record({ kind: "not-installed" });
+    expect(panelText()).toContain("swarmpost 없음");
+    record({ kind: "ready", version: "0.1.0" });
+    expect(panelText()).toContain("swarmpost 0.1.0");
+    record({ kind: "unusable", detail: "protocol 2" });
+    expect(panelText()).toContain("이 swarmpost는 쓸 수 없어요: protocol 2");
   });
 
   it("gh 가 없거나 로그인하지 않았거나 읽지 못했으면 그대로 말한다", () => {

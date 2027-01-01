@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   AUTO_ASSIGN_LABEL_NAME,
   AdapterError,
+  SWARM_LABEL_NAME,
   WORKSPACE_BRIEF_MAX_LENGTH,
   findLabelNamed,
   toAgentId,
@@ -15,13 +16,21 @@ import {
   toTrackerStateId,
   workspaceBriefLength,
 } from "@ganger/core";
-import type { RunnerId, RunnerKind, TrackerConnectionId } from "@ganger/core";
+import type {
+  LabelId,
+  RunnerId,
+  RunnerKind,
+  SwarmLimitsProblem,
+  TrackerConnectionId,
+} from "@ganger/core";
 import { TOKEN_ONLY } from "@ganger/codehost-github";
 import {
   clearMergeDenials,
   forgetWebhookReceipt,
   inTransaction,
   getAutoAssignLabel,
+  getSwarmLabel,
+  getWorkspaceSwarmLimits,
   getInstallSettings,
   getMapping,
   getTrackerConnection,
@@ -36,6 +45,8 @@ import {
   removeWorkspaceTrackerProject,
   requestRunnerCheck,
   saveAutoAssignLabel,
+  saveSwarmLabel,
+  saveWorkspaceSwarmLimits,
   saveCodeHostConnection,
   saveCheckedWebhookAddress,
   saveInstallAddresses,
@@ -58,10 +69,18 @@ import { checkWebhookAddress } from "../webhook-address.js";
 import type { PingFetch, WebhookAddressFailure } from "../webhook-address.js";
 import { remoteErrorOf, remoteErrorOfDetail, trackerConnectionView, trackerOf } from "./load.js";
 import type { SettingsContext } from "./load.js";
-import { MAX_MODEL_LENGTH, MAX_NAME_LENGTH, MAX_RUN_MINUTES, isModelName } from "./model.js";
+import {
+  LABEL_USES,
+  MAX_MODEL_LENGTH,
+  MAX_NAME_LENGTH,
+  MAX_RUN_MINUTES,
+  isModelName,
+} from "./model.js";
 import type {
   ConnectionSaveReason,
+  LabelConflict,
   LabelCreateResult,
+  LabelUse,
   MappingSaveReason,
   RemoteError,
   SaveResult,
@@ -128,6 +147,39 @@ export function saveBrief(
     brief: { before: input.before, after: input.after },
   });
   return saved ? { ok: true } : { ok: false, reason: "not-found" };
+}
+
+const limit = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+
+export const swarmLimitsInput = z.object({
+  ws: id,
+  limits: z
+    .object({
+      maxAgents: limit,
+      maxTotal: limit,
+      hours: limit.nullable(),
+      idleMinutes: limit,
+    })
+    .partial(),
+});
+
+export function saveSwarmLimits(
+  context: SettingsContext,
+  input: z.infer<typeof swarmLimitsInput>,
+): SaveResult<"not-found" | SwarmLimitsProblem> {
+  const workspaceId = workspaceOf(context, input.ws);
+  const saved = workspaceId === null ? null : getWorkspaceSwarmLimits(context.db, workspaceId);
+  if (workspaceId === null || saved === null) return { ok: false, reason: "not-found" };
+  const { maxAgents, maxTotal, hours, idleMinutes } = input.limits;
+  return saveWorkspaceSwarmLimits(context.db, {
+    id: workspaceId,
+    limits: {
+      maxAgents: maxAgents ?? saved.maxAgents,
+      maxTotal: maxTotal ?? saved.maxTotal,
+      hours: hours === undefined ? saved.hours : hours,
+      idleMinutes: idleMinutes ?? saved.idleMinutes,
+    },
+  });
 }
 
 export const trackerProjectInput = z.object({
@@ -236,6 +288,10 @@ export function saveMappingState(
   if (autoAssignLabel !== null && input.repos.some((repo) => repo.labelId === autoAssignLabel)) {
     return { ok: false, reason: "auto-assign-label" };
   }
+  const swarmLabel = getSwarmLabel(context.db, project.workspaceId, project.connection);
+  if (swarmLabel !== null && input.repos.some((repo) => repo.labelId === swarmLabel)) {
+    return { ok: false, reason: "swarm-label" };
+  }
   const saved = replaceMapping(context.db, {
     connection: project.connection,
     trackerProject: project.projectId,
@@ -281,15 +337,20 @@ export function saveMergedState(
   return { ok: true };
 }
 
-export const labelInput = z.object({ ws: id, connectionId: id, labelId: id });
+const DEFAULT_LABEL_USE: LabelUse = "auto-assign";
 
-export const createLabelInput = z.object({ ws: id, connectionId: id });
+const labelUse = z.enum(LABEL_USES).optional();
 
-export async function createAutoAssignLabel(
+export const labelInput = z.object({ ws: id, connectionId: id, labelId: id, use: labelUse });
+
+export const createLabelInput = z.object({ ws: id, connectionId: id, use: labelUse });
+
+export async function createStartLabel(
   context: SettingsContext,
   input: z.infer<typeof createLabelInput>,
   color: string,
 ): Promise<LabelCreateResult> {
+  const use = input.use ?? DEFAULT_LABEL_USE;
   const workspaceId = workspaceOf(context, input.ws);
   const connection = toTrackerConnectionId(input.connectionId);
   const stored =
@@ -302,17 +363,55 @@ export async function createAutoAssignLabel(
   try {
     const lists = await Promise.all(projects.map((p) => tracker.listLabels(p.projectId)));
     const label =
-      findLabelNamed(lists.flat(), AUTO_ASSIGN_LABEL_NAME) ??
-      (await tracker.createLabel({ name: AUTO_ASSIGN_LABEL_NAME, color }));
+      findLabelNamed(lists.flat(), LABEL_NAMES[use]) ??
+      (await tracker.createLabel({ name: LABEL_NAMES[use], color }));
     const created = !lists.flat().some((existing) => existing.id === label.id);
-    if (repoLabelIds(context, workspaceId, connection).has(label.id)) {
-      return { ok: false, reason: "repo-label" };
-    }
-    saveAutoAssignLabel(context.db, { workspaceId, connection, labelId: label.id });
+    const conflict = labelConflict(context, workspaceId, connection, label.id, use);
+    if (conflict !== null) return { ok: false, reason: conflict };
+    saveStartLabel(context, { workspaceId, connection, labelId: label.id }, use);
     markTrackerChanged(context.db, connection);
     return { ok: true, labelId: label.id, name: label.name, created };
   } catch (error) {
     return { ok: false, reason: error instanceof AdapterError ? remoteErrorOf(error) : "rejected" };
+  }
+}
+
+const LABEL_NAMES: Record<LabelUse, string> = {
+  "auto-assign": AUTO_ASSIGN_LABEL_NAME,
+  swarm: SWARM_LABEL_NAME,
+};
+
+function labelConflict(
+  context: SettingsContext,
+  workspaceId: WorkspaceId,
+  connection: TrackerConnectionId,
+  labelId: LabelId,
+  use: LabelUse,
+): LabelConflict | null {
+  if (repoLabelIds(context, workspaceId, connection).has(labelId)) return "repo-label";
+  switch (use) {
+    case "auto-assign":
+      return getSwarmLabel(context.db, workspaceId, connection) === labelId
+        ? "swarm-label-used"
+        : null;
+    case "swarm":
+      return getAutoAssignLabel(context.db, workspaceId, connection) === labelId
+        ? "auto-assign-label-used"
+        : null;
+  }
+}
+
+function saveStartLabel(
+  context: SettingsContext,
+  label: Parameters<typeof saveAutoAssignLabel>[1],
+  use: LabelUse,
+): void {
+  switch (use) {
+    case "auto-assign":
+      saveAutoAssignLabel(context.db, label);
+      return;
+    case "swarm":
+      saveSwarmLabel(context.db, label);
   }
 }
 
@@ -334,7 +433,8 @@ export function repoLabelIds(
 export function saveLabel(
   context: SettingsContext,
   input: z.infer<typeof labelInput>,
-): SaveResult<"not-found" | "repo-label"> {
+): SaveResult<"not-found" | LabelConflict> {
+  const use = input.use ?? DEFAULT_LABEL_USE;
   const workspaceId = workspaceOf(context, input.ws);
   const connection = toTrackerConnectionId(input.connectionId);
   if (
@@ -343,14 +443,10 @@ export function saveLabel(
   ) {
     return { ok: false, reason: "not-found" };
   }
-  if (repoLabelIds(context, workspaceId, connection).has(input.labelId)) {
-    return { ok: false, reason: "repo-label" };
-  }
-  saveAutoAssignLabel(context.db, {
-    workspaceId,
-    connection,
-    labelId: toLabelId(input.labelId),
-  });
+  const labelId = toLabelId(input.labelId);
+  const conflict = labelConflict(context, workspaceId, connection, labelId, use);
+  if (conflict !== null) return { ok: false, reason: conflict };
+  saveStartLabel(context, { workspaceId, connection, labelId }, use);
   return { ok: true };
 }
 
@@ -622,6 +718,12 @@ export const runnerInput = z.object({
     .max(500)
     .regex(/^[^-\s\p{Cc}][^\s\p{Cc}]*$/u),
   orcaPath: z.string().trim().max(1000),
+  swarmpostPath: z
+    .string()
+    .trim()
+    .max(1000)
+    .regex(/^(?!-)/u)
+    .optional(),
   capacity,
 });
 
@@ -641,7 +743,10 @@ export function saveRunnerSetting(
       kind: existing?.kind ?? RUNNER_KIND,
       name: input.name,
       config: {
-        ...configKeepingAccessFor(existing?.config, input.sshTarget),
+        ...withSwarmpostPath(
+          configKeepingAccessFor(existing?.config, input.sshTarget),
+          input.swarmpostPath,
+        ),
         sshTarget: input.sshTarget,
         orcaPath: input.orcaPath,
       },
@@ -661,6 +766,15 @@ function looseConfig(config: unknown): Record<string, unknown> {
 function configKeepingAccessFor(config: unknown, sshTarget: string): Record<string, unknown> {
   const { access, ...rest } = looseConfig(config);
   return rest["sshTarget"] === sshTarget && access !== undefined ? { ...rest, access } : rest;
+}
+
+function withSwarmpostPath(
+  config: Record<string, unknown>,
+  path: string | undefined,
+): Record<string, unknown> {
+  if (path === undefined) return config;
+  const { swarmpostPath: _previous, ...rest } = config;
+  return path === "" ? rest : { ...rest, swarmpostPath: path };
 }
 
 export const runnerCapacityInput = z.object({ id, capacity });
