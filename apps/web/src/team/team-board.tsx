@@ -2,10 +2,11 @@ import * as stylex from "@stylexjs/stylex";
 import { BoardEvent, BoardPost, BoardPosts, Button, Text } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { roomLabel } from "@ganger/app/team/model";
-import type { BoardMeasure } from "@ganger/ui";
+import type { AgentRowState, BoardEventKind, BoardMeasure } from "@ganger/ui";
 import type { BoardPostView } from "@ganger/app/team/model";
 import type { TeamEvent } from "@ganger/core";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { LabeledTime } from "../format/labeled-time";
 import { useTime } from "../format/time";
@@ -13,6 +14,8 @@ import { subjectParticle } from "../home/particle";
 import type { TeamBoardQuery } from "./queries";
 
 export const RECENT_POSTS = 30;
+
+export type AgentStates = ReadonlyMap<string, AgentRowState>;
 
 export function BoardUnreadNotice({ board, unreadable }: TeamBoardQuery) {
   const t = useTranslations("team.board");
@@ -27,9 +30,11 @@ export function BoardUnreadNotice({ board, unreadable }: TeamBoardQuery) {
 
 export function TeamBoard({
   query,
+  states,
   authorHref,
 }: {
   query: TeamBoardQuery;
+  states: AgentStates;
   authorHref?: ((author: string) => string) | undefined;
 }) {
   const t = useTranslations("team.board");
@@ -61,7 +66,9 @@ export function TeamBoard({
           {message}
         </Text>
       )}
-      {posts.length === 0 ? null : <PostList posts={posts} from={hidden} authorHref={authorHref} />}
+      {posts.length === 0 ? null : (
+        <PostList posts={posts} states={states} from={hidden} authorHref={authorHref} />
+      )}
       <BoardUnreadNotice {...query} />
     </div>
   );
@@ -70,6 +77,7 @@ export function TeamBoard({
 export function PostList({
   posts,
   all = posts,
+  states,
   from,
   measure,
   onAuthor,
@@ -77,6 +85,7 @@ export function PostList({
 }: {
   posts: ReadonlyArray<BoardPostView>;
   all?: ReadonlyArray<BoardPostView>;
+  states: AgentStates;
   from: number;
   measure?: BoardMeasure;
   onAuthor?: ((author: string) => void) | undefined;
@@ -84,7 +93,6 @@ export function PostList({
 }) {
   const t = useTranslations("team.board");
   const { stamp } = useTime();
-  const eventText = useTeamEventText();
   const bySeq = new Map(all.map((post) => [post.seq, post]));
   const now = new Date();
   const replyText = (seq: number): string => {
@@ -106,6 +114,7 @@ export function PostList({
             key={post.seq}
             seq={post.seq}
             author={post.author}
+            authorState={states.get(post.author)}
             room={roomLabel(post.room)}
             to={post.to.length === 0 ? null : t("to", { names: post.to.join(", ") })}
             replyTo={post.replyTo === null ? null : replyText(post.replyTo)}
@@ -118,14 +127,49 @@ export function PostList({
             {post.body}
           </BoardPost>
         ) : (
-          <BoardEvent key={post.seq} seq={post.seq} time={time}>
-            {eventText(post.event) ?? post.body}
-          </BoardEvent>
+          <SupervisorPost key={post.seq} post={post} event={post.event} time={time} />
         );
       })}
     </BoardPosts>
   );
 }
+
+function SupervisorPost({
+  post,
+  event,
+  time,
+}: {
+  post: BoardPostView;
+  event: TeamEvent;
+  time: ReactNode;
+}) {
+  const t = useTranslations("team.board.supervisor");
+  if (event.kind === "note")
+    return (
+      <BoardEvent seq={post.seq} kind="note" time={time}>
+        {post.body}
+      </BoardEvent>
+    );
+  const message = event.kind === "joined" ? "joined" : leftMessage(event.how);
+  return (
+    <BoardEvent
+      seq={post.seq}
+      kind={EVENT_KINDS[message]}
+      time={time}
+      detail={event.detail === "" ? undefined : event.detail}
+    >
+      {t(message, { name: event.agent })}
+    </BoardEvent>
+  );
+}
+
+const EVENT_KINDS: Record<"joined" | ReturnType<typeof leftMessage>, BoardEventKind> = {
+  joined: "joined",
+  done: "left",
+  retired: "left",
+  left: "left",
+  dead: "dead",
+};
 
 export function useTeamEventText(): (event: TeamEvent) => string | null {
   const t = useTranslations("team.board.event");

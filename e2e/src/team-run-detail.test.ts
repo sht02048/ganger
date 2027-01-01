@@ -184,6 +184,18 @@ describe("스웜 팀 런 상세(브라우저, MIN-264)", () => {
     expect(box?.y).toBeGreaterThan((lastSide?.y ?? 0) + (lastSide?.height ?? 0) - 1);
   });
 
+  it("390px에서는 앱 레일이 비켜 게시판이 화면 폭을 거의 다 쓴다", async () => {
+    await page.setViewportSize(NARROW);
+    await openRun(page, startTeam("ACME-409"));
+    const board = await page.locator("[data-board-scroller]").boundingBox();
+    expect(board?.width ?? 0).toBeGreaterThanOrEqual(NARROW.width - 32);
+    expect(await fitsWidth(page)).toBe(true);
+    expect(await page.locator("aside").first().isVisible()).toBe(false);
+
+    await page.setViewportSize(WIDE);
+    expect(await page.locator("aside").first().isVisible()).toBe(true);
+  });
+
   it("390px에서 고르면서 누른 버튼이 가려져도 포커스는 보이는 곳에 남는다", async () => {
     await page.setViewportSize(NARROW);
     await openRun(page, startTeam("ACME-408"));

@@ -373,6 +373,7 @@ function homeRunViewer(
       endedAt: run.state === "ended" ? run.endedAt : null,
       now,
     });
+    const teamStatus = records.team?.status ?? null;
     const base = {
       id: run.id,
       kind: run.swarm === null ? ("agent" as const) : ("swarm" as const),
@@ -417,6 +418,14 @@ function homeRunViewer(
           ),
         };
       }),
+      ...(teamStatus === null
+        ? {}
+        : {
+            team: {
+              state: teamStatus.state,
+              agents: teamStatus.agents.map(({ name, state }) => ({ name, state })),
+            },
+          }),
       cancelling: cancelling.has(run.id),
       lastAnswer: lastAnswerView(lastAnswers.get(run.id)),
       hadInput: askedRunIds.has(run.id) || permissionRunIds.has(run.id),

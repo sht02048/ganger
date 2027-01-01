@@ -60,8 +60,9 @@ import {
   useSharedInputHistoryLoader,
 } from "./sheet-input-history";
 import type { InputHistoryLoader, SharedInputHistoryLoader } from "./sheet-input-history";
+import { PrLink } from "../team/pr-link";
 import { RunTimeline } from "./sheet-timeline";
-import { TeamSheetTabs } from "./team-sheet";
+import { TeamSheetStatus, TeamSheetTabs } from "./team-sheet";
 import type { TeamLoaders } from "../team/queries";
 import { RUN_LOG_HASH } from "../navigation/back-target";
 import type { PanelTimelineLoader } from "./sheet-timeline";
@@ -199,7 +200,18 @@ export function RunSheet({
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
-      status={<SheetStatus run={run} status={status} />}
+      status={
+        team === null ? (
+          <SheetStatus run={run} status={status} />
+        ) : (
+          <TeamSheetStatus
+            run={run}
+            open={open}
+            loaders={team}
+            fallback={<SheetStatus run={run} status={status} />}
+          />
+        )
+      }
       title={<RunKey run={run} size="panel" />}
       closeLabel={t("close")}
       {...(initialFocus === undefined ? {} : { initialFocus })}
@@ -563,11 +575,15 @@ function InputForm({
   }
 }
 
+const ONE_LINE_PULL_REQUESTS = 2;
+
 function RunLinks({ run, detailLink }: { run: HomeRun; detailLink: DetailLink | undefined }) {
   const t = useTranslations("home.sheet");
   const link = stylex.props(...buttonStyles("secondary"), styles.link);
+  const pullRequests = run.teamPullRequests ?? [];
+  const oneLine = pullRequests.length > 0 && pullRequests.length <= ONE_LINE_PULL_REQUESTS;
   return (
-    <div {...stylex.props(styles.links)}>
+    <div data-run-links="" {...stylex.props(styles.links, oneLine && styles.linksOneLine)}>
       <a
         href={runTicketHref(run.id)}
         target="_blank"
@@ -578,23 +594,11 @@ function RunLinks({ run, detailLink }: { run: HomeRun; detailLink: DetailLink | 
       >
         <LinearMark />
         <span>{run.ticketKey}</span>
-        <ArrowUpRightIcon />
+        {oneLine ? null : <ArrowUpRightIcon />}
       </a>
-      {(run.teamPullRequests ?? []).map(({ url, displayId }) =>
+      {pullRequests.map(({ url, displayId }) =>
         isWebUrl(url) ? (
-          <a
-            key={url}
-            href={url}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`${t("openPr", { pr: displayId })} (${t("newTab")})`}
-            data-variant="secondary"
-            {...link}
-          >
-            <PullRequestIcon />
-            <span>{t("tabs.prWithId", { pr: displayId })}</span>
-            <ArrowUpRightIcon />
-          </a>
+          <PrLink key={url} url={url} displayId={displayId} compact={oneLine} />
         ) : null,
       )}
       <a
@@ -609,7 +613,7 @@ function RunLinks({ run, detailLink }: { run: HomeRun; detailLink: DetailLink | 
               },
             })}
         data-variant="secondary"
-        {...link}
+        {...stylex.props(...buttonStyles("secondary"), styles.link, oneLine && styles.linkAtEnd)}
       >
         <span>{t("runDetail")}</span>
         <ChevronRightIcon />
@@ -675,15 +679,20 @@ function CancelRun({
   run,
   onCancel,
   focusAfter,
+  placement = "first",
 }: {
   run: HomeRun;
   onCancel: CancelRunHandler;
   focusAfter: () => void;
+  placement?: "first" | "last";
 }) {
   const messages = stopsTeam(run.kind, run.state) ? "run.stop" : "run.cancel";
   const t = useTranslations(messages);
   return (
-    <div data-cancel-run="" {...stylex.props(styles.cancel)}>
+    <div
+      data-cancel-run=""
+      {...stylex.props(styles.cancel, placement === "first" && styles.cancelFirst)}
+    >
       <ConfirmDanger
         messages={messages}
         {...(run.state === "disconnected" ? { body: t("bodyDisconnected") } : {})}
@@ -720,11 +729,6 @@ function TeamStop({ run, onCancel }: { run: HomeRun; onCancel: CancelRunHandler 
         {cancellingText(run)}
       </Text>
       <Actions placement="end">
-        <CancelRun
-          run={run}
-          onCancel={onCancel}
-          focusAfter={() => focusPanelTitle(statusRef.current)}
-        />
         {run.state === "disconnected" ? (
           <a
             href={href("/runners", { ws: run.workspace.id })}
@@ -734,6 +738,12 @@ function TeamStop({ run, onCancel }: { run: HomeRun; onCancel: CancelRunHandler 
             {t("viewRunners")}
           </a>
         ) : null}
+        <CancelRun
+          run={run}
+          onCancel={onCancel}
+          placement="last"
+          focusAfter={() => focusPanelTitle(statusRef.current)}
+        />
       </Actions>
     </div>
   );
@@ -1178,10 +1188,13 @@ const styles = stylex.create({
   block: { display: "flex", flexDirection: "column", gap: space.s3, minWidth: 0 },
   controlGroup: { display: "flex", flexDirection: "column", minWidth: 0 },
   controlBelowStatus: { paddingTop: space.s2 },
-  cancel: { display: "flex", flexDirection: "column", gap: space.s1, marginInlineEnd: "auto" },
+  cancel: { display: "flex", flexDirection: "column", gap: space.s1 },
+  cancelFirst: { marginInlineEnd: "auto" },
   foot: { display: "flex", justifyContent: "flex-end", gap: space.s3 },
   result: { outline: "none" },
   top: { display: "flex", flexDirection: "column", gap: space.s3, minWidth: 0 },
   links: { display: "flex", flexWrap: "wrap", gap: space.s2 },
-  link: { textDecoration: "none" },
+  linksOneLine: { flexWrap: "nowrap", minWidth: 0 },
+  link: { flexShrink: 0, textDecoration: "none" },
+  linkAtEnd: { marginInlineStart: "auto" },
 });

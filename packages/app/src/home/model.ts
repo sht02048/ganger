@@ -8,6 +8,8 @@ import type {
   RunId,
   RunKind,
   SummaryOutcome,
+  TeamAgentState,
+  TeamState,
   TicketKey,
 } from "@ganger/core";
 import type { PrReadDiagnosis } from "../pr-read-diagnosis.js";
@@ -90,6 +92,11 @@ export interface HomeTeamPullRequest {
   pullRequest: HomePullRequest | null;
 }
 
+export interface HomeTeam {
+  state: TeamState;
+  agents: ReadonlyArray<{ name: string; state: TeamAgentState }>;
+}
+
 interface HomeRunBase {
   id: RunId;
   kind?: RunKind;
@@ -105,6 +112,7 @@ interface HomeRunBase {
   executionMs: number | null;
   pullRequest: HomePullRequest | null;
   teamPullRequests?: HomeTeamPullRequest[];
+  team?: HomeTeam;
   cancelling: boolean;
   control: RunControlView | null;
   lastAnswer?: HomeLastAnswer | null;

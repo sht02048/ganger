@@ -225,3 +225,21 @@ export function teamMomentsOf(posts: ReadonlyArray<BoardPostView>): TeamMoment[]
   }
   return moments;
 }
+
+const TEAM_LEAD = "lead";
+
+export function isTeamLead(agent: string): boolean {
+  return agent === TEAM_LEAD;
+}
+
+export interface TeamPullRequestLabel {
+  displayId: string;
+  repo: string;
+}
+
+export function pullRequestLabelOf(url: string): TeamPullRequestLabel | null {
+  const path = URL.parse(url)?.pathname ?? "";
+  const [, repo, number] =
+    /^\/(.+?)(?:\/-)?\/(?:pull|pulls|merge_requests)\/(\d+)\/?$/u.exec(path) ?? [];
+  return repo === undefined || number === undefined ? null : { displayId: `#${number}`, repo };
+}
