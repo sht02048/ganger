@@ -35,10 +35,12 @@ import {
   versionOutputSchema,
 } from "./contract.js";
 import {
+  CHECK_SCRIPT,
+  NODE_MISSING,
   READ_DEFAULT_BRANCH_SCRIPT,
   RUN_SCRIPT,
   RUN_WITH_SPEC_SCRIPT,
-  SWARMPOST_MISSING_MARK,
+  readMissingMark,
   remoteScript,
 } from "./remote-script.js";
 import { supervisorEventOf } from "./supervisor-post.js";
@@ -47,6 +49,8 @@ export const SWARMPOST_KIND = toTeamRunnerKind("swarmpost");
 
 const SSH_FAILED = 255;
 const NOT_FOUND = 127;
+const MINIMUM_NODE_MAJOR = 24;
+const NODE_VERSION = /^v(\d+)\./u;
 const WRITE_COMMANDS: ReadonlySet<string> = new Set(["start", "stop"]);
 const DEFAULT_BRANCH_LINE = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
 
@@ -56,6 +60,15 @@ interface CallOptions {
 }
 
 class SwarmpostError extends AdapterError<RunnerErrorDetail> {}
+
+class SwarmpostMissingError extends SwarmpostError {
+  readonly homebrew: boolean;
+
+  constructor(path: string, homebrew: boolean) {
+    super({ kind: "not-installed", detail: `swarmpost not found at ${path}` });
+    this.homebrew = homebrew;
+  }
+}
 
 export class SwarmpostTeamRunner implements TeamRunner {
   readonly kind = SWARMPOST_KIND;
@@ -69,12 +82,25 @@ export class SwarmpostTeamRunner implements TeamRunner {
 
   async check(): Promise<TeamRunnerCheck> {
     try {
-      const { version } = await this.swarmpost(["--version", "--json"], versionOutputSchema);
-      return { kind: "ready", version };
+      const result = await this.call(CHECK_SCRIPT, ["--version", "--json"]);
+      const [path = "", node = "", ...output] = result.stdout.split("\n");
+      if (path === "") throw malformed(result);
+      if (isNodeTooOld(node)) {
+        return {
+          kind: "needs-node",
+          minimumMajor: MINIMUM_NODE_MAJOR,
+          found: node === NODE_MISSING ? null : node,
+          path,
+        };
+      }
+      const { version } = readOutput({ ...result, stdout: output.join("\n") }, versionOutputSchema);
+      return { kind: "ready", version, path };
     } catch (error) {
+      if (error instanceof SwarmpostMissingError) {
+        return { kind: "not-installed", homebrew: error.homebrew };
+      }
       const detail = runnerErrorOf(error);
       if (detail === null || detail.kind === "unreachable") throw error;
-      if (detail.kind === "not-installed") return { kind: "not-installed" };
       return { kind: "unusable", detail: describe(detail) };
     }
   }
@@ -216,34 +242,24 @@ export class SwarmpostTeamRunner implements TeamRunner {
     options: CallOptions = {},
   ): Promise<T> {
     const script = options.spec === undefined ? RUN_SCRIPT : RUN_WITH_SPEC_SCRIPT;
+    return readOutput(await this.call(script, args, options), schema);
+  }
+
+  private async call(
+    script: string,
+    args: ReadonlyArray<string>,
+    options: CallOptions = {},
+  ): Promise<RemoteResult> {
     const result = await this.run(
       `swarmpost ${args[0] ?? ""}`,
       remoteScript(script, [this.config.swarmpostPath, ...args]),
       { ...options, write: WRITE_COMMANDS.has(args[0] ?? "") },
     );
-    if (result.exitCode === NOT_FOUND && result.stderr.includes(SWARMPOST_MISSING_MARK)) {
-      throw new SwarmpostError({
-        kind: "not-installed",
-        detail: `swarmpost not found at ${this.config.swarmpostPath}`,
-      });
+    const missing = result.exitCode === NOT_FOUND ? readMissingMark(result.stderr) : null;
+    if (missing !== null) {
+      throw new SwarmpostMissingError(this.config.swarmpostPath, missing.homebrew);
     }
-    if (result.exitCode !== 0) {
-      throw runnerError(
-        "swarmpost_failed",
-        result.stderr.trim() || `swarmpost exited with ${String(result.exitCode)}`,
-      );
-    }
-    const output = parseJson(result.stdout);
-    const protocol = protocolSchema.safeParse(output);
-    if (protocol.success && protocol.data.protocol !== SWARMPOST_PROTOCOL) {
-      throw runnerError(
-        "protocol_mismatch",
-        `swarmpost speaks protocol ${protocol.data.protocol}, Ganger needs ${SWARMPOST_PROTOCOL}`,
-      );
-    }
-    const parsed = schema.safeParse(output);
-    if (!protocol.success || !parsed.success) throw malformed(result);
-    return parsed.data;
+    return result;
   }
 
   private async run(
@@ -283,6 +299,32 @@ export const swarmpostTeamRunnerFactory: TeamRunnerFactory = {
     return new SwarmpostTeamRunner(parseSwarmpostConfig(config));
   },
 };
+
+function isNodeTooOld(node: string): boolean {
+  if (node === NODE_MISSING) return true;
+  const major = NODE_VERSION.exec(node)?.[1];
+  return major !== undefined && Number(major) < MINIMUM_NODE_MAJOR;
+}
+
+function readOutput<T>(result: RemoteResult, schema: z.ZodType<T>): T {
+  if (result.exitCode !== 0) {
+    throw runnerError(
+      "swarmpost_failed",
+      result.stderr.trim() || `swarmpost exited with ${String(result.exitCode)}`,
+    );
+  }
+  const output = parseJson(result.stdout);
+  const protocol = protocolSchema.safeParse(output);
+  if (protocol.success && protocol.data.protocol !== SWARMPOST_PROTOCOL) {
+    throw runnerError(
+      "protocol_mismatch",
+      `swarmpost speaks protocol ${protocol.data.protocol}, Ganger needs ${SWARMPOST_PROTOCOL}`,
+    );
+  }
+  const parsed = schema.safeParse(output);
+  if (!protocol.success || !parsed.success) throw malformed(result);
+  return parsed.data;
+}
 
 function startedTeam(team: TeamName): StartedTeam {
   return { worktree: toWorktreeRef(team), branch: `swarm/${team}`, agentRef: toAgentRef(team) };

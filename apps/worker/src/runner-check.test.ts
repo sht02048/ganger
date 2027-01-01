@@ -183,22 +183,22 @@ describe("러너 점검의 swarmpost", () => {
     await worker.tick();
     expect(teamRunnerCheck()).toEqual({
       checkedAt: h.now,
-      check: { kind: "ready", version: "1.0.0" },
+      check: { kind: "ready", version: "1.0.0", path: "/opt/team/bin/team" },
     });
 
-    h.teamRunner(id).checkResult = { kind: "not-installed" };
+    h.teamRunner(id).checkResult = { kind: "not-installed", homebrew: true };
     h.advance(TEAM_RUNNER_CHECK_INTERVAL_MS);
     await worker.tick();
-    expect(teamRunnerCheck()?.check).toEqual({ kind: "not-installed" });
+    expect(teamRunnerCheck()?.check).toEqual({ kind: "not-installed", homebrew: true });
     expect(listRunners(h.db)[0]).toMatchObject({ online: true, assignmentBlocked: false });
   });
 
   it("운영자가 점검을 누르면 기다리지 않고 다시 읽는다", async () => {
     const id = h.addRunner({ id: "runner-a", capacity: 1, projects: [projectA] });
-    h.teamRunner(id).checkResult = { kind: "ready", version: "2.0.0" };
+    h.teamRunner(id).checkResult = { kind: "ready", version: "2.0.0", path: null };
     requestRunnerCheck(h.db, id, h.now);
     await h.worker().tick();
-    expect(teamRunnerCheck()?.check).toEqual({ kind: "ready", version: "2.0.0" });
+    expect(teamRunnerCheck()?.check).toEqual({ kind: "ready", version: "2.0.0", path: null });
   });
 
   it("점검이 실패하면 전에 읽은 결과를 남기고 러너 상태를 바꾸지 않는다", async () => {
@@ -206,7 +206,7 @@ describe("러너 점검의 swarmpost", () => {
     h.teamRunner(id).checkError = { kind: "unreachable", detail: "ssh hiccup" };
     h.advance(TEAM_RUNNER_CHECK_INTERVAL_MS);
     await h.worker().tick();
-    expect(teamRunnerCheck()?.check).toEqual({ kind: "ready", version: "1.0.0" });
+    expect(teamRunnerCheck()?.check).toMatchObject({ kind: "ready", version: "1.0.0" });
     expect(listRunners(h.db)[0]?.online).toBe(true);
   });
 });

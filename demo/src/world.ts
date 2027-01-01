@@ -21,6 +21,7 @@ import {
   trackerSpecFor,
 } from "./fixtures.js";
 import {
+  DEMO_SWARMPOST_PATH,
   DEMO_SWARMPOST_VERSION,
   FAIL_AUTH,
   FAIL_NO_ORCA,
@@ -146,8 +147,8 @@ export class DemoWorld {
     teamRunner.now = this.now;
     teamRunner.situationOf = ({ ticketKey }) => demoTeamSituation(ticketKey);
     teamRunner.checkResult = target.includes(FAIL_NO_SWARMPOST)
-      ? { kind: "not-installed" }
-      : { kind: "ready", version: DEMO_SWARMPOST_VERSION };
+      ? { kind: "not-installed", homebrew: true }
+      : { kind: "ready", version: DEMO_SWARMPOST_VERSION, path: DEMO_SWARMPOST_PATH };
     if (target.includes(FAIL_OFFLINE)) {
       teamRunner.checkError = { kind: "unreachable", detail: "demo runner is offline" };
     }

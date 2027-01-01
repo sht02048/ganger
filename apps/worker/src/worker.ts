@@ -753,7 +753,7 @@ function leaveRunnerWithoutTeamRunner(
       recordTeamRunnerCheck(context.db, {
         runnerId,
         checkedAt: context.now(),
-        check: { kind: "not-installed" },
+        check: { kind: "not-installed", homebrew: false },
       });
       if (unverified) return;
       clearStartRequested(context.db, run.id);

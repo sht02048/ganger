@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { RemoteExec, RemoteResult, RemoteRunOptions } from "@ganger/runner-orca";
 
 interface Reply {
@@ -25,14 +25,63 @@ export class FakeMachine implements RemoteExec {
   readonly dir = mkdtempSync(join(tmpdir(), "ganger-swarmpost-"));
   readonly commands: string[] = [];
   lost: Partial<RemoteResult> | null = null;
-  private readonly bin = join(this.dir, "bin");
+  readonly bin = join(this.dir, "bin");
+  readonly homebrewBin = join(this.dir, "homebrew", "bin");
+  private readonly loginShell = join(this.dir, "login-shell");
+  private readonly loginShellCalls = join(this.dir, "login-shell.calls");
 
   constructor() {
     mkdirSync(this.bin);
     mkdirSync(join(this.dir, "tmp"));
+    this.onLogin({ path: [] });
+    this.system("Linux");
   }
 
-  install(program: string, replies: Record<string, Reply>): this {
+  system(name: "Darwin" | "Linux"): this {
+    return this.write(join(this.bin, "uname"), ["#!/bin/sh", `echo ${name}`]);
+  }
+
+  onLogin({ path, greeting = "" }: { path: string[]; greeting?: string }): this {
+    return this.write(this.loginShell, [
+      "#!/bin/sh",
+      `echo called >> '${this.loginShellCalls}'`,
+      '[ "$1" = -lc ] || exit 98',
+      `printf '%s' '${greeting}'`,
+      `PATH='${[...path, "/usr/bin", "/bin"].join(":")}' exec /bin/sh -c "$2"`,
+    ]);
+  }
+
+  get loginShellCount(): number {
+    if (!existsSync(this.loginShellCalls)) return 0;
+    return readFileSync(this.loginShellCalls, "utf8").trim().split("\n").length;
+  }
+
+  installNpm(bin: string, prefix: string): this {
+    return this.write(join(bin, "npm"), [
+      "#!/bin/sh",
+      `[ "$*" = "prefix -g" ] && echo '${prefix}'`,
+    ]);
+  }
+
+  installNode(bin: string, version: string): this {
+    return this.write(join(bin, "node"), [
+      "#!/bin/sh",
+      `[ "$1" = --version ] && { echo '${version}'; exit 0; }`,
+      `echo '${version}' >> '${join(this.dir, "node.runs")}'`,
+      'exec /bin/sh "$@"',
+    ]);
+  }
+
+  get nodeRuns(): string[] {
+    const log = join(this.dir, "node.runs");
+    return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+  }
+
+  install(
+    program: string,
+    replies: Record<string, Reply>,
+    { bin = this.bin, shebang = "#!/bin/sh" }: { bin?: string; shebang?: string } = {},
+  ): this {
     const cases = Object.entries(replies).map(([pattern, reply], index) => {
       const out = join(this.dir, `${program}-${index}.out`);
       const err = join(this.dir, `${program}-${index}.err`);
@@ -41,7 +90,7 @@ export class FakeMachine implements RemoteExec {
       return `${pattern}) cat '${out}'; cat '${err}' >&2; exit ${reply.exitCode ?? 0} ;;`;
     });
     const script = [
-      "#!/bin/sh",
+      shebang,
       `for word in "$@"; do printf '%s${DIVIDER}' "$word"; done >> '${this.log(program)}'`,
       `printf '${CALL_END}' >> '${this.log(program)}'`,
       'previous=""',
@@ -53,11 +102,8 @@ export class FakeMachine implements RemoteExec {
       ...cases,
       "*) echo unexpected >&2; exit 99 ;;",
       "esac",
-    ].join("\n");
-    const path = join(this.bin, program);
-    writeFileSync(path, script);
-    chmodSync(path, 0o755);
-    return this;
+    ];
+    return this.write(join(bin, program), script);
   }
 
   calls(program: string): string[][] {
@@ -88,8 +134,16 @@ export class FakeMachine implements RemoteExec {
       });
     }
     return new Promise((resolve, reject) => {
-      const child = spawn("/bin/sh", ["-c", command], {
-        env: { PATH: `${this.bin}:/usr/bin:/bin`, HOME: this.dir, TMPDIR: this.temporaryDir },
+      const onThisMachine = command
+        .replaceAll("/opt/homebrew/bin", this.homebrewBin)
+        .replaceAll("/usr/local/bin", join(this.dir, "usr-local", "bin"));
+      const child = spawn("/bin/sh", ["-c", onThisMachine], {
+        env: {
+          PATH: `${this.bin}:/usr/bin:/bin`,
+          HOME: this.dir,
+          TMPDIR: this.temporaryDir,
+          SHELL: this.loginShell,
+        },
       });
       let stdout = "";
       let stderr = "";
@@ -104,6 +158,13 @@ export class FakeMachine implements RemoteExec {
 
   remove(): void {
     rmSync(this.dir, { recursive: true, force: true });
+  }
+
+  private write(path: string, lines: string[]): this {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, lines.join("\n"));
+    chmodSync(path, 0o755);
+    return this;
   }
 
   private get specCopy(): string {
