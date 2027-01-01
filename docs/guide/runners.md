@@ -15,12 +15,22 @@ On the runner, signed in as the user that Ganger reaches over ssh:
 
 1. Install Node 24 or later and [Claude Code](https://code.claude.com/docs), and log in to Claude Code. A team that works on a repository needs macOS.
 2. Make sure git can push to your repositories, and log in to the [GitHub CLI](https://cli.github.com) (`gh auth login`) so the team can open pull requests.
-3. swarmpost is not on npm yet. Clone the swarmpost repository, then run `pnpm install`, `pnpm build`, and `npm link` in it.
-4. Check that `swarmpost --version` works.
+3. Install swarmpost with `npm i -g swarmpost`. On a Mac with Homebrew, `brew install sht02048/tap/swarmpost` works too. To build it from source instead, see [Install from source](https://github.com/sht02048/swarmpost/blob/main/CONTRIBUTING.md#install-from-source) in the swarmpost repository.
+4. Open the runner under **Runners** and press **다시 확인** (check again). The detail panel shows the version and the path that Ganger found.
 
-Ganger looks for `swarmpost` on the ssh session's `PATH`, then in `/opt/homebrew/bin`, `/usr/local/bin`, and `~/.local/bin`. If it is somewhere else, for example under a Node version manager, open the runner under **Runners**, edit it, and enter the full path in **swarmpost 실행 파일 경로** (swarmpost executable path).
+To update swarmpost, run `npm i -g swarmpost@latest` or `brew upgrade swarmpost`, whichever you installed it with.
 
-The runner's detail panel shows the result under **스웜 (swarmpost)**: the version, **swarmpost 없음** (no swarmpost), or why this swarmpost can't be used. Ganger checks every five minutes, and right away when you check the runner yourself.
+Ganger looks for `swarmpost` in this order:
+
+1. The ssh session's `PATH`
+2. `/opt/homebrew/bin`, `/usr/local/bin`, and `~/.local/bin`
+3. The `bin` folder of `npm prefix -g`, asked in a login shell. This finds a swarmpost installed under a Node version manager such as nvm.
+
+A login shell does not read `~/.zshrc` or, on most systems, `~/.bashrc`. If your version manager is set up only there, move its lines to `~/.zprofile` or `~/.bash_profile`, or enter the path yourself: open the runner under **Runners**, edit it, and fill in **swarmpost 실행 파일 경로** (swarmpost executable path). When that path is set, Ganger looks nowhere else.
+
+When `node` is in the same folder as the swarmpost that Ganger found, swarmpost runs with that `node`.
+
+The runner's detail panel shows the result under **스웜 (swarmpost)**: the version and path, **swarmpost 없음** (no swarmpost) with the install command, **Node 24 이상이 필요해요** (needs Node 24 or later), or why this swarmpost can't be used. Ganger checks every five minutes, and right away when you check the runner yourself.
 
 A swarm team run takes one more slot than its concurrent agent limit, because the lead also runs. With the default limit of 4, the runner needs a capacity of at least 5. See [Swarm team runs](configuration.md#swarm-team-runs) for the label and the limits.
 
