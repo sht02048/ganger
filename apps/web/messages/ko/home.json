@@ -405,7 +405,7 @@
       "dead": "더 일하지 않아요"
     },
     "lastActivity": "마지막 활동",
-    "noActivity": "아직 없어요",
+    "noActivity": "활동 없음",
     "tools": "도구",
     "noTools": "쓸 수 있는 도구가 없어요",
     "rooms": "들어간 방",
@@ -422,7 +422,6 @@
     "report": {
       "title": "결과 보고",
       "counts": "끝 {done, number} · 일부 {partial, number} · 못 함 {notDone, number}",
-      "items": "스펙 항목",
       "status": {
         "done": "끝",
         "partial": "일부",

@@ -195,6 +195,9 @@
     "sheetQuestionDot": "답을 기다려요",
     "sheetQuestionNone": "질문 없음",
     "sheetPrNone": "PR 없음",
+    "sheetTeamLabel": "스웜 팀 런 시트 탭",
+    "sheetTeam": "팀",
+    "sheetBoard": "게시판",
     "sheetEmptyLabel": "질문과 PR이 없는 런 패널 보기"
   },
   "table": {

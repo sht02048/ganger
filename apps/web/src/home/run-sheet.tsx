@@ -714,26 +714,26 @@ function TeamStop({ run, onCancel }: { run: HomeRun; onCancel: CancelRunHandler 
   const cancellingText = useCancellingText();
   const statusRef = useRef<HTMLParagraphElement>(null);
   return (
-    <div data-run-actions="" {...stylex.props(styles.teamStop)}>
-      <div {...stylex.props(styles.teamStopStatus)}>
-        <Text variant="ui" as="p" ref={statusRef} role="status" tone="muted">
-          {cancellingText(run)}
-        </Text>
-      </div>
-      {run.state === "disconnected" ? (
-        <a
-          href={href("/runners", { ws: run.workspace.id })}
-          data-variant="secondary"
-          {...stylex.props(...buttonStyles("secondary"), styles.link)}
-        >
-          {t("viewRunners")}
-        </a>
-      ) : null}
-      <CancelRun
-        run={run}
-        onCancel={onCancel}
-        focusAfter={() => focusPanelTitle(statusRef.current)}
-      />
+    <div data-run-actions="" {...stylex.props(styles.controlGroup)}>
+      <Text variant="ui" as="p" ref={statusRef} role="status" tone="muted">
+        {cancellingText(run)}
+      </Text>
+      <Actions placement="end">
+        <CancelRun
+          run={run}
+          onCancel={onCancel}
+          focusAfter={() => focusPanelTitle(statusRef.current)}
+        />
+        {run.state === "disconnected" ? (
+          <a
+            href={href("/runners", { ws: run.workspace.id })}
+            data-variant="secondary"
+            {...stylex.props(...buttonStyles("secondary"), styles.link)}
+          >
+            {t("viewRunners")}
+          </a>
+        ) : null}
+      </Actions>
     </div>
   );
 }
@@ -1176,8 +1176,6 @@ const styles = stylex.create({
   empty: { display: "flex", flexDirection: "column", gap: space.s1 },
   block: { display: "flex", flexDirection: "column", gap: space.s3, minWidth: 0 },
   controlGroup: { display: "flex", flexDirection: "column", minWidth: 0 },
-  teamStop: { display: "flex", alignItems: "center", gap: space.s2, minWidth: 0 },
-  teamStopStatus: { flexGrow: 1, minWidth: 0 },
   controlBelowStatus: { paddingTop: space.s2 },
   cancel: { display: "flex", flexDirection: "column", gap: space.s1, marginInlineEnd: "auto" },
   foot: { display: "flex", justifyContent: "flex-end", gap: space.s3 },

@@ -954,6 +954,11 @@ export function BlockSections() {
               title={t("kanban.title")}
               subtitle={t("kanban.meta")}
               closeLabel={t("sheet.close")}
+              footer={
+                <Actions placement="end">
+                  <Button onClick={() => setSheetOpen(false)}>{t("sheet.close")}</Button>
+                </Actions>
+              }
             >
               <Text variant="body">{t("kanban.detail")}</Text>
               <Button onClick={() => showToast(t("sheet.toastDone"))}>{t("sheet.toast")}</Button>

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { withNewPosts } from "@ganger/app/team/model";
 import type { RunTeamView, TeamBoardRead, TeamBoardView } from "@ganger/app/team/model";
 import type { RunId } from "@ganger/core";
+import { OWN_ERRORS_META } from "../change-events/subscription";
 import { TIME_TEXT_TICK_MS } from "../home/aged-page";
 import { runDetailKey } from "../runs/run-detail-key";
 
@@ -74,6 +75,7 @@ export function useTeamBoard(
     enabled: open,
     staleTime: 0,
     retry: false,
+    meta: OWN_ERRORS_META,
     refetchInterval: ({ state }) =>
       ended && state.status === "success" && state.data?.readAfterEnd !== false
         ? false

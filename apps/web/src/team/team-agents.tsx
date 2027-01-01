@@ -60,7 +60,9 @@ export function TeamAgents({
               }
               role={agent.role}
               lastActivity={
-                agent.lastActivity === null ? null : (
+                agent.lastActivity === null ? (
+                  t("noActivity")
+                ) : (
                   <LabeledTime dateTime={agent.lastActivity.at} label={t("lastActivity")}>
                     {ago(agent.lastActivity.at, agent.lastActivity.agoMs)}
                   </LabeledTime>

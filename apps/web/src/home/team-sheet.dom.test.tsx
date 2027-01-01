@@ -15,6 +15,7 @@ import { FAKE_TEAM_SITUATIONS, fakeTeamSituation } from "@ganger/core/testing";
 import type { FakeTeamSituation } from "@ganger/core/testing";
 import homeJson from "../../messages/ko/home.json" with { type: "json" };
 import runJson from "../../messages/ko/run.json" with { type: "json" };
+import { followRead } from "../change-events/subscription";
 import { appMessages, defaultLocale } from "../i18n";
 import { createQueryClient } from "../query/query-client";
 import { BOARD_READ_INTERVAL_MS } from "../team/queries";
@@ -289,6 +290,18 @@ describe("게시판 읽기(MIN-263)", () => {
     await pass(BOARD_READ_INTERVAL_MS + RENDER_MS);
     expect(text()).not.toContain(notice);
     expect(sheet().querySelectorAll("[data-post]")).toHaveLength(fake.board.posts.length);
+  });
+
+  it("게시판을 읽지 못해도 Ganger 서버가 실패한 것으로 알리지 않는다", async () => {
+    const { loaders, onLoadBoard } = loadersOf("working");
+    const channel = { readSucceeded: vi.fn<() => void>(), readFailed: vi.fn<() => void>() };
+    const stop = queryClient.getQueryCache().subscribe((event) => followRead(channel, event));
+    onLoadBoard.mockResolvedValue({ kind: "unreadable" });
+    await show(running, loaders, { tab: "board" });
+    await pass(BOARD_READ_INTERVAL_MS + RENDER_MS);
+    stop();
+    expect(text()).toContain(team.board.unread);
+    expect(channel.readFailed).not.toHaveBeenCalled();
   });
 
   it("한 번도 읽지 못했으면 시각 없이 알리고, 다시 읽는 동안에도 안내를 지우지 않는다", async () => {

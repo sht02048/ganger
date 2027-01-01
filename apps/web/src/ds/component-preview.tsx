@@ -57,6 +57,8 @@ import {
   RunIcon,
   QuestionIcon,
   PullRequestIcon,
+  TeamIcon,
+  BoardIcon,
   TabPanel,
   Table,
   TableCell,
@@ -314,6 +316,7 @@ export function ComponentSections() {
   const [filter, setFilter] = useState<FilterKey>("all");
   const [sheetTab, setSheetTab] = useState<"run" | "question" | "pr">("question");
   const [emptySheetTab, setEmptySheetTab] = useState<"run" | "question" | "pr">("run");
+  const [teamSheetTab, setTeamSheetTab] = useState<"team" | "board">("team");
   const [selected, setSelected] = useState<RunId>("r1051");
   const [workspace, setWorkspace] = useState("commerce");
   const [agent, setAgent] = useState<string | null>(null);
@@ -514,6 +517,29 @@ export function ComponentSections() {
             <Tab
               value="pr"
               icon={{ glyph: <PullRequestIcon />, label: t("tabs.sheetPrNone"), dim: true }}
+            />
+          </Tabs>
+          <Tabs<"team" | "board">
+            value={teamSheetTab}
+            onValueChange={setTeamSheetTab}
+            label={t("tabs.sheetTeamLabel")}
+            variant="icons"
+          >
+            <Tab
+              value="team"
+              icon={{
+                glyph: <TeamIcon />,
+                label: t("tabs.sheetTeam"),
+                text: t("tabs.sheetTeam"),
+              }}
+            />
+            <Tab
+              value="board"
+              icon={{
+                glyph: <BoardIcon />,
+                label: t("tabs.sheetBoard"),
+                text: t("tabs.sheetBoard"),
+              }}
             />
           </Tabs>
         </Section>
