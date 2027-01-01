@@ -13,6 +13,7 @@ import type { AgentRowState } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { roomLabel, roomsOfAgent, teamDeathsOf } from "@ganger/app/team/model";
 import type { TeamAgentView, TeamBoardView } from "@ganger/app/team/model";
+import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { LabeledTime } from "../format/labeled-time";
 import { useTime } from "../format/time";
@@ -24,12 +25,13 @@ export function agentRowState(state: TeamAgentView["state"]): AgentRowState {
 export function TeamAgents({
   agents,
   board,
+  detailLink,
 }: {
   agents: ReadonlyArray<TeamAgentView>;
   board: TeamBoardView | null;
+  detailLink?: (agent: string) => ReactNode;
 }) {
-  const t = useTranslations("home.team");
-  const { ago } = useTime();
+  const t = useTranslations("team");
   const deaths = new Map(teamDeathsOf(board?.posts ?? []).map((death) => [death.agent, death]));
   return (
     <PanelSection title={t("agents")} meta={t("agentsHint")}>
@@ -43,33 +45,12 @@ export function TeamAgents({
               name={agent.name}
               state={state}
               stateLabel={t(`state.${state}`)}
-              now={
-                state === "working" ? (
-                  agent.currentTool === null ? (
-                    t("now.thinking")
-                  ) : (
-                    <Text variant="ui" mono>
-                      {agent.currentTool}
-                    </Text>
-                  )
-                ) : state === "dead" && reason !== "" ? (
-                  reason
-                ) : (
-                  t(`now.${state}`)
-                )
-              }
+              now={<AgentNow agent={agent} reason={reason} />}
               role={agent.role}
-              lastActivity={
-                agent.lastActivity === null ? (
-                  t("noActivity")
-                ) : (
-                  <LabeledTime dateTime={agent.lastActivity.at} label={t("lastActivity")}>
-                    {ago(agent.lastActivity.at, agent.lastActivity.agoMs)}
-                  </LabeledTime>
-                )
-              }
+              lastActivity={<AgentLastActivity agent={agent} />}
             >
               <AgentDetail agent={agent} board={board} />
+              {detailLink?.(agent.name)}
             </AgentRow>
           );
         })}
@@ -78,8 +59,32 @@ export function TeamAgents({
   );
 }
 
+export function AgentNow({ agent, reason }: { agent: TeamAgentView; reason: string }) {
+  const t = useTranslations("team.now");
+  const state = agentRowState(agent.state);
+  if (state === "dead" && reason !== "") return reason;
+  if (state !== "working") return t(state);
+  if (agent.currentTool === null) return t("thinking");
+  return (
+    <Text variant="ui" mono>
+      {agent.currentTool}
+    </Text>
+  );
+}
+
+export function AgentLastActivity({ agent }: { agent: TeamAgentView }) {
+  const t = useTranslations("team");
+  const { ago } = useTime();
+  if (agent.lastActivity === null) return t("noActivity");
+  return (
+    <LabeledTime dateTime={agent.lastActivity.at} label={t("lastActivity")}>
+      {ago(agent.lastActivity.at, agent.lastActivity.agoMs)}
+    </LabeledTime>
+  );
+}
+
 function AgentDetail({ agent, board }: { agent: TeamAgentView; board: TeamBoardView | null }) {
-  const t = useTranslations("home.team");
+  const t = useTranslations("team");
   const rooms = roomsOfAgent(board?.rooms ?? [], agent.name).map(({ name }) => roomLabel(name));
   return (
     <DefinitionList>
@@ -93,7 +98,7 @@ function AgentDetail({ agent, board }: { agent: TeamAgentView; board: TeamBoardV
   );
 }
 
-function Chips({ values, empty }: { values: ReadonlyArray<string>; empty: string }) {
+export function Chips({ values, empty }: { values: ReadonlyArray<string>; empty: string }) {
   if (values.length === 0)
     return (
       <Text variant="ui" tone="muted">

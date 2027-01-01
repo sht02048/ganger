@@ -11,12 +11,14 @@ export function ConfirmDanger({
   messages,
   body,
   pending = false,
+  size = "normal",
   onConfirm,
   focusAfter,
 }: {
   messages: "run.cancel" | "run.stop" | "run.removeWorktree";
   body?: string;
   pending?: boolean;
+  size?: "normal" | "compact" | "block";
   onConfirm: () => Promise<void>;
   focusAfter: () => void;
 }) {
@@ -28,6 +30,8 @@ export function ConfirmDanger({
       <Dialog
         trigger={t("trigger")}
         triggerVariant="danger"
+        triggerCompact={size === "compact"}
+        triggerBlock={size === "block"}
         triggerBusy={{ active: sending || pending, label: t("sending") }}
         title={t("title")}
         description={body ?? t("body")}

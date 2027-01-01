@@ -3,6 +3,7 @@ import { fakeTeamSituation } from "@ganger/core/testing";
 import { listRunQuestions, recordTeamStatus } from "@ganger/db";
 import { describe, expect, it } from "vitest";
 import home from "../../apps/web/messages/ko/home.json" with { type: "json" };
+import team from "../../apps/web/messages/ko/team.json" with { type: "json" };
 import questionJson from "../../apps/web/messages/ko/question.json" with { type: "json" };
 import runJson from "../../apps/web/messages/ko/run.json" with { type: "json" };
 import tickets from "../../apps/web/messages/ko/tickets.json" with { type: "json" };
@@ -439,7 +440,7 @@ describe("스웜 팀 런 시트(브라우저, MIN-263)", () => {
       .click();
     await cardButton(page, key).click();
     const sheet = page.getByRole("dialog");
-    await sheet.getByText(home.team.agentsHint).waitFor();
+    await sheet.getByText(team.agentsHint).waitFor();
     expect(await sheet.getByRole("tab").allInnerTexts()).toEqual([
       home.sheet.tabs.team,
       home.sheet.tabs.board,

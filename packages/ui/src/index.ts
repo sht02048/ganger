@@ -34,7 +34,26 @@ export {
   type AgentRowProps,
   type AgentRowState,
 } from "./components/agent-rows";
-export { BoardEvent, BoardPost, BoardPosts, type BoardPostProps } from "./components/board-posts";
+export {
+  BoardEvent,
+  BoardPost,
+  BoardPosts,
+  type BoardMeasure,
+  type BoardPostProps,
+} from "./components/board-posts";
+export { BoardScroller, type BoardScrollerProps } from "./components/board-scroller";
+export {
+  PaneHeading,
+  SideGroup,
+  SideRow,
+  StackedOnly,
+  TeamDetailFrame,
+  TeamDetailMain,
+  type SideRowProps,
+  type StackedView,
+  type TeamDetailFrameProps,
+} from "./components/team-detail";
+export { TeamMap, type TeamMapProps } from "./components/team-map";
 export { Button, buttonStyles, type ButtonProps, type ButtonVariant } from "./components/button";
 export {
   CapacityBar,
@@ -201,6 +220,7 @@ export {
 export {
   ArrowUpRightIcon,
   BoardIcon,
+  SidePaneIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,

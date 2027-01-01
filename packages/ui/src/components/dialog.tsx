@@ -31,6 +31,7 @@ export interface DialogProps {
   triggerVariant?: ButtonVariant;
   triggerBusy?: { active: boolean; label: ReactNode };
   triggerCompact?: boolean;
+  triggerBlock?: boolean;
   title: ReactNode;
   description?: ReactNode;
   descriptionClamped?: boolean;
@@ -70,6 +71,7 @@ export function Dialog({
   triggerVariant = "secondary",
   triggerBusy,
   triggerCompact = false,
+  triggerBlock = false,
   title,
   description,
   descriptionClamped = false,
@@ -119,6 +121,7 @@ export function Dialog({
           className={cx(
             ...buttonStyles(triggerVariant, triggerBusy?.active === true),
             triggerCompact && compactButtonStyle,
+            triggerBlock && styles.triggerBlock,
           )}
         >
           {triggerBusy === undefined ? (
@@ -201,6 +204,7 @@ const STARTING = ":is([data-starting-style])";
 const ENDING = ":is([data-ending-style])";
 
 const styles = stylex.create({
+  triggerBlock: { width: "100%", height: size.touchRow },
   backdrop: {
     position: "fixed",
     inset: 0,

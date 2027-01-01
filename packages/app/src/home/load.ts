@@ -119,7 +119,7 @@ function teamPrStateOf(read: RunPullRequestRead): LatestPrState {
   return { state: "merged", at: read.record.mergedAt ?? null };
 }
 
-function displayIdOfUrl(url: string): string {
+export function displayIdOfUrl(url: string): string {
   const number = /\/(\d+)\/?$/u.exec(url)?.[1];
   return number === undefined ? url : `#${number}`;
 }

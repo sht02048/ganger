@@ -14,7 +14,7 @@ export function TeamNotice({
   team: RunTeamView;
   posts: ReadonlyArray<BoardPostView>;
 }) {
-  const t = useTranslations("home.team");
+  const t = useTranslations("team");
   const { stamp } = useTime();
   const deaths = teamDeathsOf(posts);
   const minutes = team.idleMs === null ? 0 : Math.floor(team.idleMs / MINUTE_MS);

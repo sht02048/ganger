@@ -28,6 +28,7 @@ export const unassignedTicket: TrackerTicket = {
 
 export const trackerTickets: ReadonlyArray<TrackerTicket> = [unassignedTicket];
 
+export const EXTRA_TEAM_POSTS = "GANGER_E2E_TEAM_POSTS";
 export const EXTRA_TRACKER_TICKETS = "GANGER_E2E_TRACKER_TICKETS";
 
 export function extraTrackerTicketsEnv(

@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import {
+  SidePaneIcon,
   Actions,
   Button,
   CapacityBar,
@@ -558,6 +559,7 @@ export function RoleSections() {
             <UnknownIcon />
             <TeamIcon />
             <BoardIcon />
+            <SidePaneIcon />
           </Demo>
           <Demo>
             <div {...stylex.props(styles.usageMeter)}>

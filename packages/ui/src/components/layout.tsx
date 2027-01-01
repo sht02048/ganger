@@ -82,21 +82,44 @@ export interface PageHeaderProps {
   beside?: ReactNode;
   lead?: ReactNode;
   actions?: ReactNode;
+  singleLine?: boolean;
 }
 
-export function PageHeader({ title, titleId, subtitle, beside, lead, actions }: PageHeaderProps) {
+export function PageHeader({
+  title,
+  titleId,
+  subtitle,
+  beside,
+  lead,
+  actions,
+  singleLine = false,
+}: PageHeaderProps) {
   const titleBarHidden = useTitleBarHidden();
   return (
-    <header {...(titleBarHidden ? windowRegion("drag") : {})} {...stylex.props(styles.pageHead)}>
+    <header
+      {...(titleBarHidden ? windowRegion("drag") : {})}
+      {...stylex.props(styles.pageHead, singleLine && styles.pageHeadSingle)}
+    >
       {lead === undefined ? null : (
         <div {...windowRegion("no-drag")} {...stylex.props(styles.pageLead)}>
           {lead}
         </div>
       )}
-      <div {...stylex.props(styles.pageHeading, beside !== undefined && styles.pageHeadingBeside)}>
+      <div
+        {...stylex.props(
+          styles.pageHeading,
+          beside !== undefined && styles.pageHeadingBeside,
+          singleLine && styles.pageHeadingSingle,
+        )}
+      >
         <h1
           {...(titleId === undefined ? {} : { id: titleId, tabIndex: -1 })}
-          {...stylex.props(styles.pageTitle, titleId !== undefined && focusStyles.ring)}
+          {...(singleLine && typeof title === "string" ? { title } : {})}
+          {...stylex.props(
+            styles.pageTitle,
+            titleId !== undefined && focusStyles.ring,
+            singleLine && styles.pageTitleSingle,
+          )}
         >
           {title}
         </h1>
@@ -106,7 +129,10 @@ export function PageHeader({ title, titleId, subtitle, beside, lead, actions }: 
           </div>
         )}
         {subtitle === undefined ? null : (
-          <p {...windowRegion("no-drag")} {...stylex.props(styles.pageSub)}>
+          <p
+            {...windowRegion("no-drag")}
+            {...stylex.props(styles.pageSub, singleLine && styles.pageSubSingle)}
+          >
             {subtitle}
           </p>
         )}
@@ -300,6 +326,7 @@ const styles = stylex.create({
   },
   screen: {
     display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr)",
     gridTemplateRows: "auto minmax(0, 1fr)",
     minWidth: 0,
   },
@@ -317,6 +344,32 @@ const styles = stylex.create({
     borderBottomWidth: 1,
     borderBottomStyle: "solid",
     borderBottomColor: colors.borderSubtle,
+  },
+  pageHeadSingle: {
+    flexWrap: { default: "nowrap", [breakpoints.teamStacked]: "wrap" },
+    justifyContent: "space-between",
+    columnGap: space.s3,
+  },
+  pageHeadingSingle: {
+    flexDirection: "column",
+    flexWrap: "nowrap",
+    alignItems: "stretch",
+    flexBasis: { default: 0, [breakpoints.teamStacked]: "100%" },
+    order: { default: null, [breakpoints.teamStacked]: 1 },
+  },
+  pageTitleSingle: {
+    display: "block",
+    overflow: "hidden",
+    fontSize: { default: fontSize.page, [breakpoints.teamStacked]: fontSize.panel },
+    lineHeight: FIRST_LINE,
+    textOverflow: "ellipsis",
+    textWrap: "nowrap",
+  },
+  pageSubSingle: {
+    overflow: "hidden",
+    fontVariantNumeric: "tabular-nums",
+    textOverflow: "ellipsis",
+    textWrap: "nowrap",
   },
   pageLead: { display: "flex", alignItems: "center", flexShrink: 0, minHeight: FIRST_LINE },
   pageHeading: {

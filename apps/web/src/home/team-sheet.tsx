@@ -1,7 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import {
   BoardIcon,
-  Button,
   FactCell,
   FactCells,
   Tab,
@@ -9,6 +8,7 @@ import {
   Tabs,
   TeamIcon,
   Text,
+  TextLink,
 } from "@ganger/ui";
 import { space } from "@ganger/ui/tokens.stylex";
 import { useEffect, useRef } from "react";
@@ -20,8 +20,10 @@ import { useRunTeam, useTeamBoard } from "../team/queries";
 import type { RunTeamQuery, TeamBoardQuery, TeamLoaders } from "../team/queries";
 import { TeamAgents } from "../team/team-agents";
 import { BoardUnreadNotice, TeamBoard } from "../team/team-board";
+import { TeamMissing } from "../team/team-missing";
 import { TeamNotice } from "../team/team-notice";
 import { TeamReportSection } from "../team/team-report";
+import { runAgentHash } from "../navigation/back-target";
 import { TEAM_SHEET_TABS } from "./sheet-tabs";
 import type { SheetTab } from "./sheet-tabs";
 
@@ -32,6 +34,7 @@ export function TeamSheetTabs({
   onTabChange,
   loaders,
   links,
+  detailHref,
   prTab,
   pullRequests,
 }: {
@@ -41,6 +44,7 @@ export function TeamSheetTabs({
   onTabChange: (tab: SheetTab) => void;
   loaders: TeamLoaders;
   links: ReactNode;
+  detailHref: string;
   prTab: ReactNode;
   pullRequests: ReactNode;
 }) {
@@ -48,6 +52,7 @@ export function TeamSheetTabs({
   const watched = { runId: run.id, ended: run.state === "ended", open };
   const team = useRunTeam(watched, loaders.onLoadTeam);
   const board = useTeamBoard(watched, loaders.onLoadBoard);
+  const agentHref = (agent: string) => `${detailHref}#${runAgentHash(agent)}`;
   const shown = TEAM_SHEET_TABS.find((candidate) => candidate === tab) ?? "team";
   return (
     <Tabs<SheetTab>
@@ -58,10 +63,10 @@ export function TeamSheetTabs({
       panels={
         <>
           <TabPanel value="team" keepMounted>
-            <TeamTab run={run} query={team} board={board} links={links} />
+            <TeamTab run={run} query={team} board={board} links={links} agentHref={agentHref} />
           </TabPanel>
           <TabPanel value="board">
-            <BoardTab board={board} />
+            <BoardTab board={board} authorHref={agentHref} />
           </TabPanel>
           <TabPanel value="pr">{pullRequests}</TabPanel>
         </>
@@ -79,13 +84,15 @@ function TeamTab({
   query,
   board,
   links,
+  agentHref,
 }: {
   run: HomeRun;
   query: RunTeamQuery;
   board: TeamBoardQuery;
   links: ReactNode;
+  agentHref: (agent: string) => string;
 }) {
-  const t = useTranslations("home.team");
+  const t = useTranslations("team");
   const sheet = useTranslations("home.sheet");
   const { elapsed } = useTime();
   const { team } = query;
@@ -116,30 +123,17 @@ function TeamTab({
       </div>
       {team == null ? <TeamMissing query={query} ended={ended} /> : null}
       {team != null && ended ? <TeamReportSection team={team} /> : null}
-      {team == null ? null : <TeamAgents agents={team.agents} board={board.board ?? null} />}
+      {team == null ? null : (
+        <TeamAgents
+          agents={team.agents}
+          board={board.board ?? null}
+          detailLink={(agent) => (
+            <TextLink href={agentHref(agent)}>{t("agentPosts", { name: agent })}</TextLink>
+          )}
+        />
+      )}
       <BoardUnreadNotice {...board} />
     </div>
-  );
-}
-
-function TeamMissing({ query, ended }: { query: RunTeamQuery; ended: boolean }) {
-  const t = useTranslations("home.team");
-  if (query.failed)
-    return (
-      <div {...stylex.props(styles.failed)}>
-        <Text variant="ui" tone="muted" role="status">
-          {t("failed")}
-        </Text>
-        <Button variant="ghost" compact onClick={query.retry}>
-          {t("retry")}
-        </Button>
-      </div>
-    );
-  if (query.team === undefined) return null;
-  return (
-    <Text variant="ui" as="p" tone="muted">
-      {ended ? t("report.none") : t("starting")}
-    </Text>
   );
 }
 
@@ -163,12 +157,18 @@ function useNewestInView(ref: RefObject<HTMLElement | null>, newest: number): vo
   }, [ref, newest]);
 }
 
-function BoardTab({ board }: { board: TeamBoardQuery }) {
+function BoardTab({
+  board,
+  authorHref,
+}: {
+  board: TeamBoardQuery;
+  authorHref: (agent: string) => string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useNewestInView(ref, board.board?.lastSeq ?? 0);
   return (
     <div ref={ref} {...stylex.props(styles.tab)}>
-      <TeamBoard query={board} />
+      <TeamBoard query={board} authorHref={authorHref} />
     </div>
   );
 }
@@ -182,5 +182,4 @@ const styles = stylex.create({
     paddingTop: space.s3,
   },
   top: { display: "flex", flexDirection: "column", gap: space.s3, minWidth: 0 },
-  failed: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: space.s2 },
 });

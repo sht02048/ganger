@@ -12,6 +12,8 @@ import type {
   RunnerId,
   RunState,
   SummaryOutcome,
+  SwarmLimits,
+  TeamName,
 } from "@ganger/core";
 import type { McpActionOutcome } from "@ganger/db";
 import type { HomeLastAnswer, InputWait, TodoClearedBy } from "../home/model.js";
@@ -218,9 +220,18 @@ export interface ContinueOffer {
   agentStopRequested: boolean;
 }
 
+export interface RunDetailTeam {
+  name: TeamName;
+  repo: string;
+  baseBranch: string | null;
+  limits: SwarmLimits;
+  pullRequests: Array<{ url: string; displayId: string }>;
+}
+
 export interface RunDetail {
   id: string;
   kind?: RunKind;
+  team?: RunDetailTeam;
   now: string;
   ticketId: string;
   ticketKey: string;

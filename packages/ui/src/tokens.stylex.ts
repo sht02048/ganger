@@ -160,6 +160,8 @@ export const motion = stylex.defineVars({
   durationDialogClose: "140ms",
   durationSheetOpen: "260ms",
   durationSheetClose: "180ms",
+  durationPaneOpen: "240ms",
+  durationPaneClose: "150ms",
 });
 
 export const size = stylex.defineVars({
@@ -228,6 +230,9 @@ export const size = stylex.defineVars({
   dashboardWidth: "1200px",
   dashboardSideWidth: "360px",
   sheetWidth: "440px",
+  touchRow: "44px",
+  teamSideWidth: "clamp(184px, 22%, 260px)",
+  teamPaneWidth: "clamp(240px, 30%, 340px)",
   menuMinWidth: "120px",
   todoTextMinWidth: "256px",
   labelTextMinWidth: "280px",
@@ -252,6 +257,7 @@ export const size = stylex.defineVars({
 
 export const breakpoints = stylex.defineConsts({
   narrowScreen: "@media (max-width: 600px)",
+  teamStacked: "@media (max-width: 760px)",
   stepsStacked: "@media (max-width: 900px)",
   detailStacked: "@media (max-width: 960px)",
   dashboardOneColumn: "@container (max-width: 719px)",
