@@ -751,6 +751,79 @@ describe("loadHomePage PR 신호(0167)", () => {
     expect(loadRunPrCommits(db, id, now)).toHaveLength(2);
   });
 
+  it("검사 목록은 웹 화면이 달라고 할 때만 담고 웹 주소가 아닌 링크는 비운다(MIN-231)", () => {
+    const { db } = seedDatabase();
+    const id = addEndedRun(db, {
+      key: "ACME-48",
+      trackerProject: "tp-web",
+      agentResult: "reported-success",
+      prState: "open",
+    });
+    const record = (checkedAt: Date) => ({
+      id: toPullRequestId("pr-48"),
+      displayId: "#48",
+      url: "https://code.example.com/acme/web/pull/48",
+      ci: "failure",
+      checkedAt,
+    });
+    updateRunRecords(db, id, {
+      pullRequest: {
+        ...record(minutes(95)),
+        signals: {
+          open: true,
+          headCommit: "abc",
+          ciFailed: true,
+          checkTotal: 120,
+          failedCount: 1,
+          failedChecks: ["lint"],
+          checksTruncated: true,
+          checks: [
+            { name: "lint", state: "fail", url: "https://code.example.com/runs/1" },
+            { name: "build", state: "pass", url: "javascript:alert(1)" },
+          ],
+          conflict: false,
+          behindBy: 0,
+        },
+      },
+    });
+    const checksShown = () => {
+      const page = loadHomePage(db, "ws-commerce", now, "UTC", { includeChecks: true });
+      const runs = [...page.attention.map((item) => item.run), ...page.endedRecently];
+      return runs.find((run) => run.id === id)?.pullRequest?.checks;
+    };
+    expect(checksShown()).toEqual({
+      items: [
+        { name: "lint", state: "fail", url: "https://code.example.com/runs/1" },
+        { name: "build", state: "pass", url: null },
+      ],
+      total: 120,
+    });
+    expect(JSON.stringify(loadHomePage(db, "ws-commerce", now, "UTC"))).not.toContain(
+      "code.example.com/runs/1",
+    );
+
+    updateRunRecords(db, id, {
+      pullRequest: {
+        ...record(minutes(96)),
+        signals: {
+          open: false,
+          headCommit: "abc",
+          ciFailed: false,
+          checkTotal: null,
+          failedCount: 0,
+          failedChecks: [],
+          checksTruncated: false,
+          conflict: null,
+          behindBy: null,
+        },
+      },
+    });
+    expect(checksShown()).toBeNull();
+
+    updateRunRecords(db, id, { laterPrState: { state: "merged", at: minutes(96) } });
+    expect(checksShown()?.items).toHaveLength(2);
+  });
+
   it("PR 이 없거나 없는 런의 커밋 목록은 null 이다(티켓 0206)", () => {
     const { db } = seedDatabase();
     const id = addEndedRun(db, {

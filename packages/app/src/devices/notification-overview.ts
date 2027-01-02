@@ -1,3 +1,4 @@
+import { reportsFailure } from "../notifications/causes.js";
 import {
   NOTIFICATION_HISTORY_DAYS,
   NOTIFICATION_HISTORY_LIMIT,
@@ -66,7 +67,9 @@ function toTodo(
   const kind = todoTagOf(run);
   if (kind === null) return [];
   const report =
-    run.state === "ended" && run.agentResult === "reported-failure" ? reportOf(run.id) : null;
+    run.state === "ended" && (run.summary === "needs-check" || reportsFailure(run.agentResult))
+      ? reportOf(run.id)
+      : null;
   return [{ kind, line: todoLine(run, report), run: toV1DashboardRun(run) }];
 }
 

@@ -17,6 +17,7 @@ import type { CommitsLoader } from "./sheet-pr-tab";
 const unusedMerge = () => Promise.reject(new Error("unused"));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+Object.assign(Element.prototype, { getAnimations: () => [] });
 
 const p = homeJson.sheet.pr;
 const MINUTE = 60_000;
@@ -150,10 +151,19 @@ async function settle(action: () => void) {
   });
 }
 
-function toggle(): HTMLButtonElement {
-  const button = [...container.querySelectorAll("button")].find((b) =>
-    b.textContent.startsWith(p.commits.split(" {count}")[0] ?? ""),
+function commitsTab(): HTMLElement | undefined {
+  return [...container.querySelectorAll<HTMLElement>('[role="tab"]')].find((tab) =>
+    tab.textContent.startsWith(p.tabs.commits),
   );
+}
+
+function toggle(): HTMLButtonElement {
+  if (commitsTab()?.getAttribute("aria-selected") === "false") {
+    act(() => commitsTab()?.click());
+  }
+  const button = [
+    ...container.querySelectorAll<HTMLButtonElement>('button:not([role="tab"])'),
+  ].find((b) => b.textContent.startsWith(p.commits.split(" {count}")[0] ?? ""));
   if (button === undefined) throw new Error("no commit toggle");
   return button;
 }
@@ -178,7 +188,7 @@ function retryButton(): HTMLButtonElement {
   return button;
 }
 
-describe("「PR」 탭 커밋 내역 (0200, 0206)", () => {
+describe("「PR」 탭 커밋 내역 (0200, 0206, MIN-231)", () => {
   it("처음에는 커밋 수와 마지막 커밋 시각 한 줄로 접혀 있고, 커밋 목록은 받아 오지 않는다", () => {
     const { load } = pendingLoader();
     render(pr(), load);
@@ -298,16 +308,16 @@ describe("「PR」 탭 커밋 내역 (0200, 0206)", () => {
     expect(container.querySelector('[data-commit="ddddddd"]')?.textContent).toContain("Local");
   });
 
-  it("커밋을 읽지 못했으면 커밋 줄을 두지 않는다", () => {
+  it("커밋을 읽지 못했으면 커밋 탭을 두지 않는다", () => {
     render(pr({ commitSummary: null }));
-    expect(container.querySelector("button")).toBeNull();
+    expect(commitsTab()).toBeUndefined();
   });
 
-  it("PR 줄은 번호와 제목, 아래 줄은 head → base 다", () => {
+  it("PR 카드는 제목, 아래 줄은 번호 · head → base 다", () => {
     render(pr());
     const text = container.textContent;
-    expect(text).toContain("#42 Retry failed payments");
-    expect(text).toContain("acme-1-retry → develop");
+    expect(text).toContain("Retry failed payments");
+    expect(text).toContain("#42 · acme-1-retry → develop");
   });
 
   it("제목과 base 를 모르면 번호와 head 브랜치만 보인다", () => {

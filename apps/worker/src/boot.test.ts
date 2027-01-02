@@ -60,6 +60,7 @@ describe("createAdapterRegistry", () => {
   it("Orca 러너, Linear 트래커, GitHub 코드 호스트를 종류로 고른다 (ADR 0008)", () => {
     expect(createAdapterRegistry().kinds()).toEqual({
       runners: ["orca"],
+      teamRunners: ["swarmpost"],
       trackers: ["linear"],
       codeHosts: ["github"],
     });

@@ -5,11 +5,15 @@ import {
   questionTabDot as sharedQuestionDot,
   sheetTabs as sharedSheetTabs,
 } from "@ganger/app/sheet-tabs";
-import type { QuestionTabDot, SheetTab } from "@ganger/app/sheet-tabs";
+import type { QuestionTabDot, SheetTab as SharedSheetTab } from "@ganger/app/sheet-tabs";
 import type { PrDotState } from "@ganger/ui";
 import type { SheetMode } from "./run-card";
 
-export type { QuestionTabDot, SheetTab };
+export type { QuestionTabDot };
+
+export type SheetTab = SharedSheetTab | "team" | "board";
+
+export const TEAM_SHEET_TABS = ["team", "board", "pr"] as const satisfies ReadonlyArray<SheetTab>;
 
 export type PrDotReason = "problem" | "ok" | "pending" | "behind" | "merged" | "closed";
 
@@ -24,6 +28,10 @@ export function showsPrTab(run: HomeRun): boolean {
 
 export function sheetTabs(run: HomeRun): SheetTab[] {
   return sharedSheetTabs(run.state);
+}
+
+export function showsTeam(run: HomeRun): boolean {
+  return run.kind === "swarm" && run.state !== "queued";
 }
 
 export function hadInput(run: HomeRun): boolean {
@@ -49,8 +57,15 @@ export function prHasProblem(pr: HomePullRequest | null): boolean {
   return prCiFailed(pr) || pr.signals?.conflict === true;
 }
 
+export function runHasPrProblem(run: HomeRun): boolean {
+  return (
+    prHasProblem(run.pullRequest) ||
+    (run.teamPullRequests ?? []).some(({ pullRequest }) => prHasProblem(pullRequest))
+  );
+}
+
 export function initialSheetTab(run: HomeRun, mode: SheetMode): SheetTab {
-  return sharedInitialTab(run.state, mode, prHasProblem(run.pullRequest));
+  return sharedInitialTab(run.state, mode, runHasPrProblem(run));
 }
 
 export function prTabDot(pr: HomePullRequest): PrTabDot | null {

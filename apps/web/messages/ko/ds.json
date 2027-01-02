@@ -61,7 +61,8 @@
     "sectionNav": "설정 목차",
     "settingsNav": "설정 페이지 메뉴",
     "motionPrimitives": "움직임",
-    "saveFeedback": "SaveStatus·Expand"
+    "saveFeedback": "SaveStatus·Expand",
+    "teamDetail": "스웜 런 상세"
   },
   "motionDemo": {
     "title": "움직임",
@@ -195,6 +196,9 @@
     "sheetQuestionDot": "답을 기다려요",
     "sheetQuestionNone": "질문 없음",
     "sheetPrNone": "PR 없음",
+    "sheetTeamLabel": "스웜 팀 런 시트 탭",
+    "sheetTeam": "팀",
+    "sheetBoard": "게시판",
     "sheetEmptyLabel": "질문과 PR이 없는 런 패널 보기"
   },
   "table": {
@@ -260,11 +264,11 @@
     "cancel": "런 멈추기",
     "openLog": "로그 보기",
     "picked": "{action} 메뉴를 골랐어요",
-    "splitSquash": "Squash 머지",
-    "splitMerge": "Merge commit",
-    "splitMergeButton": "Merge commit 머지",
-    "splitMenu": "머지 방식",
-    "splitDone": "머지 버튼을 눌렀어요"
+    "mergeSquash": "Squash로 머지",
+    "mergeCommit": "Merge commit으로 머지",
+    "mergeMenu": "머지 방식",
+    "mergeDone": "머지 버튼을 눌렀어요",
+    "mergeBusy": "머지하는 중…"
   },
   "form": {
     "note": "라벨은 위, 도움말은 아래예요. 오류는 입력 아래 빨간 글로 보여요.",
@@ -378,7 +382,8 @@
     "card": "주 구역 카드예요. 면이 있어 한 덩어리로 보여요.",
     "plain": "면 없는 구역이에요. 제목과 목록만 둬요.",
     "inset": "카드나 패널 안의 안쪽 상자예요.",
-    "problem": "문제 상자예요. 해결할 일을 알려요."
+    "problem": "문제 상자예요. 해결할 일을 알려요.",
+    "raised": "밝은 카드"
   },
   "statusDot": {
     "note": "면 없는 구역의 행에서 알약 대신 쓰는 상태 점이에요. 상태 이름은 화면 읽기 프로그램이 읽어요.",
@@ -493,7 +498,9 @@
     "reason": "인증 실패",
     "service": "Orca 상시 서비스",
     "agent": "Claude Code",
-    "allPassed": "4개 모두 통과"
+    "allPassed": "4개 모두 통과",
+    "partial": "일부만 했어요",
+    "exercises": "실습 모두 하기"
   },
   "problem": {
     "note": "문제와 해결 순서를 한 상자에 보여요. 단계와 행동은 고를 수 있어요.",
@@ -675,6 +682,7 @@
     "outcomes": {
       "note": "Stats의 범례·실패 이유 막대·날짜별 쌓은 막대 차트예요. 결과 막대(OutcomeBar)는 지금 화면에서 쓰지 않아요. 결과 색은 상태 뜻 그대로 써요.",
       "succeeded": "Succeeded",
+      "needs-check": "확인 필요",
       "failed": "Failed",
       "canceled": "Canceled",
       "barLabel": "Succeeded 6, Failed 2, Canceled 1",
@@ -916,5 +924,78 @@
     "close": "닫기",
     "submit": "저장",
     "footer": "새 런부터 써요"
+  },
+  "prCard": {
+    "title": "PR 카드와 검사 목록",
+    "prTitle": "결제 화면 부품을 ui 패키지로 분리하고 긴 제목은 두 줄에서 자르기",
+    "number": "#412",
+    "branches": "acme/runner-a-ACME-123-1 → main",
+    "open": "PR #412 보기",
+    "failedTitle": "CI 1개가 실패했어요",
+    "failedDetail": "test (2/4)",
+    "readyTitle": "머지할 수 있어요",
+    "readyDetail": "CI 3개 통과 · 충돌 없음",
+    "pendingTitle": "CI 1개가 도는 중이에요",
+    "pendingDetail": "끝나면 머지할 수 있어요",
+    "mergedTitle": "머지했어요",
+    "mergedDetail": "5분 전",
+    "noticeTitle": "Draft PR이라 머지할 수 없어요",
+    "clear": "충돌 없음",
+    "note": "base 3커밋 뒤",
+    "blocked": "CI가 실패해서 머지할 수 없어요",
+    "tabsLabel": "PR 자세히 보기",
+    "checks": "검사",
+    "commits": "커밋",
+    "passed": "통과 2개",
+    "rest": "외 30개",
+    "stateFail": "실패",
+    "statePending": "도는 중",
+    "statePass": "통과",
+    "stateUnknown": "결과를 읽지 못했어요",
+    "newTab": "새 탭에서 열려요"
+  },
+  "agentRows": {
+    "lead": "lead",
+    "working": "일하는 중",
+    "idle": "쉬는 중",
+    "gone": "나감",
+    "dead": "죽음",
+    "now": "지금 하는 일",
+    "role": "역할 첫 줄",
+    "time": "2분 전",
+    "detail": "도구와 들어간 방"
+  },
+  "boardPosts": {
+    "label": "게시판 글",
+    "time": "14:20",
+    "event": {
+      "joined": "web 들어왔어요",
+      "left": "web 일을 마치고 나갔어요",
+      "dead": "web 죽었어요",
+      "note": "supervisor가 남긴 다른 글"
+    },
+    "eventDetail": "이유 한 줄",
+    "to": "→ web",
+    "replyTo": "web의 글에 답글: 첫 화면을 올렸어요",
+    "body": "확인했어요. 이대로 이어서 만들어 주세요.",
+    "expand": "자세히",
+    "collapse": "접기"
+  },
+  "teamDetail": {
+    "note": "왼쪽 목록, 가운데 게시판·지도, 오른쪽 접는 칸이에요. 760px 아래에서는 아래 탭으로 나눠요.",
+    "tabs": "팀 보기",
+    "board": "게시판",
+    "map": "지도",
+    "close": "팀 접기",
+    "open": "팀 펴기",
+    "side": "에이전트와 방",
+    "agents": "에이전트",
+    "activity": "최근 30분 글 3개",
+    "pane": "팀 정보",
+    "stacked": "화면 나누기",
+    "info": "정보",
+    "meta": "새 글이 아래에 쌓여요",
+    "jump": "새 글 ↓",
+    "caption": "선 굵기는 글 수예요"
   }
 }

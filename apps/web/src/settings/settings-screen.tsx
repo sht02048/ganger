@@ -35,12 +35,14 @@ import { CopyButton } from "./copy-button";
 import { DEFAULT_ORCA_PATH } from "@ganger/runner-orca/config";
 import { shellQuote } from "../onboarding/model";
 import { useStatusName } from "../status";
+import type { SwarmLimits } from "@ganger/core";
 import { RUNNER_CHECK_POLL_LIMIT_MS, RUNNER_CHECK_POLL_MS } from "@ganger/app/settings/model";
 import type {
   PrerequisiteView,
   RunnerCheckView,
   RunnerSettingsView,
   TrackerKeyCheck,
+  LabelUse,
 } from "@ganger/app/settings/model";
 
 export type ActionResult = { ok: true } | { ok: false; reason: string };
@@ -66,6 +68,7 @@ export interface SettingsActions {
     maxRunMinutes: number;
   }) => Promise<ActionResult>;
   saveBrief: (input: { ws: string; before: string; after: string }) => Promise<ActionResult>;
+  saveSwarm: (input: { ws: string; limits: Partial<SwarmLimits> }) => Promise<ActionResult>;
   addProject: (input: ProjectRef & { name: string }) => Promise<ActionResult>;
   removeProject: (input: ProjectRef) => Promise<ActionResult>;
   saveMapping: (
@@ -80,8 +83,13 @@ export interface SettingsActions {
     ws: string;
     connectionId: string;
     labelId: string;
+    use?: LabelUse;
   }) => Promise<ActionResult>;
-  createLabel: (input: { ws: string; connectionId: string }) => Promise<CreateLabelResult>;
+  createLabel: (input: {
+    ws: string;
+    connectionId: string;
+    use?: LabelUse;
+  }) => Promise<CreateLabelResult>;
   reloadFromTracker: () => Promise<void>;
   saveConnection: (input: {
     id?: string;
@@ -98,6 +106,7 @@ export interface SettingsActions {
     name: string;
     sshTarget: string;
     orcaPath: string;
+    swarmpostPath?: string;
     capacity: number;
   }) => Promise<ActionResult>;
   recheckRunner: (input: { id: string }) => Promise<ActionResult>;
@@ -326,7 +335,7 @@ export function sshCheckCommand(sshTarget: string): string {
 
 export type EditableRunner = Pick<
   RunnerSettingsView,
-  "id" | "name" | "sshTarget" | "orcaPath" | "capacity"
+  "id" | "name" | "sshTarget" | "orcaPath" | "swarmpostPath" | "capacity"
 >;
 
 export function RunnerForm({
@@ -360,6 +369,7 @@ export function RunnerForm({
   const [nameEdited, setNameEdited] = useState(false);
   const [sshTarget, setSshTarget] = useState(runner?.sshTarget ?? "");
   const [orcaPath, setOrcaPath] = useState(runner?.orcaPath ?? blankOrcaPath);
+  const [swarmpostPath, setSwarmpostPath] = useState(runner?.swarmpostPath ?? "");
   const [capacity, setCapacity] = useState(String(runner?.capacity ?? 1));
   const submit = useSubmit();
   const capacityValue = parseWholeNumber(capacity);
@@ -374,6 +384,7 @@ export function RunnerForm({
     name.trim() !== (runner?.name ?? "") ||
       sshTarget.trim() !== (runner?.sshTarget ?? "") ||
       orcaPath.trim() !== (runner?.orcaPath ?? blankOrcaPath) ||
+      swarmpostPath.trim() !== (runner?.swarmpostPath ?? "") ||
       capacityValue !== (runner?.capacity ?? 1),
   );
   const changeSshTarget = (value: string) => {
@@ -448,6 +459,20 @@ export function RunnerForm({
       <Input name="orcaPath" value={orcaPath} onValueChange={setOrcaPath} autoComplete="off" mono />
     </Field>
   );
+  const swarmpostPathField = (
+    <Field
+      label={t("runners.swarmpostPath")}
+      {...hint(t("runners.swarmpostPath"), t("runners.swarmpostPathDescription"))}
+    >
+      <Input
+        name="swarmpostPath"
+        value={swarmpostPath}
+        onValueChange={setSwarmpostPath}
+        autoComplete="off"
+        mono
+      />
+    </Field>
+  );
   return (
     <form
       {...stylex.props(styles.form, fill && styles.formFill)}
@@ -469,6 +494,7 @@ export function RunnerForm({
               name: name.trim(),
               sshTarget: sshTarget.trim(),
               orcaPath: orcaPath.trim(),
+              swarmpostPath: swarmpostPath.trim(),
               capacity: capacityValue,
             }),
           isNew ? t("runners.added") : t("runners.savedAndChecking"),
@@ -479,6 +505,7 @@ export function RunnerForm({
             setNameEdited(false);
             setSshTarget("");
             setOrcaPath(blankOrcaPath);
+            setSwarmpostPath("");
             setCapacity("1");
             validation.reset();
           },
@@ -503,6 +530,7 @@ export function RunnerForm({
           </div>
           {sshTargetField}
           {orcaPathField}
+          {swarmpostPathField}
         </>
       )}
       <SubmitError state={submit.state} />

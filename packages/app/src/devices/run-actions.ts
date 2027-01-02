@@ -271,6 +271,7 @@ export function toV1RunDetail(
     workspace: run.workspace,
     runner: run.runner === null ? null : { name: run.runner.name, online: run.runner.online },
     agent: run.agent,
+    kind: run.kind ?? "agent",
     state: run.status.state,
     nextStep: runNextStep(nextStepInputOfDetail(run)),
     cancelling: run.cancelPending,
@@ -301,7 +302,12 @@ export function toV1RunDetail(
     nextActions: { retry, continue: continueOfferOf(run) },
     executionMs: run.executionMs,
     trackerProject: run.trackerProject,
-    availableControl: availableRunControl(run.status.state, run.cancelPending, run.control),
+    availableControl: availableRunControl(
+      run.kind,
+      run.status.state,
+      run.cancelPending,
+      run.control,
+    ),
   });
 }
 

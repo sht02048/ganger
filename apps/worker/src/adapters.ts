@@ -1,13 +1,16 @@
 import { createHash } from "node:crypto";
-import { AdapterError, NO_TICKET_RELATIONS } from "@ganger/core";
+import { AdapterError, NO_TICKET_RELATIONS, toTeamRunnerKind } from "@ganger/core";
 import type {
   AdapterRegistry,
+  AgentId,
   CodeHost,
   CodeHostKind,
   RepoRef,
   Runner,
   RunnerId,
   RunnerProjectId,
+  TeamRunner,
+  TeamRunnerKind,
   TicketKey,
   TicketRelations,
   Tracker,
@@ -22,6 +25,7 @@ export class WorkerAdapters {
   private readonly secretBox: SecretBox;
   private readonly now: () => Date;
   private readonly runners = new Map<RunnerId, Cached<Runner>>();
+  private readonly teamRunners = new Map<RunnerId, Cached<TeamRunner>>();
   private readonly trackers = new Map<TrackerConnectionId, Cached<Tracker>>();
   private readonly codeHosts = new Map<CodeHostConnectionId, Cached<CodeHost>>();
 
@@ -35,6 +39,20 @@ export class WorkerAdapters {
     return reuse(this.runners, stored.id, { kind: stored.kind, config: stored.config }, () =>
       this.registry.createRunner(stored.kind, stored.config),
     );
+  }
+
+  teamRunnerKind(): TeamRunnerKind | null {
+    return this.registry.kinds().teamRunners[0] ?? null;
+  }
+
+  teamRunner(stored: StoredRunner, kind: TeamRunnerKind): TeamRunner {
+    return reuse(this.teamRunners, stored.id, { kind, config: stored.config }, () =>
+      this.registry.createTeamRunner(kind, stored.config),
+    );
+  }
+
+  teamRunnerOf(stored: StoredRunner, agent: AgentId): TeamRunner {
+    return this.teamRunner(stored, toTeamRunnerKind(agent));
   }
 
   tracker(db: Database, id: TrackerConnectionId): Tracker | null {
@@ -266,6 +284,10 @@ class PausableCodeHost implements CodeHost {
 
   repoOf(project: RunnerProjectId): RepoRef | null {
     return this.inner.repoOf(project);
+  }
+
+  pullRequestOfUrl(url: string): ReturnType<CodeHost["pullRequestOfUrl"]> {
+    return this.inner.pullRequestOfUrl(url);
   }
 
   findPullRequestsByBranch(

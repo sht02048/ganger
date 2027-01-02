@@ -38,15 +38,17 @@ import { todoTagOf } from "@ganger/app/home/model";
 import { readQuestion, sentAnswerOf } from "@ganger/app/question";
 import { availableRunControl } from "@ganger/app/run-control-view";
 import type { RunControlOutcome } from "@ganger/app/run-control-view";
+import { outcomeNeedsOperator } from "@ganger/core";
 import type { RunControl } from "@ganger/core";
 import { HumanCheckAnswer } from "../question/human-check-answer";
 import { QuestionAnswer } from "../question/question-answer";
+import { isWebUrl } from "@ganger/app/format/url";
 import { isPlainLinkClick } from "../navigation/in-app-links";
 import { runTicketHref } from "../run-ticket-href";
 import type { SheetMode } from "./run-card";
 import { RunKey, cardStatus, href, runHref, useRunText } from "./run-text";
 import { PanelFailedRunContext } from "../failed-run/panel-failed-run-context";
-import { ConfirmDanger } from "../run-detail/confirm-danger";
+import { ConfirmDanger, stopsTeam } from "../run-detail/confirm-danger";
 import type { AnswerInput, ControlInput, DenyInput, HumanCheckInput } from "./home-screen";
 import { answerRejection, denyRejection } from "./rejection";
 import { PrTabContent } from "./sheet-pr-tab";
@@ -58,10 +60,20 @@ import {
   useSharedInputHistoryLoader,
 } from "./sheet-input-history";
 import type { InputHistoryLoader, SharedInputHistoryLoader } from "./sheet-input-history";
+import { PrLink } from "../team/pr-link";
 import { RunTimeline } from "./sheet-timeline";
+import { TeamSheetStatus, TeamSheetTabs } from "./team-sheet";
+import type { TeamLoaders } from "../team/queries";
 import { RUN_LOG_HASH } from "../navigation/back-target";
 import type { PanelTimelineLoader } from "./sheet-timeline";
-import { hadInput, prTabDot, questionTabDot, sheetTabs } from "./sheet-tabs";
+import {
+  hadInput,
+  prHasProblem,
+  prTabDot,
+  questionTabDot,
+  sheetTabs,
+  showsTeam,
+} from "./sheet-tabs";
 import type { SheetTab } from "./sheet-tabs";
 import type { AnswerRejectReason, DenyRejectReason } from "./rejection";
 
@@ -143,6 +155,7 @@ export function RunSheet({
   onClearTodo,
   onCancel,
   detailLink,
+  teamLoaders,
 }: {
   target: SheetTarget | null;
   open: boolean;
@@ -162,6 +175,7 @@ export function RunSheet({
   onClearTodo: ClearTodoHandler;
   onCancel: CancelRunHandler;
   detailLink?: DetailLink | undefined;
+  teamLoaders?: TeamLoaders | undefined;
 }) {
   const t = useTranslations("home.sheet");
   const loadInputHistory = useSharedInputHistoryLoader(onLoadInputHistory);
@@ -181,62 +195,107 @@ export function RunSheet({
         : inputKind === "human-check"
           ? "[data-human-check] textarea"
           : undefined;
+  const team = teamLoaders !== undefined && showsTeam(run) ? teamLoaders : null;
   return (
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
-      status={<SheetStatus run={run} status={status} />}
+      status={
+        team === null ? (
+          <SheetStatus run={run} status={status} />
+        ) : (
+          <TeamSheetStatus
+            run={run}
+            open={open}
+            loaders={team}
+            fallback={<SheetStatus run={run} status={status} />}
+          />
+        )
+      }
       title={<RunKey run={run} size="panel" />}
       closeLabel={t("close")}
       {...(initialFocus === undefined ? {} : { initialFocus })}
       finalFocus={finalFocus}
-    >
-      <div key={run.id} {...stylex.props(styles.body)}>
-        <Tabs<SheetTab>
-          value={shownTab}
-          onValueChange={onTabChange}
-          label={t("tabs.label")}
-          variant="icons"
-          panels={
-            <>
-              <TabPanel value="run" keepMounted>
-                <RunTabContent
+      {...(team !== null && hasRunAction(run)
+        ? {
+            footer:
+              run.state === "ended" ? (
+                <RunAction
                   run={run}
                   tagged={tag !== null}
-                  active={open && shownTab === "run"}
-                  onLoadTimeline={onLoadTimeline}
-                  onSent={onSent}
                   onControl={onControl}
                   onClearTodo={onClearTodo}
                   onCancel={onCancel}
-                  detailLink={detailLink}
+                  onSent={onSent}
                 />
-              </TabPanel>
-              {showsMore ? (
-                <TabPanel value="question" keepMounted>
-                  <QuestionTabContent
+              ) : (
+                <TeamStop run={run} onCancel={onCancel} />
+              ),
+          }
+        : {})}
+    >
+      <div key={run.id} {...stylex.props(styles.body)}>
+        {team !== null ? (
+          <TeamSheetTabs
+            run={run}
+            open={open}
+            tab={tab}
+            onTabChange={onTabChange}
+            loaders={team}
+            links={<RunLinks run={run} detailLink={detailLink} />}
+            detailHref={detailLink?.href(run) ?? runHref(run)}
+            prTab={<PrTab run={run} text={t("tabs.pr")} />}
+            pullRequests={
+              <PrTabContent run={run} onMerge={onMerge} onLoadCommits={onLoadCommits} />
+            }
+          />
+        ) : (
+          <Tabs<SheetTab>
+            value={shownTab}
+            onValueChange={onTabChange}
+            label={t("tabs.label")}
+            variant="icons"
+            panels={
+              <>
+                <TabPanel value="run" keepMounted>
+                  <RunTabContent
                     run={run}
-                    active={open && shownTab === "question"}
-                    onLoadInputHistory={loadInputHistory}
-                    onAnswer={onAnswer}
-                    onHumanCheck={onHumanCheck}
-                    onDeny={onDeny}
+                    tagged={tag !== null}
+                    active={open && shownTab === "run"}
+                    onLoadTimeline={onLoadTimeline}
                     onSent={onSent}
+                    onControl={onControl}
+                    onClearTodo={onClearTodo}
+                    onCancel={onCancel}
+                    detailLink={detailLink}
                   />
                 </TabPanel>
-              ) : null}
-              {showsMore ? (
-                <TabPanel value="pr">
-                  <PrTabContent run={run} onMerge={onMerge} onLoadCommits={onLoadCommits} />
-                </TabPanel>
-              ) : null}
-            </>
-          }
-        >
-          <Tab value="run" icon={{ glyph: <RunIcon />, label: t("tabs.run") }} />
-          {showsMore ? <QuestionTab run={run} /> : null}
-          {showsMore ? <PrTab run={run} /> : null}
-        </Tabs>
+                {showsMore ? (
+                  <TabPanel value="question" keepMounted>
+                    <QuestionTabContent
+                      run={run}
+                      active={open && shownTab === "question"}
+                      onLoadInputHistory={loadInputHistory}
+                      onAnswer={onAnswer}
+                      onHumanCheck={onHumanCheck}
+                      onDeny={onDeny}
+                      onSent={onSent}
+                    />
+                  </TabPanel>
+                ) : null}
+                {showsMore ? (
+                  <TabPanel value="pr">
+                    <PrTabContent run={run} onMerge={onMerge} onLoadCommits={onLoadCommits} />
+                  </TabPanel>
+                ) : null}
+              </>
+            }
+          >
+            <Tab value="run" icon={{ glyph: <RunIcon />, label: t("tabs.run") }} />
+            {showsMore ? <QuestionTab run={run} /> : null}
+            {showsMore ? <PrTab run={run} /> : null}
+          </Tabs>
+        )}
       </div>
     </Sheet>
   );
@@ -263,18 +322,34 @@ function QuestionTab({ run }: { run: HomeRun }) {
   );
 }
 
-function PrTab({ run }: { run: HomeRun }) {
+function PrTab({ run, text }: { run: HomeRun; text?: string }) {
   const t = useTranslations("home.sheet");
   const pr = run.pullRequest;
+  const count = (run.teamPullRequests ?? []).length;
+  const shown = text === undefined ? {} : { text };
+  if (pr === null && count > 0)
+    return (
+      <Tab
+        value="pr"
+        icon={{ glyph: <PullRequestIcon />, label: t("tabs.prCount", { count }), ...shown }}
+      />
+    );
   if (pr === null)
     return (
-      <Tab value="pr" icon={{ glyph: <PullRequestIcon />, label: t("tabs.prNone"), dim: true }} />
+      <Tab
+        value="pr"
+        icon={{ glyph: <PullRequestIcon />, label: t("tabs.prNone"), dim: true, ...shown }}
+      />
     );
-  const dot = prTabDot(pr);
+  const all = (run.teamPullRequests ?? []).flatMap(({ pullRequest }) =>
+    pullRequest === null ? [] : [pullRequest],
+  );
+  const dot = prTabDot(all.find(prHasProblem) ?? pr);
+  const label = count > 1 ? t("tabs.prCount", { count }) : t("tabs.prWithId", { pr: pr.displayId });
   return (
     <Tab
       value="pr"
-      icon={{ glyph: <PullRequestIcon />, label: t("tabs.prWithId", { pr: pr.displayId }) }}
+      icon={{ glyph: <PullRequestIcon />, label, ...shown }}
       {...(dot === null ? {} : { dot: { state: dot.state, label: t(`prDot.${dot.reason}`) } })}
     />
   );
@@ -500,11 +575,15 @@ function InputForm({
   }
 }
 
+const ONE_LINE_PULL_REQUESTS = 2;
+
 function RunLinks({ run, detailLink }: { run: HomeRun; detailLink: DetailLink | undefined }) {
   const t = useTranslations("home.sheet");
   const link = stylex.props(...buttonStyles("secondary"), styles.link);
+  const pullRequests = run.teamPullRequests ?? [];
+  const oneLine = pullRequests.length > 0 && pullRequests.length <= ONE_LINE_PULL_REQUESTS;
   return (
-    <div {...stylex.props(styles.links)}>
+    <div data-run-links="" {...stylex.props(styles.links, oneLine && styles.linksOneLine)}>
       <a
         href={runTicketHref(run.id)}
         target="_blank"
@@ -515,8 +594,13 @@ function RunLinks({ run, detailLink }: { run: HomeRun; detailLink: DetailLink | 
       >
         <LinearMark />
         <span>{run.ticketKey}</span>
-        <ArrowUpRightIcon />
+        {oneLine ? null : <ArrowUpRightIcon />}
       </a>
+      {pullRequests.map(({ url, displayId }) =>
+        isWebUrl(url) ? (
+          <PrLink key={url} url={url} displayId={displayId} compact={oneLine} />
+        ) : null,
+      )}
       <a
         href={detailLink?.href(run) ?? runHref(run)}
         {...(detailLink === undefined
@@ -529,7 +613,7 @@ function RunLinks({ run, detailLink }: { run: HomeRun; detailLink: DetailLink | 
               },
             })}
         data-variant="secondary"
-        {...link}
+        {...stylex.props(...buttonStyles("secondary"), styles.link, oneLine && styles.linkAtEnd)}
       >
         <span>{t("runDetail")}</span>
         <ChevronRightIcon />
@@ -553,6 +637,12 @@ function RunSummary({ run }: { run: HomeRun }) {
   );
 }
 
+function hasRunAction(run: HomeRun): boolean {
+  return run.state === "ended"
+    ? outcomeNeedsOperator(run.summary)
+    : run.state === "running" || run.state === "paused" || run.state === "disconnected";
+}
+
 function RunAction({
   run,
   tagged,
@@ -572,7 +662,7 @@ function RunAction({
     return <ControlBlock key={run.id} run={run} onControl={onControl} onCancel={onCancel} />;
   if (run.state === "disconnected")
     return <DisconnectedActions key={run.id} run={run} onCancel={onCancel} />;
-  if (run.state === "ended" && run.summary === "failed")
+  if (run.state === "ended" && outcomeNeedsOperator(run.summary))
     return (
       <FailedActions
         key={run.id}
@@ -589,16 +679,22 @@ function CancelRun({
   run,
   onCancel,
   focusAfter,
+  placement = "first",
 }: {
   run: HomeRun;
   onCancel: CancelRunHandler;
   focusAfter: () => void;
+  placement?: "first" | "last";
 }) {
-  const t = useTranslations("run.cancel");
+  const messages = stopsTeam(run.kind, run.state) ? "run.stop" : "run.cancel";
+  const t = useTranslations(messages);
   return (
-    <div data-cancel-run="" {...stylex.props(styles.cancel)}>
+    <div
+      data-cancel-run=""
+      {...stylex.props(styles.cancel, placement === "first" && styles.cancelFirst)}
+    >
       <ConfirmDanger
-        messages="run.cancel"
+        messages={messages}
         {...(run.state === "disconnected" ? { body: t("bodyDisconnected") } : {})}
         pending={run.cancelling}
         onConfirm={() => onCancel(run.id)}
@@ -621,6 +717,36 @@ function focusPanelTitle(inside: HTMLElement | null): void {
     ?.closest('[role="dialog"]')
     ?.querySelector<HTMLElement>("[data-sheet-title]")
     ?.focus({ focusVisible: false });
+}
+
+function TeamStop({ run, onCancel }: { run: HomeRun; onCancel: CancelRunHandler }) {
+  const t = useTranslations("home.sheet");
+  const cancellingText = useCancellingText();
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  return (
+    <div data-run-actions="" {...stylex.props(styles.controlGroup)}>
+      <Text variant="ui" as="p" ref={statusRef} role="status" tone="muted">
+        {cancellingText(run)}
+      </Text>
+      <Actions placement="end">
+        {run.state === "disconnected" ? (
+          <a
+            href={href("/runners", { ws: run.workspace.id })}
+            data-variant="secondary"
+            {...stylex.props(...buttonStyles("secondary"), styles.link)}
+          >
+            {t("viewRunners")}
+          </a>
+        ) : null}
+        <CancelRun
+          run={run}
+          onCancel={onCancel}
+          placement="last"
+          focusAfter={() => focusPanelTitle(statusRef.current)}
+        />
+      </Actions>
+    </div>
+  );
 }
 
 function DisconnectedActions({ run, onCancel }: { run: HomeRun; onCancel: CancelRunHandler }) {
@@ -769,7 +895,7 @@ function ControlBlock({
   const [rejected, setRejected] = useState(false);
   const [sent, setSent] = useState<RunControl | null>(null);
   const control = run.control;
-  const available = availableRunControl(run.state, run.cancelling, control);
+  const available = availableRunControl(run.kind, run.state, run.cancelling, control);
   const requested = !run.cancelling && control?.status === "pending" ? control.control : null;
   const shown = available ?? requested;
   useEffect(() => {
@@ -1062,10 +1188,13 @@ const styles = stylex.create({
   block: { display: "flex", flexDirection: "column", gap: space.s3, minWidth: 0 },
   controlGroup: { display: "flex", flexDirection: "column", minWidth: 0 },
   controlBelowStatus: { paddingTop: space.s2 },
-  cancel: { display: "flex", flexDirection: "column", gap: space.s1, marginInlineEnd: "auto" },
+  cancel: { display: "flex", flexDirection: "column", gap: space.s1 },
+  cancelFirst: { marginInlineEnd: "auto" },
   foot: { display: "flex", justifyContent: "flex-end", gap: space.s3 },
   result: { outline: "none" },
   top: { display: "flex", flexDirection: "column", gap: space.s3, minWidth: 0 },
   links: { display: "flex", flexWrap: "wrap", gap: space.s2 },
-  link: { textDecoration: "none" },
+  linksOneLine: { flexWrap: "nowrap", minWidth: 0 },
+  link: { flexShrink: 0, textDecoration: "none" },
+  linkAtEnd: { marginInlineStart: "auto" },
 });

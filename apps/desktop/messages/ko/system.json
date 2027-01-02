@@ -24,6 +24,8 @@
   },
   "menu": {
     "server": "서버",
+    "file": "파일",
+    "closeWindow": "창 닫기",
     "edit": "편집",
     "view": "보기",
     "reload": "다시 불러오기",
@@ -63,6 +65,10 @@
     "failed": {
       "title": "Failed",
       "body": "{ticket} 런이 실패했어요. 다시 맡길지 확인해 주세요."
+    },
+    "finished": {
+      "title": "런 끝남",
+      "body": "{ticket} 팀이 일을 끝냈어요. 결과를 확인해 주세요."
     },
     "disconnected": {
       "title": "Disconnected",

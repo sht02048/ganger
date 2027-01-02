@@ -98,6 +98,7 @@ import { notificationSettingsMenuItem, openDesktopPage } from "./desktop-page.js
 import type { DesktopPagePort, ServerPageState } from "./desktop-page.js";
 import { canStepHistory, navigationMenu } from "./navigation-menu.js";
 import type { HistoryDirection } from "./navigation-menu.js";
+import { fileMenu } from "./file-menu.js";
 import { screenOutlivedServerSwap, viewMenu } from "./view-menu.js";
 import {
   diagnosticsDownloadNotice,
@@ -1130,6 +1131,7 @@ export class Controller {
             },
           ],
         },
+        fileMenu({ label: t("menu.file"), closeWindowLabel: t("menu.closeWindow") }),
         { label: t("menu.edit"), role: "editMenu" },
         viewMenu({ label: t("menu.view"), reloadLabel: t("menu.reload") }),
         navigationMenu({

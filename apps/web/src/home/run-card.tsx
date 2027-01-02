@@ -1,4 +1,6 @@
 import {
+  AGENT_ROW_STATES,
+  AgentAvatarStack,
   Button,
   KanbanCard,
   Menu,
@@ -10,12 +12,13 @@ import {
   Text,
 } from "@ganger/ui";
 import type { PillStatus } from "@ganger/ui";
+import { outcomeNeedsOperator } from "@ganger/core";
 import type { RunControl, RunId } from "@ganger/core";
 import { useId, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { useTranslations } from "use-intl";
 import { useTime } from "../format/time";
-import type { HomeRun, PrProblem } from "@ganger/app/home/model";
+import type { HomeRun, HomeTeam, PrProblem } from "@ganger/app/home/model";
 import { PR_CHIPS_VISIBLE, prProblemsOf, todoTagOf } from "@ganger/app/home/model";
 import type { PrSignalsView } from "@ganger/app/pr-signals-view";
 import { availableRunControl } from "@ganger/app/run-control-view";
@@ -24,6 +27,7 @@ import { questionSummary } from "@ganger/app/question";
 import { allBlockersOf, blockerReasonOf } from "@ganger/app/runs/model";
 import type { BlockerReason } from "@ganger/app/runs/model";
 import { BlockerChipList } from "../blockers";
+import { agentRowState } from "../team/team-agents";
 import { useRunText } from "./run-text";
 
 export type SheetMode = "summary" | "answer";
@@ -114,10 +118,36 @@ export function RunCard({
       {...parts}
       timeStale={stale}
       {...(prChips === null ? {} : { prChips })}
+      {...(run.team === undefined
+        ? {}
+        : { team: <CardTeam team={run.team} ended={run.state === "ended"} /> })}
       selected={selected}
       openRef={openRef}
       onOpen={() => onOpen("summary")}
     />
+  );
+}
+
+function CardTeam({ team, ended }: { team: HomeTeam; ended: boolean }) {
+  const t = useTranslations("home.card.team");
+  const states = useTranslations("team.state");
+  const counts = AGENT_ROW_STATES.map((state) => ({
+    state,
+    count: team.agents.filter((agent) => agentRowState(agent.state) === state).length,
+  })).filter(({ count }) => count > 0);
+  const line = [
+    t("agents", { count: team.agents.length }),
+    ...(ended
+      ? [t("ended")]
+      : counts.map(({ state, count }) => t("state", { state: states(state), count }))),
+  ].join(t("separator"));
+  return (
+    <>
+      <AgentAvatarStack names={team.agents.map(({ name }) => name)} />
+      <Text variant="meta" truncate>
+        {line}
+      </Text>
+    </>
   );
 }
 
@@ -179,7 +209,7 @@ function useCardParts(
       .filter((part) => part !== null)
       .join(" · ");
   const runner = withFlags(text.runnerLine(run, all));
-  const available = availableRunControl(run.state, run.cancelling, run.control);
+  const available = availableRunControl(run.kind, run.state, run.cancelling, run.control);
   const failed = rejected
     ? { detail: t("requestFailed"), detailTone: "problem" as const }
     : run.control?.status === "failed"
@@ -340,7 +370,7 @@ function useCardParts(
           : t(run.todoCleared === "pr-merged" ? "pullRequestMerged" : "pullRequest", {
               pr: pr.displayId,
             }));
-      if (tagged && run.summary === "failed")
+      if (tagged && outcomeNeedsOperator(run.summary))
         return {
           detail: text.agentResult(run),
           meta: prUnread === null ? runner : `${runner} · ${prUnread}`,

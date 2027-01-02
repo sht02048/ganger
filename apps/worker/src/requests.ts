@@ -53,6 +53,7 @@ async function readLogTail(
   const { run, records } = found;
   if (run.state === "ended") return { lines: records.lastLog ?? [] };
   if (run.state === "queued") return { error: describe({ kind: "run-not-started" }) };
+  if (run.swarm !== null) return { error: describe({ kind: "team-run" }) };
   const stored = findRunner(context.db, run.runnerId);
   if (stored === undefined) return { error: describe({ kind: "runner-not-registered" }) };
   const runner = context.adapters.runner(stored);
@@ -90,7 +91,7 @@ async function checkRequestedRunner(
   const stored = findRunner(context.db, runnerId);
   if (stored === undefined) return { error: describe({ kind: "runner-not-registered" }) };
   try {
-    const checked = await checkRunner(context, stored);
+    const checked = await checkRunner(context, stored, { requested: true });
     return checked.ok ? { result: checked.health } : { error: describe(checked.error) };
   } catch (error) {
     context.logger.warn("runner.check_request_failed", { runnerId, error });

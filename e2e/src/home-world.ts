@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   toAgentId,
+  DEFAULT_SWARM_LIMITS,
   toAgentRef,
   toCodeHostKind,
   toLabelId,
@@ -20,7 +21,7 @@ import {
   toTrackerStateId,
   toWorktreeRef,
 } from "@ganger/core";
-import type { RunId, TicketKey } from "@ganger/core";
+import type { RunId, SwarmLimits, TicketKey } from "@ganger/core";
 import {
   SecretBox,
   assignRun,
@@ -40,6 +41,7 @@ import {
   toCodeHostConnectionId,
   toWorkspaceId,
   updateRunRecords,
+  setQueuedRunRunner,
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import { chromium } from "playwright-core";
@@ -48,6 +50,7 @@ import type { Plugin, ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, onTestFailed } from "vitest";
 import home from "../../apps/web/messages/ko/home.json" with { type: "json" };
 import {
+  fakeTeamKind,
   EXTRA_TRACKER_TICKETS,
   connection,
   extraTrackerTicketsEnv,
@@ -95,6 +98,8 @@ export const longChoice =
 
 export const settledKeys = ["ACME-50", "ACME-51", "ACME-52", "ACME-53", "ACME-54", "ACME-55"];
 
+export const longCheckName =
+  "integration (PostgreSQL, a very long matrix entry name that never fits in one line of the panel)";
 export const longCommitHeadline =
   "Rename the client option to keep it consistent with the rest of the checkout module, the settings screen and the mobile app";
 
@@ -260,6 +265,10 @@ function seed(db: Database): void {
         failedCount: 0,
         failedChecks: [],
         checksTruncated: false,
+        checks: [
+          { name: "lint", state: "pass", url: "https://code.example.com/acme/web/runs/1" },
+          { name: longCheckName, state: "pass", url: "https://code.example.com/acme/web/runs/2" },
+        ],
         conflict: false,
         behindBy: 0,
         title: "Retry failed payments",
@@ -307,17 +316,27 @@ function prCommit(oid: string, headline: string, minutesAgo: number) {
   };
 }
 
-export function startRun(key: TicketKey, project = trackerProject, startedMinutesAgo = 0): RunId {
+export function startSwarmRun(key: TicketKey): RunId {
+  return startRun(key, trackerProject, 0, DEFAULT_SWARM_LIMITS);
+}
+
+export function startRun(
+  key: TicketKey,
+  project = trackerProject,
+  startedMinutesAgo = 0,
+  swarmLimits?: SwarmLimits,
+): RunId {
   const startedAt = new Date(Date.now() - startedMinutesAgo * 60_000);
   const assigned = assignRun(db, {
     ticket: { connection, key },
     trackerProject: project,
     runnerProject,
-    agent,
-    runnerId,
+    agent: swarmLimits === undefined ? agent : toAgentId(fakeTeamKind),
+    ...(swarmLimits === undefined ? { runnerId } : { swarmLimits }),
     now: new Date(startedAt.getTime() - 3 * 60_000),
   });
   if (!assigned.ok) throw new Error(`assign ${key} failed: ${assigned.reason}`);
+  if (swarmLimits !== undefined) setQueuedRunRunner(db, assigned.run.id, runnerId);
   const worktree = `wt-${key}`;
   ok(
     changeRunState(

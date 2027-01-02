@@ -77,7 +77,7 @@ import {
   stepPassed,
 } from "./model";
 import type { MappingPart, OnboardingStep } from "./model";
-import { AutoAssignLabelPicker } from "../settings/label-picker";
+import { StartLabelPicker } from "../settings/label-picker";
 import {
   MappingEditor,
   ReloadFromTracker,
@@ -1241,7 +1241,7 @@ function MappingStep({
                 />
               </span>
             </span>
-            <AutoAssignLabelPicker
+            <StartLabelPicker
               ws={workspace.general.id}
               label={label}
               actions={actions}

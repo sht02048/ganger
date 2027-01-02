@@ -12,6 +12,7 @@
     "@ganger/core": "workspace:*",
     "@ganger/db": "workspace:*",
     "@ganger/runner-orca": "workspace:*",
+    "@ganger/runner-swarmpost": "workspace:*",
     "@ganger/web": "workspace:*",
     "@ganger/worker": "workspace:*",
     "playwright-core": "1.65.0",

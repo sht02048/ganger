@@ -14,6 +14,7 @@ import { runMessages } from "../../run-detail/messages";
 import {
   RUN_ANSWER_HASH,
   RUN_LOG_HASH,
+  agentOfRunHash,
   backTargetOf,
   originOfHistoryState,
 } from "../../navigation/back-target";
@@ -24,6 +25,7 @@ import type { RunDetailPage } from "@ganger/app/run-detail/model";
 import { ScreenError } from "../../shell/screen-error";
 import { useAssignTicket, useRetryOption } from "../../failed-run/failed-run-data";
 import type { RetryTarget } from "../../failed-run/failed-run-data";
+import { teamLoaders } from "../../team/loaders";
 import { workspaceQuery, workspaceSearch } from "../../shell/all-view";
 
 const t = createTranslator({ locale: defaultLocale, messages: runMessages, namespace: "run" });
@@ -92,6 +94,7 @@ function RunDetail({ runId }: { runId: string }) {
   const historyOrigin = useLocation({ select: (location) => originOfHistoryState(location.state) });
   const openAtAnswer = useLocation({ select: (location) => location.hash === RUN_ANSWER_HASH });
   const openAtLog = useLocation({ select: (location) => location.hash === RUN_LOG_HASH });
+  const openAgent = useLocation({ select: (location) => agentOfRunHash(location.hash) });
   const backTarget = backTargetOf(historyOrigin);
   const query = workspaceQuery(workspaceSearch(search));
   return (
@@ -100,6 +103,8 @@ function RunDetail({ runId }: { runId: string }) {
         page={page}
         openAtAnswer={openAtAnswer}
         openAtLog={openAtLog}
+        openAgent={openAgent}
+        teamLoaders={teamLoaders}
         {...(backTarget.kind === "history"
           ? { back: { origin: backTarget.origin, go: () => router.history.back() } }
           : {})}

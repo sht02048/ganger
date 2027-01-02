@@ -1,4 +1,4 @@
-export const CONTRACT_VERSION = 11;
+export const CONTRACT_VERSION = 12;
 export const CLIENT_CONTRACT_HEADER = "x-ganger-contract-version";
 export const MIN_CLIENT_CONTRACT_VERSION = 1;
 

@@ -1244,6 +1244,7 @@ export type PillStatus =
   | "waiting-for-input"
   | "human-check"
   | "failed"
+  | "needs-check"
   | "disconnected"
   | "late-signal"
   | "runner-issue"
@@ -1262,6 +1263,7 @@ const pillColors: Record<PillStatus, { dot: string; surface: string }> = {
   permission: { dot: colors.answer, surface: colors.answerSoft },
   "waiting-for-input": { dot: colors.answer, surface: colors.answerSoft },
   "human-check": { dot: colors.check, surface: colors.checkSoft },
+  "needs-check": { dot: colors.check, surface: colors.checkSoft },
   failed: { dot: colors.problem, surface: colors.problemSoft },
   disconnected: { dot: colors.problem, surface: colors.problemSoft },
   "late-signal": { dot: colors.problem, surface: colors.problemSoft },

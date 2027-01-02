@@ -96,6 +96,7 @@ export interface KanbanCardProps {
   detailTone?: "problem";
   blockers?: ReactNode;
   prChips?: ReactNode;
+  team?: ReactNode;
   stuck?: boolean;
   status?: ReactNode;
   meta?: ReactNode;
@@ -119,6 +120,7 @@ export function KanbanCard({
   detailTone,
   blockers,
   prChips,
+  team,
   stuck = false,
   status,
   meta,
@@ -137,6 +139,7 @@ export function KanbanCard({
   const nameId = titleId ?? `${ownId}title`;
   const tagId = `${ownId}tag`;
   const detailId = `${ownId}detail`;
+  const teamId = `${ownId}team`;
   const chipsId = `${ownId}chips`;
   const footId = `${ownId}foot`;
   const hasFoot =
@@ -148,6 +151,7 @@ export function KanbanCard({
   const described = [
     tag === undefined ? null : tagId,
     detail === undefined ? null : detailId,
+    team === undefined ? null : teamId,
     hasChips ? chipsId : null,
     hasFoot ? footId : null,
   ].filter((id) => id !== null);
@@ -227,6 +231,11 @@ export function KanbanCard({
               )}
             >
               {detail}
+            </span>
+          )}
+          {team === undefined ? null : (
+            <span id={teamId} data-card-team="" {...stylex.props(textStyles("meta"), styles.team)}>
+              {team}
             </span>
           )}
           {hasChips ? (
@@ -416,6 +425,7 @@ const styles = stylex.create({
     WebkitLineClamp: 2,
   },
   statusGroup: { display: "flex", flexDirection: "column", gap: space.px6, minWidth: 0 },
+  team: { display: "flex", alignItems: "center", gap: space.s2, minWidth: 0 },
   chipRow: { display: "flex", flexWrap: "wrap", gap: space.px6, minWidth: 0 },
   footKeyed: { paddingTop: 0 },
   metaOneLine: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },

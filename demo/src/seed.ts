@@ -1,10 +1,13 @@
 import {
   CPU_HIGH_AFTER_MS,
+  DEFAULT_SWARM_LIMITS,
   EMPTY_WORKSPACE_BRIEF,
   composeAgentBrief,
   isAssignmentBlocked,
   ticketBriefText,
   summarizeRunOutcome,
+  teamPullRequestUrls,
+  teamStatusSummary,
   toAgentId,
   toAgentRef,
   toCommentId,
@@ -18,6 +21,7 @@ import type {
   AgentId,
   AgentResult,
   PrState,
+  PullRequestCheck,
   PullRequestMergeInfo,
   PullRequestSignals,
   RunId,
@@ -25,7 +29,10 @@ import type {
   TicketKey,
   WorktreeKeptReason,
 } from "@ganger/core";
+import { fakeTeamSituation } from "@ganger/core/testing";
+import type { FakeTeamSituation } from "@ganger/core/testing";
 import {
+  addRunPullRequests,
   assignRun,
   changeRunState,
   getRun,
@@ -37,7 +44,10 @@ import {
   recordRunnerLoad,
   recordRunQuestions,
   recordRunnerCheck,
+  recordRunPullRequestRead,
   recordStartRequested,
+  recordTeamRunnerCheck,
+  recordTeamStatus,
   recordWebhookAccepted,
   recordWebhookBadSignature,
   saveAutoAssignLabel,
@@ -51,6 +61,7 @@ import {
   saveWorkspace,
   saveWorkspaceBrief,
   saveWorkspaceTrackerProject,
+  setQueuedRunRunner,
   toCodeHostConnectionId,
   updateRunRecords,
 } from "@ganger/db";
@@ -125,7 +136,12 @@ export async function seedDemo(
     seededRunners.map(async (runner) => {
       const fake = world.runner(runner.sshTarget);
       const health = await fake.checkHealth();
-      return { runner, health, projects: health.online ? await fake.listProjects() : null };
+      return {
+        runner,
+        health,
+        projects: health.online ? await fake.listProjects() : null,
+        team: health.online ? await world.teamRunner(runner.sshTarget).check() : null,
+      };
     }),
   );
   return inTransaction(db, () => {
@@ -142,7 +158,7 @@ export async function seedDemo(
     }
     seedHistory(db, now);
     const active = seedActive(db, now);
-    for (const { runner, health, projects } of checks) {
+    for (const { runner, health, projects, team } of checks) {
       if (!health.online) {
         recordRunnerCheck(db, {
           runnerId: runner.id,
@@ -162,6 +178,9 @@ export async function seedDemo(
         assignmentBlocked: isAssignmentBlocked(health),
         prerequisites: health.prerequisites,
       });
+      if (team !== null) {
+        recordTeamRunnerCheck(db, { runnerId: runner.id, checkedAt: now, check: team });
+      }
       const readAt = new Date(
         now.getTime() - (health.online ? USAGE_READ_MINUTES_AGO : OFFLINE_FOR_MINUTES) * MINUTE,
       );
@@ -321,7 +340,7 @@ function ticket(prefix: string, n: number): Ticket {
 function assign(
   db: Database,
   t: Ticket,
-  input: { at: Date; runnerId: RunnerId | null; agentId?: AgentId },
+  input: { at: Date; runnerId: RunnerId | null; agentId?: AgentId; swarm?: true },
 ): { id: RunId; worktreeName: string } {
   const result = assignRun(db, {
     ticket: { connection: t.connection.id, key: t.key },
@@ -329,6 +348,7 @@ function assign(
     trackerProject: trackerProjectId(t.project),
     runnerProject: runnerProjectId(t.project),
     agent: input.agentId ?? agent,
+    ...(input.swarm === undefined ? {} : { swarmLimits: DEFAULT_SWARM_LIMITS }),
     model: t.project.repo.endsWith("api") ? "sonnet" : "opus",
     ...(input.runnerId === null ? {} : { runnerId: input.runnerId }),
     now: input.at,
@@ -426,6 +446,7 @@ function end(
 function lastLogOf(ending: Ending): string[] {
   switch (ending.agentResult) {
     case "reported-success":
+    case "reported-partial":
       return ["$ pnpm test", "✓ 42 tests passed", "$ git push", "done"];
     case "reported-failure":
       return [
@@ -441,6 +462,8 @@ function lastLogOf(ending: Ending): string[] {
     case "could-not-start":
     case "runner-disconnected":
     case "worktree-missing":
+    case "team-stopped":
+    case "team-failed":
       return ["$ pnpm test", "Running 42 tests…"];
   }
 }
@@ -504,6 +527,7 @@ function demoChecks(
     failedCount: 0,
     failedChecks: [],
     checksTruncated: false,
+    checks: demoCheckRuns(prNumber, new Set()),
   };
   if (prState !== "open") {
     return {
@@ -520,6 +544,7 @@ function demoChecks(
           ciFailed: true,
           failedCount: 1,
           failedChecks: ["lint"],
+          checks: demoCheckRuns(prNumber, new Set(["lint"])),
           conflict: true,
           behindBy: 4,
           merge: demoMerge({ blocked: "conflict", canWrite: true }),
@@ -535,6 +560,16 @@ function demoChecks(
           merge: demoMerge({ blocked: null, canWrite: true }),
         },
       };
+}
+
+const DEMO_CHECK_NAMES = ["lint", "typecheck", "test (1/2)", "test (2/2)", "build", "e2e"];
+
+function demoCheckRuns(prNumber: number, failed: ReadonlySet<string>): PullRequestCheck[] {
+  return DEMO_CHECK_NAMES.map((name, i) => ({
+    name,
+    state: failed.has(name) ? "fail" : "pass",
+    url: `https://code.example.com/runs/${prNumber}/job/${i + 1}`,
+  }));
 }
 
 function demoMerge(
@@ -607,6 +642,8 @@ function seedHistory(db: Database, now: Date): void {
 function seedActive(db: Database, now: Date): SeededRuns {
   const [runnerA, runnerB, runnerC] = seededRunners;
   const ago = (minutes: number) => new Date(now.getTime() - minutes * MINUTE);
+
+  seedTeams(db, now);
 
   const running = [
     startedRun(db, ticket("ACME", 1), runnerA.id, ago(25), ago(24)),
@@ -715,6 +752,65 @@ function seedActive(db: Database, now: Date): SeededRuns {
     pausedUnreported,
     disconnected,
   };
+}
+
+const TEAM_TICKETS: ReadonlyArray<readonly [number, FakeTeamSituation]> = [
+  [36, "working"],
+  [37, "idle"],
+  [38, "dead"],
+  [39, "finished"],
+];
+const TEAM_REPO = "acme/study-site";
+const TEAM_MINUTES = 72;
+const TEAM_FINISHED_MINUTES_AGO = 5;
+
+function seedTeams(db: Database, now: Date): void {
+  const [, , , runner] = seededRunners;
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * MINUTE);
+  for (const [number, situation] of TEAM_TICKETS) {
+    const run = assign(db, ticket("ACME", number), {
+      at: ago(TEAM_MINUTES + 1),
+      runnerId: null,
+      agentId: toAgentId("swarmpost"),
+      swarm: true,
+    });
+    setQueuedRunRunner(db, run.id, runner.id);
+    start(db, run.id, run.worktreeName, ago(TEAM_MINUTES));
+    const { status } = fakeTeamSituation(situation, now);
+    recordTeamStatus(db, run.id, {
+      status: teamStatusSummary(status),
+      report: status.report,
+      readAt: now,
+    });
+    const urls = teamPullRequestUrls([], status);
+    addRunPullRequests(db, run.id, urls);
+    for (const url of urls) {
+      const prNumber = Number(url.split("/").at(-1));
+      recordRunPullRequestRead(db, run.id, url, {
+        state: "open",
+        headBranch: null,
+        record: pullRequestRecord({
+          at: now,
+          prNumber,
+          repo: TEAM_REPO,
+          prState: "open",
+        }),
+      });
+    }
+    if (situation !== "finished") continue;
+    ok(
+      changeRunState(
+        db,
+        run.id,
+        {
+          to: "ended",
+          agentResult: "reported-success",
+          prState: "open",
+        },
+        ago(TEAM_FINISHED_MINUTES_AGO),
+      ),
+    );
+  }
 }
 
 function startedRun(

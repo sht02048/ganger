@@ -251,7 +251,7 @@ describe("요약 숫자(GAN-43)", () => {
       ended: 5,
       merged: 1,
       problem: 3,
-      problemKinds: { failed: 1, canceled: 1, ciFailed: 1 },
+      problemKinds: { failed: 1, needsCheck: 0, canceled: 1, ciFailed: 1 },
       medianWorkedMs: 120_000,
     });
   });

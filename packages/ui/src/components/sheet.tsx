@@ -26,6 +26,7 @@ export interface SheetProps {
   initialFocus?: string;
   finalFocus?: () => HTMLElement | null;
   children: ReactNode;
+  footer?: ReactNode;
 }
 
 export function Sheet({
@@ -38,6 +39,7 @@ export function Sheet({
   initialFocus,
   finalFocus,
   children,
+  footer,
 }: SheetProps) {
   const headRef = useRef<HTMLDivElement | null>(null);
   const [popup, setPopup] = useState<HTMLElement | null>(null);
@@ -66,7 +68,9 @@ export function Sheet({
         className={cx(styles.content)}
       >
         <div ref={attachHead} {...stylex.props(styles.head)}>
-          <div {...stylex.props(styles.status)}>{status}</div>
+          <div data-sheet-status="" {...stylex.props(styles.status)}>
+            {status}
+          </div>
           <DialogClose data-variant="secondary" className={cx(...buttonStyles("secondary"))}>
             {closeLabel}
           </DialogClose>
@@ -82,6 +86,11 @@ export function Sheet({
           {subtitle === undefined ? null : <p {...stylex.props(styles.subtitle)}>{subtitle}</p>}
         </div>
         {children}
+        {footer === undefined ? null : (
+          <div data-sheet-footer="" {...stylex.props(styles.footer)}>
+            {footer}
+          </div>
+        )}
       </DialogContent>
     </SdkDialog>
   );
@@ -218,6 +227,18 @@ const styles = stylex.create({
     color: colors.textTertiary,
     fontSize: fontSize.small,
     fontVariantNumeric: "tabular-nums",
+  },
+  footer: {
+    position: "sticky",
+    bottom: `calc(${space.s6} * -1)`,
+    zIndex: 1,
+    marginTop: "auto",
+    marginInline: `calc(${space.s6} * -1)`,
+    marginBottom: `calc(${space.s6} * -1)`,
+    paddingBlock: space.s3,
+    paddingInline: space.s6,
+    backgroundColor: colors.bgPanel,
+    boxShadow: `0 -1px 0 ${colors.borderSubtle}`,
   },
   titleBlock: { display: "flex", flexDirection: "column", gap: space.s1, minWidth: 0 },
   title: { margin: 0, overflowWrap: "anywhere" },

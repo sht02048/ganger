@@ -8,18 +8,26 @@ import {
   CircleAlert,
   CircleCheck,
   CircleQuestionMark,
+  CircleX,
+  Clock,
+  Contrast,
   Ellipsis,
   ExternalLink,
+  GitMerge,
   GitPullRequest,
   Info,
   Layers,
   ListTree,
+  LogOut,
   MessageCircleQuestionMark,
+  MessageSquare,
+  PanelRight,
   Minus,
   Pencil,
   Play,
   Plus,
   Shield,
+  Users,
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -106,6 +114,22 @@ export function QuestionIcon({ size }: { size?: number }) {
   return <GlyphIcon icon={MessageCircleQuestionMark} size={size} />;
 }
 
+export function TeamIcon() {
+  return <GlyphIcon icon={Users} />;
+}
+
+export function BoardIcon() {
+  return <GlyphIcon icon={MessageSquare} />;
+}
+
+export function SidePaneIcon() {
+  return <GlyphIcon icon={PanelRight} />;
+}
+
+export function PartialIcon() {
+  return <ThinIcon icon={Contrast} />;
+}
+
 export function PullRequestIcon() {
   return <GlyphIcon icon={GitPullRequest} />;
 }
@@ -120,4 +144,32 @@ export function PermissionIcon({ size }: { size?: number }) {
 
 export function ArrowUpRightIcon() {
   return <ThinIcon icon={ArrowUpRight} />;
+}
+
+export function MergeIcon() {
+  return <GlyphIcon icon={GitMerge} size={14} />;
+}
+
+export function CheckPassedIcon() {
+  return <ThinIcon icon={CircleCheck} size={16} />;
+}
+
+export function CheckFailedIcon() {
+  return <ThinIcon icon={CircleX} size={16} />;
+}
+
+export function NoticeIcon() {
+  return <ThinIcon icon={CircleAlert} size={16} />;
+}
+
+export function ClockIcon() {
+  return <ThinIcon icon={Clock} />;
+}
+
+export function JoinedIcon() {
+  return <ThinIcon icon={Users} />;
+}
+
+export function LeftIcon() {
+  return <ThinIcon icon={LogOut} />;
 }

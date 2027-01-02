@@ -60,6 +60,8 @@ export const colors = stylex.defineVars({
   problemBorder: "oklch(0.72 0.16 25 / 0.45)",
   progress: "oklch(0.76 0.14 150)",
   progressSoft: "oklch(0.29 0.06 150)",
+  progressStrong: "oklch(0.527 0.137 150)",
+  progressStrongHover: "oklch(0.47 0.12 150)",
   merged: "oklch(0.74 0.11 245)",
   mergedSoft: "oklch(0.3 0.06 245)",
   idle: "oklch(0.72 0 0)",
@@ -70,6 +72,30 @@ export const brand = stylex.defineVars({
   body: "oklch(0.97 0 0)",
   eye: "oklch(0.12 0 0)",
   snore: "oklch(0.66 0 0)",
+});
+
+export const avatar = stylex.defineVars({
+  ember: "oklch(0.9 0.05 40)",
+  emberSoft: "oklch(0.33 0.045 40)",
+  amber: "oklch(0.9 0.05 85)",
+  amberSoft: "oklch(0.33 0.045 85)",
+  moss: "oklch(0.9 0.05 120)",
+  mossSoft: "oklch(0.33 0.045 120)",
+  green: "oklch(0.9 0.05 160)",
+  greenSoft: "oklch(0.33 0.045 160)",
+  teal: "oklch(0.9 0.05 195)",
+  tealSoft: "oklch(0.33 0.045 195)",
+  sky: "oklch(0.9 0.05 235)",
+  skySoft: "oklch(0.33 0.045 235)",
+  violet: "oklch(0.9 0.05 300)",
+  violetSoft: "oklch(0.33 0.045 300)",
+  rose: "oklch(0.9 0.05 350)",
+  roseSoft: "oklch(0.33 0.045 350)",
+  smallText: "9px",
+  text: "10px",
+  largeText: "11.5px",
+  paneText: "13px",
+  badgeText: "11px",
 });
 
 export const space = stylex.defineVars({
@@ -131,6 +157,7 @@ export const letterSpacing = stylex.defineVars({
 });
 
 export const shadow = stylex.defineVars({
+  ring: "0 0 0 1px oklch(1 0 0 / 0.08)",
   popover:
     "0 0 0 1px oklch(0.285 0 0), 0 8px 24px oklch(0 0 0 / 0.4), 0 2px 6px oklch(0 0 0 / 0.3)",
 });
@@ -157,6 +184,8 @@ export const motion = stylex.defineVars({
   durationDialogClose: "140ms",
   durationSheetOpen: "260ms",
   durationSheetClose: "180ms",
+  durationPaneOpen: "240ms",
+  durationPaneClose: "150ms",
 });
 
 export const size = stylex.defineVars({
@@ -166,6 +195,11 @@ export const size = stylex.defineVars({
   pageHeadingMinWidth: "280px",
   iconButton: "40px",
   railAvatar: "36px",
+  avatarSmall: "20px",
+  avatar: "22px",
+  avatarLarge: "28px",
+  avatarPane: "36px",
+  avatarDot: "9px",
   railIcon: "24px",
   issueBadge: "16px",
   panelWidth: "384px",
@@ -174,6 +208,8 @@ export const size = stylex.defineVars({
   controlCompact: "28px",
   controlLarge: "36px",
   linkTarget: "24px",
+  mergeButton: "24px",
+  checkRunIcon: "16px",
   panelListRow: "40px",
   input: "36px",
   rowMinHeight: "52px",
@@ -223,6 +259,9 @@ export const size = stylex.defineVars({
   dashboardWidth: "1200px",
   dashboardSideWidth: "360px",
   sheetWidth: "440px",
+  touchRow: "44px",
+  teamSideWidth: "clamp(184px, 22%, 260px)",
+  teamPaneWidth: "clamp(240px, 30%, 340px)",
   menuMinWidth: "120px",
   todoTextMinWidth: "256px",
   labelTextMinWidth: "280px",
@@ -247,6 +286,7 @@ export const size = stylex.defineVars({
 
 export const breakpoints = stylex.defineConsts({
   narrowScreen: "@media (max-width: 600px)",
+  teamStacked: "@media (max-width: 760px)",
   stepsStacked: "@media (max-width: 900px)",
   detailStacked: "@media (max-width: 960px)",
   dashboardOneColumn: "@container (max-width: 719px)",

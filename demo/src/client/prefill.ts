@@ -3,6 +3,7 @@ import {
   DEV_CHANNEL,
   FAIL_AUTH,
   FAIL_NO_ORCA,
+  FAIL_NO_SWARMPOST,
   FAIL_OFFLINE,
   FAIL_PUSH_AUTH,
   PREFILL,
@@ -50,7 +51,7 @@ function mount(): void {
   fillButton.textContent = "가짜 값 채우기";
   fillButton.title =
     `실패를 보려면 키·토큰에 "${FAIL_AUTH}", ssh 대상에 ` +
-    `"${FAIL_OFFLINE}"·"${FAIL_NO_ORCA}"·"${FAIL_PUSH_AUTH}"를 넣어요.`;
+    `"${FAIL_OFFLINE}"·"${FAIL_NO_ORCA}"·"${FAIL_NO_SWARMPOST}"·"${FAIL_PUSH_AUTH}"를 넣어요.`;
   fillButton.setAttribute("style", chip);
   fillButton.addEventListener("click", () => {
     if (fill() === 0) fillButton.textContent = "채울 칸이 없어요";

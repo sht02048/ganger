@@ -670,6 +670,7 @@ function retriesLastRepo(outcome: SummaryOutcome): boolean {
     case "canceled":
       return true;
     case "succeeded":
+    case "needs-check":
       return false;
   }
 }

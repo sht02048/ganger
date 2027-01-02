@@ -1768,6 +1768,7 @@ type NextStep =
   | "paused"
   | "disconnected"
   | "succeeded"
+  | "needs-check"
   | "failed"
   | "canceled";
 

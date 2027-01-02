@@ -50,6 +50,8 @@ export const LOG_EVENTS = {
     "an ended run's agent showed up again after a newer run of the ticket was assigned; recorded once for the newer run",
   "run.state_change_failed": "could not change run state",
   "run.write_failed": "could not write run",
+  "run.team_stop_failed": "could not stop the team",
+  "run.team_board_failed": "could not read the team board",
   "run.watch_failed": "could not watch run",
   "run.runner_missing": "run's runner is not registered",
   "run.start_failed": "could not start run",
@@ -102,6 +104,8 @@ export const LOG_EVENTS = {
   "runner.mail_window_short": "could not read a run's mail back to its start",
   "runner.poll_cycle_failed": "could not start a runner's poll cycle",
 
+  "runner.team_runner_check_failed": "could not check the runner's team runner",
+  "auto_assign.swarm_label_read_failed": "could not read the swarm label",
   "auto_assign.failed": "could not assign automatically",
   "auto_assign.ticket_failed": "could not assign ticket automatically",
   "auto_assign.labeled_ticket_failed": "could not assign a labeled ticket",

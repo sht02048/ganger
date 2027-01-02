@@ -33,6 +33,7 @@ function runner(id: string, overrides: Partial<StoredRunner> = {}): StoredRunner
     providerUsage: null,
     load: null,
     ghAccounts: null,
+    teamRunner: null,
     projects: [],
     ...overrides,
   };

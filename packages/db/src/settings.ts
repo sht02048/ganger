@@ -14,10 +14,13 @@ import type {
   RunnerProject,
   RunnerProjectId,
   RunnerSnapshot,
+  SwarmLimits,
+  TeamRunnerCheck,
   TrackerConnectionId,
   TrackerKind,
   TrackerProjectId,
   TrackerStateId,
+  SwarmLimitsProblem,
   WorkspaceBrief,
 } from "@ganger/core";
 import {
@@ -25,6 +28,7 @@ import {
   USAGE_WINDOW_KINDS,
   blockedProjectsOf,
   checkMappingRepos,
+  checkSwarmLimits,
   nextCpuHighSince,
   toRunnerProjectId,
   usageLimitsAt,
@@ -50,6 +54,7 @@ import {
   mappings,
   runnerProjects,
   runners,
+  swarmLabels,
   trackerConnections,
   workspaceTrackerProjects,
   workspaces,
@@ -236,12 +241,18 @@ export interface StoredRunner {
   providerUsage: StoredProviderUsage | null;
   load: StoredRunnerLoad | null;
   ghAccounts: StoredGhAccounts | null;
+  teamRunner: StoredTeamRunnerCheck | null;
   projects: RunnerProject[];
 }
 
 export interface StoredGhAccounts {
   readAt: Date;
   reading: GhAccountsReading;
+}
+
+export interface StoredTeamRunnerCheck {
+  checkedAt: Date;
+  check: TeamRunnerCheck;
 }
 
 export interface StoredProviderUsage {
@@ -616,6 +627,57 @@ export function recordGhAccounts(
   });
 }
 
+const storedTeamRunnerCheck = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("ready"),
+    version: z.string(),
+    path: z.string().nullable().default(null),
+  }),
+  z.object({ kind: z.literal("not-installed"), homebrew: z.boolean().default(false) }),
+  z.object({
+    kind: z.literal("needs-node"),
+    minimumMajor: z.number(),
+    found: z.string().nullable(),
+    path: z.string(),
+  }),
+  z.object({ kind: z.literal("unusable"), detail: z.string() }),
+]);
+
+function readTeamRunnerCheck(
+  text: string | null,
+  checkedAt: Date | null,
+): StoredTeamRunnerCheck | null {
+  if (text === null || checkedAt === null) return null;
+  let json: unknown;
+  try {
+    json = parseJson(text);
+  } catch {
+    return null;
+  }
+  const parsed = storedTeamRunnerCheck.safeParse(json);
+  return parsed.success ? { checkedAt, check: parsed.data } : null;
+}
+
+export function recordTeamRunnerCheck(
+  db: Database,
+  input: { runnerId: RunnerId; checkedAt: Date; check: TeamRunnerCheck },
+): void {
+  const teamRunner = toJson(storedTeamRunnerCheck.parse(input.check), "runner team runner check");
+  inTransaction(db, () => {
+    const before = db
+      .select({ teamRunner: runners.teamRunner })
+      .from(runners)
+      .where(eq(runners.id, input.runnerId))
+      .get();
+    if (before === undefined) return;
+    db.update(runners)
+      .set({ teamRunner, teamRunnerCheckedAt: input.checkedAt })
+      .where(eq(runners.id, input.runnerId))
+      .run();
+    if (before.teamRunner !== teamRunner) recordRunnerChange(db, input.runnerId, input.checkedAt);
+  });
+}
+
 export function listRunners(db: Database): StoredRunner[] {
   const projects = db
     .select()
@@ -643,6 +705,7 @@ export function listRunners(db: Database): StoredRunner[] {
       providerUsage: readProviderUsage(row.providerUsage, row.providerUsageReadAt),
       load: readRunnerLoad(row.load, row.loadReadAt),
       ghAccounts: readGhAccounts(row.ghAccounts, row.ghAccountsReadAt),
+      teamRunner: readTeamRunnerCheck(row.teamRunner, row.teamRunnerCheckedAt),
       projects: projects
         .filter((p) => p.runnerId === row.id)
         .map((p) => ({ id: p.projectId, displayName: p.displayName, setupState: p.setupState })),
@@ -675,6 +738,7 @@ export function listRunnerSnapshots(db: Database, now: Date = new Date()): Runne
     projects: runner.projects.map((p) => p.id),
     blockedProjects: runner.online ? blockedProjectsOf(runner.prerequisites ?? []) : [],
     usageLimits: usageLimitsAt(runner.providerUsage, now),
+    teamRunnerReady: runner.teamRunner?.check.kind === "ready",
   }));
 }
 
@@ -685,6 +749,55 @@ export interface StoredWorkspace {
   name: string;
   maxRunMs: number;
   brief: WorkspaceBrief;
+  swarmLimits: SwarmLimits;
+}
+
+const SWARM_LIMIT_COLUMNS = {
+  maxAgents: workspaces.swarmMaxAgents,
+  maxTotal: workspaces.swarmMaxTotal,
+  hours: workspaces.swarmHours,
+  idleMinutes: workspaces.swarmIdleMinutes,
+};
+
+export function getWorkspaceSwarmLimits(db: Database, id: WorkspaceId): SwarmLimits | null {
+  return db.select(SWARM_LIMIT_COLUMNS).from(workspaces).where(eq(workspaces.id, id)).get() ?? null;
+}
+
+export type SaveSwarmLimitsResult =
+  | { ok: true }
+  | { ok: false; reason: "not-found" | SwarmLimitsProblem };
+
+export function saveWorkspaceSwarmLimits(
+  db: Database,
+  input: { id: WorkspaceId; limits: SwarmLimits },
+  now: Date = new Date(),
+): SaveSwarmLimitsResult {
+  const { limits } = input;
+  const problem = checkSwarmLimits(limits);
+  if (problem !== null) return { ok: false, reason: problem };
+  return inTransaction(db, (): SaveSwarmLimitsResult => {
+    const before = getWorkspaceSwarmLimits(db, input.id);
+    if (before === null) return { ok: false, reason: "not-found" };
+    if (
+      before.maxAgents === limits.maxAgents &&
+      before.maxTotal === limits.maxTotal &&
+      before.hours === limits.hours &&
+      before.idleMinutes === limits.idleMinutes
+    ) {
+      return { ok: true };
+    }
+    db.update(workspaces)
+      .set({
+        swarmMaxAgents: limits.maxAgents,
+        swarmMaxTotal: limits.maxTotal,
+        swarmHours: limits.hours,
+        swarmIdleMinutes: limits.idleMinutes,
+      })
+      .where(eq(workspaces.id, input.id))
+      .run();
+    recordChange(db, { kind: "workspace", targetId: input.id, workspaceId: input.id }, now);
+    return { ok: true };
+  });
 }
 
 export function saveWorkspace(
@@ -738,6 +851,7 @@ export function listWorkspaces(db: Database): StoredWorkspace[] {
       maxRunMs: workspaces.maxRunMs,
       briefBefore: workspaces.briefBefore,
       briefAfter: workspaces.briefAfter,
+      swarmLimits: SWARM_LIMIT_COLUMNS,
     })
     .from(workspaces)
     .orderBy(asc(workspaces.createdAt), asc(workspaces.id))
@@ -747,6 +861,7 @@ export function listWorkspaces(db: Database): StoredWorkspace[] {
       name: row.name,
       maxRunMs: row.maxRunMs,
       brief: { before: row.briefBefore, after: row.briefAfter },
+      swarmLimits: row.swarmLimits,
     }));
 }
 
@@ -1067,6 +1182,44 @@ export function getAutoAssignLabel(
       and(
         eq(autoAssignLabels.workspaceId, workspaceId),
         eq(autoAssignLabels.trackerConnectionId, connection),
+      ),
+    )
+    .get();
+  return row?.labelId ?? null;
+}
+
+export function saveSwarmLabel(
+  db: Database,
+  input: { workspaceId: WorkspaceId; connection: TrackerConnectionId; labelId: LabelId },
+): void {
+  inTransaction(db, () => {
+    db.insert(swarmLabels)
+      .values({
+        workspaceId: input.workspaceId,
+        trackerConnectionId: input.connection,
+        labelId: input.labelId,
+      })
+      .onConflictDoUpdate({
+        target: [swarmLabels.workspaceId, swarmLabels.trackerConnectionId],
+        set: { labelId: input.labelId },
+      })
+      .run();
+    recordSettingsChange(db, { targetId: input.connection, workspaceId: input.workspaceId });
+  });
+}
+
+export function getSwarmLabel(
+  db: Database,
+  workspaceId: WorkspaceId,
+  connection: TrackerConnectionId,
+): LabelId | null {
+  const row = db
+    .select({ labelId: swarmLabels.labelId })
+    .from(swarmLabels)
+    .where(
+      and(
+        eq(swarmLabels.workspaceId, workspaceId),
+        eq(swarmLabels.trackerConnectionId, connection),
       ),
     )
     .get();

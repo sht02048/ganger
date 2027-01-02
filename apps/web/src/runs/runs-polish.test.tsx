@@ -102,7 +102,7 @@ beforeEach(() => {
 describe("런 하나를 패널 모양으로 읽기(GAN-45)", () => {
   it("단일 경로는 Dashboard 가 그리는 런과 같은 값을 낸다", () => {
     const { db } = seedDatabase();
-    const page = loadHomePage(db, commerce, now, "UTC");
+    const page = loadHomePage(db, commerce, now, "UTC", { includeChecks: true });
     const attention = new Set(page.attention.map(({ run }) => run.id));
     const runs = [
       ...page.queued,

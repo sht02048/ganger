@@ -12,6 +12,7 @@ export type BulkChoiceKind =
   | "failed"
   | "canceled"
   | "succeeded"
+  | "needs-check"
   | "done"
   | "no-mapping";
 

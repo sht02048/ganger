@@ -12,7 +12,7 @@ export interface ClampedTextLabels {
   collapse: string;
 }
 
-export const CLAMPED_TEXT_LINE_COUNTS = [2, 3] as const;
+export const CLAMPED_TEXT_LINE_COUNTS = [2, 3, 6] as const;
 export type ClampedTextLines = (typeof CLAMPED_TEXT_LINE_COUNTS)[number];
 
 export interface ClampedTextProps {
@@ -87,9 +87,10 @@ export function ClampedText({
 const clampStyles = stylex.create({
   two: { WebkitLineClamp: 2 },
   three: { WebkitLineClamp: 3 },
+  six: { WebkitLineClamp: 6 },
 });
 
-const clampLines = { 2: clampStyles.two, 3: clampStyles.three } as const;
+const clampLines = { 2: clampStyles.two, 3: clampStyles.three, 6: clampStyles.six } as const;
 
 const styles = stylex.create({
   root: { display: "flex", flexDirection: "column", alignItems: "flex-start", minWidth: 0 },

@@ -17,6 +17,7 @@ const ok = () => Promise.resolve<ActionResult>({ ok: true });
 const noopActions: SettingsActions = {
   saveGeneral: ok,
   saveBrief: ok,
+  saveSwarm: ok,
   addProject: ok,
   removeProject: ok,
   saveMapping: ok,

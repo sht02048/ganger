@@ -85,6 +85,7 @@ function workspaceWith(groups: ConnectionProjects[]): WorkspaceSettings {
       maxRunMinutes: 60,
       brief: { before: "", after: "" },
       agentProtocol: "",
+      swarmLimits: { maxAgents: 4, maxTotal: 8, hours: 4, idleMinutes: 30 },
     },
     trackerProjects: groups,
     bound: [],

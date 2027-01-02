@@ -1,16 +1,16 @@
-import { AdapterError, githubRepoOfRunnerProject, toTrackerConnectionId } from "@ganger/core";
+import { AdapterError, githubRepoOfRunnerProject } from "@ganger/core";
 import type {
   AdapterRegistry,
   RunnerId,
   Tracker,
   TrackerConnectionId,
   TrackerProject,
-  WorkspaceBrief,
 } from "@ganger/core";
 import type { GitHubAuth } from "@ganger/codehost-github";
 import { ASK_GUIDE } from "@ganger/runner-orca/agent-brief";
 import {
   getAutoAssignLabel,
+  getSwarmLabel,
   getInstallSettings,
   getMapping,
   getMcpWriteAllowed,
@@ -38,6 +38,7 @@ import type {
   StoredTrackerConnection,
   WebhookReceipt,
   WorkspaceId,
+  StoredWorkspace,
 } from "@ganger/db";
 import { z } from "zod";
 import { prerequisiteProject } from "../prerequisites.js";
@@ -109,6 +110,7 @@ function addressesView(
 const runnerConfigSchema = z.object({
   sshTarget: z.string().catch(""),
   orcaPath: z.string().catch(""),
+  swarmpostPath: z.string().catch(""),
   access: z
     .object({ kind: z.literal("ganger") })
     .optional()
@@ -384,6 +386,7 @@ export function loadSettingsDb(
           name: runner.name,
           sshTarget: config.success ? config.data.sshTarget : "",
           orcaPath: config.success ? config.data.orcaPath : "",
+          swarmpostPath: config.success ? config.data.swarmpostPath : "",
           access: config.success && config.data.access !== undefined ? "ganger" : "manual",
           capacity: runner.capacity,
           check: runnerCheckView(db, runner.id, runner.projects, now),
@@ -405,7 +408,7 @@ function currentWorkspace<W extends { id: WorkspaceId; name: string }>(
 
 function workspaceDbSettings(
   db: Database,
-  workspace: { id: WorkspaceId; name: string; maxRunMs: number; brief: WorkspaceBrief },
+  workspace: StoredWorkspace,
   connections: ReadonlyArray<StoredTrackerConnection>,
   workspaces: ReadonlyArray<{ id: WorkspaceId; name: string }>,
 ): WorkspaceDbSettings {
@@ -421,6 +424,7 @@ function workspaceDbSettings(
       name: workspace.name,
       maxRunMinutes: Math.round(workspace.maxRunMs / 60_000),
       brief: workspace.brief,
+      swarmLimits: workspace.swarmLimits,
       agentProtocol: ASK_GUIDE,
     },
     connections: connections.map(toChoice),
@@ -452,7 +456,8 @@ function workspaceDbSettings(
       return {
         connection: connectionChoice(connectionId),
         projectIds: projects.map((p) => p.projectId),
-        labelId: getAutoAssignLabel(db, workspace.id, toTrackerConnectionId(connectionId)),
+        labelId: getAutoAssignLabel(db, workspace.id, connectionId),
+        swarmLabelId: getSwarmLabel(db, workspace.id, connectionId),
         repoLabels: projects.flatMap((project) =>
           (getMapping(db, project.connection, project.projectId)?.repos ?? []).flatMap((repo) =>
             repo.labelId === null

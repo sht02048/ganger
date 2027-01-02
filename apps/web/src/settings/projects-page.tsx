@@ -21,7 +21,7 @@ import type {
   WorkspaceSettings,
 } from "@ganger/app/settings/model";
 import { useAgentName } from "../labels";
-import { AutoAssignLabelPicker } from "./label-picker";
+import { StartLabelPicker } from "./label-picker";
 import { FreshProjectCandidates, type ReadProjects } from "./project-candidates";
 import type { UnsavedGuard } from "./navigation-guard";
 import { useInlineEdit } from "./row-state";
@@ -239,7 +239,7 @@ function AutoAssignLabelRow({
   const labelId = useId();
   const name = t("projects.autoLabel");
   return (
-    <AutoAssignLabelPicker
+    <StartLabelPicker
       ws={ws}
       label={label}
       actions={actions}

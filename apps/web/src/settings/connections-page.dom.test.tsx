@@ -75,6 +75,7 @@ function actionsSpy() {
   const actions: SettingsActions = {
     saveGeneral: ok,
     saveBrief: ok,
+    saveSwarm: ok,
     addProject: ok,
     removeProject: ok,
     saveMapping: ok,

@@ -30,6 +30,8 @@ const KINDS = [
   "human-check",
   "waiting-for-input",
   "failed",
+  "needs-check",
+  "finished",
   "disconnected",
   "late-signal",
   "runner-offline",
@@ -56,12 +58,12 @@ function runnerKind(kind: string): RunnerKind | null {
   return RUNNER_KINDS.find((known) => known === kind) ?? null;
 }
 
-function kindLabel(kind: string): string {
+export function kindLabel(kind: string): string {
   const known = knownKind(kind);
   return t(`notifications.kind.${known ?? "unknown"}`);
 }
 
-function kindPill(kind: string): PillStatus {
+export function kindPill(kind: string): PillStatus {
   const known = knownKind(kind);
   switch (known) {
     case "runner-offline":
@@ -69,6 +71,8 @@ function kindPill(kind: string): PillStatus {
     case "runner-auth":
     case "runner-usage-limit":
       return "runner-issue";
+    case "finished":
+      return "succeeded";
     case null:
       return "unknown";
     case "question":
@@ -76,6 +80,7 @@ function kindPill(kind: string): PillStatus {
     case "human-check":
     case "waiting-for-input":
     case "failed":
+    case "needs-check":
     case "disconnected":
     case "late-signal":
       return known;

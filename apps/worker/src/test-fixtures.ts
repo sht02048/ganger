@@ -10,6 +10,7 @@ import {
   toRunnerId,
   toRunnerKind,
   toRunnerProjectId,
+  toTeamRunnerKind,
   toTicketKey,
   toTrackerConnectionId,
   toTrackerKind,
@@ -17,13 +18,14 @@ import {
   toTrackerStateId,
 } from "@ganger/core";
 import type { PullRequestSnapshot, Runner, RunnerId, RunnerProjectId } from "@ganger/core";
-import { FakeCodeHost, FakeRunner, FakeTracker } from "@ganger/core/testing";
+import { FakeCodeHost, FakeRunner, FakeTeamRunner, FakeTracker } from "@ganger/core/testing";
 import {
   SecretBox,
   assignRun,
   migrate,
   openDatabase,
   recordRunnerCheck,
+  recordTeamRunnerCheck,
   saveCodeHostConnection,
   saveMapping,
   saveRunner,
@@ -46,6 +48,7 @@ export const projectB = toRunnerProjectId("fake:acme/b");
 export const projectC = toRunnerProjectId("fake:acme/c");
 
 const fakeKind = "fake";
+export const fakeTeamKind = "fake-team";
 export const workspaceId = toWorkspaceId("ws-1");
 
 export function repoOf(project: RunnerProjectId) {
@@ -59,6 +62,7 @@ export class Harness {
   readonly tracker = new FakeTracker(toTrackerKind(fakeKind));
   readonly codeHost = new FakeCodeHost(toCodeHostKind(fakeKind));
   readonly runners = new Map<RunnerId, FakeRunner>();
+  readonly teamRunners = new Map<RunnerId, FakeTeamRunner>();
   readonly registry: AdapterRegistry;
   readonly log = memoryLogger();
 
@@ -114,7 +118,11 @@ export class Harness {
       })
       .registerRunner({
         kind: toRunnerKind(fakeKind),
-        create: (config) => this.wrapRunner(this.runnerFromConfig(config)),
+        create: (config) => this.wrapRunner(this.runner(runnerIdOf(config))),
+      })
+      .registerTeamRunner({
+        kind: toTeamRunnerKind(fakeTeamKind),
+        create: (config) => this.teamRunner(runnerIdOf(config)),
       });
   }
 
@@ -124,11 +132,16 @@ export class Harness {
     online?: boolean;
     projects: RunnerProjectId[];
     assignmentBlocked?: boolean;
+    teamRunner?: boolean;
   }): RunnerId {
     const id = toRunnerId(input.id);
     const fake = new FakeRunner(toRunnerKind(fakeKind));
     fake.setProjects(input.projects.map((p) => ({ id: p, displayName: p, setupState: "ready" })));
     this.runners.set(id, fake);
+    const team = new FakeTeamRunner(toTeamRunnerKind(fakeTeamKind));
+    team.now = () => this.now;
+    if (input.teamRunner !== true) team.checkResult = { kind: "not-installed", homebrew: false };
+    this.teamRunners.set(id, team);
     saveRunner(this.db, {
       id,
       kind: toRunnerKind(fakeKind),
@@ -142,6 +155,11 @@ export class Harness {
       input.projects,
       input.assignmentBlocked ?? false,
     );
+    recordTeamRunnerCheck(this.db, {
+      runnerId: id,
+      checkedAt: this.now,
+      check: team.checkResult,
+    });
     return id;
   }
 
@@ -180,6 +198,12 @@ export class Harness {
   runner(id: RunnerId): FakeRunner {
     const fake = this.runners.get(id);
     if (fake === undefined) throw new Error(`no fake runner ${id}`);
+    return fake;
+  }
+
+  teamRunner(id: RunnerId): FakeTeamRunner {
+    const fake = this.teamRunners.get(id);
+    if (fake === undefined) throw new Error(`no fake team runner ${id}`);
     return fake;
   }
 
@@ -252,13 +276,13 @@ export class Harness {
     this.db.$client.close();
     rmSync(this.dir, { recursive: true, force: true });
   }
+}
 
-  private runnerFromConfig(config: unknown): FakeRunner {
-    if (typeof config !== "object" || config === null || !("id" in config)) {
-      throw new TypeError("fake runner config needs an id");
-    }
-    const { id } = config;
-    if (typeof id !== "string") throw new TypeError("fake runner config id must be a string");
-    return this.runner(toRunnerId(id));
+function runnerIdOf(config: unknown): RunnerId {
+  if (typeof config !== "object" || config === null || !("id" in config)) {
+    throw new TypeError("fake runner config needs an id");
   }
+  const { id } = config;
+  if (typeof id !== "string") throw new TypeError("fake runner config id must be a string");
+  return toRunnerId(id);
 }

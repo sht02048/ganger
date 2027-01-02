@@ -1,4 +1,6 @@
 import {
+  DEFAULT_SWARM_LIMITS,
+  swarmSlots,
   toAgentId,
   toLabelId,
   toRunnerId,
@@ -132,6 +134,10 @@ const ACME: TrackerSpec = {
         "Fix the timezone in reports",
         "Batch notification writes",
         "Add a readiness probe",
+        "Build a study site from the course notes",
+        "Turn the meeting notes into a search page",
+        "Move the help center to the new layout",
+        "Publish the release notes site",
       ],
     },
   ],
@@ -305,7 +311,15 @@ export const seededRunners = [
     sshTarget: `runner-c-${FAIL_OFFLINE}.example.com`,
     capacity: 2,
   },
+  {
+    id: toRunnerId("runner-d"),
+    name: "runner-d",
+    sshTarget: "runner-d.example.com",
+    capacity: 3 * swarmSlots(DEFAULT_SWARM_LIMITS),
+  },
 ] as const;
+
+const TEAM_RUNNER_TARGET = "runner-d.example.com";
 
 const USAGE_MINUTE = 60_000;
 
@@ -314,7 +328,7 @@ const DEMO_GB = 1024 ** 3;
 export function runnerLoadFor(sshTarget: string): RunnerLoadReading {
   const target = sshTarget.toLowerCase();
   if (target.includes(FAIL_OFFLINE)) return { kind: "unreadable" };
-  if (target.includes(FAIL_PUSH_AUTH)) {
+  if (target.includes(FAIL_PUSH_AUTH) || target === TEAM_RUNNER_TARGET) {
     return {
       kind: "read",
       cpu: { percent: 24, loadAverage: 1.9, cores: 8 },

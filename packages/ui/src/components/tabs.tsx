@@ -2,16 +2,25 @@ import * as stylex from "@stylexjs/stylex";
 import { Tabs as SdkTabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { createContext, use, type ReactNode } from "react";
 import { cx } from "../cx";
-import { colors, fontSize, fontWeight, motion, radius, size, space } from "../tokens.stylex";
+import {
+  breakpoints,
+  colors,
+  fontSize,
+  fontWeight,
+  motion,
+  radius,
+  size,
+  space,
+} from "../tokens.stylex";
 import { toneDotStyles } from "./status-dot";
 import type { StatusTone } from "./status-pill";
 import { Tooltip } from "./tooltip";
 import { visuallyHiddenStyles } from "./visually-hidden";
 import { touchTargetStyles } from "./touch-target";
 
-export type TabsVariant = "underline" | "chips" | "icons";
+export type TabsVariant = "underline" | "chips" | "icons" | "sub" | "bar";
 
-const VariantContext = createContext<TabsVariant>("underline");
+export const VariantContext = createContext<TabsVariant>("underline");
 
 export interface TabsProps<T extends string> {
   value: T | null;
@@ -43,6 +52,7 @@ export function Tabs<T extends string>({
           className={cx(
             variant === "chips" ? styles.chipList : styles.list,
             variant === "icons" && styles.iconList,
+            variant === "sub" && styles.subList,
           )}
         >
           {children}
@@ -85,6 +95,7 @@ export interface TabIcon {
   glyph: ReactNode;
   label: string;
   dim?: boolean;
+  text?: string;
 }
 
 export type TabProps = {
@@ -121,9 +132,11 @@ export function Tab(props: TabProps) {
 
 function IconTab({ value, icon, dot }: { value: string; icon: TabIcon; dot?: TabDot }) {
   const name = dot === undefined ? icon.label : `${icon.label} · ${dot.label}`;
+  const text = icon.text;
   return (
     <Tooltip
       content={icon.label}
+      disabled={text === icon.label}
       side="bottom"
       render={
         <TabsTab
@@ -131,7 +144,13 @@ function IconTab({ value, icon, dot }: { value: string; icon: TabIcon; dot?: Tab
           aria-label={name}
           {...(icon.dim === true ? { "data-dim": "" } : {})}
           className={(s) =>
-            cx(styles.tab, styles.iconTab, touchTargetStyles.coarse, s.selected && styles.selected)
+            cx(
+              styles.tab,
+              styles.iconTab,
+              text !== undefined && styles.iconTextTab,
+              touchTargetStyles.coarse,
+              s.selected && styles.selected,
+            )
           }
         />
       }
@@ -141,6 +160,7 @@ function IconTab({ value, icon, dot }: { value: string; icon: TabIcon; dot?: Tab
       ) : (
         icon.glyph
       )}
+      {text === undefined ? null : <span>{text}</span>}
       {dot === undefined ? null : (
         <span
           aria-hidden="true"
@@ -174,7 +194,20 @@ function TextTab({
       className={(s) =>
         variant === "chips"
           ? cx(styles.tab, styles.chip, touchTargetStyles.coarse, s.selected && styles.chipSelected)
-          : cx(styles.tab, s.selected && styles.selected)
+          : variant === "sub"
+            ? cx(
+                styles.tab,
+                styles.subTab,
+                touchTargetStyles.coarse,
+                s.selected && styles.selected,
+                s.selected && styles.subSelected,
+              )
+            : cx(
+                styles.tab,
+                variant === "bar" && styles.barTab,
+                variant === "bar" && touchTargetStyles.coarse,
+                s.selected && styles.selected,
+              )
       }
     >
       {children}
@@ -183,6 +216,7 @@ function TextTab({
           {...stylex.props(
             styles.count,
             variant === "chips" && styles.chipCount,
+            variant === "sub" && styles.subCount,
             attention === true &&
               count > 0 &&
               (variant === "chips" ? styles.chipAttention : styles.attention),
@@ -206,13 +240,14 @@ export interface TabPanelProps {
   value: string;
   children: ReactNode;
   keepMounted?: boolean;
+  fill?: boolean;
 }
 
-export function TabPanel({ value, children, keepMounted }: TabPanelProps) {
+export function TabPanel({ value, children, keepMounted, fill = false }: TabPanelProps) {
   return (
     <TabsPanel
       value={value}
-      className={cx(styles.panel)}
+      className={cx(styles.panel, fill && styles.fillPanel)}
       {...(keepMounted === undefined ? {} : { keepMounted })}
     >
       {children}
@@ -257,7 +292,16 @@ const styles = stylex.create({
     color: { default: colors.textPrimary, ":hover": colors.textPrimary },
     boxShadow: `inset 0 -2px 0 ${colors.accent}`,
   },
+  barTab: {
+    height: { default: 40, [breakpoints.teamStacked]: size.touchRow },
+    lineHeight: { default: "40px", [breakpoints.teamStacked]: size.touchRow },
+    outlineOffset: -2,
+  },
   iconList: { gap: space.px2 },
+  subList: { gap: space.s4, borderBottomColor: colors.borderDefault },
+  subTab: { fontSize: fontSize.ui, fontWeight: fontWeight.medium, outlineOffset: -2 },
+  subSelected: { boxShadow: `inset 0 -2px 0 ${colors.textPrimary}` },
+  subCount: { color: colors.textTertiary, fontWeight: fontWeight.regular },
   chipList: {
     display: "flex",
     flexWrap: "wrap",
@@ -296,6 +340,7 @@ const styles = stylex.create({
     fontWeight: fontWeight.semibold,
   },
   panel: { outline: "none" },
+  fillPanel: { height: "100%", minHeight: 0, minWidth: 0 },
   note: { color: colors.textTertiary, fontSize: fontSize.ui },
   dotFrame: { position: "relative", display: "inline-flex", alignSelf: "center" },
   iconTab: {
@@ -307,6 +352,7 @@ const styles = stylex.create({
     cursor: "pointer",
     borderRadius: 0,
   },
+  iconTextTab: { width: "auto", paddingInline: space.s3 },
   dimGlyph: { display: "inline-flex", opacity: 0.4 },
   iconDot: {
     position: "absolute",

@@ -147,6 +147,7 @@ function RunnersRoute() {
               name: runner.name,
               sshTarget: runner.sshTarget ?? "",
               orcaPath: runner.orcaPath ?? "",
+              swarmpostPath: runner.swarmpostPath ?? "",
               capacity: runner.capacity,
             }}
             actions={settingsActions}

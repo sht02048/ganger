@@ -193,7 +193,7 @@ export interface Tracker {
 }
 
 export type RunnerErrorDetail =
-  | { kind: "unreachable"; detail: string }
+  | { kind: "unreachable"; detail: string; mayHaveRun?: true }
   | { kind: "not-installed"; detail: string }
   | { kind: "not-ready"; detail: string }
   | { kind: "mailbox-missing"; detail: string }
@@ -428,6 +428,14 @@ export interface Runner {
 
 export type CiState = "success" | "failure" | "pending" | "none" | "unavailable" | (string & {});
 
+export type PullRequestCheckState = "pass" | "fail" | "pending";
+
+export interface PullRequestCheck {
+  name: string;
+  state: PullRequestCheckState;
+  url: string | null;
+}
+
 export interface PullRequestSignals {
   open: boolean;
   headCommit: string;
@@ -436,6 +444,7 @@ export interface PullRequestSignals {
   failedCount: number;
   failedChecks: ReadonlyArray<string>;
   checksTruncated: boolean;
+  checks?: ReadonlyArray<PullRequestCheck>;
   conflict: boolean | null;
   behindBy: number | null;
   title?: string;
@@ -528,6 +537,7 @@ export interface CodeHost {
     ticketKey: TicketKey,
     opts: { createdSince: Date },
   ): Promise<ReadonlyArray<PullRequestSnapshot>>;
+  pullRequestOfUrl(url: string): { repo: RepoRef; id: PullRequestId } | null;
   getPullRequest(repo: RepoRef, id: PullRequestId): Promise<PullRequestSnapshot | null>;
   mergePullRequest(
     repo: RepoRef,

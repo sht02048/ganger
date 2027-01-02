@@ -688,6 +688,22 @@ const waitingName = `${sheet.tabs.question} · ${sheet.questionDot.answer}`;
 const permissionName = `${sheet.tabs.question} · ${sheet.questionDot.permission}`;
 
 describe("Dashboard 패널 아이콘 탭(티켓 0199, GAN-17)", () => {
+  it("아직 읽지 못한 PR만 있는 스웜 런의 PR 탭은 없다고 하지 않고 개수를 읽어 준다", async () => {
+    const page = withInput(loadSeededPage(), checkInput);
+    const target = targetRun(page);
+    target.pullRequest = null;
+    target.teamPullRequests = [44, 45].map((number) => ({
+      url: `https://code.example.com/acme/web/pull/${number}`,
+      displayId: `#${number}`,
+      readError: null,
+      pullRequest: null,
+    }));
+    draw(page);
+    await openSheet(target.id);
+    expect(tabs().map(tabName)).toContain("PR 2개");
+    expect(tabs().map(tabName)).not.toContain(sheet.tabs.prNone);
+  });
+
   it("「런」·「질문」·「PR」을 아이콘만으로 그리고 이름은 aria-label 로 읽는다", async () => {
     const page = withInput(loadSeededPage(), checkInput);
     draw(page);

@@ -3,26 +3,35 @@ import { HUMAN_CHECK_MERGED_NOTE, mergeRunPullRequest } from "@ganger/app/home/m
 import type { MergePrInput } from "@ganger/app/home/merge-pr";
 import {
   AdapterRegistry,
+  DEFAULT_SWARM_LIMITS,
   pullRequestRecord,
+  toAgentId,
+  toAgentRef,
   toCodeHostKind,
   toPullRequestId,
   toQuestionId,
   toRepoRef,
   toTicketKey,
+  toWorktreeRef,
 } from "@ganger/core";
 import type { PullRequestSignals, PullRequestSnapshot, RunId } from "@ganger/core";
 import { FakeCodeHost } from "@ganger/core/testing";
 import {
   SecretBox,
+  addRunPullRequests,
+  assignRun,
   changeRunState,
   clearMergeDenials,
   continueRun,
   getRunWithRecords,
+  listRunPullRequests,
   listRunQuestions,
   listRuns,
   recordAgentCheck,
+  recordRunPullRequestRead,
   recordRunQuestions,
   saveCodeHostConnection,
+  setQueuedRunRunner,
   toCodeHostConnectionId,
   updateRunRecords,
 } from "@ganger/db";
@@ -340,6 +349,80 @@ describe("런 패널에서 PR 머지하기 (0201)", () => {
       ok: false,
       reason: "not-found",
     });
+    expect(world.codeHost.merges).toEqual([]);
+  });
+});
+
+describe("스웜 런의 PR 여러 개 머지하기(MIN-262)", () => {
+  const second = snapshot({
+    id: toPullRequestId("43"),
+    displayId: "#43",
+    url: "https://example.com/acme/web/pull/43",
+    headCommit: "second-head",
+    signals: { ...openSignals, headCommit: "second-head" },
+  });
+
+  function seedSwarmWorld(): World {
+    const world = seedMergeWorld();
+    const source = getRunWithRecords(world.db, world.runId)?.run;
+    if (source === undefined) throw new Error("no source run");
+    const assigned = assignRun(world.db, {
+      ticket: { connection: source.ticket.connection, key: toTicketKey("ACME-990") },
+      trackerProject: source.trackerProject,
+      runnerProject: source.runnerProject,
+      agent: toAgentId("swarmpost"),
+      swarmLimits: DEFAULT_SWARM_LIMITS,
+      now: minutes(90),
+    });
+    if (!assigned.ok) throw new Error(assigned.reason);
+    const runId = assigned.run.id;
+    setQueuedRunRunner(world.db, runId, source.runnerId);
+    const started = changeRunState(
+      world.db,
+      runId,
+      {
+        to: "running",
+        started: {
+          worktree: toWorktreeRef("swarm-tree"),
+          branch: "swarm/acme-990",
+          agentRef: toAgentRef("swarm-acme-990"),
+        },
+      },
+      minutes(91),
+    );
+    if (!started.ok) throw new Error("state change failed");
+    world.codeHost.putPullRequest(REPO, second);
+    addRunPullRequests(world.db, runId, [snapshot().url, second.url]);
+    for (const pr of [snapshot(), second]) {
+      recordRunPullRequestRead(world.db, runId, pr.url, {
+        state: "open",
+        headBranch: pr.headBranch,
+        record: pullRequestRecord(pr, minutes(100)),
+      });
+    }
+    return { ...world, runId, merge: (input) => world.merge({ runId, ...input }) };
+  }
+
+  const states = (world: World) =>
+    listRunPullRequests(world.db, world.runId).map((pr) => pr.read?.state);
+
+  it("고른 PR만 머지하고 그 PR만 머지됨으로 적는다", async () => {
+    const world = seedSwarmWorld();
+    expect(await world.merge({ pullRequestUrl: second.url })).toEqual({
+      ok: true,
+      replayed: false,
+    });
+    expect(world.codeHost.merges).toEqual([
+      { repo: REPO, id: second.id, method: "squash", expectedHead: "second-head" },
+    ]);
+    expect(states(world)).toEqual(["open", "merged"]);
+  });
+
+  it("런에 없는 PR 주소는 코드 호스트를 부르지 않고 거절한다", async () => {
+    const world = seedSwarmWorld();
+    expect(
+      await world.merge({ pullRequestUrl: "https://example.com/acme/other/pull/1" }),
+    ).toMatchObject({ ok: false, reason: "no-pull-request" });
     expect(world.codeHost.merges).toEqual([]);
   });
 });

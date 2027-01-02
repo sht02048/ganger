@@ -8,6 +8,7 @@ import {
   dashboardWorkspaceSchema,
   inputWaitSchema,
   runBaseSchema,
+  V1_RUN_KINDS,
 } from "./dashboard.js";
 import { V1_ERROR_REASONS, v1MetaSchema, v1ResponseSchema } from "./envelope.js";
 import type { V1RunRefusal } from "./envelope.js";
@@ -63,8 +64,11 @@ const AGENT_RESULTS = [
   "worktree-missing",
   "canceled",
   "could-not-start",
+  "reported-partial",
+  "team-stopped",
+  "team-failed",
 ] as const;
-const RUN_OUTCOMES = ["succeeded", "failed", "canceled"] as const;
+const RUN_OUTCOMES = ["succeeded", "needs-check", "failed", "canceled"] as const;
 const RUN_STATES = ["queued", "running", "paused", "waiting-for-input", "disconnected", "ended"];
 
 const appPrProblemSchema = z.union([
@@ -83,6 +87,9 @@ const appQueuedReasonSchema = z.union([
     z.object({ kind: z.literal("runner-offline") }),
     z.object({ kind: z.literal("project-missing") }),
     z.object({ kind: z.literal("assignment-blocked") }),
+    z.object({ kind: z.literal("team-runner-missing") }),
+    z.object({ kind: z.literal("team-slots-short") }),
+    z.object({ kind: z.literal("team-capacity-short") }),
     z.object({ kind: z.literal("no-capacity"), runner: z.string() }),
     z.object({ kind: z.literal("usage-limit"), provider: z.string(), resetsInMs: z.number() }),
     z.object({
@@ -104,6 +111,9 @@ const appQueuedReasonSchema = z.union([
       "runner-offline",
       "project-missing",
       "assignment-blocked",
+      "team-runner-missing",
+      "team-slots-short",
+      "team-capacity-short",
       "no-capacity",
       "usage-limit",
       "blockers-waiting",
@@ -125,6 +135,7 @@ const appRunControlSchema = z
   .nullable();
 
 const appRunBaseSchema = runBaseSchema.extend({
+  kind: tolerantEnum(V1_RUN_KINDS).optional(),
   repo: z.string().optional(),
   pullRequest: z
     .object({
@@ -239,6 +250,7 @@ const appPrMergeSchema = z
 export type AppPrMerge = NonNullable<z.infer<typeof appPrMergeSchema>>;
 
 export const appRunDetailSchema = runDetailSchema.extend({
+  kind: tolerantEnum(V1_RUN_KINDS).optional(),
   state: tolerantEnum([
     "queued",
     "running",

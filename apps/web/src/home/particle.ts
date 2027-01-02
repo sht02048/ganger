@@ -23,7 +23,8 @@ function spokenFinal(word: string): Final {
     return DIGITS_READ_WITH_FINAL_CONSONANT.has(last) ? "other" : "none";
   }
   const lower = spoken.toLowerCase();
-  if (lower.endsWith("ng")) return "other";
+  if (lower.endsWith("ng") || /\p{L}b$/u.test(lower)) return "other";
+  if (/[aeiou]r$/u.test(lower)) return "none";
   const letter = lower.at(-1) ?? "";
   if (LETTERS_READ_WITH_RIEUL.has(letter)) return "rieul";
   return LETTERS_READ_WITH_FINAL_CONSONANT.has(letter) ? "other" : "none";

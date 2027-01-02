@@ -1,5 +1,6 @@
 import type { CodeHost, Runner, Tracker } from "./adapters.js";
-import type { CodeHostKind, RunnerKind, TrackerKind } from "./ids.js";
+import type { CodeHostKind, RunnerKind, TeamRunnerKind, TrackerKind } from "./ids.js";
+import type { TeamRunner } from "./team-runner.js";
 
 export interface AdapterFactory<K extends string, A extends { readonly kind: K }> {
   readonly kind: K;
@@ -9,12 +10,15 @@ export interface AdapterFactory<K extends string, A extends { readonly kind: K }
 export type TrackerFactory = AdapterFactory<TrackerKind, Tracker>;
 export type RunnerFactory = AdapterFactory<RunnerKind, Runner>;
 export type CodeHostFactory = AdapterFactory<CodeHostKind, CodeHost>;
+export type TeamRunnerFactory = AdapterFactory<TeamRunnerKind, TeamRunner>;
+
+type AdapterFamily = "tracker" | "runner" | "code-host" | "team-runner";
 
 export class UnknownAdapterKindError extends Error {
-  readonly family: "tracker" | "runner" | "code-host";
+  readonly family: AdapterFamily;
   readonly adapterKind: string;
 
-  constructor(family: "tracker" | "runner" | "code-host", adapterKind: string) {
+  constructor(family: AdapterFamily, adapterKind: string) {
     super(`등록하지 않은 ${family} 종류: ${adapterKind}`);
     this.name = "UnknownAdapterKindError";
     this.family = family;
@@ -24,9 +28,9 @@ export class UnknownAdapterKindError extends Error {
 
 class FactoryTable<K extends string, A extends { readonly kind: K }> {
   private readonly factories = new Map<K, AdapterFactory<K, A>>();
-  private readonly family: "tracker" | "runner" | "code-host";
+  private readonly family: AdapterFamily;
 
-  constructor(family: "tracker" | "runner" | "code-host") {
+  constructor(family: AdapterFamily) {
     this.family = family;
   }
 
@@ -56,6 +60,7 @@ export class AdapterRegistry {
   private readonly trackers = new FactoryTable<TrackerKind, Tracker>("tracker");
   private readonly runners = new FactoryTable<RunnerKind, Runner>("runner");
   private readonly codeHosts = new FactoryTable<CodeHostKind, CodeHost>("code-host");
+  private readonly teamRunners = new FactoryTable<TeamRunnerKind, TeamRunner>("team-runner");
 
   registerTracker(factory: TrackerFactory): this {
     this.trackers.register(factory);
@@ -72,6 +77,11 @@ export class AdapterRegistry {
     return this;
   }
 
+  registerTeamRunner(factory: TeamRunnerFactory): this {
+    this.teamRunners.register(factory);
+    return this;
+  }
+
   createTracker(kind: TrackerKind, config: unknown): Tracker {
     return this.trackers.create(kind, config);
   }
@@ -84,11 +94,21 @@ export class AdapterRegistry {
     return this.codeHosts.create(kind, config);
   }
 
-  kinds(): { trackers: TrackerKind[]; runners: RunnerKind[]; codeHosts: CodeHostKind[] } {
+  createTeamRunner(kind: TeamRunnerKind, config: unknown): TeamRunner {
+    return this.teamRunners.create(kind, config);
+  }
+
+  kinds(): {
+    trackers: TrackerKind[];
+    runners: RunnerKind[];
+    codeHosts: CodeHostKind[];
+    teamRunners: TeamRunnerKind[];
+  } {
     return {
       trackers: this.trackers.kinds(),
       runners: this.runners.kinds(),
       codeHosts: this.codeHosts.kinds(),
+      teamRunners: this.teamRunners.kinds(),
     };
   }
 }

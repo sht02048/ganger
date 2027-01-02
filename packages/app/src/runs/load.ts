@@ -272,6 +272,7 @@ const UNRESOLVED_ENDED_AXES: ReadonlyArray<EndedAxesFilter> = AGENT_RESULTS.flat
   PR_STATES.flatMap((prState): EndedAxesFilter[] => {
     switch (summarizeRunOutcome({ agentResult, prState, runnerUnreached: false }).outcome) {
       case "failed":
+      case "needs-check":
         return [{ agentResult, prState }];
       case "succeeded":
       case "canceled":

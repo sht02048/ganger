@@ -1,11 +1,25 @@
 import * as stylex from "@stylexjs/stylex";
 import {
+  SidePaneIcon,
   Actions,
   Button,
   CapacityBar,
   CapacityCells,
   CapacityTrack,
   CheckResultIcon,
+  AGENT_ROW_STATES,
+  AgentAvatar,
+  AgentAvatarStack,
+  AgentBadge,
+  BOARD_EVENT_KINDS,
+  ClockIcon,
+  AgentRow,
+  AgentRows,
+  BoardEvent,
+  BoardIcon,
+  TeamIcon,
+  BoardPost,
+  BoardPosts,
   CheckResultList,
   CheckResultRow,
   EditIcon,
@@ -31,7 +45,12 @@ import {
   SegmentedTabs,
   SignalList,
   SignalRow,
+  CheckRunList,
   CommitHistory,
+  MergeButton,
+  PrCard,
+  Tab,
+  Tabs,
   FactCell,
   FactCells,
   StatTile,
@@ -307,6 +326,7 @@ export function RoleSections() {
                   ]}
                 />
               </span>
+              <PrPreview />
               <PanelSection
                 title={t("signals.title")}
                 detail={t("signals.detail")}
@@ -515,6 +535,11 @@ export function RoleSections() {
                   name={t("checkResult.service")}
                 />
                 <CheckResultRow
+                  state="partial"
+                  stateLabel={t("checkResult.partial")}
+                  name={t("checkResult.exercises")}
+                />
+                <CheckResultRow
                   state="ok"
                   stateLabel={t("checkResult.ok")}
                   name={t("checkResult.agent")}
@@ -537,6 +562,67 @@ export function RoleSections() {
             </div>
             <EditIcon />
             <UnknownIcon />
+            <TeamIcon />
+            <BoardIcon />
+            <SidePaneIcon />
+            <ClockIcon />
+          </Demo>
+          <Demo>
+            {AGENT_ROW_STATES.map((state) => (
+              <AgentAvatar
+                key={state}
+                name={state}
+                size="large"
+                state={{ value: state, label: t(`agentRows.${state}`) }}
+              />
+            ))}
+            <AgentBadge>{t("agentRows.lead")}</AgentBadge>
+            <AgentAvatarStack names={["lead", "reader", "writer", "web"]} />
+            <div {...stylex.props(styles.usageMeter)}>
+              <AgentRows>
+                {AGENT_ROW_STATES.map((state) => (
+                  <AgentRow
+                    key={state}
+                    name={state}
+                    badge={state === "working" ? t("agentRows.lead") : undefined}
+                    state={state}
+                    stateLabel={t(`agentRows.${state}`)}
+                    now={t("agentRows.now")}
+                    role={t("agentRows.role")}
+                    lastActivity={t("agentRows.time")}
+                  >
+                    {t("agentRows.detail")}
+                  </AgentRow>
+                ))}
+              </AgentRows>
+            </div>
+            <div {...stylex.props(styles.usageMeter)}>
+              <BoardPosts label={t("boardPosts.label")}>
+                {BOARD_EVENT_KINDS.map((kind, index) => (
+                  <BoardEvent
+                    key={kind}
+                    seq={index + 10}
+                    kind={kind}
+                    time={t("boardPosts.time")}
+                    detail={kind === "note" ? undefined : t("boardPosts.eventDetail")}
+                  >
+                    {t(`boardPosts.event.${kind}`)}
+                  </BoardEvent>
+                ))}
+                <BoardPost
+                  seq={2}
+                  author="lead"
+                  authorState="working"
+                  room="#general"
+                  to={t("boardPosts.to")}
+                  replyTo={t("boardPosts.replyTo")}
+                  time={t("boardPosts.time")}
+                  labels={{ expand: t("boardPosts.expand"), collapse: t("boardPosts.collapse") }}
+                >
+                  {t("boardPosts.body")}
+                </BoardPost>
+              </BoardPosts>
+            </div>
           </Demo>
         </Section>
       </div>
@@ -662,3 +748,85 @@ const styles = stylex.create({
     gap: space.s3,
   },
 });
+
+function PrPreview() {
+  const t = useTranslations("ds");
+  const [tab, setTab] = useState<"checks" | "commits">("checks");
+  const statuses = [
+    { tone: "problem", title: t("prCard.failedTitle"), detail: t("prCard.failedDetail") },
+    { tone: "waiting", title: t("prCard.pendingTitle"), detail: t("prCard.pendingDetail") },
+    { tone: "ready", title: t("prCard.readyTitle"), detail: t("prCard.readyDetail") },
+    { tone: "notice", title: t("prCard.noticeTitle") },
+    { tone: "merged", title: t("prCard.mergedTitle"), detail: t("prCard.mergedDetail") },
+  ] as const;
+  const href = "https://example.com/acme/web/pull/412";
+  return (
+    <PanelSection title={t("prCard.title")}>
+      {statuses.map((status) => (
+        <PrCard
+          key={status.tone}
+          title={t("prCard.prTitle")}
+          number={t("prCard.number")}
+          branches={t("prCard.branches")}
+          href={href}
+          linkLabel={t("prCard.open")}
+          status={status}
+          {...(status.tone === "merged"
+            ? {}
+            : {
+                clear: t("prCard.clear"),
+                note: t("prCard.note"),
+                action: (
+                  <MergeButton<"squash" | "merge">
+                    options={[
+                      { value: "squash", label: t("menu.mergeSquash") },
+                      { value: "merge", label: t("menu.mergeCommit") },
+                    ]}
+                    onPick={() => {}}
+                    menuLabel={t("menu.mergeMenu")}
+                    disabledReason={status.tone === "problem" ? t("prCard.blocked") : null}
+                    busy={{ active: status.tone === "waiting", label: t("menu.mergeBusy") }}
+                    onClick={() => {}}
+                  >
+                    {t("menu.mergeSquash")}
+                  </MergeButton>
+                ),
+              })}
+        />
+      ))}
+      <Tabs<"checks" | "commits">
+        value={tab}
+        onValueChange={setTab}
+        label={t("prCard.tabsLabel")}
+        variant="sub"
+      >
+        <Tab value="checks" count={34}>
+          {t("prCard.checks")}
+        </Tab>
+        <Tab value="commits" count={6}>
+          {t("prCard.commits")}
+        </Tab>
+      </Tabs>
+      <CheckRunList
+        unsettled={[
+          { id: "1", name: "test (2/4)", state: "fail", href },
+          { id: "2", name: "e2e (chromium)", state: "pending", href },
+          { id: "5", name: "preview", state: "unknown", href },
+        ]}
+        passed={[
+          { id: "3", name: "lint", state: "pass", href },
+          { id: "4", name: "build", state: "pass", href: null },
+        ]}
+        passedSummary={t("prCard.passed")}
+        rest={t("prCard.rest")}
+        stateLabels={{
+          fail: t("prCard.stateFail"),
+          pending: t("prCard.statePending"),
+          pass: t("prCard.statePass"),
+          unknown: t("prCard.stateUnknown"),
+        }}
+        newTabLabel={t("prCard.newTab")}
+      />
+    </PanelSection>
+  );
+}

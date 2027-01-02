@@ -22,6 +22,7 @@ import {
   listRunPlacements,
   listRunnerSnapshots,
   listRunsWithRecords,
+  teamSlotsOf,
 } from "@ganger/db";
 import type { Database } from "@ganger/db";
 import type { BlockerView, QueuedReason } from "./model.js";
@@ -62,6 +63,9 @@ export function describeQueuedReason(
     case "runner-offline":
     case "project-missing":
     case "assignment-blocked":
+    case "team-runner-missing":
+    case "team-slots-short":
+    case "team-capacity-short":
     case "blockers-waiting":
     case "blockers-stuck":
       return code;
@@ -163,6 +167,7 @@ export function loadQueueReasons(db: Database, now: Date): Map<RunId, QueuedReas
                 runnerId: run.runnerId,
                 unstartable: false,
                 pinnedToRunner: isPinnedToRunner(run),
+                teamSlots: teamSlotsOf(run),
                 startRequested: records.startRequestedAt !== null,
                 priorityRank: priorityRank(states.get(run.id)?.priority ?? "none"),
               },

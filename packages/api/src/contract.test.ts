@@ -13,8 +13,8 @@ import { notificationKindReaches } from "./notifications.js";
 const app = { contractVersion: 5, minServerContractVersion: 3 };
 
 describe("계약 호환 범위", () => {
-  it("계약 버전은 11이다(GAN-60 늦은 신호 알림 종류)", () => {
-    expect(CONTRACT_VERSION).toBe(11);
+  it("계약 버전은 12다(MIN-262 스웜 팀 런 끝남 알림 종류)", () => {
+    expect(CONTRACT_VERSION).toBe(12);
   });
 
   it.each([
@@ -38,7 +38,7 @@ describe("계약 호환 범위", () => {
 
 describe("클라이언트 계약 버전", () => {
   it("앱은 자기 계약 버전을 헤더로 보낸다", () => {
-    expect(clientContractHeaders()).toEqual({ [CLIENT_CONTRACT_HEADER]: "11" });
+    expect(clientContractHeaders()).toEqual({ [CLIENT_CONTRACT_HEADER]: "12" });
   });
 
   it.each([

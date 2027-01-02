@@ -27,6 +27,37 @@ export {
   type RailBadgeKind,
   type RailLinkContentProps,
 } from "./components/app-frame";
+export { AgentRow, AgentRows, type AgentRowProps } from "./components/agent-rows";
+export {
+  AGENT_ROW_STATES,
+  AgentAvatar,
+  AgentAvatarStack,
+  AgentBadge,
+  type AgentAvatarProps,
+  type AgentRowState,
+} from "./components/agent-avatar";
+export {
+  BOARD_EVENT_KINDS,
+  BoardEvent,
+  BoardPost,
+  BoardPosts,
+  type BoardEventKind,
+  type BoardMeasure,
+  type BoardPostProps,
+} from "./components/board-posts";
+export { BoardScroller, type BoardScrollerProps } from "./components/board-scroller";
+export {
+  PaneHeading,
+  SideGroup,
+  SideRow,
+  StackedOnly,
+  TeamDetailFrame,
+  TeamDetailMain,
+  type SideRowProps,
+  type StackedView,
+  type TeamDetailFrameProps,
+} from "./components/team-detail";
+export { TeamMap, type TeamMapProps } from "./components/team-map";
 export { Button, buttonStyles, type ButtonProps, type ButtonVariant } from "./components/button";
 export {
   CapacityBar,
@@ -192,6 +223,9 @@ export {
 } from "./components/layout";
 export {
   ArrowUpRightIcon,
+  BoardIcon,
+  ClockIcon,
+  SidePaneIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -209,6 +243,7 @@ export {
   PullRequestIcon,
   QuestionIcon,
   RunIcon,
+  TeamIcon,
   UnknownIcon,
 } from "./components/icons";
 export {
@@ -218,6 +253,7 @@ export {
   ExpandableRow,
   type CheckResultRowProps,
   type CheckResultState,
+  type CheckRowState,
   type ExpandableRowProps,
 } from "./components/check-result";
 export {
@@ -249,10 +285,10 @@ export {
   type TextLinkProps,
 } from "./components/link";
 export {
-  SplitButton,
-  type SplitButtonOption,
-  type SplitButtonProps,
-} from "./components/split-button";
+  MergeButton,
+  type MergeButtonOption,
+  type MergeButtonProps,
+} from "./components/merge-button";
 export {
   Menu,
   MenuItem,
@@ -545,3 +581,11 @@ export {
   type ResponsiveColumnsProps,
 } from "./components/responsive-columns";
 export { VisuallyHidden, visuallyHiddenStyles } from "./components/visually-hidden";
+
+export {
+  CheckRunList,
+  type CheckRunItem,
+  type CheckRunListProps,
+  type CheckRunState,
+} from "./components/check-run-list";
+export { PrCard, type PrCardProps, type PrCardStatus, type PrCardTone } from "./components/pr-card";

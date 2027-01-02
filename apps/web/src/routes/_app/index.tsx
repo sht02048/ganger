@@ -6,6 +6,7 @@ import { toRunId } from "@ganger/core";
 import type { RunId } from "@ganger/core";
 import { z } from "zod";
 import { useFreshnessValue } from "../../change-events/subscription";
+import { teamLoaders } from "../../team/loaders";
 import { useAgedHomePage } from "../../home/aged-page";
 import { HomeScreen } from "../../home/home-screen";
 import { homeMessages } from "../../home/messages";
@@ -78,6 +79,7 @@ function HomeRoute() {
         onLoadCommits={actions.onLoadCommits}
         onLoadInputHistory={actions.onLoadInputHistory}
         onLoadTimeline={actions.onLoadTimeline}
+        teamLoaders={teamLoaders}
         onClearTodo={actions.onClearTodo}
         onCancel={actions.onCancel}
         openRunId={run === undefined ? undefined : toRunId(run)}

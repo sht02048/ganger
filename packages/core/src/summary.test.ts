@@ -38,6 +38,9 @@ const EXPECTED: Record<AgentResult, Record<PrState, Cell>> = {
   "worktree-missing": same(["failed", "nothing-to-remove"]),
   canceled: keepIfOpen("canceled"),
   "could-not-start": same(["failed", "nothing-to-remove"]),
+  "reported-partial": same(["needs-check", "nothing-to-remove"]),
+  "team-stopped": same(["failed", "nothing-to-remove"]),
+  "team-failed": same(["failed", "nothing-to-remove"]),
 };
 const CANCELED_UNREACHED: Cell = ["canceled", "operator-decides"];
 
@@ -55,10 +58,10 @@ const ALL_COMBINATIONS = AXES.flatMap(
 );
 
 describe("summarizeRunOutcome", () => {
-  it("에이전트 결과 아홉 × PR 상태 다섯(시작할 수 없음은 없음만)은 마흔한 조합이다", () => {
-    expect(AGENT_RESULTS).toHaveLength(9);
-    expect(AXES).toHaveLength(41);
-    expect(ALL_COMBINATIONS).toHaveLength(82);
+  it("에이전트 결과 열둘 × PR 상태 다섯(시작할 수 없음은 없음만)은 쉰여섯 조합이다", () => {
+    expect(AGENT_RESULTS).toHaveLength(12);
+    expect(AXES).toHaveLength(56);
+    expect(ALL_COMBINATIONS).toHaveLength(112);
   });
 
   it.each(ALL_COMBINATIONS)(

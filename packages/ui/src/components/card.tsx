@@ -1,8 +1,8 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
-import { colors, radius, space } from "../tokens.stylex";
+import { colors, radius, shadow, space } from "../tokens.stylex";
 
-export const SURFACE_ROLES = ["card", "plain", "inset", "problem"] as const;
+export const SURFACE_ROLES = ["card", "plain", "inset", "problem", "raised"] as const;
 
 export type SurfaceRole = (typeof SURFACE_ROLES)[number];
 
@@ -101,4 +101,10 @@ const surfaces = stylex.create({
   plain: { padding: 0, borderRadius: 0, backgroundColor: "transparent" },
   inset: { padding: space.s3, borderRadius: radius.control, backgroundColor: colors.bgInset },
   problem: { padding: space.s4, borderRadius: radius.card, backgroundColor: colors.problemSoft },
+  raised: {
+    padding: space.s4,
+    borderRadius: radius.card,
+    backgroundColor: colors.bgRaised,
+    boxShadow: shadow.ring,
+  },
 });

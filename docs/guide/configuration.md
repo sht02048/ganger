@@ -61,6 +61,38 @@ Choose **+ 저장소 더하기** (add a repository) at the right of the section 
 
 The first repository you pick becomes the default. Pick a label for each other repository so tickets with that label go there; a row without a label reaches its repository only when you choose it in the assign dialog. Change a row's label, make it the default, or remove it from the row's **…** menu.
 
+## Swarm team runs
+
+Add the swarm label to a ticket and Ganger gives it to a team of agents instead of one. At least one runner needs [swarmpost](runners.md#install-swarmpost-for-swarm-team-runs). Set the label and the limits for each workspace under Settings > **일반** (general) > **스웜** (swarm).
+
+| Setting                                | Default | Meaning                                                                                          |
+| -------------------------------------- | ------- | ------------------------------------------------------------------------------------------------ |
+| **스웜 시작 라벨** (swarm start label) | `swarm` | One label per tracker connection.                                                                |
+| **동시 에이전트** (concurrent agents)  | 4       | How many agents work at the same time, not counting the lead.                                    |
+| **총 에이전트** (total agents)         | 8       | How many agents the team may create before it ends, counting the lead and agents that have left. |
+| **시간 한도** (time limit)             | 4 hours | The team stops after this long. Leave it empty for no limit.                                     |
+| **유휴 한도** (idle limit)             | 30 min  | When every agent has been idle this long, the lead is asked to finish or go on.                  |
+
+- If you don't pick a label, Ganger uses the label named `swarm`. If the tracker has no such label, or that label is already your auto-assign label or chooses a repository, tickets don't start teams on their own, and the setting says so.
+- A ticket with both the swarm label and the auto-assign label starts only the team. The two can't be the same label, and neither can be a label that chooses a repository.
+- Concurrent agents can't be more than total agents.
+- A changed limit applies to runs assigned after the change.
+- A team needs one more free slot than its concurrent agents. Until a runner has that many, the run stays in Queued.
+
+Ganger reads the team's status every 15 seconds and ends the run when the team ends:
+
+| Team                                           | Run result                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Finished, and every item in the report is done | **Succeeded**                                                                        |
+| Finished, but some items are not done          | **확인 필요** (needs a check). It stays in To do until you clear it or its PRs merge |
+| Stopped                                        | **Failed**, stopped by the operator                                                  |
+| Failed                                         | **Failed**, with the reason the team gave                                            |
+
+- A team can open several pull requests. The run's **PR** tab shows each one with its own merge button. The ticket moves to your merged state only when all of them are merged, or when the team succeeds without opening any. If the team closes one without merging it, move the ticket yourself.
+- You get a notification when the run ends, not when a single agent leaves or dies.
+- To end a team early, choose **런 멈추기** (stop run). The team commits and pushes its work first, and can't be started again. Swarm team runs can't be paused.
+- Ganger never runs `swarmpost clean`. Clean up old teams on the runner yourself.
+
 ## Ticket state after a merge
 
 Ganger can move a ticket to a tracker state you choose when the run's pull request is merged. Open a tracker project under Settings > **프로젝트** (projects), then pick the state in **PR이 머지되면** (when the PR is merged) under **Linear 티켓 상태** (Linear ticket state). The default is **바꾸지 않음** (don't change).

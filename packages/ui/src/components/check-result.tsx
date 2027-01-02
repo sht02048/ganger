@@ -5,25 +5,50 @@ import { cx } from "../cx";
 import { colors, fontSize, fontWeight, radius, space } from "../tokens.stylex";
 import { surfaceStyles } from "./card";
 import { focusStyles } from "./focus";
-import { CheckIcon, ChevronDownIcon, CloseIcon, UnknownIcon } from "./icons";
+import { CheckIcon, ChevronDownIcon, CloseIcon, PartialIcon, UnknownIcon } from "./icons";
 import { VisuallyHidden } from "./visually-hidden";
 
 export type CheckResultState = "ok" | "broken" | "unknown";
 
-export function CheckResultIcon({ state }: { state: CheckResultState }) {
+export type CheckRowState = CheckResultState | "partial";
+
+const RESULT_ICONS: Record<CheckRowState, ReactNode> = {
+  ok: <CheckIcon />,
+  partial: <PartialIcon />,
+  broken: <CloseIcon />,
+  unknown: <UnknownIcon />,
+};
+
+export function CheckResultIcon({ state }: { state: CheckRowState }) {
   return (
     <span data-check-icon={state} {...stylex.props(styles.icon, iconTone[state])}>
-      {state === "ok" ? <CheckIcon /> : state === "broken" ? <CloseIcon /> : <UnknownIcon />}
+      {RESULT_ICONS[state]}
     </span>
   );
 }
 
-export function CheckResultList({ children }: { children: ReactNode }) {
-  return <ul {...stylex.props(surfaceStyles("card"), styles.list)}>{children}</ul>;
+export function CheckResultList({
+  surface = "card",
+  children,
+}: {
+  surface?: "card" | "plain";
+  children: ReactNode;
+}) {
+  return (
+    <ul
+      {...stylex.props(
+        surfaceStyles(surface),
+        styles.list,
+        surface === "plain" && styles.listPlain,
+      )}
+    >
+      {children}
+    </ul>
+  );
 }
 
 export interface CheckResultRowProps {
-  state: CheckResultState;
+  state: CheckRowState;
   stateLabel: string;
   name: ReactNode;
   reason?: ReactNode;
@@ -88,6 +113,7 @@ const styles = stylex.create({
     listStyle: "none",
     minWidth: 0,
   },
+  listPlain: { padding: 0, marginInline: `calc(${space.s2} * -1)` },
   row: {
     display: "grid",
     gridTemplateColumns: "auto minmax(0, 1fr) auto",
@@ -144,6 +170,7 @@ const styles = stylex.create({
 
 const iconTone = stylex.create({
   ok: { color: colors.progress },
+  partial: { color: colors.check },
   broken: { color: colors.problem },
   unknown: { color: colors.textTertiary },
 });

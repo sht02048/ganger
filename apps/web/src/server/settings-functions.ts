@@ -10,7 +10,7 @@ import {
   checkTrackerConnection,
   checkTrackerKey,
   connectionIdInput,
-  createAutoAssignLabel,
+  createStartLabel,
   createLabelInput,
   generalInput,
   githubTokenInput,
@@ -25,6 +25,8 @@ import {
   runnerInput,
   saveAddresses,
   saveBrief,
+  saveSwarmLimits,
+  swarmLimitsInput,
   saveGeneral,
   saveGitHubToken,
   saveInProgressState,
@@ -116,6 +118,10 @@ export const saveWorkspaceBrief = createServerFn({ method: "POST" })
   .validator(briefInput)
   .handler(({ data }) => saveBrief(context(), data));
 
+export const saveWorkspaceSwarm = createServerFn({ method: "POST" })
+  .validator(swarmLimitsInput)
+  .handler(({ data }) => saveSwarmLimits(context(), data));
+
 export const addWorkspaceTrackerProject = createServerFn({ method: "POST" })
   .validator(addTrackerProjectInput)
   .handler(({ data }) => addTrackerProject(context(), data));
@@ -140,9 +146,9 @@ export const saveWorkspaceLabel = createServerFn({ method: "POST" })
   .validator(labelInput)
   .handler(({ data }) => saveLabel(context(), data));
 
-export const createWorkspaceAutoAssignLabel = createServerFn({ method: "POST" })
+export const createWorkspaceLabel = createServerFn({ method: "POST" })
   .validator(createLabelInput)
-  .handler(({ data }) => createAutoAssignLabel(context(), data, GANGER_YELLOW_HEX));
+  .handler(({ data }) => createStartLabel(context(), data, GANGER_YELLOW_HEX));
 
 export const saveTrackerConnection = createServerFn({ method: "POST" })
   .validator(trackerConnectionInput)

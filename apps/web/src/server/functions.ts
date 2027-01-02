@@ -30,6 +30,7 @@ import {
   submitHumanCheckOnce,
 } from "@ganger/app/run-detail/actions";
 import { loadRunDetail, requestRunLogTail } from "@ganger/app/run-detail/load";
+import { loadRunTeam, readRunTeamBoard, runTeamInput, teamBoardInput } from "@ganger/app/team/load";
 import { loadRunnersPage } from "@ganger/app/runners/load";
 import { RUN_LIST_VIEWS, pickBoardConditions, runBoardDaysSchema } from "@ganger/app/runs/board";
 import { loadRunsBoard } from "@ganger/app/runs/board-load";
@@ -70,7 +71,11 @@ export const getTitleBarHidden = createServerFn({ method: "GET" }).handler(() =>
 export const getShell = createServerFn({ method: "GET" }).handler(() => loadShell(getDatabase()));
 
 export const getRunnersPage = createServerFn({ method: "GET" }).handler(() =>
-  loadRunnersPage(getDatabase(), new Date(), { includeLoad: true, includeGhAccounts: true }),
+  loadRunnersPage(getDatabase(), new Date(), {
+    includeLoad: true,
+    includeGhAccounts: true,
+    includeTeamRunner: true,
+  }),
 );
 
 export const getHomePage = createServerFn({ method: "GET" })
@@ -80,13 +85,16 @@ export const getHomePage = createServerFn({ method: "GET" })
     const serverGitHub = await serverGitHubForDiagnosis(db);
     return loadHomePage(db, data.ws, new Date(), parseTimeZone(getCookie(TIME_ZONE_COOKIE)), {
       includeLoad: true,
+      includeChecks: true,
       serverGitHub,
     });
   });
 
 export const getRunPrCommits = createServerFn({ method: "GET" })
   .validator(runPrCommitsInput)
-  .handler(({ data }) => loadRunPrCommits(getDatabase(), data.runId, new Date()));
+  .handler(({ data }) =>
+    loadRunPrCommits(getDatabase(), data.runId, new Date(), data.pullRequestUrl),
+  );
 
 export const getRunInputHistory = createServerFn({ method: "GET" })
   .validator(runInputHistoryInput)
@@ -95,6 +103,16 @@ export const getRunInputHistory = createServerFn({ method: "GET" })
 export const getRunPanelTimeline = createServerFn({ method: "GET" })
   .validator(runPanelTimelineInput)
   .handler(({ data }) => loadRunPanelTimeline(getDatabase(), data.runId, new Date()));
+
+export const getRunTeam = createServerFn({ method: "GET" })
+  .validator(runTeamInput)
+  .handler(({ data }) => loadRunTeam(getDatabase(), data.runId, new Date()));
+
+export const getRunTeamBoard = createServerFn({ method: "GET" })
+  .validator(teamBoardInput)
+  .handler(({ data }) =>
+    readRunTeamBoard({ db: getDatabase(), registry: getAdapterRegistry() }, data, () => new Date()),
+  );
 
 export const answerQuestion = createServerFn({ method: "POST" })
   .validator(answerOnceInput)

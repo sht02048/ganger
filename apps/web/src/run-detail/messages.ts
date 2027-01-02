@@ -1,5 +1,6 @@
 import run from "../../messages/ko/run.json" with { type: "json" };
 import { questionMessages } from "../question/messages";
+import { teamMessages } from "../team/messages";
 import { ticketsMessages } from "../tickets/messages";
 
 declare module "../i18n" {
@@ -8,4 +9,9 @@ declare module "../i18n" {
   }
 }
 
-export const runMessages = { run, ...questionMessages, ...ticketsMessages };
+export const runMessages = {
+  run,
+  ...questionMessages,
+  ...teamMessages,
+  ...ticketsMessages,
+};

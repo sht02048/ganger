@@ -1,7 +1,14 @@
 import { prSignalsViewOf, toCiView } from "../pr-signals-view.js";
 
 export { toCiView };
-import { acceptsAgentMessage, runDurations, summarizeRunOutcome, toRunId } from "@ganger/core";
+import {
+  acceptsAgentMessage,
+  githubRepoOfRunnerProject,
+  repoNameOfRunnerProject,
+  runDurations,
+  summarizeRunOutcome,
+  toRunId,
+} from "@ganger/core";
 import type { PrReadError, RunId, WorktreeDisposition } from "@ganger/core";
 import {
   getLogTailRequest,
@@ -20,11 +27,12 @@ import {
   listRunners,
   listRuns,
   listWorkspaces,
+  pullRequestsOfRuns,
   requestLogTail,
   worktreeTakenOverBy,
 } from "@ganger/db";
-import type { Database, RunRecords, StoredRun, StoredRunQuestion } from "@ganger/db";
-import { pendingInput } from "../home/load.js";
+import type { Database, RunRecords, StoredRun, StoredRunQuestion, StoredRunner } from "@ganger/db";
+import { displayIdOfUrl, pendingInput } from "../home/load.js";
 import { ticketId } from "../tickets/merge.js";
 import type { HomeLastAnswer } from "../home/model.js";
 import { todoClearedOf } from "../todo-cleared.js";
@@ -48,6 +56,7 @@ import type {
   RunDetail,
   RunDetailPage,
   RunDetailStatus,
+  RunDetailTeam,
   RunChain,
   RunLink,
 } from "./model.js";
@@ -108,6 +117,8 @@ export function loadRunDetail(
 
   const detail: RunDetail = {
     id: run.id,
+    kind: run.swarm === null ? "agent" : "swarm",
+    ...(run.swarm === null ? {} : { team: teamOf(db, run, run.swarm, runner) }),
     now: now.toISOString(),
     ticketId: ticketId(run.ticket.connection, run.ticket.key),
     ticketKey: run.ticket.key,
@@ -147,7 +158,7 @@ export function loadRunDetail(
     cancelPending,
     control: run.state === "running" || run.state === "paused" ? runControlOf(db, run, now) : null,
     agentMessage: {
-      accepting: acceptsAgentMessage(run.state) && !cancelPending,
+      accepting: run.swarm === null && acceptsAgentMessage(run.state) && !cancelPending,
       latest: agentMessages.at(-1)?.delivery ?? null,
     },
     timeline,
@@ -163,6 +174,35 @@ export function loadRunDetail(
     chain: chainOf(db, found, ticketRuns, now),
   };
   return { kind: "found", run: detail };
+}
+
+function teamOf(
+  db: Database,
+  run: StoredRun,
+  swarm: NonNullable<StoredRun["swarm"]>,
+  runner: StoredRunner | undefined,
+): RunDetailTeam {
+  const pullRequests = pullRequestsOfRuns(db, [run.id]).get(run.id) ?? [];
+  const project = runner?.projects.find(({ id }) => id === run.runnerProject);
+  const repo = githubRepoOfRunnerProject(run.runnerProject);
+  return {
+    name: swarm.teamName,
+    repo:
+      repo === null
+        ? repoNameOfRunnerProject(run.runnerProject, project?.displayName ?? null)
+        : `${repo.owner}/${repo.name}`,
+    baseBranch:
+      pullRequests
+        .map(({ read }) => read?.record.signals?.baseBranch)
+        .find((branch) => branch !== undefined) ?? null,
+    limits: swarm.limits,
+    pullRequests: pullRequests
+      .filter(({ url }) => isWebUrl(url))
+      .map(({ url, read }) => ({
+        url,
+        displayId: read?.record.displayId ?? displayIdOfUrl(url),
+      })),
+  };
 }
 
 export function requestRunLogTail(db: Database, runId: string, now: Date): boolean {
@@ -260,7 +300,9 @@ export function keptWorktreeOf(
   records: RunRecords,
   disposition: WorktreeDisposition,
 ): KeptWorktree | null {
-  if (run.startedAt === null || records.worktreeRemovedAt !== null) return null;
+  if (run.startedAt === null || run.swarm !== null || records.worktreeRemovedAt !== null) {
+    return null;
+  }
   const reason = keptWorktreeReason(run, records, disposition);
   return reason === null ? null : { reason, removing: records.worktreeRemoveRequestedAt !== null };
 }

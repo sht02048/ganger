@@ -104,10 +104,12 @@ export const PULL_REQUEST_SIGNALS = `query PullRequestSignals($owner: String!, $
                   ... on CheckRun {
                     name
                     conclusion
+                    detailsUrl
                   }
                   ... on StatusContext {
                     context
                     state
+                    targetUrl
                   }
                 }
               }

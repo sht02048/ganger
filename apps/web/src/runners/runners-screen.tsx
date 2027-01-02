@@ -54,11 +54,13 @@ import { ReportUnsavedContext, useRunnerCheckPolling } from "../settings/setting
 import type { ActionResult } from "../settings/settings-screen";
 import { runnerRunsHref } from "../runs/hrefs";
 import { useStatusName } from "../status";
+import { TeamRunnerSection } from "./team-runner-section";
 import {
   failedChecksFirst,
   problemRunnersFirst,
   runnerRowStatus,
   runnerRunsWorkspace,
+  usedSlots,
 } from "@ganger/app/runners/model";
 import {
   isPushCheck,
@@ -313,7 +315,7 @@ function RunnerRow({
 
 function RunnerCapacity({ runner }: { runner: RunnerView }) {
   const t = useTranslations("runners");
-  const used = runner.occupying.length;
+  const used = usedSlots(runner);
   return (
     <CapacityCells
       used={used}
@@ -338,8 +340,8 @@ function RowSentence({
   const t = useTranslations("runners.row");
   const { duration } = useTime();
   const names = useUsageNames();
-  const free = Math.max(0, runner.capacity - runner.occupying.length);
-  const over = runner.occupying.length - runner.capacity;
+  const free = Math.max(0, runner.capacity - usedSlots(runner));
+  const over = usedSlots(runner) - runner.capacity;
   if (!runner.online)
     return runner.offlineMs === null
       ? t("offline")
@@ -471,6 +473,10 @@ function RunnerPanel({
       <RunnerLoadSection runner={runner} />
       <ProviderUsage runner={runner} />
       <RunnerGhAccounts runner={runner} />
+      <TeamRunnerSection
+        runner={runner}
+        recheckButton={<RecheckButton recheck={recheck} variant="secondary" />}
+      />
       {needsFix ? null : <CheckList runner={runner} target={target} />}
       <LeftWorktrees runner={runner} />
     </DetailPanel>
@@ -714,7 +720,7 @@ function FixCard({
 function CapacityRuns({ runner, ws }: { runner: RunnerView; ws: string | undefined }) {
   const t = useTranslations("runners.panel");
   const tRunners = useTranslations("runners");
-  const used = runner.occupying.length;
+  const used = usedSlots(runner);
   return (
     <PanelSection
       titleRole="subheading"

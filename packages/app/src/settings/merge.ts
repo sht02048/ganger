@@ -74,6 +74,7 @@ function connectionLabelOf(
   return {
     connection: label.connection,
     labelId: label.labelId,
+    swarmLabelId: label.swarmLabelId,
     repoLabels: label.repoLabels,
     labels:
       failed !== undefined && !failed.ok

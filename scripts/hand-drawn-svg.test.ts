@@ -11,6 +11,7 @@ const allowed = [
   "packages/ui/src/components/dependency-graph.tsx",
   "packages/ui/src/components/issue-state-icon.tsx",
   "packages/ui/src/components/qr-code.tsx",
+  "packages/ui/src/components/team-map.tsx",
 ];
 
 const files = globSync(
@@ -20,7 +21,7 @@ const files = globSync(
   .map((file) => file.replaceAll("\\", "/"))
   .filter((file) => !file.endsWith(".test.tsx"));
 
-describe("손으로 그린 SVG(GAN-33, GAN-34)", () => {
+describe("손으로 그린 SVG(GAN-33, GAN-34, MIN-264)", () => {
   it("앱과 패키지의 소스를 실제로 읽는다", () => {
     for (const path of [
       "apps/web/src/shell/nav-icons.tsx",
@@ -32,7 +33,7 @@ describe("손으로 그린 SVG(GAN-33, GAN-34)", () => {
     }
   });
 
-  it("브랜드·QR 코드·의존성 그래프·Linear 상태 링 밖에서는 <svg·react-native-svg 를 직접 쓰지 않는다", () => {
+  it("브랜드·QR 코드·의존성 그래프·스웜 지도·Linear 상태 링 밖에서는 <svg·react-native-svg 를 직접 쓰지 않는다", () => {
     const drawn = files.filter((file) =>
       /<svg\b|"react-native-svg/.test(readFileSync(join(root, file), "utf8")),
     );

@@ -1,3 +1,4 @@
+import { outcomeNeedsOperator } from "@ganger/core";
 import type { QuestionId, UsageWindowKind } from "@ganger/core";
 import type {
   AgentResult,
@@ -5,11 +6,14 @@ import type {
   PrReadError,
   PrState,
   RunId,
+  RunKind,
   SummaryOutcome,
+  TeamAgentState,
+  TeamState,
   TicketKey,
 } from "@ganger/core";
 import type { PrReadDiagnosis } from "../pr-read-diagnosis.js";
-import type { MergeView, PrCommitView, PrSignalsView } from "../pr-signals-view.js";
+import type { MergeView, PrChecksView, PrCommitView, PrSignalsView } from "../pr-signals-view.js";
 import type { RunControlView } from "../run-control-view.js";
 import type { CiView } from "../run-detail/model.js";
 import type { RunnerLoadHigh } from "../runners/model.js";
@@ -77,11 +81,25 @@ export interface HomePullRequest {
   title: string | null;
   baseBranch: string | null;
   commitSummary: HomeCommitSummary | null;
+  checks?: PrChecksView | null;
   merge: MergeView | null;
+}
+
+export interface HomeTeamPullRequest {
+  url: string;
+  displayId: string;
+  readError: PrReadError | null;
+  pullRequest: HomePullRequest | null;
+}
+
+export interface HomeTeam {
+  state: TeamState;
+  agents: ReadonlyArray<{ name: string; state: TeamAgentState }>;
 }
 
 interface HomeRunBase {
   id: RunId;
+  kind?: RunKind;
   ticketId: string;
   ticketKey: TicketKey;
   ticketTitle: string | null;
@@ -93,6 +111,8 @@ interface HomeRunBase {
   waitMs: number;
   executionMs: number | null;
   pullRequest: HomePullRequest | null;
+  teamPullRequests?: HomeTeamPullRequest[];
+  team?: HomeTeam;
   cancelling: boolean;
   control: RunControlView | null;
   lastAnswer?: HomeLastAnswer | null;
@@ -260,7 +280,7 @@ export function isOpenFailed(run: {
   summary: SummaryOutcome;
   todoCleared?: TodoClearedBy | null;
 }): boolean {
-  return run.summary === "failed" && (run.todoCleared ?? null) === null;
+  return outcomeNeedsOperator(run.summary) && (run.todoCleared ?? null) === null;
 }
 
 export function todoGroupOf(run: HomeRun): TodoGroupKind | null {
@@ -384,7 +404,8 @@ export type TodoTag =
   | "human-check"
   | "waiting-for-input"
   | "disconnected"
-  | "failed";
+  | "failed"
+  | "needs-check";
 
 export function todoTagOf(run: HomeRun): TodoTag | null {
   switch (run.state) {
@@ -394,7 +415,8 @@ export function todoTagOf(run: HomeRun): TodoTag | null {
     case "disconnected":
       return "disconnected";
     case "ended":
-      return isOpenFailed(run) ? "failed" : null;
+      if (!isOpenFailed(run)) return null;
+      return run.summary === "needs-check" ? "needs-check" : "failed";
     case "queued":
     case "running":
     case "paused":

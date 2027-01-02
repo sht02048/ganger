@@ -1,8 +1,9 @@
 import { toMailboxRef, toRepoRef } from "@ganger/core";
-import type { PullRequestSnapshot, TicketKey } from "@ganger/core";
+import type { PullRequestSnapshot, RepoRef, TicketKey } from "@ganger/core";
 import {
   getRunWithRecords,
   listRunPermissionWaits,
+  listRunPullRequests,
   listRunQuestions,
   listRunners,
   listRuns,
@@ -28,6 +29,29 @@ export function hydrateWorld(db: Database, world: DemoWorld): void {
       });
     }
     const sshTarget = sshTargets.get(run.runnerId);
+    if (sshTarget !== undefined && run.swarm !== null) {
+      const teamRunner = world.teamRunner(sshTarget);
+      const input = {
+        team: run.swarm.teamName,
+        project: run.runnerProject,
+        ticketKey: run.ticket.key,
+        spec: "",
+        limits: run.swarm.limits,
+      };
+      for (const { url, read } of listRunPullRequests(db, run.id)) {
+        if (read === null) continue;
+        world.codeHost.putPullRequest(repoOfPullRequest(url), {
+          ...pullRequestOf(
+            { ...run, ticketKey: run.ticket.key, headCommit: `demo-${run.id.slice(0, 8)}` },
+            read.record,
+          ),
+          state: read.state,
+        });
+      }
+      if (run.state === "ended") teamRunner.putTeam(input, "finished");
+      else void teamRunner.startTeam(input);
+      continue;
+    }
     if (run.state === "ended") {
       if (sshTarget !== undefined && records?.worktreeRemovedAt === null) {
         world.runner(sshTarget).recreatedWorktrees.set(run.worktree, run.branch);
@@ -112,4 +136,9 @@ function prStateOf(
   if (later !== null) return later;
   if (run.state !== "ended") return "open";
   return run.prState === "none" ? "open" : run.prState;
+}
+
+function repoOfPullRequest(url: string): RepoRef {
+  const [, owner, name] = new URL(url).pathname.split("/");
+  return toRepoRef(`${owner}/${name}`);
 }

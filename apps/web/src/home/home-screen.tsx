@@ -46,6 +46,7 @@ import { RunSheet, useSheetControl } from "./run-sheet";
 import type { CommitsLoader, MergeHandler } from "./sheet-pr-tab";
 import type { InputHistoryLoader } from "./sheet-input-history";
 import type { PanelTimelineLoader } from "./sheet-timeline";
+import type { TeamLoaders } from "../team/queries";
 import type {
   CancelRunHandler,
   ClearTodoHandler,
@@ -100,6 +101,7 @@ export interface HomeScreenProps {
   onLoadCommits: CommitsLoader;
   onLoadInputHistory: InputHistoryLoader;
   onLoadTimeline: PanelTimelineLoader;
+  teamLoaders?: TeamLoaders | undefined;
   onClearTodo: ClearTodoHandler;
   onCancel: CancelRunHandler;
   openRunId?: RunId | undefined;
@@ -138,6 +140,7 @@ export function HomeScreen({
   onLoadCommits,
   onLoadInputHistory,
   onLoadTimeline,
+  teamLoaders,
   onClearTodo,
   onCancel,
   openRunId,
@@ -436,6 +439,7 @@ export function HomeScreen({
           onLoadCommits={onLoadCommits}
           onLoadInputHistory={onLoadInputHistory}
           onLoadTimeline={onLoadTimeline}
+          teamLoaders={teamLoaders}
           onClearTodo={onClearTodo}
           onCancel={onCancel}
         />

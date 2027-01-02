@@ -33,11 +33,11 @@ import {
   IssueRow,
   IssueStateIcon,
   Menu,
+  MergeButton,
   MenuItem,
   MenuRadio,
   MenuRadioOption,
   MenuSeparator,
-  SplitButton,
   PlusIcon,
   PanelBlock,
   PanelFooter,
@@ -57,6 +57,8 @@ import {
   RunIcon,
   QuestionIcon,
   PullRequestIcon,
+  TeamIcon,
+  BoardIcon,
   TabPanel,
   Table,
   TableCell,
@@ -314,9 +316,9 @@ export function ComponentSections() {
   const [filter, setFilter] = useState<FilterKey>("all");
   const [sheetTab, setSheetTab] = useState<"run" | "question" | "pr">("question");
   const [emptySheetTab, setEmptySheetTab] = useState<"run" | "question" | "pr">("run");
+  const [teamSheetTab, setTeamSheetTab] = useState<"team" | "board">("team");
   const [selected, setSelected] = useState<RunId>("r1051");
   const [workspace, setWorkspace] = useState("commerce");
-  const [mergeMethod, setMergeMethod] = useState<"squash" | "merge">("squash");
   const [agent, setAgent] = useState<string | null>(null);
   const [graphFirst, setGraphFirst] = useState(true);
   const [web, setWeb] = useState(true);
@@ -517,6 +519,29 @@ export function ComponentSections() {
               icon={{ glyph: <PullRequestIcon />, label: t("tabs.sheetPrNone"), dim: true }}
             />
           </Tabs>
+          <Tabs<"team" | "board">
+            value={teamSheetTab}
+            onValueChange={setTeamSheetTab}
+            label={t("tabs.sheetTeamLabel")}
+            variant="icons"
+          >
+            <Tab
+              value="team"
+              icon={{
+                glyph: <TeamIcon />,
+                label: t("tabs.sheetTeam"),
+                text: t("tabs.sheetTeam"),
+              }}
+            />
+            <Tab
+              value="board"
+              icon={{
+                glyph: <BoardIcon />,
+                label: t("tabs.sheetBoard"),
+                text: t("tabs.sheetBoard"),
+              }}
+            />
+          </Tabs>
         </Section>
       </div>
 
@@ -684,18 +709,19 @@ export function ComponentSections() {
               </Menu>
             </div>
             <div {...stylex.props(styles.narrow)}>
-              <SplitButton<"squash" | "merge">
-                value={mergeMethod}
+              <MergeButton<"squash" | "merge">
                 options={[
-                  { value: "squash", label: t("menu.splitSquash") },
-                  { value: "merge", label: t("menu.splitMerge") },
+                  { value: "squash", label: t("menu.mergeSquash") },
+                  { value: "merge", label: t("menu.mergeCommit") },
                 ]}
-                onValueChange={setMergeMethod}
-                menuLabel={t("menu.splitMenu")}
-                onClick={() => showToast(t("menu.splitDone"))}
+                onPick={() => showToast(t("menu.mergeDone"))}
+                menuLabel={t("menu.mergeMenu")}
+                disabledReason={null}
+                busy={{ active: false, label: t("menu.mergeBusy") }}
+                onClick={() => showToast(t("menu.mergeDone"))}
               >
-                {t(mergeMethod === "squash" ? "menu.splitSquash" : "menu.splitMergeButton")}
-              </SplitButton>
+                {t("menu.mergeSquash")}
+              </MergeButton>
             </div>
           </Demo>
         </Section>

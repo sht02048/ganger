@@ -5,10 +5,12 @@ import {
   PAUSE_SOURCES,
   AGENT_CHECKS,
   CONTINUATION_PLACES,
+  DEFAULT_SWARM_LIMITS,
   PR_READ_ERRORS,
   PR_STATES,
   QUESTION_KINDS,
   REVIVAL_SIGNALS,
+  RUN_KINDS,
   RUN_STATES,
   TICKET_PRIORITIES,
   WORKTREE_KEPT_REASONS,
@@ -36,6 +38,9 @@ import type {
   RunnerId,
   RunnerKind,
   RunnerProjectId,
+  TeamName,
+  TeamReport,
+  TeamStatusSummary,
   TicketKey,
   TrackerConnectionId,
   TrackerKind,
@@ -61,6 +66,8 @@ const jsonConfig = () => text("config").notNull().default("{}");
 
 const inList = (values: ReadonlyArray<string>) =>
   sql.raw(`(${values.map((v) => `'${v.replaceAll("'", "''")}'`).join(", ")})`);
+
+export const READ_PR_STATES = ["open", "merged", "closed"] as const;
 
 export const LATER_PR_STATES = ["merged", "closed"] as const;
 
@@ -125,6 +132,8 @@ export const runners = sqliteTable(
     loadReadAt: timeMs("load_read_at"),
     ghAccounts: text("gh_accounts"),
     ghAccountsReadAt: timeMs("gh_accounts_read_at"),
+    teamRunner: text("team_runner"),
+    teamRunnerCheckedAt: timeMs("team_runner_checked_at"),
     createdAt: timeMs("created_at").notNull(),
   },
   (t) => [
@@ -162,6 +171,12 @@ export const workspaces = sqliteTable(
     maxRunMs: integer("max_run_ms").notNull().default(7_200_000),
     briefBefore: text("brief_before").notNull().default(""),
     briefAfter: text("brief_after").notNull().default(""),
+    swarmMaxAgents: integer("swarm_max_agents").notNull().default(DEFAULT_SWARM_LIMITS.maxAgents),
+    swarmMaxTotal: integer("swarm_max_total").notNull().default(DEFAULT_SWARM_LIMITS.maxTotal),
+    swarmHours: integer("swarm_hours").default(4),
+    swarmIdleMinutes: integer("swarm_idle_minutes")
+      .notNull()
+      .default(DEFAULT_SWARM_LIMITS.idleMinutes),
     createdAt: timeMs("created_at").notNull(),
   },
   (t) => [check("workspaces_max_run_ms", sql`${t.maxRunMs} > 0`)],
@@ -252,6 +267,22 @@ export const autoAssignLabels = sqliteTable(
   (t) => [primaryKey({ columns: [t.workspaceId, t.trackerConnectionId] })],
 );
 
+export const swarmLabels = sqliteTable(
+  "swarm_labels",
+  {
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" })
+      .$type<WorkspaceId>(),
+    trackerConnectionId: text("tracker_connection_id")
+      .notNull()
+      .references(() => trackerConnections.id)
+      .$type<TrackerConnectionId>(),
+    labelId: text("label_id").notNull().$type<LabelId>(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.trackerConnectionId] })],
+);
+
 export const runs = sqliteTable(
   "runs",
   {
@@ -268,6 +299,12 @@ export const runs = sqliteTable(
       .$type<WorkspaceId>(),
     trackerProjectId: text("tracker_project_id").notNull().$type<TrackerProjectId>(),
     runnerProjectId: text("runner_project_id").notNull().$type<RunnerProjectId>(),
+    kind: text("kind", { enum: RUN_KINDS }).notNull().default("agent"),
+    teamName: text("team_name").$type<TeamName>(),
+    swarmMaxAgents: integer("swarm_max_agents"),
+    swarmMaxTotal: integer("swarm_max_total"),
+    swarmHours: integer("swarm_hours"),
+    swarmIdleMinutes: integer("swarm_idle_minutes"),
     agentId: text("agent_id").notNull().$type<AgentId>(),
     model: text("model"),
     worktreeName: text("worktree_name").notNull(),
@@ -329,6 +366,11 @@ export const runs = sqliteTable(
     pauseSource: text("pause_source", { enum: PAUSE_SOURCES }),
     lastLog: text("last_log", { mode: "json" }).$type<string[]>(),
     todoSettledAt: timeMs("todo_settled_at"),
+    teamStatus: text("team_status", { mode: "json" }).$type<TeamStatusSummary>(),
+    teamReport: text("team_report", { mode: "json" }).$type<TeamReport>(),
+    teamReadAt: timeMs("team_read_at"),
+    teamStopSentAt: timeMs("team_stop_sent_at"),
+    teamStopTriedAt: timeMs("team_stop_tried_at"),
   },
   (t) => [
     check("runs_state", sql`${t.state} IN ${inList(RUN_STATES)}`),
@@ -396,6 +438,38 @@ export const runs = sqliteTable(
     index("runs_state").on(t.state, t.assignedAt),
     index("runs_workspace").on(t.workspaceId, t.assignedAt),
     index("runs_continued_from").on(t.continuedFromRunId),
+  ],
+);
+
+export const runPullRequests = sqliteTable(
+  "run_pull_requests",
+  {
+    runId: text("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" })
+      .$type<RunId>(),
+    url: text("url").notNull(),
+    position: integer("position").notNull(),
+    pullRequestId: text("pull_request_id").$type<PullRequestId>(),
+    displayId: text("display_id"),
+    ciState: text("ci_state"),
+    signals: text("signals", { mode: "json" }).$type<PullRequestSignals>(),
+    signalsReadAt: timeMs("signals_read_at"),
+    checkedAt: timeMs("checked_at"),
+    openedAt: timeMs("opened_at"),
+    mergedAt: timeMs("merged_at"),
+    headBranch: text("head_branch"),
+    state: text("state", { enum: READ_PR_STATES }),
+    readError: text("read_error", { enum: PR_READ_ERRORS }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.runId, t.url] }),
+    check("run_pull_requests_state", sql`${t.state} IN ${inList(READ_PR_STATES)}`),
+    check("run_pull_requests_read_error", sql`${t.readError} IN ${inList(PR_READ_ERRORS)}`),
+    check(
+      "run_pull_requests_read",
+      sql`(${t.state} IS NULL) = (${t.pullRequestId} IS NULL) AND (${t.state} IS NULL) = (${t.checkedAt} IS NULL)`,
+    ),
   ],
 );
 
