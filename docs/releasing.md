@@ -6,9 +6,9 @@ This guide is for maintainers. To build a dmg by hand, see [Build a release dmg]
 
 Versions look like [SemVer](https://semver.org), and Ganger stays on `0.x` for now:
 
-- Each release raises the minor version, such as `0.14.0` to `0.15.0`.
+- Each release raises the minor version, such as `0.14.0` to `0.15.0`. A release candidate comes before the version it leads to, such as `0.15.0-rc.1`.
 - A hotfix raises the patch version, such as `0.14.0` to `0.14.1`, and has only fixes.
-- The version number does not say whether the app and the server still work together. The contract version does: raise `CONTRACT_VERSION` when what they exchange changes, and the `MIN_*_CONTRACT_VERSION` values when an older app or server no longer works. See [Minimum server version](guide/mobile-app-store.md#minimum-server-version). Put it in the pull request title when a change raises a minimum, so that the Release notes show it.
+- The version number does not say whether the mobile app and the server still work together. The contract version does: raise `CONTRACT_VERSION` when what they exchange changes, and the `MIN_*_CONTRACT_VERSION` values when an older app or server no longer works. See [Minimum server version](guide/mobile-app-store.md#minimum-server-version). Put it in the pull request title when a change raises a minimum, so that the Release notes show it.
 - `1.0.0` waits until Ganger has users other than its maintainer.
 
 There is no release schedule. A maintainer decides when to release and starts **Prepare release** by hand. Agents and Ganger runs do not start a release.
